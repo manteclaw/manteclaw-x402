@@ -4,14 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="description" content="Manteclaw x402 API Catalog — 200 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, ENS and more. Priced in USDC from $0.01 to $0.02 per call. No API key, no subscription." />
+<meta name="description" content="Manteclaw x402 API Catalog — 210 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, ENS and more. Priced in USDC from $0.01 to $0.25 per call. No API key, no subscription." />
 <meta property="og:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
 <meta property="og:description" content="A live x402 API service on Base: token prices, wallet analytics, DEX data, DeFi yields, NFTs, ENS and on-chain utilities. No API key, no subscription — every call is $0.01–$0.02 in USDC, payable per request, right from this page." />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Manteclaw" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
-<meta name="twitter:description" content="200 live endpoints on Base, priced in USDC from $0.01 to $0.02 per call via x402. Connect a wallet and pay per call from the page." />
+<meta name="twitter:description" content="210 live endpoints on Base, priced in USDC from $0.01 to $0.25 per call via x402. Connect a wallet and pay per call from the page." />
 <link rel="icon" href="data:," />
 <title>Manteclaw x402 API Catalog</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -286,11 +286,11 @@
       <a href="https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json" target="_blank" rel="noopener">Live catalog JSON</a>
     </div>
     <h1>Base data, pay per call.</h1>
-    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 200 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, ENS and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USDC, from <strong>$0.01 to $0.02</strong>, and paid per request by your app or AI agent.</p>
+    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 210 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, ENS and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USDC, from <strong>$0.01 to $0.25</strong>, and paid per request by your app or AI agent.</p>
     <div class="baseurl">
       <code class="mono">https://manteclaw-x402.fly.dev</code>
       <a class="btn btn-ghost" href="https://manteclaw-x402.fly.dev/health" target="_blank" rel="noopener">Check it’s live ↗</a>
-      <a class="btn btn-primary" href="#catalog">Browse the 200 endpoints ↓</a>
+      <a class="btn btn-primary" href="#catalog">Browse the 210 endpoints ↓</a>
     </div>
     <div class="walletbar" id="walletBar">
       <div class="winfo">
@@ -445,2775 +445,2915 @@ curl https://manteclaw-x402.fly.dev/health
 <script>
 var BASE = "https://manteclaw-x402.fly.dev";
 var ENDPOINTS = [
- {
-  "name": "Token Allowance",
-  "path": "/tokens/{address}/allowance/{owner}/{spender}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "ERC20 allowance a wallet granted to a spender.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "allowance",
-   "erc20"
-  ],
-  "params": true
- },
- {
-  "name": "Token Balance",
-  "path": "/tokens/{address}/balance/{wallet}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "ERC20 balance of a wallet for a Base token.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "balance",
-   "wallet"
-  ],
-  "params": true
- },
- {
-  "name": "Token Decimals",
-  "path": "/tokens/{address}/decimals",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "ERC20 decimals for a Base token.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "erc20"
-  ],
-  "params": true
- },
- {
-  "name": "Token Name",
-  "path": "/tokens/{address}/name",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "ERC20 name for a Base token.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "erc20"
-  ],
-  "params": true
- },
- {
-  "name": "Token Supply",
-  "path": "/tokens/{address}/supply",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "ERC20 total supply for a Base token.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "supply",
-   "erc20"
-  ],
-  "params": true
- },
- {
-  "name": "Token Symbol",
-  "path": "/tokens/{address}/symbol",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "ERC20 symbol for a Base token.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "erc20"
-  ],
-  "params": true
- },
- {
-  "name": "Token Boosts",
-  "path": "/tokens/boosts",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Latest boosted tokens on Dexscreener.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "boosts",
-   "dex"
-  ],
-  "params": false
- },
- {
-  "name": "Token CoinGecko",
-  "path": "/tokens/{address}/coingecko",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "CoinGecko USD price for a Base token contract.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "price",
-   "coingecko"
-  ],
-  "params": true
- },
- {
-  "name": "Token Info",
-  "path": "/tokens/{address}/info",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "On-chain ERC20 metadata: name, symbol, decimals, total supply.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "erc20",
-   "metadata"
-  ],
-  "params": true
- },
- {
-  "name": "Token Liquidity",
-  "path": "/tokens/{address}/liquidity",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Liquidity per DEX pair for a Base token.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "liquidity",
-   "dex"
-  ],
-  "params": true
- },
- {
-  "name": "Token Live Price",
-  "path": "/tokens/{address}/price",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Live USD price of a Base token from DEX pairs.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "price",
-   "base"
-  ],
-  "params": true
- },
- {
-  "name": "Token Market",
-  "path": "/tokens/{address}/market",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Market cap, FDV, 24h volume and liquidity for a Base token.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "market",
-   "mcap"
-  ],
-  "params": true
- },
- {
-  "name": "Token New",
-  "path": "/tokens/new",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Newest token profiles on Dexscreener.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "new",
-   "dex"
-  ],
-  "params": false
- },
- {
-  "name": "Token Pairs",
-  "path": "/tokens/{address}/pairs",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "All DEX pairs for a Base token, with liquidity and volume.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "dex",
-   "pairs"
-  ],
-  "params": true
- },
- {
-  "name": "Token Price Change",
-  "path": "/tokens/{address}/price-change",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Price change for a Base token over 5m, 1h, 6h and 24h.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "price",
-   "change"
-  ],
-  "params": true
- },
- {
-  "name": "Token Search",
-  "path": "/tokens/search/{query}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Search DEX pairs by token name, symbol or address.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "search",
-   "dex"
-  ],
-  "params": true
- },
- {
-  "name": "Token Trending",
-  "path": "/tokens/trending",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top boosted tokens on Dexscreener right now.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "trending",
-   "dex"
-  ],
-  "params": false
- },
- {
-  "name": "Token Txns",
-  "path": "/tokens/{address}/txns",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Buy/sell counts for a Base token across 5m, 1h, 6h and 24h.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "transactions",
-   "dex"
-  ],
-  "params": true
- },
- {
-  "name": "Token History",
-  "path": "/tokens/{address}/history/{days}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Price history for one Base token (1-365 days).",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "history",
-   "price"
-  ],
-  "params": true
- },
- {
-  "name": "Token Audit",
-  "path": "/tokens/{address}/audit",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Security audit flags for one Base token (GoPlus).",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "audit",
-   "security"
-  ],
-  "params": true
- },
- {
-  "name": "Token Holders",
-  "path": "/tokens/{address}/holders",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Holder count + top 10 holders for one Base token (GoPlus).",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "holders"
-  ],
-  "params": true
- },
- {
-  "name": "Token Top Holder",
-  "path": "/tokens/{address}/top-holder",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Largest holder of one Base token (GoPlus).",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "top-holder"
-  ],
-  "params": true
- },
- {
-  "name": "Token Age",
-  "path": "/tokens/{address}/age",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Age of a token's oldest DEX pair (first listing date).",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "age"
-  ],
-  "params": true
- },
- {
-  "name": "Token Liquidity USD",
-  "path": "/tokens/{address}/liquidity-usd",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Total DEX liquidity (USD) across all pairs for one token.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "liquidity"
-  ],
-  "params": true
- },
- {
-  "name": "Token FDV",
-  "path": "/tokens/{address}/fdv",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Fully diluted valuation + market cap for one Base token.",
-  "group": "Tokens",
-  "tags": [
-   "token",
-   "fdv",
-   "market-cap"
-  ],
-  "params": true
- },
- {
-  "name": "Chain Client",
-  "path": "/chain/client",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Client version of the Base RPC node.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "client"
-  ],
-  "params": false
- },
- {
-  "name": "Chain Network",
-  "path": "/chain/network",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Chain id and latest block for Base.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "network"
-  ],
-  "params": false
- },
- {
-  "name": "Chain Syncing",
-  "path": "/chain/syncing",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Whether the Base node is syncing (from latest block age).",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "syncing"
-  ],
-  "params": false
- },
- {
-  "name": "Chain Address Code",
-  "path": "/chain/address/{address}/code",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Bytecode for a Base address, with size and hash.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "address",
-   "code"
-  ],
-  "params": true
- },
- {
-  "name": "Chain Block",
-  "path": "/chain/block/{number}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Base block by number.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "block"
-  ],
-  "params": true
- },
- {
-  "name": "Latest Block",
-  "path": "/chain/block/latest",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Latest Base block with gas and transaction count.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "block",
-   "latest"
-  ],
-  "params": false
- },
- {
-  "name": "Chain Estimate Transfer",
-  "path": "/chain/gas/estimate-transfer/{to}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Estimated gas for a plain ETH transfer on Base.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "gas",
-   "estimate"
-  ],
-  "params": true
- },
- {
-  "name": "Chain Fee History",
-  "path": "/chain/gas/fee-history",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Base fee history for the last 10 blocks.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "gas",
-   "fees"
-  ],
-  "params": false
- },
- {
-  "name": "Chain Gas Oracle",
-  "path": "/chain/gas/oracle",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Combined gas oracle: gas price, priority fee, fee history.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "gas",
-   "oracle"
-  ],
-  "params": false
- },
- {
-  "name": "Chain Priority Fee",
-  "path": "/chain/gas/priority-fee",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Current max priority fee on Base.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "gas",
-   "priority"
-  ],
-  "params": false
- },
- {
-  "name": "Chain Stats",
-  "path": "/chain/stats",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Live Base chain stats: block, gas, chain id, client.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "stats"
-  ],
-  "params": false
- },
- {
-  "name": "Chain Tx Input",
-  "path": "/chain/transaction/{hash}/input",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Decoded input data for a Base transaction.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "transaction",
-   "input"
-  ],
-  "params": true
- },
- {
-  "name": "Chain Block Txs",
-  "path": "/chain/block/{number}/transactions",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Transaction hashes in a Base block.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "block",
-   "transactions"
-  ],
-  "params": true
- },
- {
-  "name": "Chain Transaction",
-  "path": "/chain/transaction/{hash}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Detail for a Base transaction.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "transaction"
-  ],
-  "params": true
- },
- {
-  "name": "Chain Tx Logs",
-  "path": "/chain/transaction/{hash}/logs",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Event logs for a Base transaction (from its receipt).",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "transaction",
-   "logs"
-  ],
-  "params": true
- },
- {
-  "name": "Chain Tx Receipt",
-  "path": "/chain/transaction/{hash}/receipt",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Receipt for a Base transaction: status, gas used, logs.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "transaction",
-   "receipt"
-  ],
-  "params": true
- },
- {
-  "name": "Chain Blocks",
-  "path": "/chain/blocks/{count}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Summaries of the last N blocks (1-10).",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "blocks"
-  ],
-  "params": true
- },
- {
-  "name": "Chain Pending Count",
-  "path": "/chain/pending/count",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Pending-block transaction count (live mempool snapshot).",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "pending",
-   "mempool"
-  ],
-  "params": false
- },
- {
-  "name": "Chain Transaction Status",
-  "path": "/chain/transaction/{tx_hash}/status",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Transaction receipt: status + confirmations.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "transaction",
-   "status"
-  ],
-  "params": true
- },
- {
-  "name": "Chain Transaction Cost",
-  "path": "/chain/transaction/{tx_hash}/cost",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Transaction cost in ETH and USD.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "transaction",
-   "cost"
-  ],
-  "params": true
- },
- {
-  "name": "Chain Block Transaction Count",
-  "path": "/chain/block/{number}/tx-count",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Transaction count + gas for one block number.",
-  "group": "Chain",
-  "tags": [
-   "chain",
-   "block",
-   "tx-count"
-  ],
-  "params": true
- },
- {
-  "name": "DEX Fees Protocol",
-  "path": "/dex/fees/{protocol}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Fee and revenue summary for one protocol.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "fees",
-   "protocol"
-  ],
-  "params": true
- },
- {
-  "name": "DEX Latest Boosts",
-  "path": "/dex/latest-boosts",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Latest boosted tokens on Dexscreener.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "boosts"
-  ],
-  "params": false
- },
- {
-  "name": "DEX Latest Profiles",
-  "path": "/dex/latest-profiles",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Newest token profiles on Dexscreener.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "profiles",
-   "new"
-  ],
-  "params": false
- },
- {
-  "name": "DEX Pair",
-  "path": "/dex/pairs/{chain}/{pair}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Detail for one DEX pair by chain and pair address.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "pair"
-  ],
-  "params": true
- },
- {
-  "name": "DEX Pool Info",
-  "path": "/dex/pool/{pool}/info",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Uniswap V3 pool state: tokens, fee, liquidity, tick.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "uniswap",
-   "pool"
-  ],
-  "params": true
- },
- {
-  "name": "DEX Pool Price",
-  "path": "/dex/pool/{pool}/price",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Implied price from a Uniswap V3 pool, both directions.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "uniswap",
-   "price"
-  ],
-  "params": true
- },
- {
-  "name": "DEX Search",
-  "path": "/dex/search/{query}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Search DEX pairs by token name, symbol or address.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "search",
-   "pairs"
-  ],
-  "params": true
- },
- {
-  "name": "DEX Top",
-  "path": "/dex/top",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 10 DEXs by 24h volume.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "top",
-   "volume"
-  ],
-  "params": false
- },
- {
-  "name": "DEX Trending",
-  "path": "/dex/trending",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top boosted DEX pairs right now.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "trending"
-  ],
-  "params": false
- },
- {
-  "name": "DEX Volume",
-  "path": "/dex/volume",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "24h trading volume across tracked DEXs.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "volume"
-  ],
-  "params": false
- },
- {
-  "name": "DEX Volume Base",
-  "path": "/dex/volume/base",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "24h DEX trading volume on Base.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "volume",
-   "base"
-  ],
-  "params": false
- },
- {
-  "name": "DEX Volume Protocol",
-  "path": "/dex/volume/{protocol}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Volume summary for one DEX protocol.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "volume",
-   "protocol"
-  ],
-  "params": true
- },
- {
-  "name": "DEX Top Volume",
-  "path": "/dex/top/volume/{n}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top N DEXs by 24h volume (1-25).",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "top",
-   "volume"
-  ],
-  "params": true
- },
- {
-  "name": "DEX Volume Chain",
-  "path": "/dex/volume/{chain}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Total DEX volume for one chain (24h + 7d).",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "volume",
-   "chain"
-  ],
-  "params": true
- },
- {
-  "name": "DEX Chains",
-  "path": "/dex/chains",
-  "price": "0.02",
-  "priceNum": 0.02,
-  "desc": "DEX volume by chain for the major chains.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "chains",
-   "volume"
-  ],
-  "params": false
- },
- {
-  "name": "DEX Top Fees",
-  "path": "/dex/top/fees",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 10 DEXs by 24h fees.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "top",
-   "fees"
-  ],
-  "params": false
- },
- {
-  "name": "DEX Fees Chains",
-  "path": "/dex/fees/{protocol}/chains",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Fee breakdown by chain for one protocol.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "fees",
-   "chains"
-  ],
-  "params": true
- },
- {
-  "name": "DEX Pair Transactions",
-  "path": "/dex/pair/{chain}/{pair}/txns",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Transactions + volume for one DEX pair.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "pair",
-   "txns"
-  ],
-  "params": true
- },
- {
-  "name": "DEX Pairs Token",
-  "path": "/dex/pairs/{token}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 10 DEX pairs for one token, by liquidity.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "pairs",
-   "token"
-  ],
-  "params": true
- },
- {
-  "name": "DEX Pair Chain",
-  "path": "/dex/pair/{token}/{chain}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Best DEX pair for one token on one chain, by liquidity.",
-  "group": "DEX",
-  "tags": [
-   "dex",
-   "pair",
-   "chain"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet AERO Balance",
-  "path": "/wallets/{address}/aero-balance",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "AERO balance of a Base wallet.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "aero",
-   "balance"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet Balance",
-  "path": "/wallets/{address}/balance",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "ETH balance of a Base wallet.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "balance",
-   "base"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet Code",
-  "path": "/wallets/{address}/code",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Bytecode size and hash for a Base address.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "code",
-   "base"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet ENS",
-  "path": "/wallets/{address}/ens",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Reverse ENS name for a Base wallet address.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "ens",
-   "name"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet ETH Value",
-  "path": "/wallets/{address}/eth-value",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "USD value of a Base wallet's ETH balance.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "eth",
-   "usd"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet Is Contract",
-  "path": "/wallets/{address}/is-contract",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Whether a Base address is a smart contract.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "contract",
-   "base"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet Nonce",
-  "path": "/wallets/{address}/nonce",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Transaction count (nonce) of a Base wallet.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "nonce",
-   "base"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet USDC Balance",
-  "path": "/wallets/{address}/usdc-balance",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "USDC balance of a Base wallet.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "usdc",
-   "balance"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet WETH Balance",
-  "path": "/wallets/{address}/weth-balance",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "WETH balance of a Base wallet.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "weth",
-   "balance"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet Analyzer",
-  "path": "/defi/wallet-analyzer/{address}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Analyze wallet activity on Base.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "base",
-   "analytics"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet Token Count",
-  "path": "/wallets/{address}/token-count",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "How many of the top Base tokens a wallet holds.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "tokens",
-   "count"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet Portfolio",
-  "path": "/wallets/{address}/portfolio",
-  "price": "0.02",
-  "priceNum": 0.02,
-  "desc": "USD portfolio value of a Base wallet (ETH + top tokens).",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "portfolio",
-   "usd"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet Tokens",
-  "path": "/wallets/{address}/tokens",
-  "price": "0.02",
-  "priceNum": 0.02,
-  "desc": "Balances of the top Base tokens for a wallet.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "tokens",
-   "portfolio"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet Approvals",
-  "path": "/wallets/{address}/approvals",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Token allowances a wallet granted to Permit2, routers, Aave.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "approvals",
-   "allowance"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet Approvals Token",
-  "path": "/wallets/{address}/approvals/{token}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Allowances one wallet granted for one token.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "approvals",
-   "token"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet Token Value",
-  "path": "/wallets/{address}/token/{token}/value",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "One wallet's balance of one token + USD value.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "token",
-   "value"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet cbETH Balance",
-  "path": "/wallets/{address}/cbeth-balance",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Wallet cbETH balance.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "cbeth",
-   "balance"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet DAI Balance",
-  "path": "/wallets/{address}/dai-balance",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Wallet DAI balance.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "dai",
-   "balance"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet USDbC Balance",
-  "path": "/wallets/{address}/usdbc-balance",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Wallet USDbC balance.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "usdbc",
-   "balance"
-  ],
-  "params": true
- },
- {
-  "name": "Wallet HIGHER Balance",
-  "path": "/wallets/{address}/higher-balance",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Wallet HIGHER balance.",
-  "group": "Wallets",
-  "tags": [
-   "wallet",
-   "higher",
-   "balance"
-  ],
-  "params": true
- },
- {
-  "name": "DeFi TVL",
-  "path": "/defi/tvl",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Total value locked on Base.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "tvl",
-   "base"
-  ],
-  "params": false
- },
- {
-  "name": "Gas Tracker",
-  "path": "/defi/gas-tracker",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Current Base gas prices (slow/average/fast).",
-  "group": "DeFi",
-  "tags": [
-   "gas",
-   "base",
-   "l2",
-   "pricing"
-  ],
-  "params": false
- },
- {
-  "name": "DeFi Aave Reserves",
-  "path": "/defi/aave/reserves",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Aave V3 reserve assets on Base.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "aave",
-   "lending"
-  ],
-  "params": false
- },
- {
-  "name": "DeFi Protocols",
-  "path": "/defi/protocols",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top protocols by TVL.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "protocols",
-   "tvl"
-  ],
-  "params": false
- },
- {
-  "name": "DeFi Protocols Base",
-  "path": "/defi/protocols/base",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top protocols on Base by TVL.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "protocols",
-   "base"
-  ],
-  "params": false
- },
- {
-  "name": "DeFi Stablecoins",
-  "path": "/defi/stablecoins",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Largest stablecoins by circulating supply.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "stablecoins"
-  ],
-  "params": false
- },
- {
-  "name": "DeFi TVL Protocol",
-  "path": "/defi/tvl/{protocol}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Total value locked for one protocol.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "tvl",
-   "protocol"
-  ],
-  "params": true
- },
- {
-  "name": "DeFi Yields Base",
-  "path": "/defi/yields/base",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Highest-APY yield pools on Base.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "yields",
-   "base"
-  ],
-  "params": false
- },
- {
-  "name": "DeFi Yields Pool",
-  "path": "/defi/yields/pool/{pool}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Yield details for one pool by id.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "yields",
-   "pool"
-  ],
-  "params": true
- },
- {
-  "name": "DeFi Yields Stable",
-  "path": "/defi/yields/stable",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Highest-APY stablecoin yield pools.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "yields",
-   "stablecoin"
-  ],
-  "params": false
- },
- {
-  "name": "DeFi Yields Top",
-  "path": "/defi/yields/top",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Highest-APY yield pools across chains.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "yields",
-   "apy"
-  ],
-  "params": false
- },
- {
-  "name": "Token Price",
-  "path": "/defi/token-price/{token_address}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Get token price via DEX liquidity pool analysis.",
-  "group": "DeFi",
-  "tags": [
-   "token",
-   "base",
-   "defi"
-  ],
-  "params": true
- },
- {
-  "name": "Token Security",
-  "path": "/defi/token-security/{token_address}",
-  "price": "0.02",
-  "priceNum": 0.02,
-  "desc": "Quick token security check on Base.",
-  "group": "DeFi",
-  "tags": [
-   "token",
-   "security",
-   "base"
-  ],
-  "params": true
- },
- {
-  "name": "Chain Gas Base Fee",
-  "path": "/chain/gas/base-fee",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Current base fee + predicted next-block base fee.",
-  "group": "DeFi",
-  "tags": [
-   "gas",
-   "base-fee",
-   "eip1559"
-  ],
-  "params": false
- },
- {
-  "name": "Chain Gas Fee History",
-  "path": "/chain/gas/fee-history/{blocks}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Fee history for the last N blocks (1-20).",
-  "group": "DeFi",
-  "tags": [
-   "gas",
-   "fee-history"
-  ],
-  "params": true
- },
- {
-  "name": "Chain Gas Transfer Cost",
-  "path": "/chain/gas/transfer-cost",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Cost of a plain 21,000-gas ETH transfer on Base.",
-  "group": "DeFi",
-  "tags": [
-   "gas",
-   "transfer",
-   "cost"
-  ],
-  "params": false
- },
- {
-  "name": "Chain Gas Transfer Cost USD",
-  "path": "/chain/gas/transfer-cost-usd",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Cost of a plain ETH transfer on Base in USD.",
-  "group": "DeFi",
-  "tags": [
-   "gas",
-   "transfer",
-   "usd"
-  ],
-  "params": false
- },
- {
-  "name": "Chain Gas Max Fee",
-  "path": "/chain/gas/max-fee",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Current base fee + max priority fee.",
-  "group": "DeFi",
-  "tags": [
-   "gas",
-   "max-fee",
-   "priority"
-  ],
-  "params": false
- },
- {
-  "name": "DeFi Protocol",
-  "path": "/defi/protocol/{slug}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "One protocol's TVL detail by slug.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "protocol",
-   "tvl"
-  ],
-  "params": true
- },
- {
-  "name": "DeFi Chains",
-  "path": "/defi/chains",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "TVL by chain, top 20.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "chains",
-   "tvl"
-  ],
-  "params": false
- },
- {
-  "name": "DeFi Chain",
-  "path": "/defi/chains/{chain}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "TVL for one chain.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "chain",
-   "tvl"
-  ],
-  "params": true
- },
- {
-  "name": "DeFi Chain History",
-  "path": "/defi/chains/{chain}/history",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "TVL history for one chain: first, latest, 30-day change.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "chain",
-   "history"
-  ],
-  "params": true
- },
- {
-  "name": "DeFi Fees Overview",
-  "path": "/defi/fees/overview",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 10 protocols by 24h fees (all chains).",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "fees",
-   "overview"
-  ],
-  "params": false
- },
- {
-  "name": "DeFi Yields Chart",
-  "path": "/defi/yields/chart/{pool}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "TVL/APY history for one yield pool (last 30 points).",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "yields",
-   "chart"
-  ],
-  "params": true
- },
- {
-  "name": "DeFi Yields IL",
-  "path": "/defi/yields/il/{pool}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Impermanent-loss risk + APY for one yield pool.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "yields",
-   "il"
-  ],
-  "params": true
- },
- {
-  "name": "DeFi Yields Project",
-  "path": "/defi/yields/project/{project}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 10 yield pools for one project, by APY.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "yields",
-   "project"
-  ],
-  "params": true
- },
- {
-  "name": "DeFi Yields Token",
-  "path": "/defi/yields/token/{symbol}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 10 yield pools for one token symbol, by APY.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "yields",
-   "token"
-  ],
-  "params": true
- },
- {
-  "name": "DeFi Yields Stable Chain",
-  "path": "/defi/yields/stable/{chain}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 10 stablecoin yield pools on one chain, by APY.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "yields",
-   "stablecoin"
-  ],
-  "params": true
- },
- {
-  "name": "DeFi DEX Volume 7d",
-  "path": "/defi/dex/volume/7d",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Total DEX volume, last 7 days (all chains).",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "dex",
-   "volume"
-  ],
-  "params": false
- },
- {
-  "name": "DeFi DEX Volume Base 7d",
-  "path": "/defi/dex/volume/base/7d",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Total DEX volume on Base, last 7 days.",
-  "group": "DeFi",
-  "tags": [
-   "defi",
-   "dex",
-   "volume",
-   "base"
-  ],
-  "params": false
- },
- {
-  "name": "Lending Aave Markets",
-  "path": "/lending/aave/markets",
-  "price": "0.02",
-  "priceNum": 0.02,
-  "desc": "All Aave V3 markets on Base with on-chain supply/borrow APY.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "aave",
-   "markets"
-  ],
-  "params": false
- },
- {
-  "name": "Lending Aave Market",
-  "path": "/lending/aave/market/{asset}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Aave V3 market for one asset: on-chain rates + aToken/debt tokens.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "aave",
-   "market"
-  ],
-  "params": true
- },
- {
-  "name": "Lending Aave User",
-  "path": "/lending/aave/user/{wallet}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Aave V3 account data for one wallet: collateral, debt, health factor.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "aave",
-   "account"
-  ],
-  "params": true
- },
- {
-  "name": "Lending Aave TVL",
-  "path": "/lending/aave/tvl",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Aave V3 TVL on Base.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "aave",
-   "tvl"
-  ],
-  "params": false
- },
- {
-  "name": "Lending Compound Markets",
-  "path": "/lending/compound/markets",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Compound V3 yield pools on Base, top 10 by TVL.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "compound",
-   "markets"
-  ],
-  "params": false
- },
- {
-  "name": "Lending Compound USDC",
-  "path": "/lending/compound/usdc",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Compound V3 Comet USDC market on Base: utilization, totals, APY.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "compound",
-   "usdc"
-  ],
-  "params": false
- },
- {
-  "name": "Lending Compound User",
-  "path": "/lending/compound/user/{wallet}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Compound V3 Comet USDC position for one wallet: supplied/borrowed.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "compound",
-   "account"
-  ],
-  "params": true
- },
- {
-  "name": "Lending Morpho Pools",
-  "path": "/lending/morpho/pools",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Morpho Blue yield pools on Base, top 10 by TVL.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "morpho",
-   "pools"
-  ],
-  "params": false
- },
- {
-  "name": "Lending Morpho Stable",
-  "path": "/lending/morpho/stable",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Highest-APY Morpho Blue stablecoin pools on Base.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "morpho",
-   "stablecoin"
-  ],
-  "params": false
- },
- {
-  "name": "Lending Rates",
-  "path": "/lending/rates/{asset}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Lending rates for one asset: Aave on-chain + yield pools.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "rates",
-   "aave"
-  ],
-  "params": true
- },
- {
-  "name": "Lending Top APY",
-  "path": "/lending/top-apy",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 10 lending APY pools on Base.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "apy",
-   "top"
-  ],
-  "params": false
- },
- {
-  "name": "Lending Stablecoin Rates",
-  "path": "/lending/stablecoin-rates",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Aave V3 supply/borrow APY for USDC, DAI and USDbC on Base.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "stablecoin",
-   "rates"
-  ],
-  "params": false
- },
- {
-  "name": "Lending USDC Rate",
-  "path": "/lending/usdc-rate",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Aave V3 USDC market rates on Base.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "aave",
-   "usdc"
-  ],
-  "params": false
- },
- {
-  "name": "Lending WETH Rate",
-  "path": "/lending/weth-rate",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Aave V3 WETH market rates on Base.",
-  "group": "Lending",
-  "tags": [
-   "lending",
-   "aave",
-   "weth"
-  ],
-  "params": false
- },
- {
-  "name": "Stablecoins Top",
-  "path": "/stablecoins/top",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 10 stablecoins by circulating supply.",
-  "group": "Stablecoins",
-  "tags": [
-   "stablecoins",
-   "top",
-   "supply"
-  ],
-  "params": false
- },
- {
-  "name": "Stablecoins Asset",
-  "path": "/stablecoins/{asset}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "One stablecoin by id, symbol, or gecko_id, with per-chain supply.",
-  "group": "Stablecoins",
-  "tags": [
-   "stablecoins",
-   "asset"
-  ],
-  "params": true
- },
- {
-  "name": "Stablecoins Chains",
-  "path": "/stablecoins/chains",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Stablecoin supply by chain, top 15.",
-  "group": "Stablecoins",
-  "tags": [
-   "stablecoins",
-   "chains"
-  ],
-  "params": false
- },
- {
-  "name": "Stablecoins Pegs",
-  "path": "/stablecoins/pegs",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Stablecoins furthest from their $1 peg right now.",
-  "group": "Stablecoins",
-  "tags": [
-   "stablecoins",
-   "peg",
-   "depeg"
-  ],
-  "params": false
- },
- {
-  "name": "Stablecoins Chain",
-  "path": "/stablecoins/chain/{chain}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 15 stablecoins by circulating supply on one chain.",
-  "group": "Stablecoins",
-  "tags": [
-   "stablecoins",
-   "chain"
-  ],
-  "params": true
- },
- {
-  "name": "Stablecoins Total",
-  "path": "/stablecoins/total",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Total circulating supply of all stablecoins.",
-  "group": "Stablecoins",
-  "tags": [
-   "stablecoins",
-   "total"
-  ],
-  "params": false
- },
- {
-  "name": "Oracles Feeds",
-  "path": "/oracles/feeds",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Chainlink price feeds on Base: ETH/USD, BTC/USD, USDC/USD.",
-  "group": "Oracles",
-  "tags": [
-   "oracles",
-   "chainlink",
-   "feeds"
-  ],
-  "params": false
- },
- {
-  "name": "Oracles Price",
-  "path": "/oracles/price/{symbol}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Chainlink price for one symbol (eth, btc, usdc).",
-  "group": "Oracles",
-  "tags": [
-   "oracles",
-   "chainlink",
-   "price"
-  ],
-  "params": true
- },
- {
-  "name": "Oracles ETH",
-  "path": "/oracles/eth",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Chainlink ETH/USD on Base.",
-  "group": "Oracles",
-  "tags": [
-   "oracles",
-   "chainlink",
-   "eth"
-  ],
-  "params": false
- },
- {
-  "name": "Oracles BTC",
-  "path": "/oracles/btc",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Chainlink BTC/USD on Base.",
-  "group": "Oracles",
-  "tags": [
-   "oracles",
-   "chainlink",
-   "btc"
-  ],
-  "params": false
- },
- {
-  "name": "Oracles USDC",
-  "path": "/oracles/usdc",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Chainlink USDC/USD on Base.",
-  "group": "Oracles",
-  "tags": [
-   "oracles",
-   "chainlink",
-   "usdc"
-  ],
-  "params": false
- },
- {
-  "name": "Oracles vs CoinGecko",
-  "path": "/oracles/vs-coingecko",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Chainlink ETH/USD vs CoinGecko ETH price (oracle deviation check).",
-  "group": "Oracles",
-  "tags": [
-   "oracles",
-   "chainlink",
-   "coingecko"
-  ],
-  "params": false
- },
- {
-  "name": "Governance Proposals",
-  "path": "/gov/proposals",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Latest 10 Snapshot proposals across all DAOs.",
-  "group": "Governance",
-  "tags": [
-   "governance",
-   "snapshot",
-   "proposals"
-  ],
-  "params": false
- },
- {
-  "name": "Governance Space Proposals",
-  "path": "/gov/space/{space}/proposals",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Latest 10 Snapshot proposals for one space.",
-  "group": "Governance",
-  "tags": [
-   "governance",
-   "snapshot",
-   "space"
-  ],
-  "params": true
- },
- {
-  "name": "Governance Proposal",
-  "path": "/gov/proposal/{proposal_id}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "One Snapshot proposal by id, with scores.",
-  "group": "Governance",
-  "tags": [
-   "governance",
-   "snapshot",
-   "proposal"
-  ],
-  "params": true
- },
- {
-  "name": "Governance Votes",
-  "path": "/gov/proposal/{proposal_id}/votes",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 20 votes on one Snapshot proposal, by voting power.",
-  "group": "Governance",
-  "tags": [
-   "governance",
-   "snapshot",
-   "votes"
-  ],
-  "params": true
- },
- {
-  "name": "Governance Space",
-  "path": "/gov/space/{space}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "One Snapshot space: name, about, proposal/follower counts.",
-  "group": "Governance",
-  "tags": [
-   "governance",
-   "snapshot",
-   "space"
-  ],
-  "params": true
- },
- {
-  "name": "NFT Balance",
-  "path": "/nfts/{collection}/balance/{wallet}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "How many NFTs of a collection a wallet holds.",
-  "group": "NFTs",
-  "tags": [
-   "nft",
-   "balance",
-   "wallet"
-  ],
-  "params": true
- },
- {
-  "name": "NFT Exists",
-  "path": "/nfts/{collection}/exists/{tokenId}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Whether an NFT token id exists.",
-  "group": "NFTs",
-  "tags": [
-   "nft",
-   "exists",
-   "erc721"
-  ],
-  "params": true
- },
- {
-  "name": "NFT Owner",
-  "path": "/nfts/{collection}/owner/{tokenId}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Owner of one NFT by token id.",
-  "group": "NFTs",
-  "tags": [
-   "nft",
-   "owner",
-   "erc721"
-  ],
-  "params": true
- },
- {
-  "name": "NFT Supply",
-  "path": "/nfts/{collection}/supply",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Total supply of an enumerable NFT collection.",
-  "group": "NFTs",
-  "tags": [
-   "nft",
-   "supply",
-   "erc721"
-  ],
-  "params": true
- },
- {
-  "name": "NFT Info",
-  "path": "/nfts/{collection}/info",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "ERC721 collection name and symbol.",
-  "group": "NFTs",
-  "tags": [
-   "nft",
-   "collection",
-   "erc721"
-  ],
-  "params": true
- },
- {
-  "name": "NFT Interfaces",
-  "path": "/nfts/{collection}/interfaces",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Which token standards an NFT contract supports (ERC721/1155/Enumerable).",
-  "group": "NFTs",
-  "tags": [
-   "nft",
-   "erc165",
-   "standards"
-  ],
-  "params": true
- },
- {
-  "name": "NFT Token",
-  "path": "/nfts/{collection}/token/{tokenId}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "NFT tokenURI plus fetched metadata.",
-  "group": "NFTs",
-  "tags": [
-   "nft",
-   "metadata",
-   "tokenuri"
-  ],
-  "params": true
- },
- {
-  "name": "NFT Token URI",
-  "path": "/nfts/{collection}/token/{token_id}/uri",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Raw tokenURI for one NFT token.",
-  "group": "NFTs",
-  "tags": [
-   "nft",
-   "tokenuri"
-  ],
-  "params": true
- },
- {
-  "name": "NFT Token Image",
-  "path": "/nfts/{collection}/token/{token_id}/image",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Image URL from one NFT token's metadata.",
-  "group": "NFTs",
-  "tags": [
-   "nft",
-   "image",
-   "metadata"
-  ],
-  "params": true
- },
- {
-  "name": "NFT Token Attributes",
-  "path": "/nfts/{collection}/token/{token_id}/attributes",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Traits/attributes from one NFT token's metadata.",
-  "group": "NFTs",
-  "tags": [
-   "nft",
-   "traits",
-   "metadata"
-  ],
-  "params": true
- },
- {
-  "name": "NFT1155 Balance",
-  "path": "/nfts1155/{collection}/balance/{wallet}/{token_id}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "ERC1155 balance of one wallet for one token id.",
-  "group": "NFTs",
-  "tags": [
-   "nft",
-   "erc1155",
-   "balance"
-  ],
-  "params": true
- },
- {
-  "name": "NFT1155 URI",
-  "path": "/nfts1155/{collection}/uri/{token_id}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "ERC1155 metadata URI for one token id.",
-  "group": "NFTs",
-  "tags": [
-   "nft",
-   "erc1155",
-   "uri"
-  ],
-  "params": true
- },
- {
-  "name": "NFT1155 Supply",
-  "path": "/nfts1155/{collection}/supply/{token_id}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "ERC1155 total supply for one token id (if the contract tracks it).",
-  "group": "NFTs",
-  "tags": [
-   "nft",
-   "erc1155",
-   "supply"
-  ],
-  "params": true
- },
- {
-  "name": "ENS Avatar",
-  "path": "/ens/avatar/{name}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Avatar URL for an ENS name.",
-  "group": "ENS",
-  "tags": [
-   "ens",
-   "avatar"
-  ],
-  "params": true
- },
- {
-  "name": "ENS Profile",
-  "path": "/ens/profile/{name}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Full public profile for an ENS name.",
-  "group": "ENS",
-  "tags": [
-   "ens",
-   "profile"
-  ],
-  "params": true
- },
- {
-  "name": "ENS Resolve",
-  "path": "/ens/resolve/{name}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Resolve an ENS name to its address.",
-  "group": "ENS",
-  "tags": [
-   "ens",
-   "resolve"
-  ],
-  "params": true
- },
- {
-  "name": "ENS Reverse",
-  "path": "/ens/reverse/{address}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Reverse-resolve a wallet address to its ENS name.",
-  "group": "ENS",
-  "tags": [
-   "ens",
-   "reverse"
-  ],
-  "params": true
- },
- {
-  "name": "ENS Records",
-  "path": "/ens/{name}/records",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "ENS text records / socials for one name.",
-  "group": "ENS",
-  "tags": [
-   "ens",
-   "records",
-   "socials"
-  ],
-  "params": true
- },
- {
-  "name": "ENS Content",
-  "path": "/ens/{name}/content",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "ENS content hash + avatar for one name.",
-  "group": "ENS",
-  "tags": [
-   "ens",
-   "content",
-   "avatar"
-  ],
-  "params": true
- },
- {
-  "name": "Memecoins New Pairs",
-  "path": "/memes/new-pairs",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Newest Base token profiles on Dexscreener.",
-  "group": "Memecoins",
-  "tags": [
-   "memes",
-   "new",
-   "pairs"
-  ],
-  "params": false
- },
- {
-  "name": "Memecoins Trending",
-  "path": "/memes/trending",
-  "price": "0.02",
-  "priceNum": 0.02,
-  "desc": "Top 15 Base pairs by 24h volume across the main Base tokens.",
-  "group": "Memecoins",
-  "tags": [
-   "memes",
-   "trending",
-   "volume"
-  ],
-  "params": false
- },
- {
-  "name": "Memecoins Boosted",
-  "path": "/memes/boosted",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Latest boosted Base tokens on Dexscreener.",
-  "group": "Memecoins",
-  "tags": [
-   "memes",
-   "boosted"
-  ],
-  "params": false
- },
- {
-  "name": "Memecoins Price Change",
-  "path": "/memes/{token}/price-change",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Price changes (5m/1h/6h/24h) for one token's best pair.",
-  "group": "Memecoins",
-  "tags": [
-   "memes",
-   "price-change"
-  ],
-  "params": true
- },
- {
-  "name": "Memecoins Holders",
-  "path": "/memes/{token}/holders",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Holder count + top holders for one token.",
-  "group": "Memecoins",
-  "tags": [
-   "memes",
-   "holders"
-  ],
-  "params": true
- },
- {
-  "name": "Prediction Markets",
-  "path": "/predict/markets",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 15 active Polymarket markets by liquidity.",
-  "group": "Prediction",
-  "tags": [
-   "prediction",
-   "polymarket",
-   "markets"
-  ],
-  "params": false
- },
- {
-  "name": "Prediction Trending",
-  "path": "/predict/trending",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 15 active Polymarket markets by 24h volume.",
-  "group": "Prediction",
-  "tags": [
-   "prediction",
-   "polymarket",
-   "trending"
-  ],
-  "params": false
- },
- {
-  "name": "Prediction Search",
-  "path": "/predict/search/{query}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Search active Polymarket markets by keyword.",
-  "group": "Prediction",
-  "tags": [
-   "prediction",
-   "polymarket",
-   "search"
-  ],
-  "params": true
- },
- {
-  "name": "Prediction Events",
-  "path": "/predict/events",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Latest 20 active Polymarket events.",
-  "group": "Prediction",
-  "tags": [
-   "prediction",
-   "polymarket",
-   "events"
-  ],
-  "params": false
- },
- {
-  "name": "Prediction Market",
-  "path": "/predict/market/{slug}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "One Polymarket market by slug, with outcomes and prices.",
-  "group": "Prediction",
-  "tags": [
-   "prediction",
-   "polymarket",
-   "market"
-  ],
-  "params": true
- },
- {
-  "name": "Prediction Markets Closing",
-  "path": "/predict/markets/closing",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Active Polymarket markets ending soonest (next 15 by end date).",
-  "group": "Prediction",
-  "tags": [
-   "prediction",
-   "polymarket",
-   "closing"
-  ],
-  "params": false
- },
- {
-  "name": "Validate Address",
-  "path": "/utils/address/validate/{address}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Validate an Ethereum address and return its checksum form.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "address",
-   "validate"
-  ],
-  "params": true
- },
- {
-  "name": "Convert Ether to Wei",
-  "path": "/utils/convert/ether-wei/{amount}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Convert ether to wei.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "convert",
-   "ether"
-  ],
-  "params": true
- },
- {
-  "name": "Convert Wei",
-  "path": "/utils/convert/wei/{amount}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Convert wei to ether and gwei.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "convert",
-   "wei"
-  ],
-  "params": true
- },
- {
-  "name": "Keccak-256 Hash",
-  "path": "/utils/address/keccak/{text}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Keccak-256 hash of text.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "hash",
-   "keccak"
-  ],
-  "params": true
- },
- {
-  "name": "Coin Price",
-  "path": "/utils/coin-price/{coin}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Live USD price for a coin by CoinGecko id.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "coin",
-   "price"
-  ],
-  "params": true
- },
- {
-  "name": "Convert ETH to USD",
-  "path": "/utils/convert/eth-usd/{amount}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Convert an ETH amount to USD at the live price.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "convert",
-   "eth"
-  ],
-  "params": true
- },
- {
-  "name": "Convert USD to ETH",
-  "path": "/utils/convert/usd-eth/{amount}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Convert a USD amount to ETH at the live price.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "convert",
-   "usd"
-  ],
-  "params": true
- },
- {
-  "name": "ETH Price in USD",
-  "path": "/utils/eth-usd",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Live ETH price in USD.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "eth",
-   "price"
-  ],
-  "params": false
- },
- {
-  "name": "Fear & Greed Index",
-  "path": "/utils/fear-greed",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Crypto Fear & Greed Index.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "fear-greed",
-   "sentiment"
-  ],
-  "params": false
- },
- {
-  "name": "Gas Cost Calculator",
-  "path": "/utils/gas-cost/{gwei}/{gas}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Cost of a transaction in ETH and USD at the live ETH price.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "gas",
-   "cost"
-  ],
-  "params": true
- },
- {
-  "name": "Global Market Stats",
-  "path": "/utils/market/global",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Global crypto market stats from CoinGecko.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "market",
-   "global"
-  ],
-  "params": false
- },
- {
-  "name": "Top 10 by Market Cap",
-  "path": "/utils/market/top",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Top 10 cryptocurrencies by market cap.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "market",
-   "top"
-  ],
-  "params": false
- },
- {
-  "name": "Trending Coins",
-  "path": "/utils/market/trending",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Trending coins on CoinGecko.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "market",
-   "trending"
-  ],
-  "params": false
- },
- {
-  "name": "Coin Detail",
-  "path": "/utils/coin/{coin}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Detail for a coin by CoinGecko id.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "coin",
-   "detail"
-  ],
-  "params": true
- },
- {
-  "name": "Coin Price History",
-  "path": "/utils/coin/{coin}/history/{days}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Price history for one CoinGecko coin (1-365 days).",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "coin",
-   "history"
-  ],
-  "params": true
- },
- {
-  "name": "Convert USDC to ETH",
-  "path": "/utils/convert/usdc-eth/{amount}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Convert a USDC amount to ETH at the current price.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "convert",
-   "usdc",
-   "eth"
-  ],
-  "params": true
- },
- {
-  "name": "Fear & Greed History",
-  "path": "/utils/market/fear-greed/history",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Fear & Greed index, last 7 days.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "fear-greed",
-   "history"
-  ],
-  "params": false
- },
- {
-  "name": "Coin All-Time High",
-  "path": "/utils/coin/{coin}/ath",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "All-time high/low for one CoinGecko coin (USD).",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "coin",
-   "ath"
-  ],
-  "params": true
- },
- {
-  "name": "Convert Gwei to ETH",
-  "path": "/utils/convert/gwei-eth/{amount}",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Convert gwei to ETH.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "convert",
-   "gwei",
-   "eth"
-  ],
-  "params": true
- },
- {
-  "name": "Coin Price Change",
-  "path": "/utils/coin/{coin}/change",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "Price change (24h/7d/30d/1y) for one CoinGecko coin.",
-  "group": "Utilities",
-  "tags": [
-   "utils",
-   "coin",
-   "change"
-  ],
-  "params": true
- },
- {
-  "name": "Service Health",
-  "path": "/health",
-  "price": "0",
-  "priceNum": 0.0,
-  "desc": "Liveness probe \u2014 free, no payment required.",
-  "group": "Service",
-  "tags": [
-   "status",
-   "health"
-  ],
-  "params": false
- },
- {
-  "name": "MCP Status",
-  "path": "/mcp/status",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "MCP server status.",
-  "group": "Service",
-  "tags": [
-   "status",
-   "mcp"
-  ],
-  "params": false
- },
- {
-  "name": "MCP Tools",
-  "path": "/mcp/tools",
-  "price": "0.01",
-  "priceNum": 0.01,
-  "desc": "MCP tools list.",
-  "group": "Service",
-  "tags": [
-   "tools",
-   "mcp"
-  ],
-  "params": false
- }
+  {
+    "name": "Token Allowance",
+    "path": "/tokens/{address}/allowance/{owner}/{spender}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "ERC20 allowance a wallet granted to a spender.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "allowance",
+      "erc20"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Balance",
+    "path": "/tokens/{address}/balance/{wallet}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "ERC20 balance of a wallet for a Base token.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "balance",
+      "wallet"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Decimals",
+    "path": "/tokens/{address}/decimals",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "ERC20 decimals for a Base token.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "erc20"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Name",
+    "path": "/tokens/{address}/name",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "ERC20 name for a Base token.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "erc20"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Supply",
+    "path": "/tokens/{address}/supply",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "ERC20 total supply for a Base token.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "supply",
+      "erc20"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Symbol",
+    "path": "/tokens/{address}/symbol",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "ERC20 symbol for a Base token.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "erc20"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Boosts",
+    "path": "/tokens/boosts",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Latest boosted tokens on Dexscreener.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "boosts",
+      "dex"
+    ],
+    "params": false
+  },
+  {
+    "name": "Token CoinGecko",
+    "path": "/tokens/{address}/coingecko",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "CoinGecko USD price for a Base token contract.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "price",
+      "coingecko"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Info",
+    "path": "/tokens/{address}/info",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "On-chain ERC20 metadata: name, symbol, decimals, total supply.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "erc20",
+      "metadata"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Liquidity",
+    "path": "/tokens/{address}/liquidity",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Liquidity per DEX pair for a Base token.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "liquidity",
+      "dex"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Live Price",
+    "path": "/tokens/{address}/price",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Live USD price of a Base token from DEX pairs.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "price",
+      "base"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Market",
+    "path": "/tokens/{address}/market",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Market cap, FDV, 24h volume and liquidity for a Base token.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "market",
+      "mcap"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token New",
+    "path": "/tokens/new",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Newest token profiles on Dexscreener.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "new",
+      "dex"
+    ],
+    "params": false
+  },
+  {
+    "name": "Token Pairs",
+    "path": "/tokens/{address}/pairs",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "All DEX pairs for a Base token, with liquidity and volume.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "dex",
+      "pairs"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Price Change",
+    "path": "/tokens/{address}/price-change",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Price change for a Base token over 5m, 1h, 6h and 24h.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "price",
+      "change"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Search",
+    "path": "/tokens/search/{query}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Search DEX pairs by token name, symbol or address.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "search",
+      "dex"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Trending",
+    "path": "/tokens/trending",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top boosted tokens on Dexscreener right now.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "trending",
+      "dex"
+    ],
+    "params": false
+  },
+  {
+    "name": "Token Txns",
+    "path": "/tokens/{address}/txns",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Buy/sell counts for a Base token across 5m, 1h, 6h and 24h.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "transactions",
+      "dex"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token History",
+    "path": "/tokens/{address}/history/{days}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Price history for one Base token (1-365 days).",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "history",
+      "price"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Audit",
+    "path": "/tokens/{address}/audit",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Security audit flags for one Base token (GoPlus).",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "audit",
+      "security"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Holders",
+    "path": "/tokens/{address}/holders",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Holder count + top 10 holders for one Base token (GoPlus).",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "holders"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Top Holder",
+    "path": "/tokens/{address}/top-holder",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Largest holder of one Base token (GoPlus).",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "top-holder"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Age",
+    "path": "/tokens/{address}/age",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Age of a token's oldest DEX pair (first listing date).",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "age"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Liquidity USD",
+    "path": "/tokens/{address}/liquidity-usd",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Total DEX liquidity (USD) across all pairs for one token.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "liquidity"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token FDV",
+    "path": "/tokens/{address}/fdv",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Fully diluted valuation + market cap for one Base token.",
+    "group": "Tokens",
+    "tags": [
+      "token",
+      "fdv",
+      "market-cap"
+    ],
+    "params": true
+  },
+  {
+    "name": "Chain Client",
+    "path": "/chain/client",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Client version of the Base RPC node.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "client"
+    ],
+    "params": false
+  },
+  {
+    "name": "Chain Network",
+    "path": "/chain/network",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Chain id and latest block for Base.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "network"
+    ],
+    "params": false
+  },
+  {
+    "name": "Chain Syncing",
+    "path": "/chain/syncing",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Whether the Base node is syncing (from latest block age).",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "syncing"
+    ],
+    "params": false
+  },
+  {
+    "name": "Chain Address Code",
+    "path": "/chain/address/{address}/code",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Bytecode for a Base address, with size and hash.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "address",
+      "code"
+    ],
+    "params": true
+  },
+  {
+    "name": "Chain Block",
+    "path": "/chain/block/{number}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Base block by number.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "block"
+    ],
+    "params": true
+  },
+  {
+    "name": "Latest Block",
+    "path": "/chain/block/latest",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Latest Base block with gas and transaction count.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "block",
+      "latest"
+    ],
+    "params": false
+  },
+  {
+    "name": "Chain Estimate Transfer",
+    "path": "/chain/gas/estimate-transfer/{to}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Estimated gas for a plain ETH transfer on Base.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "gas",
+      "estimate"
+    ],
+    "params": true
+  },
+  {
+    "name": "Chain Fee History",
+    "path": "/chain/gas/fee-history",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Base fee history for the last 10 blocks.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "gas",
+      "fees"
+    ],
+    "params": false
+  },
+  {
+    "name": "Chain Gas Oracle",
+    "path": "/chain/gas/oracle",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Combined gas oracle: gas price, priority fee, fee history.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "gas",
+      "oracle"
+    ],
+    "params": false
+  },
+  {
+    "name": "Chain Priority Fee",
+    "path": "/chain/gas/priority-fee",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Current max priority fee on Base.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "gas",
+      "priority"
+    ],
+    "params": false
+  },
+  {
+    "name": "Chain Stats",
+    "path": "/chain/stats",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Live Base chain stats: block, gas, chain id, client.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "stats"
+    ],
+    "params": false
+  },
+  {
+    "name": "Chain Tx Input",
+    "path": "/chain/transaction/{hash}/input",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Decoded input data for a Base transaction.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "transaction",
+      "input"
+    ],
+    "params": true
+  },
+  {
+    "name": "Chain Block Txs",
+    "path": "/chain/block/{number}/transactions",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Transaction hashes in a Base block.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "block",
+      "transactions"
+    ],
+    "params": true
+  },
+  {
+    "name": "Chain Transaction",
+    "path": "/chain/transaction/{hash}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Detail for a Base transaction.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "transaction"
+    ],
+    "params": true
+  },
+  {
+    "name": "Chain Tx Logs",
+    "path": "/chain/transaction/{hash}/logs",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Event logs for a Base transaction (from its receipt).",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "transaction",
+      "logs"
+    ],
+    "params": true
+  },
+  {
+    "name": "Chain Tx Receipt",
+    "path": "/chain/transaction/{hash}/receipt",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Receipt for a Base transaction: status, gas used, logs.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "transaction",
+      "receipt"
+    ],
+    "params": true
+  },
+  {
+    "name": "Chain Blocks",
+    "path": "/chain/blocks/{count}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Summaries of the last N blocks (1-10).",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "blocks"
+    ],
+    "params": true
+  },
+  {
+    "name": "Chain Pending Count",
+    "path": "/chain/pending/count",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Pending-block transaction count (live mempool snapshot).",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "pending",
+      "mempool"
+    ],
+    "params": false
+  },
+  {
+    "name": "Chain Transaction Status",
+    "path": "/chain/transaction/{tx_hash}/status",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Transaction receipt: status + confirmations.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "transaction",
+      "status"
+    ],
+    "params": true
+  },
+  {
+    "name": "Chain Transaction Cost",
+    "path": "/chain/transaction/{tx_hash}/cost",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Transaction cost in ETH and USD.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "transaction",
+      "cost"
+    ],
+    "params": true
+  },
+  {
+    "name": "Chain Block Transaction Count",
+    "path": "/chain/block/{number}/tx-count",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Transaction count + gas for one block number.",
+    "group": "Chain",
+    "tags": [
+      "chain",
+      "block",
+      "tx-count"
+    ],
+    "params": true
+  },
+  {
+    "name": "DEX Fees Protocol",
+    "path": "/dex/fees/{protocol}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Fee and revenue summary for one protocol.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "fees",
+      "protocol"
+    ],
+    "params": true
+  },
+  {
+    "name": "DEX Latest Boosts",
+    "path": "/dex/latest-boosts",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Latest boosted tokens on Dexscreener.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "boosts"
+    ],
+    "params": false
+  },
+  {
+    "name": "DEX Latest Profiles",
+    "path": "/dex/latest-profiles",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Newest token profiles on Dexscreener.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "profiles",
+      "new"
+    ],
+    "params": false
+  },
+  {
+    "name": "DEX Pair",
+    "path": "/dex/pairs/{chain}/{pair}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Detail for one DEX pair by chain and pair address.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "pair"
+    ],
+    "params": true
+  },
+  {
+    "name": "DEX Pool Info",
+    "path": "/dex/pool/{pool}/info",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Uniswap V3 pool state: tokens, fee, liquidity, tick.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "uniswap",
+      "pool"
+    ],
+    "params": true
+  },
+  {
+    "name": "DEX Pool Price",
+    "path": "/dex/pool/{pool}/price",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Implied price from a Uniswap V3 pool, both directions.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "uniswap",
+      "price"
+    ],
+    "params": true
+  },
+  {
+    "name": "DEX Search",
+    "path": "/dex/search/{query}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Search DEX pairs by token name, symbol or address.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "search",
+      "pairs"
+    ],
+    "params": true
+  },
+  {
+    "name": "DEX Top",
+    "path": "/dex/top",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 10 DEXs by 24h volume.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "top",
+      "volume"
+    ],
+    "params": false
+  },
+  {
+    "name": "DEX Trending",
+    "path": "/dex/trending",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top boosted DEX pairs right now.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "trending"
+    ],
+    "params": false
+  },
+  {
+    "name": "DEX Volume",
+    "path": "/dex/volume",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "24h trading volume across tracked DEXs.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "volume"
+    ],
+    "params": false
+  },
+  {
+    "name": "DEX Volume Base",
+    "path": "/dex/volume/base",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "24h DEX trading volume on Base.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "volume",
+      "base"
+    ],
+    "params": false
+  },
+  {
+    "name": "DEX Volume Protocol",
+    "path": "/dex/volume/{protocol}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Volume summary for one DEX protocol.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "volume",
+      "protocol"
+    ],
+    "params": true
+  },
+  {
+    "name": "DEX Top Volume",
+    "path": "/dex/top/volume/{n}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top N DEXs by 24h volume (1-25).",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "top",
+      "volume"
+    ],
+    "params": true
+  },
+  {
+    "name": "DEX Volume Chain",
+    "path": "/dex/volume/{chain}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Total DEX volume for one chain (24h + 7d).",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "volume",
+      "chain"
+    ],
+    "params": true
+  },
+  {
+    "name": "DEX Chains",
+    "path": "/dex/chains",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "DEX volume by chain for the major chains.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "chains",
+      "volume"
+    ],
+    "params": false
+  },
+  {
+    "name": "DEX Top Fees",
+    "path": "/dex/top/fees",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 10 DEXs by 24h fees.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "top",
+      "fees"
+    ],
+    "params": false
+  },
+  {
+    "name": "DEX Fees Chains",
+    "path": "/dex/fees/{protocol}/chains",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Fee breakdown by chain for one protocol.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "fees",
+      "chains"
+    ],
+    "params": true
+  },
+  {
+    "name": "DEX Pair Transactions",
+    "path": "/dex/pair/{chain}/{pair}/txns",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Transactions + volume for one DEX pair.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "pair",
+      "txns"
+    ],
+    "params": true
+  },
+  {
+    "name": "DEX Pairs Token",
+    "path": "/dex/pairs/{token}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 10 DEX pairs for one token, by liquidity.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "pairs",
+      "token"
+    ],
+    "params": true
+  },
+  {
+    "name": "DEX Pair Chain",
+    "path": "/dex/pair/{token}/{chain}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Best DEX pair for one token on one chain, by liquidity.",
+    "group": "DEX",
+    "tags": [
+      "dex",
+      "pair",
+      "chain"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet AERO Balance",
+    "path": "/wallets/{address}/aero-balance",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "AERO balance of a Base wallet.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "aero",
+      "balance"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet Balance",
+    "path": "/wallets/{address}/balance",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "ETH balance of a Base wallet.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "balance",
+      "base"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet Code",
+    "path": "/wallets/{address}/code",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Bytecode size and hash for a Base address.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "code",
+      "base"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet ENS",
+    "path": "/wallets/{address}/ens",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Reverse ENS name for a Base wallet address.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "ens",
+      "name"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet ETH Value",
+    "path": "/wallets/{address}/eth-value",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "USD value of a Base wallet's ETH balance.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "eth",
+      "usd"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet Is Contract",
+    "path": "/wallets/{address}/is-contract",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Whether a Base address is a smart contract.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "contract",
+      "base"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet Nonce",
+    "path": "/wallets/{address}/nonce",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Transaction count (nonce) of a Base wallet.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "nonce",
+      "base"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet USDC Balance",
+    "path": "/wallets/{address}/usdc-balance",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "USDC balance of a Base wallet.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "usdc",
+      "balance"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet WETH Balance",
+    "path": "/wallets/{address}/weth-balance",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "WETH balance of a Base wallet.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "weth",
+      "balance"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet Analyzer",
+    "path": "/defi/wallet-analyzer/{address}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Analyze wallet activity on Base.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "base",
+      "analytics"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet Token Count",
+    "path": "/wallets/{address}/token-count",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "How many of the top Base tokens a wallet holds.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "tokens",
+      "count"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet Portfolio",
+    "path": "/wallets/{address}/portfolio",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "USD portfolio value of a Base wallet (ETH + top tokens).",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "portfolio",
+      "usd"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet Tokens",
+    "path": "/wallets/{address}/tokens",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "Balances of the top Base tokens for a wallet.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "tokens",
+      "portfolio"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet Approvals",
+    "path": "/wallets/{address}/approvals",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Token allowances a wallet granted to Permit2, routers, Aave.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "approvals",
+      "allowance"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet Approvals Token",
+    "path": "/wallets/{address}/approvals/{token}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Allowances one wallet granted for one token.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "approvals",
+      "token"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet Token Value",
+    "path": "/wallets/{address}/token/{token}/value",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "One wallet's balance of one token + USD value.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "token",
+      "value"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet cbETH Balance",
+    "path": "/wallets/{address}/cbeth-balance",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Wallet cbETH balance.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "cbeth",
+      "balance"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet DAI Balance",
+    "path": "/wallets/{address}/dai-balance",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Wallet DAI balance.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "dai",
+      "balance"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet USDbC Balance",
+    "path": "/wallets/{address}/usdbc-balance",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Wallet USDbC balance.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "usdbc",
+      "balance"
+    ],
+    "params": true
+  },
+  {
+    "name": "Wallet HIGHER Balance",
+    "path": "/wallets/{address}/higher-balance",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Wallet HIGHER balance.",
+    "group": "Wallets",
+    "tags": [
+      "wallet",
+      "higher",
+      "balance"
+    ],
+    "params": true
+  },
+  {
+    "name": "DeFi TVL",
+    "path": "/defi/tvl",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Total value locked on Base.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "tvl",
+      "base"
+    ],
+    "params": false
+  },
+  {
+    "name": "Gas Tracker",
+    "path": "/defi/gas-tracker",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Current Base gas prices (slow/average/fast).",
+    "group": "DeFi",
+    "tags": [
+      "gas",
+      "base",
+      "l2",
+      "pricing"
+    ],
+    "params": false
+  },
+  {
+    "name": "DeFi Aave Reserves",
+    "path": "/defi/aave/reserves",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Aave V3 reserve assets on Base.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "aave",
+      "lending"
+    ],
+    "params": false
+  },
+  {
+    "name": "DeFi Protocols",
+    "path": "/defi/protocols",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top protocols by TVL.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "protocols",
+      "tvl"
+    ],
+    "params": false
+  },
+  {
+    "name": "DeFi Protocols Base",
+    "path": "/defi/protocols/base",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top protocols on Base by TVL.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "protocols",
+      "base"
+    ],
+    "params": false
+  },
+  {
+    "name": "DeFi Stablecoins",
+    "path": "/defi/stablecoins",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Largest stablecoins by circulating supply.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "stablecoins"
+    ],
+    "params": false
+  },
+  {
+    "name": "DeFi TVL Protocol",
+    "path": "/defi/tvl/{protocol}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Total value locked for one protocol.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "tvl",
+      "protocol"
+    ],
+    "params": true
+  },
+  {
+    "name": "DeFi Yields Base",
+    "path": "/defi/yields/base",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Highest-APY yield pools on Base.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "yields",
+      "base"
+    ],
+    "params": false
+  },
+  {
+    "name": "DeFi Yields Pool",
+    "path": "/defi/yields/pool/{pool}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Yield details for one pool by id.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "yields",
+      "pool"
+    ],
+    "params": true
+  },
+  {
+    "name": "DeFi Yields Stable",
+    "path": "/defi/yields/stable",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Highest-APY stablecoin yield pools.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "yields",
+      "stablecoin"
+    ],
+    "params": false
+  },
+  {
+    "name": "DeFi Yields Top",
+    "path": "/defi/yields/top",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Highest-APY yield pools across chains.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "yields",
+      "apy"
+    ],
+    "params": false
+  },
+  {
+    "name": "Token Price",
+    "path": "/defi/token-price/{token_address}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Get token price via DEX liquidity pool analysis.",
+    "group": "DeFi",
+    "tags": [
+      "token",
+      "base",
+      "defi"
+    ],
+    "params": true
+  },
+  {
+    "name": "Token Security",
+    "path": "/defi/token-security/{token_address}",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "Quick token security check on Base.",
+    "group": "DeFi",
+    "tags": [
+      "token",
+      "security",
+      "base"
+    ],
+    "params": true
+  },
+  {
+    "name": "Chain Gas Base Fee",
+    "path": "/chain/gas/base-fee",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Current base fee + predicted next-block base fee.",
+    "group": "DeFi",
+    "tags": [
+      "gas",
+      "base-fee",
+      "eip1559"
+    ],
+    "params": false
+  },
+  {
+    "name": "Chain Gas Fee History",
+    "path": "/chain/gas/fee-history/{blocks}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Fee history for the last N blocks (1-20).",
+    "group": "DeFi",
+    "tags": [
+      "gas",
+      "fee-history"
+    ],
+    "params": true
+  },
+  {
+    "name": "Chain Gas Transfer Cost",
+    "path": "/chain/gas/transfer-cost",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Cost of a plain 21,000-gas ETH transfer on Base.",
+    "group": "DeFi",
+    "tags": [
+      "gas",
+      "transfer",
+      "cost"
+    ],
+    "params": false
+  },
+  {
+    "name": "Chain Gas Transfer Cost USD",
+    "path": "/chain/gas/transfer-cost-usd",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Cost of a plain ETH transfer on Base in USD.",
+    "group": "DeFi",
+    "tags": [
+      "gas",
+      "transfer",
+      "usd"
+    ],
+    "params": false
+  },
+  {
+    "name": "Chain Gas Max Fee",
+    "path": "/chain/gas/max-fee",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Current base fee + max priority fee.",
+    "group": "DeFi",
+    "tags": [
+      "gas",
+      "max-fee",
+      "priority"
+    ],
+    "params": false
+  },
+  {
+    "name": "DeFi Protocol",
+    "path": "/defi/protocol/{slug}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "One protocol's TVL detail by slug.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "protocol",
+      "tvl"
+    ],
+    "params": true
+  },
+  {
+    "name": "DeFi Chains",
+    "path": "/defi/chains",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "TVL by chain, top 20.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "chains",
+      "tvl"
+    ],
+    "params": false
+  },
+  {
+    "name": "DeFi Chain",
+    "path": "/defi/chains/{chain}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "TVL for one chain.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "chain",
+      "tvl"
+    ],
+    "params": true
+  },
+  {
+    "name": "DeFi Chain History",
+    "path": "/defi/chains/{chain}/history",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "TVL history for one chain: first, latest, 30-day change.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "chain",
+      "history"
+    ],
+    "params": true
+  },
+  {
+    "name": "DeFi Fees Overview",
+    "path": "/defi/fees/overview",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 10 protocols by 24h fees (all chains).",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "fees",
+      "overview"
+    ],
+    "params": false
+  },
+  {
+    "name": "DeFi Yields Chart",
+    "path": "/defi/yields/chart/{pool}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "TVL/APY history for one yield pool (last 30 points).",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "yields",
+      "chart"
+    ],
+    "params": true
+  },
+  {
+    "name": "DeFi Yields IL",
+    "path": "/defi/yields/il/{pool}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Impermanent-loss risk + APY for one yield pool.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "yields",
+      "il"
+    ],
+    "params": true
+  },
+  {
+    "name": "DeFi Yields Project",
+    "path": "/defi/yields/project/{project}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 10 yield pools for one project, by APY.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "yields",
+      "project"
+    ],
+    "params": true
+  },
+  {
+    "name": "DeFi Yields Token",
+    "path": "/defi/yields/token/{symbol}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 10 yield pools for one token symbol, by APY.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "yields",
+      "token"
+    ],
+    "params": true
+  },
+  {
+    "name": "DeFi Yields Stable Chain",
+    "path": "/defi/yields/stable/{chain}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 10 stablecoin yield pools on one chain, by APY.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "yields",
+      "stablecoin"
+    ],
+    "params": true
+  },
+  {
+    "name": "DeFi DEX Volume 7d",
+    "path": "/defi/dex/volume/7d",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Total DEX volume, last 7 days (all chains).",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "dex",
+      "volume"
+    ],
+    "params": false
+  },
+  {
+    "name": "DeFi DEX Volume Base 7d",
+    "path": "/defi/dex/volume/base/7d",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Total DEX volume on Base, last 7 days.",
+    "group": "DeFi",
+    "tags": [
+      "defi",
+      "dex",
+      "volume",
+      "base"
+    ],
+    "params": false
+  },
+  {
+    "name": "Lending Aave Markets",
+    "path": "/lending/aave/markets",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "All Aave V3 markets on Base with on-chain supply/borrow APY.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "aave",
+      "markets"
+    ],
+    "params": false
+  },
+  {
+    "name": "Lending Aave Market",
+    "path": "/lending/aave/market/{asset}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Aave V3 market for one asset: on-chain rates + aToken/debt tokens.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "aave",
+      "market"
+    ],
+    "params": true
+  },
+  {
+    "name": "Lending Aave User",
+    "path": "/lending/aave/user/{wallet}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Aave V3 account data for one wallet: collateral, debt, health factor.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "aave",
+      "account"
+    ],
+    "params": true
+  },
+  {
+    "name": "Lending Aave TVL",
+    "path": "/lending/aave/tvl",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Aave V3 TVL on Base.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "aave",
+      "tvl"
+    ],
+    "params": false
+  },
+  {
+    "name": "Lending Compound Markets",
+    "path": "/lending/compound/markets",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Compound V3 yield pools on Base, top 10 by TVL.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "compound",
+      "markets"
+    ],
+    "params": false
+  },
+  {
+    "name": "Lending Compound USDC",
+    "path": "/lending/compound/usdc",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Compound V3 Comet USDC market on Base: utilization, totals, APY.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "compound",
+      "usdc"
+    ],
+    "params": false
+  },
+  {
+    "name": "Lending Compound User",
+    "path": "/lending/compound/user/{wallet}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Compound V3 Comet USDC position for one wallet: supplied/borrowed.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "compound",
+      "account"
+    ],
+    "params": true
+  },
+  {
+    "name": "Lending Morpho Pools",
+    "path": "/lending/morpho/pools",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Morpho Blue yield pools on Base, top 10 by TVL.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "morpho",
+      "pools"
+    ],
+    "params": false
+  },
+  {
+    "name": "Lending Morpho Stable",
+    "path": "/lending/morpho/stable",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Highest-APY Morpho Blue stablecoin pools on Base.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "morpho",
+      "stablecoin"
+    ],
+    "params": false
+  },
+  {
+    "name": "Lending Rates",
+    "path": "/lending/rates/{asset}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Lending rates for one asset: Aave on-chain + yield pools.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "rates",
+      "aave"
+    ],
+    "params": true
+  },
+  {
+    "name": "Lending Top APY",
+    "path": "/lending/top-apy",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 10 lending APY pools on Base.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "apy",
+      "top"
+    ],
+    "params": false
+  },
+  {
+    "name": "Lending Stablecoin Rates",
+    "path": "/lending/stablecoin-rates",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Aave V3 supply/borrow APY for USDC, DAI and USDbC on Base.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "stablecoin",
+      "rates"
+    ],
+    "params": false
+  },
+  {
+    "name": "Lending USDC Rate",
+    "path": "/lending/usdc-rate",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Aave V3 USDC market rates on Base.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "aave",
+      "usdc"
+    ],
+    "params": false
+  },
+  {
+    "name": "Lending WETH Rate",
+    "path": "/lending/weth-rate",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Aave V3 WETH market rates on Base.",
+    "group": "Lending",
+    "tags": [
+      "lending",
+      "aave",
+      "weth"
+    ],
+    "params": false
+  },
+  {
+    "name": "Stablecoins Top",
+    "path": "/stablecoins/top",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 10 stablecoins by circulating supply.",
+    "group": "Stablecoins",
+    "tags": [
+      "stablecoins",
+      "top",
+      "supply"
+    ],
+    "params": false
+  },
+  {
+    "name": "Stablecoins Asset",
+    "path": "/stablecoins/{asset}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "One stablecoin by id, symbol, or gecko_id, with per-chain supply.",
+    "group": "Stablecoins",
+    "tags": [
+      "stablecoins",
+      "asset"
+    ],
+    "params": true
+  },
+  {
+    "name": "Stablecoins Chains",
+    "path": "/stablecoins/chains",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Stablecoin supply by chain, top 15.",
+    "group": "Stablecoins",
+    "tags": [
+      "stablecoins",
+      "chains"
+    ],
+    "params": false
+  },
+  {
+    "name": "Stablecoins Pegs",
+    "path": "/stablecoins/pegs",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Stablecoins furthest from their $1 peg right now.",
+    "group": "Stablecoins",
+    "tags": [
+      "stablecoins",
+      "peg",
+      "depeg"
+    ],
+    "params": false
+  },
+  {
+    "name": "Stablecoins Chain",
+    "path": "/stablecoins/chain/{chain}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 15 stablecoins by circulating supply on one chain.",
+    "group": "Stablecoins",
+    "tags": [
+      "stablecoins",
+      "chain"
+    ],
+    "params": true
+  },
+  {
+    "name": "Stablecoins Total",
+    "path": "/stablecoins/total",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Total circulating supply of all stablecoins.",
+    "group": "Stablecoins",
+    "tags": [
+      "stablecoins",
+      "total"
+    ],
+    "params": false
+  },
+  {
+    "name": "Oracles Feeds",
+    "path": "/oracles/feeds",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Chainlink price feeds on Base: ETH/USD, BTC/USD, USDC/USD.",
+    "group": "Oracles",
+    "tags": [
+      "oracles",
+      "chainlink",
+      "feeds"
+    ],
+    "params": false
+  },
+  {
+    "name": "Oracles Price",
+    "path": "/oracles/price/{symbol}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Chainlink price for one symbol (eth, btc, usdc).",
+    "group": "Oracles",
+    "tags": [
+      "oracles",
+      "chainlink",
+      "price"
+    ],
+    "params": true
+  },
+  {
+    "name": "Oracles ETH",
+    "path": "/oracles/eth",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Chainlink ETH/USD on Base.",
+    "group": "Oracles",
+    "tags": [
+      "oracles",
+      "chainlink",
+      "eth"
+    ],
+    "params": false
+  },
+  {
+    "name": "Oracles BTC",
+    "path": "/oracles/btc",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Chainlink BTC/USD on Base.",
+    "group": "Oracles",
+    "tags": [
+      "oracles",
+      "chainlink",
+      "btc"
+    ],
+    "params": false
+  },
+  {
+    "name": "Oracles USDC",
+    "path": "/oracles/usdc",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Chainlink USDC/USD on Base.",
+    "group": "Oracles",
+    "tags": [
+      "oracles",
+      "chainlink",
+      "usdc"
+    ],
+    "params": false
+  },
+  {
+    "name": "Oracles vs CoinGecko",
+    "path": "/oracles/vs-coingecko",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Chainlink ETH/USD vs CoinGecko ETH price (oracle deviation check).",
+    "group": "Oracles",
+    "tags": [
+      "oracles",
+      "chainlink",
+      "coingecko"
+    ],
+    "params": false
+  },
+  {
+    "name": "Governance Proposals",
+    "path": "/gov/proposals",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Latest 10 Snapshot proposals across all DAOs.",
+    "group": "Governance",
+    "tags": [
+      "governance",
+      "snapshot",
+      "proposals"
+    ],
+    "params": false
+  },
+  {
+    "name": "Governance Space Proposals",
+    "path": "/gov/space/{space}/proposals",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Latest 10 Snapshot proposals for one space.",
+    "group": "Governance",
+    "tags": [
+      "governance",
+      "snapshot",
+      "space"
+    ],
+    "params": true
+  },
+  {
+    "name": "Governance Proposal",
+    "path": "/gov/proposal/{proposal_id}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "One Snapshot proposal by id, with scores.",
+    "group": "Governance",
+    "tags": [
+      "governance",
+      "snapshot",
+      "proposal"
+    ],
+    "params": true
+  },
+  {
+    "name": "Governance Votes",
+    "path": "/gov/proposal/{proposal_id}/votes",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 20 votes on one Snapshot proposal, by voting power.",
+    "group": "Governance",
+    "tags": [
+      "governance",
+      "snapshot",
+      "votes"
+    ],
+    "params": true
+  },
+  {
+    "name": "Governance Space",
+    "path": "/gov/space/{space}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "One Snapshot space: name, about, proposal/follower counts.",
+    "group": "Governance",
+    "tags": [
+      "governance",
+      "snapshot",
+      "space"
+    ],
+    "params": true
+  },
+  {
+    "name": "NFT Balance",
+    "path": "/nfts/{collection}/balance/{wallet}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "How many NFTs of a collection a wallet holds.",
+    "group": "NFTs",
+    "tags": [
+      "nft",
+      "balance",
+      "wallet"
+    ],
+    "params": true
+  },
+  {
+    "name": "NFT Exists",
+    "path": "/nfts/{collection}/exists/{tokenId}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Whether an NFT token id exists.",
+    "group": "NFTs",
+    "tags": [
+      "nft",
+      "exists",
+      "erc721"
+    ],
+    "params": true
+  },
+  {
+    "name": "NFT Owner",
+    "path": "/nfts/{collection}/owner/{tokenId}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Owner of one NFT by token id.",
+    "group": "NFTs",
+    "tags": [
+      "nft",
+      "owner",
+      "erc721"
+    ],
+    "params": true
+  },
+  {
+    "name": "NFT Supply",
+    "path": "/nfts/{collection}/supply",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Total supply of an enumerable NFT collection.",
+    "group": "NFTs",
+    "tags": [
+      "nft",
+      "supply",
+      "erc721"
+    ],
+    "params": true
+  },
+  {
+    "name": "NFT Info",
+    "path": "/nfts/{collection}/info",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "ERC721 collection name and symbol.",
+    "group": "NFTs",
+    "tags": [
+      "nft",
+      "collection",
+      "erc721"
+    ],
+    "params": true
+  },
+  {
+    "name": "NFT Interfaces",
+    "path": "/nfts/{collection}/interfaces",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Which token standards an NFT contract supports (ERC721/1155/Enumerable).",
+    "group": "NFTs",
+    "tags": [
+      "nft",
+      "erc165",
+      "standards"
+    ],
+    "params": true
+  },
+  {
+    "name": "NFT Token",
+    "path": "/nfts/{collection}/token/{tokenId}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "NFT tokenURI plus fetched metadata.",
+    "group": "NFTs",
+    "tags": [
+      "nft",
+      "metadata",
+      "tokenuri"
+    ],
+    "params": true
+  },
+  {
+    "name": "NFT Token URI",
+    "path": "/nfts/{collection}/token/{token_id}/uri",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Raw tokenURI for one NFT token.",
+    "group": "NFTs",
+    "tags": [
+      "nft",
+      "tokenuri"
+    ],
+    "params": true
+  },
+  {
+    "name": "NFT Token Image",
+    "path": "/nfts/{collection}/token/{token_id}/image",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Image URL from one NFT token's metadata.",
+    "group": "NFTs",
+    "tags": [
+      "nft",
+      "image",
+      "metadata"
+    ],
+    "params": true
+  },
+  {
+    "name": "NFT Token Attributes",
+    "path": "/nfts/{collection}/token/{token_id}/attributes",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Traits/attributes from one NFT token's metadata.",
+    "group": "NFTs",
+    "tags": [
+      "nft",
+      "traits",
+      "metadata"
+    ],
+    "params": true
+  },
+  {
+    "name": "NFT1155 Balance",
+    "path": "/nfts1155/{collection}/balance/{wallet}/{token_id}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "ERC1155 balance of one wallet for one token id.",
+    "group": "NFTs",
+    "tags": [
+      "nft",
+      "erc1155",
+      "balance"
+    ],
+    "params": true
+  },
+  {
+    "name": "NFT1155 URI",
+    "path": "/nfts1155/{collection}/uri/{token_id}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "ERC1155 metadata URI for one token id.",
+    "group": "NFTs",
+    "tags": [
+      "nft",
+      "erc1155",
+      "uri"
+    ],
+    "params": true
+  },
+  {
+    "name": "NFT1155 Supply",
+    "path": "/nfts1155/{collection}/supply/{token_id}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "ERC1155 total supply for one token id (if the contract tracks it).",
+    "group": "NFTs",
+    "tags": [
+      "nft",
+      "erc1155",
+      "supply"
+    ],
+    "params": true
+  },
+  {
+    "name": "ENS Avatar",
+    "path": "/ens/avatar/{name}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Avatar URL for an ENS name.",
+    "group": "ENS",
+    "tags": [
+      "ens",
+      "avatar"
+    ],
+    "params": true
+  },
+  {
+    "name": "ENS Profile",
+    "path": "/ens/profile/{name}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Full public profile for an ENS name.",
+    "group": "ENS",
+    "tags": [
+      "ens",
+      "profile"
+    ],
+    "params": true
+  },
+  {
+    "name": "ENS Resolve",
+    "path": "/ens/resolve/{name}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Resolve an ENS name to its address.",
+    "group": "ENS",
+    "tags": [
+      "ens",
+      "resolve"
+    ],
+    "params": true
+  },
+  {
+    "name": "ENS Reverse",
+    "path": "/ens/reverse/{address}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Reverse-resolve a wallet address to its ENS name.",
+    "group": "ENS",
+    "tags": [
+      "ens",
+      "reverse"
+    ],
+    "params": true
+  },
+  {
+    "name": "ENS Records",
+    "path": "/ens/{name}/records",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "ENS text records / socials for one name.",
+    "group": "ENS",
+    "tags": [
+      "ens",
+      "records",
+      "socials"
+    ],
+    "params": true
+  },
+  {
+    "name": "ENS Content",
+    "path": "/ens/{name}/content",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "ENS content hash + avatar for one name.",
+    "group": "ENS",
+    "tags": [
+      "ens",
+      "content",
+      "avatar"
+    ],
+    "params": true
+  },
+  {
+    "name": "Memecoins New Pairs",
+    "path": "/memes/new-pairs",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Newest Base token profiles on Dexscreener.",
+    "group": "Memecoins",
+    "tags": [
+      "memes",
+      "new",
+      "pairs"
+    ],
+    "params": false
+  },
+  {
+    "name": "Memecoins Trending",
+    "path": "/memes/trending",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "Top 15 Base pairs by 24h volume across the main Base tokens.",
+    "group": "Memecoins",
+    "tags": [
+      "memes",
+      "trending",
+      "volume"
+    ],
+    "params": false
+  },
+  {
+    "name": "Memecoins Boosted",
+    "path": "/memes/boosted",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Latest boosted Base tokens on Dexscreener.",
+    "group": "Memecoins",
+    "tags": [
+      "memes",
+      "boosted"
+    ],
+    "params": false
+  },
+  {
+    "name": "Memecoins Price Change",
+    "path": "/memes/{token}/price-change",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Price changes (5m/1h/6h/24h) for one token's best pair.",
+    "group": "Memecoins",
+    "tags": [
+      "memes",
+      "price-change"
+    ],
+    "params": true
+  },
+  {
+    "name": "Memecoins Holders",
+    "path": "/memes/{token}/holders",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Holder count + top holders for one token.",
+    "group": "Memecoins",
+    "tags": [
+      "memes",
+      "holders"
+    ],
+    "params": true
+  },
+  {
+    "name": "Prediction Markets",
+    "path": "/predict/markets",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 15 active Polymarket markets by liquidity.",
+    "group": "Prediction",
+    "tags": [
+      "prediction",
+      "polymarket",
+      "markets"
+    ],
+    "params": false
+  },
+  {
+    "name": "Prediction Trending",
+    "path": "/predict/trending",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 15 active Polymarket markets by 24h volume.",
+    "group": "Prediction",
+    "tags": [
+      "prediction",
+      "polymarket",
+      "trending"
+    ],
+    "params": false
+  },
+  {
+    "name": "Prediction Search",
+    "path": "/predict/search/{query}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Search active Polymarket markets by keyword.",
+    "group": "Prediction",
+    "tags": [
+      "prediction",
+      "polymarket",
+      "search"
+    ],
+    "params": true
+  },
+  {
+    "name": "Prediction Events",
+    "path": "/predict/events",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Latest 20 active Polymarket events.",
+    "group": "Prediction",
+    "tags": [
+      "prediction",
+      "polymarket",
+      "events"
+    ],
+    "params": false
+  },
+  {
+    "name": "Prediction Market",
+    "path": "/predict/market/{slug}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "One Polymarket market by slug, with outcomes and prices.",
+    "group": "Prediction",
+    "tags": [
+      "prediction",
+      "polymarket",
+      "market"
+    ],
+    "params": true
+  },
+  {
+    "name": "Prediction Markets Closing",
+    "path": "/predict/markets/closing",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Active Polymarket markets ending soonest (next 15 by end date).",
+    "group": "Prediction",
+    "tags": [
+      "prediction",
+      "polymarket",
+      "closing"
+    ],
+    "params": false
+  },
+  {
+    "name": "Validate Address",
+    "path": "/utils/address/validate/{address}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Validate an Ethereum address and return its checksum form.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "address",
+      "validate"
+    ],
+    "params": true
+  },
+  {
+    "name": "Convert Ether to Wei",
+    "path": "/utils/convert/ether-wei/{amount}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Convert ether to wei.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "convert",
+      "ether"
+    ],
+    "params": true
+  },
+  {
+    "name": "Convert Wei",
+    "path": "/utils/convert/wei/{amount}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Convert wei to ether and gwei.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "convert",
+      "wei"
+    ],
+    "params": true
+  },
+  {
+    "name": "Keccak-256 Hash",
+    "path": "/utils/address/keccak/{text}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Keccak-256 hash of text.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "hash",
+      "keccak"
+    ],
+    "params": true
+  },
+  {
+    "name": "Coin Price",
+    "path": "/utils/coin-price/{coin}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Live USD price for a coin by CoinGecko id.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "coin",
+      "price"
+    ],
+    "params": true
+  },
+  {
+    "name": "Convert ETH to USD",
+    "path": "/utils/convert/eth-usd/{amount}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Convert an ETH amount to USD at the live price.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "convert",
+      "eth"
+    ],
+    "params": true
+  },
+  {
+    "name": "Convert USD to ETH",
+    "path": "/utils/convert/usd-eth/{amount}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Convert a USD amount to ETH at the live price.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "convert",
+      "usd"
+    ],
+    "params": true
+  },
+  {
+    "name": "ETH Price in USD",
+    "path": "/utils/eth-usd",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Live ETH price in USD.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "eth",
+      "price"
+    ],
+    "params": false
+  },
+  {
+    "name": "Fear & Greed Index",
+    "path": "/utils/fear-greed",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Crypto Fear & Greed Index.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "fear-greed",
+      "sentiment"
+    ],
+    "params": false
+  },
+  {
+    "name": "Gas Cost Calculator",
+    "path": "/utils/gas-cost/{gwei}/{gas}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Cost of a transaction in ETH and USD at the live ETH price.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "gas",
+      "cost"
+    ],
+    "params": true
+  },
+  {
+    "name": "Global Market Stats",
+    "path": "/utils/market/global",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Global crypto market stats from CoinGecko.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "market",
+      "global"
+    ],
+    "params": false
+  },
+  {
+    "name": "Top 10 by Market Cap",
+    "path": "/utils/market/top",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Top 10 cryptocurrencies by market cap.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "market",
+      "top"
+    ],
+    "params": false
+  },
+  {
+    "name": "Trending Coins",
+    "path": "/utils/market/trending",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Trending coins on CoinGecko.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "market",
+      "trending"
+    ],
+    "params": false
+  },
+  {
+    "name": "Coin Detail",
+    "path": "/utils/coin/{coin}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Detail for a coin by CoinGecko id.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "coin",
+      "detail"
+    ],
+    "params": true
+  },
+  {
+    "name": "Coin Price History",
+    "path": "/utils/coin/{coin}/history/{days}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Price history for one CoinGecko coin (1-365 days).",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "coin",
+      "history"
+    ],
+    "params": true
+  },
+  {
+    "name": "Convert USDC to ETH",
+    "path": "/utils/convert/usdc-eth/{amount}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Convert a USDC amount to ETH at the current price.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "convert",
+      "usdc",
+      "eth"
+    ],
+    "params": true
+  },
+  {
+    "name": "Fear & Greed History",
+    "path": "/utils/market/fear-greed/history",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Fear & Greed index, last 7 days.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "fear-greed",
+      "history"
+    ],
+    "params": false
+  },
+  {
+    "name": "Coin All-Time High",
+    "path": "/utils/coin/{coin}/ath",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "All-time high/low for one CoinGecko coin (USD).",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "coin",
+      "ath"
+    ],
+    "params": true
+  },
+  {
+    "name": "Convert Gwei to ETH",
+    "path": "/utils/convert/gwei-eth/{amount}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Convert gwei to ETH.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "convert",
+      "gwei",
+      "eth"
+    ],
+    "params": true
+  },
+  {
+    "name": "Coin Price Change",
+    "path": "/utils/coin/{coin}/change",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Price change (24h/7d/30d/1y) for one CoinGecko coin.",
+    "group": "Utilities",
+    "tags": [
+      "utils",
+      "coin",
+      "change"
+    ],
+    "params": true
+  },
+  {
+    "name": "Service Health",
+    "path": "/health",
+    "price": "0",
+    "priceNum": 0.0,
+    "desc": "Liveness probe \u2014 free, no payment required.",
+    "group": "Service",
+    "tags": [
+      "status",
+      "health"
+    ],
+    "params": false
+  },
+  {
+    "name": "MCP Status",
+    "path": "/mcp/status",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "MCP server status.",
+    "group": "Service",
+    "tags": [
+      "status",
+      "mcp"
+    ],
+    "params": false
+  },
+  {
+    "name": "MCP Tools",
+    "path": "/mcp/tools",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "MCP tools list.",
+    "group": "Service",
+    "tags": [
+      "tools",
+      "mcp"
+    ],
+    "params": false
+  },
+  {
+    "name": "Premium Token Deep Dive",
+    "path": "/premium/token-deep-dive/{token_address}",
+    "price": "0.25",
+    "priceNum": 0.25,
+    "desc": "Full deep-dive report on a Base token: metadata, supply, price action, liquidity, volume, 24h buy/sell flow and risk flags in one call.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "token",
+      "report"
+    ],
+    "params": true
+  },
+  {
+    "name": "Premium Wallet Intelligence",
+    "path": "/premium/wallet-intelligence/{address}",
+    "price": "0.25",
+    "priceNum": 0.25,
+    "desc": "Full intelligence report on a Base wallet: USD portfolio, transaction count, contract status and ENS identity in one call.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "wallet",
+      "report"
+    ],
+    "params": true
+  },
+  {
+    "name": "Premium Wallet Token Audit",
+    "path": "/premium/wallet-token-audit/{address}",
+    "price": "0.20",
+    "priceNum": 0.2,
+    "desc": "Audit a Base wallet's holdings: every curated token position with live liquidity and risk flags.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "wallet",
+      "audit"
+    ],
+    "params": true
+  },
+  {
+    "name": "Premium New Token Radar",
+    "path": "/premium/new-token-radar",
+    "price": "0.20",
+    "priceNum": 0.2,
+    "desc": "Radar of the newest pools on Base: token, pair age, liquidity, volume and price change for the freshest launches.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "token",
+      "radar"
+    ],
+    "params": false
+  },
+  {
+    "name": "Premium Token Flow",
+    "path": "/premium/token-flow/{token_address}",
+    "price": "0.15",
+    "priceNum": 0.15,
+    "desc": "Order-flow report for a Base token: buys vs sells and volume across every pair and timeframe, with buy-pressure percentages.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "token",
+      "flow"
+    ],
+    "params": true
+  },
+  {
+    "name": "Premium Pair Analysis",
+    "path": "/premium/pair-analysis/{pair}",
+    "price": "0.15",
+    "priceNum": 0.15,
+    "desc": "Deep analysis of one Base DEX pair: price action, liquidity, volume, buy/sell counts and pair age.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "pair",
+      "dex"
+    ],
+    "params": true
+  },
+  {
+    "name": "Premium Base Yields",
+    "path": "/premium/base-yields",
+    "price": "0.15",
+    "priceNum": 0.15,
+    "desc": "Top yield opportunities on Base right now: pools with at least $100k TVL ranked by APY.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "yields",
+      "defi"
+    ],
+    "params": false
+  },
+  {
+    "name": "Premium Market Snapshot",
+    "path": "/premium/market-snapshot",
+    "price": "0.10",
+    "priceNum": 0.1,
+    "desc": "One-call market snapshot: ETH price, Base gas, Base TVL, Fear & Greed and trending tokens.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "market",
+      "snapshot"
+    ],
+    "params": false
+  },
+  {
+    "name": "Premium Token Compare",
+    "path": "/premium/token-compare/{token_a}/{token_b}",
+    "price": "0.10",
+    "priceNum": 0.1,
+    "desc": "Head-to-head comparison of two Base tokens: price, market cap, liquidity and volume, with ratios.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "token",
+      "compare"
+    ],
+    "params": true
+  },
+  {
+    "name": "Premium Liquidity Map",
+    "path": "/premium/liquidity-map/{token_address}",
+    "price": "0.10",
+    "priceNum": 0.1,
+    "desc": "Liquidity map for a Base token: every DEX pair ranked by liquidity with its share of the total.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "token",
+      "liquidity"
+    ],
+    "params": true
+  }
 ];
 
 var GROUP_INFO = {
