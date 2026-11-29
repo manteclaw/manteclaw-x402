@@ -386,6 +386,7 @@ curl https://manteclaw-x402.fly.dev/health
           <option value="free">Free only</option>
           <option value="0.01">$0.01</option>
           <option value="0.02">$0.02</option>
+          <option value="premium">Premium ($0.10–$0.25)</option>
         </select>
         <select id="sortBy" aria-label="Sort endpoints">
           <option value="group">Sort: by category</option>
@@ -3491,7 +3492,8 @@ function setGroup(g){
 function matches(e){
   if (state.group !== "All" && e.group !== state.group) return false;
   if (state.price === "free" && e.priceNum !== 0) return false;
-  if (state.price !== "all" && state.price !== "free"){
+  if (state.price === "premium" && e.priceNum <= 0.02) return false;
+  if (state.price !== "all" && state.price !== "free" && state.price !== "premium"){
     var p = parseFloat(state.price);
     if (e.priceNum !== p) return false;
   }
