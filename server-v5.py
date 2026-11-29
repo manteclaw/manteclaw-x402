@@ -1,6 +1,8 @@
 # Manteclaw x402 service — v5.0 (FastAPI + x402 2.9.0, Base)
 #
-# 200 endpoints total: 199 paid (USDC on Base via x402) + free /health.
+# 210 endpoints total: 209 paid (USDC on Base via x402) + free /health.
+# Premium tier (Nov 28, 2026): 10 composite-report endpoints under
+# /premium/ priced $0.10-$0.25, aggregating several sources per call.
 # The 100 v4 endpoints keep their exact paths, prices and behaviour.
 # v5 adds 100 new paid endpoints (lending, stablecoins, oracles,
 # governance, gas, NFTs, DeFi, DEX, wallets, memecoins, prediction
@@ -18,6 +20,7 @@
 #   - CoinGecko public API (no key): coin prices, global stats, trending.
 #   - ENSIdeas / ensdata.net public APIs: ENS resolve / reverse.
 #   - Alternative.me public API: Fear & Greed index.
+#   - GeckoTerminal public API: newest Base pools (premium radar).
 # Blockscout is NOT used: its API is behind a Cloudflare challenge from
 # this environment, so endpoints depending on it could not be verified.
 #
@@ -569,7 +572,7 @@ async def token_security(token_address: str):
           "MCP server status. $0.01 USDC per call.",
           "status", ["status", "mcp"], "mcp-status")
 async def mcp_status():
-    return {"status": "online", "version": "5.0", "endpoints": 200, "network": "base", "x402_version": "2.9.0"}
+    return {"status": "online", "version": "5.0", "endpoints": len(REGISTRY) + 1, "network": "base", "x402_version": "2.9.0"}
 
 
 @endpoint("/mcp/tools", "$0.01",
@@ -4256,6 +4259,390 @@ endpoint("/ens/{name}/records", "$0.01", "ENS text records / socials for one nam
 endpoint("/ens/{name}/content", "$0.01", "ENS content hash + avatar for one name. $0.01 USDC per call.", "naming", ["ens", "content", "avatar"], "ens-content")(ens_content)
 
 
+# ===== PREMIUM / HIGH-END (10 composite-report endpoints, Nov 28, 2026) =====
+# Premium tier: each call aggregates several upstream sources
+# (Dexscreener, DeFiLlama, GeckoTerminal, on-chain) into one report,
+# priced above the $0.02
+# standard top tier.
+
+def _fnum(x):
+    """Best-effort float conversion; None when not numeric."""
+    try:
+        return float(x)
+    except Exception:
+        return None
+
+
+def _pair_full(p):
+    """A Dexscreener pair with the analytics fields the basic trim drops."""
+    out = _trim_pair(p)
+    out["price_change"] = p.get("priceChange")
+    out["txns"] = p.get("txns")
+    out["pair_created_at"] = p.get("pairCreatedAt")
+    return out
+
+
+async def _token_brief(token):
+    """Meta + best-pair market stats for one token."""
+    token = _checksum(token)
+    meta = _token_meta(token)
+    brief = {"token": token, "name": meta["name"], "symbol": meta["symbol"],
+             "decimals": meta["decimals"]}
+    pairs = await _dex_pairs_for_token(token)
+    if isinstance(pairs, dict):
+        brief["market"] = None
+        return brief
+    best = _best_pair(pairs)
+    brief["market"] = _pair_full(best) if best else None
+    return brief
+
+
+@endpoint("/premium/token-deep-dive/{token_address}", "$0.25",
+          "Full deep-dive report on a Base token: metadata, supply, price action, liquidity, volume, 24h buy/sell flow and risk flags in one call. $0.25 USDC per call.",
+          "premium", ["premium", "token", "report", "deep-dive", "base"], "premium-token-deep-dive")
+async def premium_token_deep_dive(token_address: str):
+    """Full deep-dive report on a Base token. $0.25 USDC per call."""
+    token = _checksum(token_address)
+    meta = _token_meta(token)
+    try:
+        supply_raw = _erc20_uint(token, SEL_TOTAL_SUPPLY)
+    except Exception:
+        supply_raw = None
+    dec = meta["decimals"]
+    supply = (supply_raw / (10 ** dec)) if (supply_raw is not None and dec is not None) else None
+
+    pairs = await _dex_pairs_for_token(token)
+    if isinstance(pairs, dict):
+        return {"token": token, "meta": meta, "total_supply": supply,
+                "error": pairs.get("error"), "network": "base"}
+    best = _best_pair(pairs)
+    total_liq = sum(_fnum((p.get("liquidity") or {}).get("usd")) or 0 for p in pairs)
+    total_vol = sum(_fnum((p.get("volume") or {}).get("h24")) or 0 for p in pairs)
+
+    buys24 = sells24 = 0
+    for p in pairs:
+        h24 = (p.get("txns") or {}).get("h24") or {}
+        buys24 += h24.get("buys") or 0
+        sells24 += h24.get("sells") or 0
+
+    import time as _time
+    age_days = None
+    if best and best.get("pairCreatedAt"):
+        age_days = round((_time.time() * 1000 - best["pairCreatedAt"]) / 86400000, 1)
+
+    flags = []
+    if total_liq < 10000:
+        flags.append("LOW_LIQUIDITY")
+    if age_days is not None and age_days < 7:
+        flags.append("VERY_NEW_PAIR")
+    if len(pairs) == 1:
+        flags.append("SINGLE_PAIR")
+
+    return {
+        "token": token,
+        "name": meta["name"], "symbol": meta["symbol"], "decimals": dec,
+        "total_supply": supply,
+        "flow_24h": {"buys": buys24, "sells": sells24,
+                     "buy_share_pct": round(buys24 / (buys24 + sells24) * 100, 2) if (buys24 + sells24) else None},
+        "best_pair": _pair_full(best) if best else None,
+        "pair_count": len(pairs),
+        "total_liquidity_usd": round(total_liq, 2),
+        "total_volume_24h_usd": round(total_vol, 2),
+        "oldest_pair_age_days": age_days,
+        "risk_flags": flags,
+        "network": "base",
+    }
+
+
+@endpoint("/premium/wallet-intelligence/{address}", "$0.25",
+          "Full intelligence report on a Base wallet: USD portfolio, transaction count, contract status and ENS identity in one call. $0.25 USDC per call.",
+          "premium", ["premium", "wallet", "report", "intelligence", "base"], "premium-wallet-intelligence")
+async def premium_wallet_intelligence(address: str):
+    """Full intelligence report on a Base wallet. $0.25 USDC per call."""
+    addr = _checksum(address)
+    portfolio = await wallet_portfolio(address)
+    ens = await wallet_ens(address)
+    return {
+        "address": addr,
+        "ens_name": ens.get("ens_name") if isinstance(ens, dict) else None,
+        "is_contract": len(w3.eth.get_code(addr)) > 0,
+        "tx_count": w3.eth.get_transaction_count(addr),
+        "eth_balance": float(Web3.from_wei(w3.eth.get_balance(addr), "ether")),
+        "total_value_usd": portfolio.get("total_value_usd"),
+        "eth_price_usd": portfolio.get("eth_price_usd"),
+        "holdings": portfolio.get("holdings"),
+        "network": "base",
+    }
+
+
+@endpoint("/premium/wallet-token-audit/{address}", "$0.20",
+          "Audit a Base wallet's holdings: every curated token position with live liquidity and risk flags. $0.20 USDC per call.",
+          "premium", ["premium", "wallet", "audit", "risk", "base"], "premium-wallet-token-audit")
+async def premium_wallet_token_audit(address: str):
+    """Audit a Base wallet's holdings with per-token risk flags. $0.20 USDC per call."""
+    portfolio = await wallet_portfolio(address)
+    holdings = portfolio.get("holdings") or []
+
+    async def _audit(h):
+        token = h.get("token")
+        row = dict(h)
+        if not token or token == "ETH" or not str(token).startswith("0x"):
+            row["liquidity_usd"] = None
+            row["risk_flags"] = []
+            return row
+        pairs = await _dex_pairs_for_token(token)
+        if isinstance(pairs, dict):
+            row["liquidity_usd"] = None
+            row["risk_flags"] = ["NO_DEX_PAIR"]
+            return row
+        best = _best_pair(pairs)
+        liq = _fnum((best.get("liquidity") or {}).get("usd")) if best else None
+        row["liquidity_usd"] = liq
+        flags = []
+        if liq is None or liq < 10000:
+            flags.append("LOW_LIQUIDITY")
+        row["risk_flags"] = flags
+        return row
+
+    audited = await asyncio.gather(*[_audit(h) for h in holdings])
+    flagged = [r["symbol"] for r in audited if r.get("risk_flags")]
+    return {
+        "address": portfolio.get("address"),
+        "total_value_usd": portfolio.get("total_value_usd"),
+        "holdings": audited,
+        "flagged_symbols": flagged,
+        "network": "base",
+    }
+
+
+@endpoint("/premium/new-token-radar", "$0.20",
+          "Radar of the newest pools on Base: token, pair age, liquidity, volume and price change for the freshest launches (GeckoTerminal). $0.20 USDC per call.",
+          "premium", ["premium", "token", "new", "radar", "base"], "premium-new-token-radar")
+async def premium_new_token_radar():
+    """Newest Base pools with age, liquidity and volume. $0.20 USDC per call."""
+    data = await _get_json(
+        "https://api.geckoterminal.com/api/v2/networks/base/new_pools",
+        params={"include": "base_token"})
+    if isinstance(data, dict) and "error" in data:
+        return data
+    rows = (data or {}).get("data") or []
+    included = {i.get("id"): i for i in ((data or {}).get("included") or [])}
+    import time as _time
+    import datetime as _dt
+    out = []
+    for r in rows[:12]:
+        a = r.get("attributes") or {}
+        rel = r.get("relationships") or {}
+        bt = ((rel.get("base_token") or {}).get("data") or {}).get("id") or ""
+        token_addr = bt.split("_")[-1] if bt else None
+        inc = included.get(bt) or {}
+        created = a.get("pool_created_at")
+        age_hours = None
+        if created:
+            try:
+                ts = _dt.datetime.fromisoformat(
+                    created.replace("Z", "+00:00")).timestamp()
+                age_hours = round((_time.time() - ts) / 3600, 2)
+            except Exception:
+                pass
+        vol = a.get("volume_usd") or {}
+        out.append({
+            "token": token_addr,
+            "symbol": (inc.get("attributes") or {}).get("symbol"),
+            "pair_name": a.get("name"),
+            "pair": a.get("address"),
+            "age_hours": age_hours,
+            "price_usd": _fnum(a.get("base_token_price_usd")),
+            "liquidity_usd": _fnum(a.get("reserve_in_usd")),
+            "volume_24h": _fnum(vol.get("h24")),
+            "fdv_usd": _fnum(a.get("fdv_usd")),
+            "price_change": a.get("price_change_percentage"),
+            "txns": a.get("transactions"),
+        })
+    return {"count": len(out), "tokens": out, "network": "base"}
+
+
+@endpoint("/premium/token-flow/{token_address}", "$0.15",
+          "Order-flow report for a Base token: buys vs sells and volume across every pair and timeframe, with buy-pressure percentages. $0.15 USDC per call.",
+          "premium", ["premium", "token", "flow", "order-flow", "base"], "premium-token-flow")
+async def premium_token_flow(token_address: str):
+    """Order-flow report for a Base token across all pairs. $0.15 USDC per call."""
+    token = _checksum(token_address)
+    pairs = await _dex_pairs_for_token(token)
+    if isinstance(pairs, dict):
+        return pairs
+    windows = ["m5", "h1", "h6", "h24"]
+    flow = {}
+    for w in windows:
+        buys = sells = 0
+        for p in pairs:
+            t = (p.get("txns") or {}).get(w) or {}
+            buys += t.get("buys") or 0
+            sells += t.get("sells") or 0
+        flow[w] = {"buys": buys, "sells": sells,
+                   "buy_share_pct": round(buys / (buys + sells) * 100, 2) if (buys + sells) else None}
+    volume = {}
+    for w in windows:
+        volume[w] = round(sum(_fnum((p.get("volume") or {}).get(w)) or 0 for p in pairs), 2)
+    return {"token": token, "pair_count": len(pairs), "flow": flow,
+            "volume_usd": volume, "network": "base"}
+
+
+@endpoint("/premium/pair-analysis/{pair}", "$0.15",
+          "Deep analysis of one Base DEX pair: price action, liquidity, volume, buy/sell counts and pair age. $0.15 USDC per call.",
+          "premium", ["premium", "pair", "dex", "analysis", "base"], "premium-pair-analysis")
+async def premium_pair_analysis(pair: str):
+    """Deep analysis of one Base DEX pair. $0.15 USDC per call."""
+    pair_addr = _checksum(pair)
+    data = await _get_json(f"{DEXSCREENER}/latest/dex/pairs/base/{pair_addr}")
+    if isinstance(data, dict) and "error" in data:
+        return data
+    p = None
+    if isinstance(data, dict):
+        p = data.get("pair") or ((data.get("pairs") or [None])[0])
+    if not p:
+        return {"error": "pair not found", "pair": pair_addr}
+    out = _pair_full(p)
+    import time as _time
+    if p.get("pairCreatedAt"):
+        out["age_days"] = round((_time.time() * 1000 - p["pairCreatedAt"]) / 86400000, 1)
+    txns = p.get("txns") or {}
+    h24 = txns.get("h24") or {}
+    buys, sells = h24.get("buys"), h24.get("sells")
+    if isinstance(buys, int) and isinstance(sells, int) and (buys + sells) > 0:
+        out["buy_share_pct_h24"] = round(buys / (buys + sells) * 100, 2)
+    out["network"] = "base"
+    return out
+
+
+_YIELDS_CACHE = {"ts": 0.0, "pools": None}
+
+
+async def _base_yield_pools():
+    import time as _time
+    now = _time.time()
+    if _YIELDS_CACHE["pools"] is not None and now - _YIELDS_CACHE["ts"] < 600:
+        return _YIELDS_CACHE["pools"]
+    data = await _get_json(f"{YIELDS}/pools")
+    pools = (data or {}).get("data") or []
+    base = [p for p in pools if p.get("chain") == "Base"]
+    if base:
+        _YIELDS_CACHE.update(ts=now, pools=base)
+    return base
+
+
+@endpoint("/premium/base-yields", "$0.15",
+          "Top yield opportunities on Base right now: pools with at least $100k TVL ranked by APY (DeFiLlama). $0.15 USDC per call.",
+          "premium", ["premium", "yields", "defi", "apy", "base"], "premium-base-yields")
+async def premium_base_yields():
+    """Top Base yield pools by APY with a TVL floor. $0.15 USDC per call."""
+    pools = await _base_yield_pools()
+    rows = []
+    for p in pools:
+        tvl = _fnum(p.get("tvlUsd")) or 0
+        apy = _fnum(p.get("apy"))
+        if tvl < 100000 or apy is None:
+            continue
+        rows.append({
+            "project": p.get("project"), "symbol": p.get("symbol"),
+            "apy": apy, "apy_base": p.get("apyBase"), "apy_reward": p.get("apyReward"),
+            "tvl_usd": tvl, "pool": p.get("pool"),
+        })
+    rows.sort(key=lambda r: r["apy"], reverse=True)
+    return {"count": len(rows[:15]), "min_tvl_usd": 100000,
+            "pools": rows[:15], "network": "base"}
+
+
+@endpoint("/premium/market-snapshot", "$0.10",
+          "One-call market snapshot: ETH price, Base gas, Base TVL, Fear & Greed and trending tokens. $0.10 USDC per call.",
+          "premium", ["premium", "market", "snapshot", "base"], "premium-market-snapshot")
+async def premium_market_snapshot():
+    """One-call Base market snapshot. $0.10 USDC per call."""
+    eth_price = await _eth_price_usd()
+    gas = await gas_tracker()
+    chains = await _get_json(f"{LLAMA}/v2/chains")
+    base_tvl = None
+    if isinstance(chains, list):
+        for c in chains:
+            if c.get("name") == "Base":
+                base_tvl = c.get("tvl")
+                break
+    fng = await _get_json(f"{FNG}/fng/", params={"limit": 1})
+    fng_now = None
+    if isinstance(fng, dict):
+        rows = fng.get("data") or []
+        if rows:
+            fng_now = {"value": rows[0].get("value"),
+                       "classification": rows[0].get("value_classification")}
+    trending = await token_trending()
+    trend_rows = []
+    if isinstance(trending, dict):
+        for t in (trending.get("tokens") or [])[:5]:
+            trend_rows.append({"token": t.get("tokenAddress"),
+                               "chain": t.get("chainId")})
+    import time as _time
+    return {
+        "eth_price_usd": eth_price,
+        "base_gas_gwei": {"slow": _fnum(gas.get("slow")), "average": _fnum(gas.get("average")),
+                          "fast": _fnum(gas.get("fast"))} if isinstance(gas, dict) else None,
+        "base_tvl_usd": base_tvl,
+        "fear_greed": fng_now,
+        "trending_tokens": trend_rows,
+        "timestamp": int(_time.time()),
+        "network": "base",
+    }
+
+
+@endpoint("/premium/token-compare/{token_a}/{token_b}", "$0.10",
+          "Head-to-head comparison of two Base tokens: price, market cap, liquidity and volume, with ratios. $0.10 USDC per call.",
+          "premium", ["premium", "token", "compare", "base"], "premium-token-compare")
+async def premium_token_compare(token_a: str, token_b: str):
+    """Head-to-head comparison of two Base tokens. $0.10 USDC per call."""
+    a, b = await asyncio.gather(_token_brief(token_a), _token_brief(token_b))
+
+    def _stat(brief, key):
+        m = brief.get("market") or {}
+        return _fnum(m.get(key))
+
+    ratios = {}
+    pa, pb = _stat(a, "price_usd"), _stat(b, "price_usd")
+    if pa and pb:
+        ratios["price_a_over_b"] = round(pa / pb, 6)
+    ma, mb = _stat(a, "market_cap"), _stat(b, "market_cap")
+    if ma and mb:
+        ratios["mcap_a_over_b"] = round(ma / mb, 4)
+    la, lb = _stat(a, "liquidity_usd"), _stat(b, "liquidity_usd")
+    if la and lb:
+        ratios["liquidity_a_over_b"] = round(la / lb, 4)
+    return {"a": a, "b": b, "ratios": ratios, "network": "base"}
+
+
+@endpoint("/premium/liquidity-map/{token_address}", "$0.10",
+          "Liquidity map for a Base token: every DEX pair ranked by liquidity with its share of the total. $0.10 USDC per call.",
+          "premium", ["premium", "token", "liquidity", "dex", "base"], "premium-liquidity-map")
+async def premium_liquidity_map(token_address: str):
+    """Liquidity map for a Base token across all pairs. $0.10 USDC per call."""
+    token = _checksum(token_address)
+    pairs = await _dex_pairs_for_token(token)
+    if isinstance(pairs, dict):
+        return pairs
+    total = sum(_fnum((p.get("liquidity") or {}).get("usd")) or 0 for p in pairs)
+    rows = []
+    for p in pairs:
+        liq = _fnum((p.get("liquidity") or {}).get("usd")) or 0
+        rows.append({
+            "dex": p.get("dexId"), "pair": p.get("pairAddress"),
+            "quote_token": (p.get("quoteToken") or {}).get("symbol"),
+            "liquidity_usd": liq,
+            "share_pct": round(liq / total * 100, 2) if total else None,
+            "volume_24h": (p.get("volume") or {}).get("h24"),
+        })
+    rows.sort(key=lambda r: r["liquidity_usd"], reverse=True)
+    return {"token": token, "pair_count": len(rows),
+            "total_liquidity_usd": round(total, 2), "pairs": rows[:20],
+            "network": "base"}
+
+
 # ===== APP CONSTRUCTION (routes + paywall built from the registry) =====
 
 # Static routes first, parameterized routes after. This matters twice:
@@ -4346,7 +4733,7 @@ _BAZAAR_EXAMPLES = {
 
 _BAZAAR_ADDRESS_PARAMS = {
     "address", "token_address", "wallet", "owner", "spender", "to",
-    "token", "collection", "pool", "pair", "asset",
+    "token", "token_a", "token_b", "collection", "pool", "pair", "asset",
 }
 
 
