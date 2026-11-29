@@ -255,8 +255,35 @@ print(
     file=sys.stderr,
 )
 
-server = x402ResourceServer(DualFacilitatorClient(_facilitator_clients))
+_dual_client = DualFacilitatorClient(_facilitator_clients)
+
+# OKX facilitator — added Nov 26, 2026 as a THIRD route (Alex's call:
+# scoped OKX.AI A2MCP build — Base service only, starter subset of
+# endpoints). OKX buyers pay on X Layer (eip155:196) in USDt0, which
+# neither PayAI nor CDP can settle, so X Layer payments are routed by
+# network to OKX's own facilitator (see okx_x402.py, a local-only
+# module like aws_agentic_commerce.py). Built only when the OKX API
+# credentials and X Layer payee are in the environment; without them
+# the service runs on PayAI/CDP alone, exactly as before. Credentials
+# live in Fly secrets — never in code.
+_okx_routing_client = None
+try:
+    from okx_x402 import build_okx_routing_client
+
+    _okx_routing_client = build_okx_routing_client(_dual_client)
+except Exception as _exc:  # a broken OKX setup must not kill Base
+    print(
+        f"[okx] routing client disabled (init failed): {_exc}",
+        file=sys.stderr,
+    )
+    _okx_routing_client = None
+if _okx_routing_client is not None:
+    print("[facilitator] active: + okx (eip155:196)", file=sys.stderr)
+
+server = x402ResourceServer(_okx_routing_client or _dual_client)
 server.register(network="eip155:8453", server=ExactEvmServerScheme())
+if _okx_routing_client is not None:
+    server.register(network="eip155:196", server=ExactEvmServerScheme())
 
 # ===== shared HTTP client (free public APIs, no keys) =====
 
@@ -4794,15 +4821,32 @@ def _bazaar_extension(entry):
 
 
 # x402 payment config, built from the same registry as the routes.
+# OKX X Layer option (Nov 26, 2026): when the OKX route is active,
+# starter-subset routes gain a SECOND accepts entry — same price,
+# paid in USDt0 on X Layer to the OKX payee. Every other route keeps
+# exactly the single Base accepts entry it has always had.
+_OKX_PAY_TO = os.environ.get("OKX_PAY_TO_ADDRESS", "")
+_OKX_STARTER_PATHS = set()
+_okx_accepts_option = None
+if _OKX_PAY_TO and _okx_routing_client is not None:
+    from okx_x402 import OKX_STARTER_PATHS as _OKX_PATHS
+    from okx_x402 import okx_accepts_option as _okx_option_fn
+
+    _OKX_STARTER_PATHS = _OKX_PATHS
+    _okx_accepts_option = _okx_option_fn
+
 routes = {}
 for _e in ORDERED:
+    _accepts = {
+        "scheme": "exact",
+        "payTo": WALLET_ADDRESS,
+        "price": _e["price"],
+        "network": "eip155:8453",
+    }
+    if _okx_accepts_option is not None and _e["path"] in _OKX_STARTER_PATHS:
+        _accepts = [_accepts, _okx_accepts_option(_e["price"], _OKX_PAY_TO)]
     _cfg = {
-        "accepts": {
-            "scheme": "exact",
-            "payTo": WALLET_ADDRESS,
-            "price": _e["price"],
-            "network": "eip155:8453",
-        },
+        "accepts": _accepts,
         "resource": _resource_for(_e["path"]),
         "description": _e["description"],
         "mimeType": "application/json",
