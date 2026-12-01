@@ -5080,6 +5080,38 @@ _INFO_DOC_BASES = [
     "/defi/token-security/{token_address}",
     "/defi/wallet-analyzer/{address}",
     "/defi/token-price/{token_address}",
+    # Wave-2 parameterized routes (added Dec 1, 2026 — same gate, same
+    # mechanism). 21 routes, 13 distinct bare bases: several routes
+    # share a base (e.g. /dex/pairs serves both {chain}/{pair} and
+    # {token}), so the registration loop below dedupes by base and the
+    # first entry for a base supplies the info document. A 200 on the
+    # shared base satisfies AiPayGen's gate for every route using it.
+    # NOT included: /dex/volume/{protocol} and /dex/volume/{chain} —
+    # their shared base /dex/volume IS itself a paid exact route
+    # (dex-volume, $0.01), so the x402 middleware 402s it before any
+    # info handler could run; those two stay unlisted unless the
+    # gateway-secret bypass is implemented (see README).
+    "/dex/pairs/{chain}/{pair}",
+    "/dex/pairs/{token}",
+    "/dex/search/{query}",
+    "/dex/pool/{pool}/info",
+    "/dex/pool/{pool}/price",
+    "/dex/fees/{protocol}",
+    "/dex/fees/{protocol}/chains",
+    "/dex/top/volume/{n}",
+    "/dex/pair/{chain}/{pair}/txns",
+    "/dex/pair/{token}/{chain}",
+    "/lending/aave/market/{asset}",
+    "/lending/aave/user/{wallet}",
+    "/lending/compound/user/{wallet}",
+    "/lending/rates/{asset}",
+    "/chain/block/{number}",
+    "/chain/block/{number}/transactions",
+    "/chain/transaction/{hash}",
+    "/chain/transaction/{hash}/receipt",
+    "/chain/transaction/{hash}/logs",
+    "/chain/transaction/{hash}/input",
+    "/chain/gas/estimate-transfer/{to}",
 ]
 
 
@@ -5121,7 +5153,12 @@ def _endpoint_info_doc(entry):
 
 
 _registry_by_path = {e["path"]: e for e in ORDERED}
+_seen_info_bases = set()
 for _full_path in _INFO_DOC_BASES:
+    _info_base = _full_path.split("/{")[0]
+    if _info_base in _seen_info_bases:
+        continue  # shared base: first entry's doc serves all routes on it
+    _seen_info_bases.add(_info_base)
     _info_entry = _registry_by_path[_full_path]
 
     def _make_info_handler(entry=_info_entry):
@@ -5131,7 +5168,7 @@ for _full_path in _INFO_DOC_BASES:
         return _endpoint_info
 
     app.add_api_route(
-        _full_path.split("/{")[0],
+        _info_base,
         _make_info_handler(),
         methods=["GET", "HEAD"],
         include_in_schema=False,
