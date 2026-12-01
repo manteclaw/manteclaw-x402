@@ -5048,6 +5048,96 @@ async def catalog_page():
     return FileResponse(_catalog, media_type="text/html")
 
 
+# ===== BARE-PATH INFO PAGES (free, no payment) =====
+# Added Nov 30, 2026 for the AiPayGen marketplace listing gate.
+# AiPayGen probes each gateway route's BASE upstream URL with a plain
+# GET and lists the route only when the base answers 2xx. For a
+# parameterized endpoint the base path (e.g. /premium/token-deep-dive)
+# matches no FastAPI route — and no x402 payment pattern either, since
+# the compiled patterns require the parameter segment ([^/]+) — so it
+# answered 404 and AiPayGen held the listing: all 7 parameterized
+# premium routes, plus /defi/token-security, /defi/wallet-analyzer and
+# /defi/token-price (unlisted since Nov 20, 2026).
+#
+# These handlers answer the bare base path with a small info document:
+# what the endpoint is, what it costs, and an example full call. They
+# carry NO paid data. They are deliberately NOT added to REGISTRY, so
+# the x402 payment config, the Bazaar declarations, the discovery
+# document (/.well-known/x402.json) and the endpoint counts are all
+# unchanged, and the parameterized calls keep answering 402 unpaid
+# exactly as before. include_in_schema=False keeps /openapi.json
+# byte-identical as well. The info content is built from the registry
+# entry itself, so name/description/price/example can never drift from
+# the paid route they describe.
+_INFO_DOC_BASES = [
+    "/premium/token-deep-dive/{token_address}",
+    "/premium/wallet-intelligence/{address}",
+    "/premium/wallet-token-audit/{address}",
+    "/premium/token-flow/{token_address}",
+    "/premium/pair-analysis/{pair}",
+    "/premium/token-compare/{token_a}/{token_b}",
+    "/premium/liquidity-map/{token_address}",
+    "/defi/token-security/{token_address}",
+    "/defi/wallet-analyzer/{address}",
+    "/defi/token-price/{token_address}",
+]
+
+
+def _endpoint_info_doc(entry):
+    """Free info document served at a parameterized endpoint's bare
+    base path. Example values reuse the Bazaar example picker, so the
+    example call is a real, callable URL (it answers 402 unpaid, like
+    any call to the endpoint)."""
+    import re
+
+    base = entry["path"].split("/{")[0]
+    example = entry["path"]
+    _sig = inspect.signature(entry["handler"]).parameters
+    for _pname in re.findall(r"\{(\w+)\}", entry["path"]):
+        _param = _sig.get(_pname)
+        example = example.replace(
+            "{" + _pname + "}",
+            str(
+                _bazaar_example(
+                    entry, _pname, _param.annotation if _param else str
+                )
+            ),
+        )
+    return {
+        "endpoint": base,
+        "name": entry["id"],
+        "description": entry["description"],
+        "price": entry["price"],
+        "currency": "USDC",
+        "network": "base (eip155:8453)",
+        "payment": (
+            "x402 pay-per-call: the data call (see example_call) answers "
+            "402 with payment terms until paid. This info page is free "
+            "and carries no data."
+        ),
+        "example_call": PUBLIC_ORIGIN + example,
+        "discovery": PUBLIC_ORIGIN + "/.well-known/x402.json",
+    }
+
+
+_registry_by_path = {e["path"]: e for e in ORDERED}
+for _full_path in _INFO_DOC_BASES:
+    _info_entry = _registry_by_path[_full_path]
+
+    def _make_info_handler(entry=_info_entry):
+        async def _endpoint_info():
+            return _endpoint_info_doc(entry)
+
+        return _endpoint_info
+
+    app.add_api_route(
+        _full_path.split("/{")[0],
+        _make_info_handler(),
+        methods=["GET", "HEAD"],
+        include_in_schema=False,
+    )
+
+
 # Register every paid route from the registry.
 for _e in ORDERED:
     app.add_api_route(_e["path"], _e["handler"], methods=["GET"])
