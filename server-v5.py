@@ -48,6 +48,7 @@ for _var in ("NO_PROXY", "no_proxy"):
 
 import asyncio
 import hashlib
+import hmac
 import math
 import sys
 import time
@@ -5126,6 +5127,38 @@ async def _eurc_fx_refresher():
 HEALTH_PATHS = {"/health", "/", "/catalog"}
 
 
+# AiPayGen gateway-secret bypass. AiPayGen charges the buyer, then forwards
+# the call to the upstream carrying the header
+# `x-aipaygen-gateway-secret` set to that gateway route's secret (shown once
+# at route creation; ours are captured in
+# ~/workspace/aipaygen/gateway-secrets.json and injected here ONLY via the
+# AIPAYGEN_GATEWAY_SECRETS Fly secret — never in source control).
+# A request whose header matches (constant-time) a secret registered for
+# its exact path is served without payment; any other request falls through
+# to the normal x402 flow and gets the identical 402 terms.
+# Env format: JSON object {"/exact/path": "secret"} or
+# {"/exact/path": ["secret", ...]} (several gateway routes can share one
+# upstream path, e.g. /dex/volume).
+def _load_aipaygen_secrets():
+    raw = os.environ.get("AIPAYGEN_GATEWAY_SECRETS", "")
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except Exception:
+        print("[aipaygen] AIPAYGEN_GATEWAY_SECRETS is not valid JSON; bypass disabled")
+        return {}
+    out = {}
+    for path, val in data.items():
+        vals = val if isinstance(val, list) else [val]
+        out[path] = [v.encode() for v in vals if isinstance(v, str) and v]
+    return {k: v for k, v in out.items() if v}
+
+
+_AIPAYGEN_SECRETS = _load_aipaygen_secrets()
+print(f"[aipaygen] gateway-secret bypass armed for {len(_AIPAYGEN_SECRETS)} paths")
+
+
 @app.middleware("http")
 async def x402_middleware(request: Request, call_next):
     # AWS Marketplace Agentic Commerce: a request whose AWS payment
@@ -5137,6 +5170,16 @@ async def x402_middleware(request: Request, call_next):
         return await call_next(request)
     if request.url.path in HEALTH_PATHS or request.url.path.startswith("/.well-known/"):
         return await call_next(request)
+    # AiPayGen gateway bypass: a request carrying the gateway secret
+    # registered for its exact path has already been paid for on
+    # AiPayGen's side — serve it. Header presence alone never suffices;
+    # the value must match in constant time. Anything else falls through
+    # to the normal payment flow untouched.
+    _gw_secret = request.headers.get("x-aipaygen-gateway-secret")
+    if _gw_secret:
+        for _known in _AIPAYGEN_SECRETS.get(request.url.path, ()):
+            if hmac.compare_digest(_gw_secret.encode(), _known):
+                return await call_next(request)
     response = await x402_mw(request, call_next)
     # The SDK returns 402s with an EMPTY {} JSON body: the payment terms
     # live only in the base64 `payment-required` header. Body-based
