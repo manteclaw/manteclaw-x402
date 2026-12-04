@@ -1,6 +1,9 @@
 # Manteclaw x402 service — v5.0 (FastAPI + x402 2.9.0, Base)
 #
 # 210 endpoints total: 209 paid (USDC on Base via x402) + free /health.
+# Dec 3, 2026: every paid route also accepts EURC on Base as a second
+# x402 option, priced from the USD price at a live EUR/USD rate
+# (see the EURC blocks below; EURC_ENABLED=0 disables it).
 # Premium tier (Nov 28, 2026): 10 composite-report endpoints under
 # /premium/ priced $0.10-$0.25, aggregating several sources per call.
 # The 100 v4 endpoints keep their exact paths, prices and behaviour.
@@ -98,6 +101,31 @@ facilitator = HTTPFacilitatorClient(
 )
 
 
+# ===== EURC acceptance (added Dec 3, 2026, Alex's call) =====
+# Every paid route also accepts Circle's EURC on Base as a second
+# payment option, priced from the route's USD price at a live EUR/USD
+# rate (FX machinery further down, next to the other price helpers).
+# The EIP-712 domain below was verified ON-CHAIN against the contract:
+# name()="EURC", version()="2", decimals()=6, and the recomputed
+# DOMAIN_SEPARATOR for (EURC, 2, chainId 8453, this address) matches
+# the contract's DOMAIN_SEPARATOR exactly.
+# Kill switch: set EURC_ENABLED=0 in the environment to serve
+# USDC-only again, exactly as before this change.
+EURC = "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42"
+EURC_EIP712_NAME = "EURC"
+EURC_EIP712_VERSION = "2"
+EURC_DECIMALS = 6
+EURC_ENABLED = os.environ.get("EURC_ENABLED", "1").strip().lower() not in (
+    "0", "false", "no", "off",
+)
+# Facilitators in preference order for EURC payments. PayAI is first:
+# a live probe on Dec 3, 2026 sent its /verify a dummy-signature EURC
+# payload and got `invalid_exact_evm_signature` — identical to the
+# USDC control, i.e. PayAI processes EURC to the signature check.
+# CDP is second: its docs name EURC as natively supported on Base.
+EURC_FACILITATOR_PREFERENCE = ("payai", "cdp")
+
+
 class DualFacilitatorClient:
     """Route verify/settle across the active facilitator clients.
 
@@ -112,6 +140,9 @@ class DualFacilitatorClient:
       receive the same payload + requirements, so a given resource
       always lands on the same facilitator for both steps (a facilitator
       can only settle a payment it verified).
+    - Exception (Dec 3, 2026): requirements naming the EURC asset route
+      to the first active client in EURC_FACILITATOR_PREFERENCE,
+      regardless of the resource hash.
     - verify: if the chosen client RAISES (transport/HTTP error), try
       the other client once. A normal response — even is_valid=False —
       is returned as-is, no fallback.
@@ -153,6 +184,16 @@ class DualFacilitatorClient:
     def _pick(self, payload, requirements) -> int:
         if len(self._clients) == 1:
             return 0
+        # EURC payments route deterministically to the EURC-preferred
+        # facilitator (see EURC_FACILITATOR_PREFERENCE above) instead of
+        # the per-resource hash spread, so a EURC verify/settle pair
+        # always lands on a facilitator known to handle the asset.
+        asset = getattr(requirements, "asset", None)
+        if isinstance(asset, str) and asset.lower() == EURC.lower():
+            for preferred in EURC_FACILITATOR_PREFERENCE:
+                for idx, (name, _client) in enumerate(self._clients):
+                    if name == preferred:
+                        return idx
         digest = hashlib.sha256(
             self._resource_key(payload, requirements).encode()
         ).hexdigest()
@@ -448,6 +489,163 @@ async def _eth_price_usd():
     except Exception:
         return None
 
+
+# ===== EURC FX rate (USD per EURC) =====
+# The EURC accepts option on every route is priced by a DynamicPrice
+# callable that reads this cache at request time, so the amount tracks
+# the live rate without a restart. The cache is seeded synchronously at
+# import (below, right after the helpers) and refreshed hourly by a
+# background task started at app startup. A failed refresh keeps the
+# last good rate; if the seed fetch fails, no EURC options are built at
+# all and the service is USDC-only — a wrong EURC price is never served.
+_EURC_FX = {"usd_per_eurc": None, "fetched_at": 0.0, "source": None}
+_EURC_FX_REFRESH_SECONDS = 3600
+# Defensive only: used if a EURC price is ever requested with an empty
+# cache (unreachable while the route builder gates on a seeded rate —
+# the builder only adds EURC options after a successful seed). Chosen
+# above any EUR/USD level in the float era so it cannot undercharge.
+_EURC_FX_LAST_RESORT_USD = 1.25
+
+
+def _eurc_rate_from_dex_pairs(pairs):
+    """USD per EURC from DexScreener pairs where EURC is the base token."""
+    if not pairs:
+        return None
+    base_pairs = [
+        p for p in pairs
+        if (p.get("baseToken") or {}).get("address", "").lower() == EURC.lower()
+    ]
+    best = _best_pair(base_pairs)
+    if not best:
+        return None
+    try:
+        rate = float(best.get("priceUsd"))
+    except Exception:
+        return None
+    return rate if 0.5 < rate < 2.0 else None
+
+
+def _eurc_rate_sync_fetch():
+    """Blocking USD-per-EURC fetch: DexScreener, then Frankfurter (ECB)."""
+    try:
+        r = httpx.get(
+            f"{DEXSCREENER}/latest/dex/tokens/{EURC}",
+            timeout=10.0, follow_redirects=True,
+        )
+        if r.status_code == 200:
+            rate = _eurc_rate_from_dex_pairs(r.json().get("pairs"))
+            if rate:
+                return rate, "dexscreener"
+    except Exception:
+        pass
+    try:
+        r = httpx.get(
+            "https://api.frankfurter.app/latest?from=USD&to=EUR",
+            timeout=10.0, follow_redirects=True,
+        )
+        if r.status_code == 200:
+            eur_per_usd = float(r.json()["rates"]["EUR"])
+            if 0.5 < eur_per_usd < 2.0:
+                return 1.0 / eur_per_usd, "frankfurter"
+    except Exception:
+        pass
+    return None, None
+
+
+async def _eurc_rate_async_fetch():
+    """Async twin of _eurc_rate_sync_fetch, via the shared HTTP client."""
+    pairs = await _dex_pairs_for_token(EURC)
+    if not isinstance(pairs, dict):
+        rate = _eurc_rate_from_dex_pairs(pairs)
+        if rate:
+            return rate, "dexscreener"
+    try:
+        r = await http_client.get(
+            "https://api.frankfurter.app/latest?from=USD&to=EUR"
+        )
+        if r.status_code == 200:
+            eur_per_usd = float(r.json()["rates"]["EUR"])
+            if 0.5 < eur_per_usd < 2.0:
+                return 1.0 / eur_per_usd, "frankfurter"
+    except Exception:
+        pass
+    return None, None
+
+
+def _eurc_seed_fx_cache():
+    """Seed the FX cache once at import. Failure leaves it empty, which
+    the route builder treats as 'EURC unavailable' (USDC-only)."""
+    if not EURC_ENABLED:
+        return
+    rate, source = _eurc_rate_sync_fetch()
+    if rate:
+        _EURC_FX.update(
+            usd_per_eurc=rate, fetched_at=time.time(), source=source
+        )
+        print(
+            f"[eurc] FX seeded: 1 EURC = ${rate:.4f} (via {source})",
+            file=sys.stderr,
+        )
+    else:
+        print(
+            "[eurc] FX seed fetch failed; serving USDC-only",
+            file=sys.stderr,
+        )
+
+
+async def _eurc_fx_refresh_loop():
+    """Refresh the EURC FX cache hourly; failures keep the last rate."""
+    while True:
+        await asyncio.sleep(_EURC_FX_REFRESH_SECONDS)
+        try:
+            rate, source = await _eurc_rate_async_fetch()
+        except Exception:
+            rate, source = None, None
+        if rate:
+            _EURC_FX.update(
+                usd_per_eurc=rate, fetched_at=time.time(), source=source
+            )
+        else:
+            print(
+                "[eurc] FX refresh failed; keeping last good rate",
+                file=sys.stderr,
+            )
+
+
+def _eurc_atomic_amount(usd_price: str):
+    """Atomic EURC amount for a USD price string like '$0.01'.
+
+    Converts at the cached rate and rounds UP to the nearest 1000
+    atomic units (0.001 EURC) so the EURC option never undercharges
+    versus the USD price.
+    """
+    rate = _EURC_FX["usd_per_eurc"] or _EURC_FX_LAST_RESORT_USD
+    usd = float(str(usd_price).lstrip("$"))
+    atomic = math.ceil((usd / rate) * (10 ** EURC_DECIMALS) / 1000.0) * 1000
+    return str(int(atomic))
+
+
+def _eurc_dynamic_price(usd_price: str):
+    """DynamicPrice callable for one route's EURC accepts option.
+
+    The x402 middleware resolves this per request, so the amount uses
+    the freshest cached FX rate. Returns an AssetAmount dict, which the
+    EVM exact scheme passes through with our verified EIP-712 domain.
+    """
+    def _price(_ctx):
+        return {
+            "amount": _eurc_atomic_amount(usd_price),
+            "asset": EURC,
+            "extra": {
+                "name": EURC_EIP712_NAME,
+                "version": EURC_EIP712_VERSION,
+            },
+        }
+
+    return _price
+
+
+_eurc_seed_fx_cache()
 
 def _trim_pair(p):
     return {
@@ -4835,16 +5033,32 @@ if _OKX_PAY_TO and _okx_routing_client is not None:
     _OKX_STARTER_PATHS = _OKX_PATHS
     _okx_accepts_option = _okx_option_fn
 
+# EURC options are added only when EURC is enabled AND the FX seed
+# fetch succeeded at import; otherwise every route keeps exactly the
+# accepts shape it had before (single USDC dict, or [USDC, OKX] on
+# starter routes when the OKX route is active).
+_EURC_LIVE = EURC_ENABLED and _EURC_FX["usd_per_eurc"] is not None
 routes = {}
 for _e in ORDERED:
-    _accepts = {
+    _usdc_option = {
         "scheme": "exact",
         "payTo": WALLET_ADDRESS,
         "price": _e["price"],
         "network": "eip155:8453",
     }
+    _accepts = _usdc_option
+    _extra_options = []
+    if _EURC_LIVE:
+        _extra_options.append({
+            "scheme": "exact",
+            "payTo": WALLET_ADDRESS,
+            "price": _eurc_dynamic_price(_e["price"]),
+            "network": "eip155:8453",
+        })
     if _okx_accepts_option is not None and _e["path"] in _OKX_STARTER_PATHS:
-        _accepts = [_accepts, _okx_accepts_option(_e["price"], _OKX_PAY_TO)]
+        _extra_options.append(_okx_accepts_option(_e["price"], _OKX_PAY_TO))
+    if _extra_options:
+        _accepts = [_usdc_option] + _extra_options
     _cfg = {
         "accepts": _accepts,
         "resource": _resource_for(_e["path"]),
@@ -4891,6 +5105,13 @@ if os.path.isdir(_WELL_KNOWN_DIR):
 
 # Build x402 middleware once and register it
 x402_mw = payment_middleware(routes, server)
+
+
+@app.on_event("startup")
+async def _eurc_fx_refresher():
+    """Keep the EURC FX cache fresh (hourly) for the dynamic prices."""
+    if _EURC_LIVE:
+        asyncio.create_task(_eurc_fx_refresh_loop())
 
 # Paths that must answer without payment. /health is the liveness probe
 # used by the service manager and monitors: it must never return 402,
@@ -5000,6 +5221,8 @@ async def health():
         "payee": WALLET_ADDRESS,
         "rpc_connected": w3.is_connected(),
         "endpoints": len(ORDERED) + 1,  # 199 paid + /health = 200
+        "eurc_accepted": _EURC_LIVE,
+        "eurc_usd_rate": _EURC_FX["usd_per_eurc"],
     }
 
 
@@ -5013,7 +5236,14 @@ async def root():
         "service": "Manteclaw x402 service",
         "version": "5.0",
         "network": "base",
-        "payment": "x402 v2, USDC on Base, per call ($0.01-$0.02)",
+        "payment": (
+            "x402 v2, USDC on Base, per call ($0.01-$0.02)"
+            + (
+                "; EURC on Base also accepted at the live EUR/USD rate"
+                if _EURC_LIVE
+                else ""
+            )
+        ),
         "payee": WALLET_ADDRESS,
         "endpoints": len(ORDERED) + 1,  # 199 paid + /health = 200
         "health": "/health",

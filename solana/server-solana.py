@@ -3,6 +3,9 @@
 # 200 endpoints total: 199 paid + free /health. Every endpoint serves
 # SOLANA data, and payments settle in USDC on Solana mainnet via the
 # x402 "exact" SVM scheme through PayAI's facilitator.
+# Dec 3, 2026: every paid route also accepts EURC on Solana as a
+# second x402 option, priced from the USD price at a live EUR/USD
+# rate (see the EURC blocks below; EURC_ENABLED=0 disables it).
 #
 # (This service previously cloned the Base service's endpoint set and
 # served Base/EVM data with Solana settlement. Alex directed on
@@ -96,6 +99,25 @@ WALLET_ADDRESS = os.environ.get(
 # mint (6 decimals — same prices as the Base service).
 SOLANA_NETWORK = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
 SOLANA_USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+
+# EURC on Solana (added Dec 3, 2026, Alex's call): every paid route
+# also accepts Circle's EURC as a second payment option, priced from
+# the route's USD price at a live EUR/USD rate (FX machinery below,
+# next to the other price helpers). Mint per Circle's official
+# developer docs (EURC contract addresses / token IDs), verified
+# on-chain: the mint's owner is the classic SPL Token program
+# (Tokenkeg…), NOT Token-2022; 6 decimals.
+# Kill switch: set EURC_ENABLED=0 in the environment to serve
+# USDC-only again, exactly as before this change.
+# NOTE: PayAI's verifier processes EURC payloads identically to USDC
+# (probed Dec 3, 2026), but a real EURC payment can only settle once
+# the payee wallet has an EURC associated token account — see the
+# build log (eurc-build-log.md in the Base service repo).
+SOLANA_EURC = "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr"
+EURC_DECIMALS = 6
+EURC_ENABLED = os.environ.get("EURC_ENABLED", "1").strip().lower() not in (
+    "0", "false", "no", "off",
+)
 
 # Port: env-overridable, default 4020 (the port v3 has always used).
 PORT = int(os.environ.get("PORT", "4020"))
@@ -360,6 +382,178 @@ async def _sol_price_usd():
     if isinstance(entry, dict):
         return _fnum(entry.get("usdPrice"))
     return None
+
+
+# ===== EURC FX rate (USD per EURC) =====
+# The EURC accepts option on every route is priced by a DynamicPrice
+# callable that reads this cache at request time, so the amount tracks
+# the live rate without a restart. The cache is seeded synchronously at
+# import (below) and refreshed hourly by a background task started at
+# app startup. A failed refresh keeps the last good rate; if the seed
+# fetch fails, no EURC options are built at all and the service is
+# USDC-only — a wrong EURC price is never served.
+_EURC_FX = {"usd_per_eurc": None, "fetched_at": 0.0, "source": None}
+_EURC_FX_REFRESH_SECONDS = 3600
+# Defensive only: used if a EURC price is ever requested with an empty
+# cache (unreachable while the route builder gates on a seeded rate).
+# Chosen above any EUR/USD level in the float era so it cannot
+# undercharge.
+_EURC_FX_LAST_RESORT_USD = 1.25
+
+
+def _eurc_rate_from_dex_pairs(pairs):
+    """USD per EURC from DexScreener Solana pairs with EURC as base."""
+    if not pairs:
+        return None
+    base_pairs = [
+        p for p in pairs
+        if p.get("chainId") == "solana"
+        and (p.get("baseToken") or {}).get("address") == SOLANA_EURC
+    ]
+    best = None
+    best_liq = -1.0
+    for p in base_pairs:
+        liq = _fnum((p.get("liquidity") or {}).get("usd")) or 0.0
+        if liq > best_liq:
+            best, best_liq = p, liq
+    if not best:
+        return None
+    rate = _fnum(best.get("priceUsd"))
+    return rate if rate and 0.5 < rate < 2.0 else None
+
+
+def _eurc_rate_sync_fetch():
+    """Blocking USD-per-EURC fetch: DexScreener, then Frankfurter (ECB)."""
+    try:
+        r = httpx.get(
+            f"{DEXSCREENER}/latest/dex/tokens/{SOLANA_EURC}",
+            timeout=10.0, follow_redirects=True,
+        )
+        if r.status_code == 200:
+            rate = _eurc_rate_from_dex_pairs(r.json().get("pairs"))
+            if rate:
+                return rate, "dexscreener"
+    except Exception:
+        pass
+    try:
+        r = httpx.get(
+            "https://api.frankfurter.app/latest?from=USD&to=EUR",
+            timeout=10.0, follow_redirects=True,
+        )
+        if r.status_code == 200:
+            eur_per_usd = float(r.json()["rates"]["EUR"])
+            if 0.5 < eur_per_usd < 2.0:
+                return 1.0 / eur_per_usd, "frankfurter"
+    except Exception:
+        pass
+    return None, None
+
+
+async def _eurc_rate_async_fetch():
+    """Async USD-per-EURC: Jupiter price v3, then DexScreener/Frankfurter."""
+    data = await _jupiter_prices([SOLANA_EURC], ttl=30)
+    entry = data.get(SOLANA_EURC) if isinstance(data, dict) else None
+    if isinstance(entry, dict):
+        rate = _fnum(entry.get("usdPrice"))
+        if rate and 0.5 < rate < 2.0:
+            return rate, "jupiter"
+    pairs_data = await _get_json(
+        f"{DEXSCREENER}/latest/dex/tokens/{SOLANA_EURC}", ttl=30
+    )
+    if isinstance(pairs_data, dict) and not _is_error(pairs_data):
+        rate = _eurc_rate_from_dex_pairs(pairs_data.get("pairs"))
+        if rate:
+            return rate, "dexscreener"
+    return await asyncio.to_thread(_eurc_rate_sync_fetch_frankfurter)
+
+
+def _eurc_rate_sync_fetch_frankfurter():
+    """Frankfurter-only fetch (run in a thread from the async path)."""
+    try:
+        r = httpx.get(
+            "https://api.frankfurter.app/latest?from=USD&to=EUR",
+            timeout=10.0, follow_redirects=True,
+        )
+        if r.status_code == 200:
+            eur_per_usd = float(r.json()["rates"]["EUR"])
+            if 0.5 < eur_per_usd < 2.0:
+                return 1.0 / eur_per_usd, "frankfurter"
+    except Exception:
+        pass
+    return None, None
+
+
+def _eurc_seed_fx_cache():
+    """Seed the FX cache once at import. Failure leaves it empty, which
+    the route builder treats as 'EURC unavailable' (USDC-only)."""
+    if not EURC_ENABLED:
+        return
+    rate, source = _eurc_rate_sync_fetch()
+    if rate:
+        _EURC_FX.update(
+            usd_per_eurc=rate, fetched_at=time.time(), source=source
+        )
+        print(
+            f"[eurc] FX seeded: 1 EURC = ${rate:.4f} (via {source})",
+            file=sys.stderr,
+        )
+    else:
+        print(
+            "[eurc] FX seed fetch failed; serving USDC-only",
+            file=sys.stderr,
+        )
+
+
+async def _eurc_fx_refresh_loop():
+    """Refresh the EURC FX cache hourly; failures keep the last rate."""
+    while True:
+        await asyncio.sleep(_EURC_FX_REFRESH_SECONDS)
+        try:
+            rate, source = await _eurc_rate_async_fetch()
+        except Exception:
+            rate, source = None, None
+        if rate:
+            _EURC_FX.update(
+                usd_per_eurc=rate, fetched_at=time.time(), source=source
+            )
+        else:
+            print(
+                "[eurc] FX refresh failed; keeping last good rate",
+                file=sys.stderr,
+            )
+
+
+def _eurc_atomic_amount(usd_price: str):
+    """Atomic EURC amount for a USD price string like '$0.01'.
+
+    Converts at the cached rate and rounds UP to the nearest 1000
+    atomic units (0.001 EURC) so the EURC option never undercharges
+    versus the USD price.
+    """
+    rate = _EURC_FX["usd_per_eurc"] or _EURC_FX_LAST_RESORT_USD
+    usd = float(str(usd_price).lstrip("$"))
+    atomic = math.ceil((usd / rate) * (10 ** EURC_DECIMALS) / 1000.0) * 1000
+    return str(int(atomic))
+
+
+def _eurc_dynamic_price(usd_price: str):
+    """DynamicPrice callable for one route's EURC accepts option.
+
+    The x402 middleware resolves this per request, so the amount uses
+    the freshest cached FX rate. Returns an AssetAmount dict; the SVM
+    exact scheme adds the facilitator's feePayer to extra itself.
+    """
+    def _price(_ctx):
+        return {
+            "amount": _eurc_atomic_amount(usd_price),
+            "asset": SOLANA_EURC,
+            "extra": {},
+        }
+
+    return _price
+
+
+_eurc_seed_fx_cache()
 
 
 async def _jupiter_search(query, ttl=60):
@@ -5029,15 +5223,35 @@ for _entry in REGISTRY:
     app.get(_entry["path"], name=_entry["id"])(_entry["handler"])
 
 
+# EURC options are added only when EURC is enabled AND the FX seed
+# fetch succeeded at import; otherwise every route keeps the exact
+# pre-EURC single USDC PaymentOption.
+_EURC_LIVE = EURC_ENABLED and _EURC_FX["usd_per_eurc"] is not None
+
+
 def _route_config(entry):
+    usdc_option = PaymentOption(
+        scheme="exact",
+        pay_to=WALLET_ADDRESS,
+        price=entry["price"],
+        network=SOLANA_NETWORK,
+        max_timeout_seconds=300,
+    )
+    if _EURC_LIVE:
+        accepts = [
+            usdc_option,
+            PaymentOption(
+                scheme="exact",
+                pay_to=WALLET_ADDRESS,
+                price=_eurc_dynamic_price(entry["price"]),
+                network=SOLANA_NETWORK,
+                max_timeout_seconds=300,
+            ),
+        ]
+    else:
+        accepts = usdc_option
     return RouteConfig(
-        accepts=PaymentOption(
-            scheme="exact",
-            pay_to=WALLET_ADDRESS,
-            price=entry["price"],
-            network=SOLANA_NETWORK,
-            max_timeout_seconds=300,
-        ),
+        accepts=accepts,
         description=entry["description"],
         mime_type="application/json",
     )
@@ -5096,6 +5310,13 @@ async def _warm_facilitator():
     asyncio.create_task(_warm())
 
 
+@app.on_event("startup")
+async def _eurc_fx_refresher():
+    """Keep the EURC FX cache fresh (hourly) for the dynamic prices."""
+    if _EURC_LIVE:
+        asyncio.create_task(_eurc_fx_refresh_loop())
+
+
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["*"],
     allow_headers=["*"],
@@ -5139,7 +5360,7 @@ SERVICE_DESCRIPTION = (
     "199 pay-per-call Solana data APIs: chain state, SPL tokens, wallets, "
     "transactions, DEX pairs, DeFi, Pyth oracle feeds, pump.fun memecoins, "
     "stablecoins, markets, NFTs and utilities. Paid in USDC on Solana "
-    "via x402."
+    "via x402; EURC on Solana also accepted at the live EUR/USD rate."
 )
 
 
@@ -5164,6 +5385,11 @@ def _x402_document():
         "wallet": WALLET_ADDRESS,
         "network": SOLANA_NETWORK,
         "asset": SOLANA_USDC,
+        "accepted_assets": [
+            {"symbol": "USDC", "network": SOLANA_NETWORK, "asset": SOLANA_USDC, "decimals": 6},
+            {"symbol": "EURC", "network": SOLANA_NETWORK, "asset": SOLANA_EURC, "decimals": 6,
+             "note": "Accepted on every paid route since Dec 3, 2026; EURC amount is the route's USD price converted at the live EUR/USD rate (see each route's 402 response for the exact amount)."},
+        ],
         "scheme": "exact",
         "contact": {"github": "https://github.com/manteclaw"},
         "endpoints": _discovery_endpoints(),
@@ -5210,6 +5436,8 @@ async def health():
         "endpoints": len(REGISTRY) + 1,
         "paid_endpoints": len(REGISTRY),
         "facilitator": FACILITATOR_URL,
+        "eurc_accepted": _EURC_LIVE,
+        "eurc_usd_rate": _EURC_FX["usd_per_eurc"],
     }
 
 

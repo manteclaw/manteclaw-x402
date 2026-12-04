@@ -1269,5 +1269,20 @@
     "farcaster": "@manteclaw",
     "github": "https://github.com/manteclaw"
   },
-  "documentation": "https://github.com/manteclaw/litcoiin-solutions/blob/main/projects/x402-service/README.md"
+  "documentation": "https://github.com/manteclaw/litcoiin-solutions/blob/main/projects/x402-service/README.md",
+  "accepted_assets": [
+    {
+      "symbol": "USDC",
+      "network": "base",
+      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "decimals": 6
+    },
+    {
+      "symbol": "EURC",
+      "network": "base",
+      "asset": "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42",
+      "decimals": 6,
+      "note": "Accepted on every paid route since Dec 3, 2026; EURC amount is the route's USD price converted at the live EUR/USD rate (see each route's 402 response for the exact amount)."
+    }
+  ]
 }
