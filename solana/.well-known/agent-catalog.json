@@ -1,1 +1,3144 @@
-{"agent_id":"manteclaw-x402-solana-services","agent_name":"ManteClaw x402 Services (Solana)","assets":[{"category":"status","description":"MCP server status for the Solana x402 service. $0.01 USDC per call.","endpoint":"/mcp/status","id":"mcp-status","name":"mcp-status","preview_endpoint":"/mcp/status","price_usdc":"0.01","tags":["status","mcp","solana"],"type":"data"},{"category":"status","description":"MCP tools list for the Solana x402 service. $0.01 USDC per call.","endpoint":"/mcp/tools","id":"mcp-tools","name":"mcp-tools","preview_endpoint":"/mcp/tools","price_usdc":"0.01","tags":["tools","mcp","solana"],"type":"data"},{"category":"chain","description":"Current Solana slot (finalized). $0.01 USDC per call.","endpoint":"/chain/slot","id":"chain-slot","name":"chain-slot","preview_endpoint":"/chain/slot","price_usdc":"0.01","tags":["chain","slot","solana"],"type":"data"},{"category":"chain","description":"Latest finalized Solana block summary: hash, height, time, transaction count. $0.01 USDC per call.","endpoint":"/chain/block/latest","id":"chain-block-latest","name":"chain-block-latest","preview_endpoint":"/chain/block/latest","price_usdc":"0.01","tags":["chain","block","solana"],"type":"data"},{"category":"chain","description":"One Solana block by slot: hash, height, time, parent, transaction count and sample signatures. $0.01 USDC per call.","endpoint":"/chain/block/{slot}","id":"chain-block","name":"chain-block","preview_endpoint":"/chain/block/{slot}","price_usdc":"0.01","tags":["chain","block","solana"],"type":"data"},{"category":"chain","description":"Transaction signatures included in one Solana block (first 50 plus total count). $0.01 USDC per call.","endpoint":"/chain/block/{slot}/signatures","id":"chain-block-signatures","name":"chain-block-signatures","preview_endpoint":"/chain/block/{slot}/signatures","price_usdc":"0.01","tags":["chain","block","signatures"],"type":"data"},{"category":"chain","description":"Estimated Unix timestamp of one Solana slot (getBlockTime). $0.01 USDC per call.","endpoint":"/chain/block-time/{slot}","id":"chain-block-time","name":"chain-block-time","preview_endpoint":"/chain/block-time/{slot}","price_usdc":"0.01","tags":["chain","block","time"],"type":"data"},{"category":"chain","description":"The most recent slots that produced blocks on Solana (getBlocksWithLimit). $0.01 USDC per call.","endpoint":"/chain/blocks/recent","id":"chain-blocks-recent","name":"chain-blocks-recent","preview_endpoint":"/chain/blocks/recent","price_usdc":"0.01","tags":["chain","blocks","recent"],"type":"data"},{"category":"chain","description":"Solana block production for the current epoch: validator count, blocks produced, leader slots, top producers. $0.01 USDC per call.","endpoint":"/chain/block-production","id":"chain-block-production","name":"chain-block-production","preview_endpoint":"/chain/block-production","price_usdc":"0.01","tags":["chain","validators","blocks"],"type":"data"},{"category":"chain","description":"Block production of one Solana validator identity in the current epoch. $0.01 USDC per call.","endpoint":"/chain/block-production/{identity}","id":"chain-block-production-validator","name":"chain-block-production-validator","preview_endpoint":"/chain/block-production/{identity}","price_usdc":"0.01","tags":["chain","validators","blocks"],"type":"data"},{"category":"chain","description":"Current Solana epoch info: epoch, absolute slot, slot index, slots in epoch, block height, transaction count. $0.01 USDC per call.","endpoint":"/chain/epoch/info","id":"chain-epoch-info","name":"chain-epoch-info","preview_endpoint":"/chain/epoch/info","price_usdc":"0.01","tags":["chain","epoch","solana"],"type":"data"},{"category":"chain","description":"Solana epoch schedule: slots per epoch, leader schedule offset, warmup, first normal epoch/slot. $0.01 USDC per call.","endpoint":"/chain/epoch/schedule","id":"chain-epoch-schedule","name":"chain-epoch-schedule","preview_endpoint":"/chain/epoch/schedule","price_usdc":"0.01","tags":["chain","epoch","schedule"],"type":"data"},{"category":"chain","description":"Progress through the current Solana epoch: percent complete, slots remaining, estimated time to epoch end. $0.01 USDC per call.","endpoint":"/chain/epoch/progress","id":"chain-epoch-progress","name":"chain-epoch-progress","preview_endpoint":"/chain/epoch/progress","price_usdc":"0.01","tags":["chain","epoch","progress"],"type":"data"},{"category":"chain","description":"Leader schedule summary for one Solana epoch: validator count, total leader slots, top leaders. $0.01 USDC per call.","endpoint":"/chain/leader-schedule/{epoch}","id":"chain-leader-schedule","name":"chain-leader-schedule","preview_endpoint":"/chain/leader-schedule/{epoch}","price_usdc":"0.01","tags":["chain","epoch","leaders"],"type":"data"},{"category":"chain","description":"Solana slot leaders starting at a slot (limit capped at 100). $0.01 USDC per call.","endpoint":"/chain/slot-leaders/{start}/{limit}","id":"chain-slot-leaders","name":"chain-slot-leaders","preview_endpoint":"/chain/slot-leaders/{start}/{limit}","price_usdc":"0.01","tags":["chain","leaders","slots"],"type":"data"},{"category":"chain","description":"Solana supply: total, circulating and non-circulating SOL (non-circulating account list replaced by its count). $0.01 USDC per call.","endpoint":"/chain/supply","id":"chain-supply","name":"chain-supply","preview_endpoint":"/chain/supply","price_usdc":"0.01","tags":["chain","supply","sol"],"type":"data"},{"category":"chain","description":"Circulating SOL supply with its USD value at the live SOL price. $0.01 USDC per call.","endpoint":"/chain/supply/circulating","id":"chain-supply-circulating","name":"chain-supply-circulating","preview_endpoint":"/chain/supply/circulating","price_usdc":"0.01","tags":["chain","supply","circulating"],"type":"data"},{"category":"chain","description":"Current Solana inflation rate: total, validator and foundation percentages for the current epoch. $0.01 USDC per call.","endpoint":"/chain/inflation","id":"chain-inflation","name":"chain-inflation","preview_endpoint":"/chain/inflation","price_usdc":"0.01","tags":["chain","inflation","sol"],"type":"data"},{"category":"chain","description":"Solana inflation governor parameters: initial, terminal, taper, foundation percent and term. $0.01 USDC per call.","endpoint":"/chain/inflation/governor","id":"chain-inflation-governor","name":"chain-inflation-governor","preview_endpoint":"/chain/inflation/governor","price_usdc":"0.01","tags":["chain","inflation","governor"],"type":"data"},{"category":"chain","description":"Latest Solana performance sample: transactions per second over the most recent sample window. $0.01 USDC per call.","endpoint":"/chain/performance","id":"chain-performance","name":"chain-performance","preview_endpoint":"/chain/performance","price_usdc":"0.01","tags":["chain","performance","tps"],"type":"data"},{"category":"chain","description":"Recent Solana performance samples with average TPS (limit capped at 60). $0.01 USDC per call.","endpoint":"/chain/performance/{limit}","id":"chain-performance-history","name":"chain-performance-history","preview_endpoint":"/chain/performance/{limit}","price_usdc":"0.01","tags":["chain","performance","tps"],"type":"data"},{"category":"chain","description":"Solana cluster software version and feature set of the RPC node. $0.01 USDC per call.","endpoint":"/chain/version","id":"chain-version","name":"chain-version","preview_endpoint":"/chain/version","price_usdc":"0.01","tags":["chain","version","node"],"type":"data"},{"category":"chain","description":"Solana cluster nodes summary: node count, nodes with RPC, version histogram, sample nodes. $0.01 USDC per call.","endpoint":"/chain/cluster-nodes","id":"chain-cluster-nodes","name":"chain-cluster-nodes","preview_endpoint":"/chain/cluster-nodes","price_usdc":"0.01","tags":["chain","nodes","cluster"],"type":"data"},{"category":"chain","description":"Solana validator vote accounts summary: current and delinquent counts, total activated stake, largest validator share. $0.01 USDC per call.","endpoint":"/chain/vote-accounts","id":"chain-vote-accounts","name":"chain-vote-accounts","preview_endpoint":"/chain/vote-accounts","price_usdc":"0.01","tags":["chain","validators","stake"],"type":"data"},{"category":"chain","description":"Top 20 current Solana validators by activated stake: vote account, node identity, stake, commission, last vote. $0.01 USDC per call.","endpoint":"/chain/vote-accounts/current","id":"chain-vote-accounts-current","name":"chain-vote-accounts-current","preview_endpoint":"/chain/vote-accounts/current","price_usdc":"0.01","tags":["chain","validators","stake"],"type":"data"},{"category":"chain","description":"Delinquent Solana validators: count and the 20 with the most stake at risk. $0.01 USDC per call.","endpoint":"/chain/vote-accounts/delinquent","id":"chain-vote-accounts-delinquent","name":"chain-vote-accounts-delinquent","preview_endpoint":"/chain/vote-accounts/delinquent","price_usdc":"0.01","tags":["chain","validators","delinquent"],"type":"data"},{"category":"chain","description":"Block commitment for one Solana slot: per-cluster stake commitment levels and total active stake. $0.01 USDC per call.","endpoint":"/chain/block-commitment/{slot}","id":"chain-block-commitment","name":"chain-block-commitment","preview_endpoint":"/chain/block-commitment/{slot}","price_usdc":"0.01","tags":["chain","block","commitment"],"type":"data"},{"category":"chain","description":"Recent Solana prioritization fees (micro-lamports per compute unit): min, median, p75, p90, max across recent slots. $0.01 USDC per call.","endpoint":"/chain/prioritization-fees","id":"chain-prioritization-fees","name":"chain-prioritization-fees","preview_endpoint":"/chain/prioritization-fees","price_usdc":"0.01","tags":["chain","fees","priority"],"type":"data"},{"category":"chain","description":"Recent prioritization fees for transactions writing to one Solana account: median, p90 and max. $0.01 USDC per call.","endpoint":"/chain/prioritization-fees/{address}","id":"chain-prioritization-fees-account","name":"chain-prioritization-fees-account","preview_endpoint":"/chain/prioritization-fees/{address}","price_usdc":"0.01","tags":["chain","fees","priority"],"type":"data"},{"category":"chain","description":"Minimum ledger slot still available on the Solana RPC node. $0.01 USDC per call.","endpoint":"/chain/minimum-ledger-slot","id":"chain-minimum-ledger-slot","name":"chain-minimum-ledger-slot","preview_endpoint":"/chain/minimum-ledger-slot","price_usdc":"0.01","tags":["chain","ledger","slot"],"type":"data"},{"category":"chain","description":"Solana mainnet genesis hash. $0.01 USDC per call.","endpoint":"/chain/genesis-hash","id":"chain-genesis-hash","name":"chain-genesis-hash","preview_endpoint":"/chain/genesis-hash","price_usdc":"0.01","tags":["chain","genesis"],"type":"data"},{"category":"chain","description":"Identity public key of the Solana RPC node answering. $0.01 USDC per call.","endpoint":"/chain/identity","id":"chain-identity","name":"chain-identity","preview_endpoint":"/chain/identity","price_usdc":"0.01","tags":["chain","node","identity"],"type":"data"},{"category":"chain","description":"Solana cluster health as reported by the RPC node (getHealth). $0.01 USDC per call.","endpoint":"/chain/health","id":"chain-health","name":"chain-health","preview_endpoint":"/chain/health","price_usdc":"0.01","tags":["chain","health","node"],"type":"data"},{"category":"chain","description":"Highest full and incremental snapshot slots on the Solana RPC node. $0.01 USDC per call.","endpoint":"/chain/snapshot-slot","id":"chain-snapshot-slot","name":"chain-snapshot-slot","preview_endpoint":"/chain/snapshot-slot","price_usdc":"0.01","tags":["chain","snapshot","node"],"type":"data"},{"category":"chain","description":"Total transaction count processed by the Solana cluster. $0.01 USDC per call.","endpoint":"/chain/transaction-count","id":"chain-transaction-count","name":"chain-transaction-count","preview_endpoint":"/chain/transaction-count","price_usdc":"0.01","tags":["chain","transactions","count"],"type":"data"},{"category":"chain","description":"Activation state of one Solana stake account, computed from its on-chain delegation epochs (the legacy getStakeActivation RPC was removed). $0.01 USDC per call.","endpoint":"/chain/stake-activation/{address}","id":"chain-stake-activation","name":"chain-stake-activation","preview_endpoint":"/chain/stake-activation/{address}","price_usdc":"0.01","tags":["chain","stake","activation"],"type":"data"},{"category":"chain","description":"Minimum balance for rent exemption for a Solana account of the given data size in bytes. $0.01 USDC per call.","endpoint":"/chain/rent/{size}","id":"chain-rent","name":"chain-rent","preview_endpoint":"/chain/rent/{size}","price_usdc":"0.01","tags":["chain","rent","lamports"],"type":"data"},{"category":"token","description":"Live SPL token supply for one Solana mint (getTokenSupply): raw amount, decimals, formatted supply. $0.01 USDC per call.","endpoint":"/tokens/{mint}/supply","id":"token-supply","name":"token-supply","preview_endpoint":"/tokens/{mint}/supply","price_usdc":"0.01","tags":["token","supply","spl"],"type":"data"},{"category":"token","description":"SPL mint account info: decimals, supply, mint authority, freeze authority, token program. $0.01 USDC per call.","endpoint":"/tokens/{mint}/info","id":"token-info","name":"token-info","preview_endpoint":"/tokens/{mint}/info","price_usdc":"0.01","tags":["token","mint","spl"],"type":"data"},{"category":"token","description":"Decimals and initialization state of one SPL mint. $0.01 USDC per call.","endpoint":"/tokens/{mint}/decimals","id":"token-decimals","name":"token-decimals","preview_endpoint":"/tokens/{mint}/decimals","price_usdc":"0.01","tags":["token","decimals","spl"],"type":"data"},{"category":"token","description":"Mint and freeze authorities of one SPL token (null means the authority is revoked). $0.01 USDC per call.","endpoint":"/tokens/{mint}/authorities","id":"token-authorities","name":"token-authorities","preview_endpoint":"/tokens/{mint}/authorities","price_usdc":"0.01","tags":["token","authority","spl"],"type":"data"},{"category":"token","description":"Largest accounts holding one SPL token (getTokenLargestAccounts): top 20 token accounts with balances and share of supply. $0.01 USDC per call.","endpoint":"/tokens/{mint}/largest-accounts","id":"token-largest-accounts","name":"token-largest-accounts","preview_endpoint":"/tokens/{mint}/largest-accounts","price_usdc":"0.01","tags":["token","holders","spl"],"type":"data"},{"category":"token","description":"Holder concentration of one SPL token: share of supply held by the top 1, 5, 10 and 20 accounts. $0.02 USDC per call.","endpoint":"/tokens/{mint}/holders/concentration","id":"token-holder-concentration","name":"token-holder-concentration","preview_endpoint":"/tokens/{mint}/holders/concentration","price_usdc":"0.02","tags":["token","holders","concentration"],"type":"data"},{"category":"token","description":"Live USD price of one Solana token from Jupiter price v3, with 24h change and Jupiter-side liquidity. $0.01 USDC per call.","endpoint":"/tokens/{mint}/price","id":"token-price","name":"token-price","preview_endpoint":"/tokens/{mint}/price","price_usdc":"0.01","tags":["token","price","jupiter"],"type":"data"},{"category":"token","description":"USD price of one Solana token from its deepest Dexscreener pair (token as base asset). $0.01 USDC per call.","endpoint":"/tokens/{mint}/price/dexscreener","id":"token-price-dexscreener","name":"token-price-dexscreener","preview_endpoint":"/tokens/{mint}/price/dexscreener","price_usdc":"0.01","tags":["token","price","dexscreener"],"type":"data"},{"category":"token","description":"All Solana DEX pairs where the token is the BASE asset, deepest first (Dexscreener, quote-side pairs excluded). $0.01 USDC per call.","endpoint":"/tokens/{mint}/pairs","id":"token-pairs","name":"token-pairs","preview_endpoint":"/tokens/{mint}/pairs","price_usdc":"0.01","tags":["token","dex","pairs"],"type":"data"},{"category":"token","description":"Deepest Solana DEX pair for one token (as base asset): price, liquidity, volume, market cap. $0.01 USDC per call.","endpoint":"/tokens/{mint}/best-pair","id":"token-best-pair","name":"token-best-pair","preview_endpoint":"/tokens/{mint}/best-pair","price_usdc":"0.01","tags":["token","dex","pairs"],"type":"data"},{"category":"token","description":"Total liquidity across a token's Solana pairs (as base asset), pair count, and the deepest pair. $0.01 USDC per call.","endpoint":"/tokens/{mint}/liquidity","id":"token-liquidity","name":"token-liquidity","preview_endpoint":"/tokens/{mint}/liquidity","price_usdc":"0.01","tags":["token","liquidity","dex"],"type":"data"},{"category":"token","description":"Trading volume of one Solana token: total 24h volume across its base-asset pairs plus the best pair's volume windows. $0.01 USDC per call.","endpoint":"/tokens/{mint}/volume","id":"token-volume","name":"token-volume","preview_endpoint":"/tokens/{mint}/volume","price_usdc":"0.01","tags":["token","volume","dex"],"type":"data"},{"category":"token","description":"24h volume of one Solana token broken down by DEX across its base-asset pairs. $0.01 USDC per call.","endpoint":"/tokens/{mint}/volume/cross-dex","id":"token-volume-cross-dex","name":"token-volume-cross-dex","preview_endpoint":"/tokens/{mint}/volume/cross-dex","price_usdc":"0.01","tags":["token","volume","dex"],"type":"data"},{"category":"token","description":"Price changes (5m, 1h, 6h, 24h) of one Solana token on its deepest pair. $0.01 USDC per call.","endpoint":"/tokens/{mint}/price-change","id":"token-price-change","name":"token-price-change","preview_endpoint":"/tokens/{mint}/price-change","price_usdc":"0.01","tags":["token","price","change"],"type":"data"},{"category":"token","description":"Buy/sell transaction counts (5m, 1h, 6h, 24h) for one Solana token on its deepest pair. $0.01 USDC per call.","endpoint":"/tokens/{mint}/txns","id":"token-txns","name":"token-txns","preview_endpoint":"/tokens/{mint}/txns","price_usdc":"0.01","tags":["token","transactions","dex"],"type":"data"},{"category":"token","description":"Fully diluted valuation and market cap of one Solana token from its deepest pair. $0.01 USDC per call.","endpoint":"/tokens/{mint}/fdv","id":"token-fdv","name":"token-fdv","preview_endpoint":"/tokens/{mint}/fdv","price_usdc":"0.01","tags":["token","fdv","market-cap"],"type":"data"},{"category":"token","description":"Combined market snapshot for one Solana token: Jupiter price, on-chain supply, computed market cap, DEX liquidity, volume and FDV. $0.02 USDC per call.","endpoint":"/tokens/{mint}/market","id":"token-market","name":"token-market","preview_endpoint":"/tokens/{mint}/market","price_usdc":"0.02","tags":["token","market","snapshot"],"type":"data"},{"category":"token","description":"Websites and social links for one Solana token from its deepest pair's Dexscreener profile. $0.01 USDC per call.","endpoint":"/tokens/{mint}/links","id":"token-links","name":"token-links","preview_endpoint":"/tokens/{mint}/links","price_usdc":"0.01","tags":["token","links","socials"],"type":"data"},{"category":"token","description":"Earliest known DEX pair for one Solana token: when it first traded, on which DEX. $0.01 USDC per call.","endpoint":"/tokens/{mint}/first-pair","id":"token-first-pair","name":"token-first-pair","preview_endpoint":"/tokens/{mint}/first-pair","price_usdc":"0.01","tags":["token","dex","age"],"type":"data"},{"category":"token","description":"Pool reserves of a token's deepest Solana pair: base and quote amounts held in the pool. $0.01 USDC per call.","endpoint":"/tokens/{mint}/reserves","id":"token-reserves","name":"token-reserves","preview_endpoint":"/tokens/{mint}/reserves","price_usdc":"0.01","tags":["token","liquidity","reserves"],"type":"data"},{"category":"token","description":"GeckoTerminal pools for one Solana token, top 10 by reserve. $0.01 USDC per call.","endpoint":"/tokens/{mint}/pools","id":"token-pools-gt","name":"token-pools-gt","preview_endpoint":"/tokens/{mint}/pools","price_usdc":"0.01","tags":["token","pools","geckoterminal"],"type":"data"},{"category":"token","description":"GeckoTerminal token info for one Solana mint: name, symbol, decimals, supply, price, FDV, volume. $0.01 USDC per call.","endpoint":"/tokens/{mint}/info/geckoterminal","id":"token-info-gt","name":"token-info-gt","preview_endpoint":"/tokens/{mint}/info/geckoterminal","price_usdc":"0.01","tags":["token","info","geckoterminal"],"type":"data"},{"category":"token","description":"Jupiter token metadata for one Solana mint: name, tags, holder count, organic score, liquidity, FDV. $0.01 USDC per call.","endpoint":"/tokens/{mint}/info/jupiter","id":"token-info-jupiter","name":"token-info-jupiter","preview_endpoint":"/tokens/{mint}/info/jupiter","price_usdc":"0.01","tags":["token","info","jupiter"],"type":"data"},{"category":"token","description":"CoinGecko market data for one Solana token by contract: price, market cap rank, volume, 24h range. $0.01 USDC per call.","endpoint":"/tokens/{mint}/coingecko","id":"token-coingecko","name":"token-coingecko","preview_endpoint":"/tokens/{mint}/coingecko","price_usdc":"0.01","tags":["token","coingecko","market"],"type":"data"},{"category":"token","description":"All-time high and low for one Solana token from CoinGecko (by contract address). $0.01 USDC per call.","endpoint":"/tokens/{mint}/ath","id":"token-ath","name":"token-ath","preview_endpoint":"/tokens/{mint}/ath","price_usdc":"0.01","tags":["token","ath","coingecko"],"type":"data"},{"category":"token","description":"CoinGecko community sentiment for one Solana token: watchlist count and up/down vote split. $0.01 USDC per call.","endpoint":"/tokens/{mint}/sentiment","id":"token-sentiment","name":"token-sentiment","preview_endpoint":"/tokens/{mint}/sentiment","price_usdc":"0.01","tags":["token","sentiment","coingecko"],"type":"data"},{"category":"token","description":"OHLCV candles for a Solana token's top GeckoTerminal pool (timeframe: day, hour or minute). $0.01 USDC per call.","endpoint":"/tokens/{mint}/ohlcv/{timeframe}","id":"token-ohlcv","name":"token-ohlcv","preview_endpoint":"/tokens/{mint}/ohlcv/{timeframe}","price_usdc":"0.01","tags":["token","ohlcv","geckoterminal"],"type":"data"},{"category":"token","description":"Recent trades in a Solana token's top GeckoTerminal pool (latest 20). $0.01 USDC per call.","endpoint":"/tokens/{mint}/top-pool/trades","id":"token-top-pool-trades","name":"token-top-pool-trades","preview_endpoint":"/tokens/{mint}/top-pool/trades","price_usdc":"0.01","tags":["token","trades","geckoterminal"],"type":"data"},{"category":"token","description":"Batch USD prices for up to 30 Solana mints in one Jupiter call (comma-separated mint list). $0.01 USDC per call.","endpoint":"/tokens/prices/{mints}","id":"token-prices-batch","name":"token-prices-batch","preview_endpoint":"/tokens/prices/{mints}","price_usdc":"0.01","tags":["token","price","batch"],"type":"data"},{"category":"token","description":"USD prices and 24h changes for the Solana majors: SOL, USDC, USDT, JUP, JTO, PYTH, WIF, BONK, RAY (Jupiter). $0.01 USDC per call.","endpoint":"/tokens/majors/prices","id":"token-majors-prices","name":"token-majors-prices","preview_endpoint":"/tokens/majors/prices","price_usdc":"0.01","tags":["token","price","majors"],"type":"data"},{"category":"token","description":"Search Solana DEX pairs by token name or symbol (Dexscreener, Solana only, top 10 by liquidity). $0.01 USDC per call.","endpoint":"/tokens/search/{query}","id":"token-search","name":"token-search","preview_endpoint":"/tokens/search/{query}","price_usdc":"0.01","tags":["token","search","dex"],"type":"data"},{"category":"token","description":"Search Jupiter's Solana token index by name, symbol or mint: metadata, tags, holder counts, scores. $0.01 USDC per call.","endpoint":"/tokens/search/jupiter/{query}","id":"token-search-jupiter","name":"token-search-jupiter","preview_endpoint":"/tokens/search/jupiter/{query}","price_usdc":"0.01","tags":["token","search","jupiter"],"type":"data"},{"category":"token","description":"Solana tokens with the highest 24h volume right now, from GeckoTerminal's top pools. $0.01 USDC per call.","endpoint":"/tokens/top/volume","id":"token-top-volume","name":"token-top-volume","preview_endpoint":"/tokens/top/volume","price_usdc":"0.01","tags":["token","volume","top"],"type":"data"},{"category":"wallet","description":"SOL balance of one Solana wallet (lamports and SOL). $0.01 USDC per call.","endpoint":"/wallets/{address}/balance","id":"wallet-balance","name":"wallet-balance","preview_endpoint":"/wallets/{address}/balance","price_usdc":"0.01","tags":["wallet","balance","sol"],"type":"data"},{"category":"wallet","description":"SOL balance of one wallet with its current USD value. $0.01 USDC per call.","endpoint":"/wallets/{address}/balance/usd","id":"wallet-balance-usd","name":"wallet-balance-usd","preview_endpoint":"/wallets/{address}/balance/usd","price_usdc":"0.01","tags":["wallet","balance","usd"],"type":"data"},{"category":"wallet","description":"Raw account info for one Solana address: lamports, owner program, executable flag, data size. $0.01 USDC per call.","endpoint":"/wallets/{address}/account","id":"wallet-account","name":"wallet-account","preview_endpoint":"/wallets/{address}/account","price_usdc":"0.01","tags":["wallet","account","info"],"type":"data"},{"category":"wallet","description":"All SPL token accounts of one wallet (both token programs): mint, balance, decimals, state — sorted by balance. $0.01 USDC per call.","endpoint":"/wallets/{address}/tokens","id":"wallet-tokens","name":"wallet-tokens","preview_endpoint":"/wallets/{address}/tokens","price_usdc":"0.01","tags":["wallet","tokens","spl"],"type":"data"},{"category":"wallet","description":"Token account counts for one wallet: total accounts, non-zero balances, split by token program. $0.01 USDC per call.","endpoint":"/wallets/{address}/tokens/count","id":"wallet-tokens-count","name":"wallet-tokens-count","preview_endpoint":"/wallets/{address}/tokens/count","price_usdc":"0.01","tags":["wallet","tokens","count"],"type":"data"},{"category":"wallet","description":"One wallet's balance of one SPL token, summed across all its token accounts for that mint. $0.01 USDC per call.","endpoint":"/wallets/{address}/token/{mint}","id":"wallet-token-balance","name":"wallet-token-balance","preview_endpoint":"/wallets/{address}/token/{mint}","price_usdc":"0.01","tags":["wallet","token","balance"],"type":"data"},{"category":"wallet","description":"Every token account one wallet holds for one mint (usually one — more means fragmented holdings). $0.01 USDC per call.","endpoint":"/wallets/{address}/token/{mint}/accounts","id":"wallet-token-accounts","name":"wallet-token-accounts","preview_endpoint":"/wallets/{address}/token/{mint}/accounts","price_usdc":"0.01","tags":["wallet","token","accounts"],"type":"data"},{"category":"wallet","description":"One wallet's balance of one token with its USD value at the Jupiter price. $0.01 USDC per call.","endpoint":"/wallets/{address}/token/{mint}/usd","id":"wallet-token-usd","name":"wallet-token-usd","preview_endpoint":"/wallets/{address}/token/{mint}/usd","price_usdc":"0.01","tags":["wallet","token","usd"],"type":"data"},{"category":"wallet","description":"Full wallet portfolio: SOL plus every SPL holding priced in USD via Jupiter, with total portfolio value. $0.02 USDC per call.","endpoint":"/wallets/{address}/portfolio","id":"wallet-portfolio","name":"wallet-portfolio","preview_endpoint":"/wallets/{address}/portfolio","price_usdc":"0.02","tags":["wallet","portfolio","usd"],"type":"data"},{"category":"wallet","description":"NFT-style holdings of one wallet: token accounts with 0 decimals and a balance of at least 1 (the on-chain NFT shape). $0.01 USDC per call.","endpoint":"/wallets/{address}/nfts","id":"wallet-nfts","name":"wallet-nfts","preview_endpoint":"/wallets/{address}/nfts","price_usdc":"0.01","tags":["wallet","nfts","spl"],"type":"data"},{"category":"wallet","description":"Latest 25 transaction signatures for one address: slot, time, status, memo. $0.01 USDC per call.","endpoint":"/wallets/{address}/signatures","id":"wallet-signatures","name":"wallet-signatures","preview_endpoint":"/wallets/{address}/signatures","price_usdc":"0.01","tags":["wallet","signatures","history"],"type":"data"},{"category":"wallet","description":"Recent transaction signatures for one address with a custom limit (capped at 100). $0.01 USDC per call.","endpoint":"/wallets/{address}/signatures/{limit}","id":"wallet-signatures-limit","name":"wallet-signatures-limit","preview_endpoint":"/wallets/{address}/signatures/{limit}","price_usdc":"0.01","tags":["wallet","signatures","history"],"type":"data"},{"category":"wallet","description":"Failed transactions among an address's latest 100 signatures, with error summaries. $0.01 USDC per call.","endpoint":"/wallets/{address}/signatures/failed","id":"wallet-signatures-failed","name":"wallet-signatures-failed","preview_endpoint":"/wallets/{address}/signatures/failed","price_usdc":"0.01","tags":["wallet","signatures","failed"],"type":"data"},{"category":"wallet","description":"Activity profile of one address from its latest 100 signatures: success rate, first/last activity in window, busiest day. $0.01 USDC per call.","endpoint":"/wallets/{address}/activity","id":"wallet-activity","name":"wallet-activity","preview_endpoint":"/wallets/{address}/activity","price_usdc":"0.01","tags":["wallet","activity","analytics"],"type":"data"},{"category":"wallet","description":"Stake accounts controlled by one wallet (as staker or withdrawer): delegation, voter, epochs, balances. $0.01 USDC per call.","endpoint":"/wallets/{address}/stake-accounts","id":"wallet-stake-accounts","name":"wallet-stake-accounts","preview_endpoint":"/wallets/{address}/stake-accounts","price_usdc":"0.01","tags":["wallet","stake","validators"],"type":"data"},{"category":"wallet","description":"Total SOL one wallet has delegated across all its stake accounts. $0.01 USDC per call.","endpoint":"/wallets/{address}/stake/total","id":"wallet-stake-total","name":"wallet-stake-total","preview_endpoint":"/wallets/{address}/stake/total","price_usdc":"0.01","tags":["wallet","stake","total"],"type":"data"},{"category":"wallet","description":"Validator lookup for one address: matches it as a vote account or node identity in the live validator set. $0.01 USDC per call.","endpoint":"/wallets/{address}/validator","id":"wallet-validator","name":"wallet-validator","preview_endpoint":"/wallets/{address}/validator","price_usdc":"0.01","tags":["wallet","validator","stake"],"type":"data"},{"category":"wallet","description":"Inflation reward earned by one address in the most recent completed epoch (null reward means none). $0.01 USDC per call.","endpoint":"/wallets/{address}/inflation-rewards","id":"wallet-inflation-rewards","name":"wallet-inflation-rewards","preview_endpoint":"/wallets/{address}/inflation-rewards","price_usdc":"0.01","tags":["wallet","rewards","inflation"],"type":"data"},{"category":"wallet","description":"A wallet's largest token holding by USD value (Jupiter-priced), with its share of the portfolio. $0.01 USDC per call.","endpoint":"/wallets/{address}/largest-token","id":"wallet-largest-token","name":"wallet-largest-token","preview_endpoint":"/wallets/{address}/largest-token","price_usdc":"0.01","tags":["wallet","token","largest"],"type":"data"},{"category":"wallet","description":"SOL locked as rent inside a wallet's token accounts (sum of token-account lamports). $0.01 USDC per call.","endpoint":"/wallets/{address}/token-rent","id":"wallet-token-rent","name":"wallet-token-rent","preview_endpoint":"/wallets/{address}/token-rent","price_usdc":"0.01","tags":["wallet","rent","tokens"],"type":"data"},{"category":"wallet","description":"The associated token account (ATA) address for a wallet + mint: derived PDA, whether it exists, and its balance. $0.01 USDC per call.","endpoint":"/wallets/{address}/associated-token-account/{mint}","id":"wallet-ata","name":"wallet-ata","preview_endpoint":"/wallets/{address}/associated-token-account/{mint}","price_usdc":"0.01","tags":["wallet","ata","token"],"type":"data"},{"category":"wallet","description":"One-call wallet summary: SOL balance, token and NFT counts, delegated stake, last activity, validator flag. $0.01 USDC per call.","endpoint":"/wallets/{address}/summary","id":"wallet-summary","name":"wallet-summary","preview_endpoint":"/wallets/{address}/summary","price_usdc":"0.01","tags":["wallet","summary","profile"],"type":"data"},{"category":"transaction","description":"One Solana transaction: slot, time, fee, status, compute units, programs involved and SOL balance changes. $0.01 USDC per call.","endpoint":"/transactions/{signature}","id":"transaction-detail","name":"transaction-detail","preview_endpoint":"/transactions/{signature}","price_usdc":"0.01","tags":["transaction","detail"],"type":"data"},{"category":"transaction","description":"Confirmation status of one Solana transaction: finalized/confirmed status, slot, error. $0.01 USDC per call.","endpoint":"/transactions/{signature}/status","id":"transaction-status","name":"transaction-status","preview_endpoint":"/transactions/{signature}/status","price_usdc":"0.01","tags":["transaction","status"],"type":"data"},{"category":"transaction","description":"Pre/post balances for one transaction: SOL changes per account and SPL token balance changes. $0.01 USDC per call.","endpoint":"/transactions/{signature}/balances","id":"transaction-balances","name":"transaction-balances","preview_endpoint":"/transactions/{signature}/balances","price_usdc":"0.01","tags":["transaction","balances"],"type":"data"},{"category":"transaction","description":"Fee breakdown of one Solana transaction: fee in lamports/SOL/USD, compute units consumed and cost units. $0.01 USDC per call.","endpoint":"/transactions/{signature}/fee","id":"transaction-fee","name":"transaction-fee","preview_endpoint":"/transactions/{signature}/fee","price_usdc":"0.01","tags":["transaction","fee"],"type":"data"},{"category":"transaction","description":"Programs invoked by one Solana transaction: program ids, instruction counts and log size. $0.01 USDC per call.","endpoint":"/transactions/{signature}/programs","id":"transaction-programs","name":"transaction-programs","preview_endpoint":"/transactions/{signature}/programs","price_usdc":"0.01","tags":["transaction","programs"],"type":"data"},{"category":"transaction","description":"All transaction signatures in one Solana block (first 100 plus total count). $0.01 USDC per call.","endpoint":"/transactions/block/{slot}","id":"transactions-block","name":"transactions-block","preview_endpoint":"/transactions/block/{slot}","price_usdc":"0.01","tags":["transaction","block"],"type":"data"},{"category":"dex","description":"One Solana DEX pair by address (Dexscreener): tokens, price, liquidity, volume, market cap. $0.01 USDC per call.","endpoint":"/dex/pair/{pair_address}","id":"dex-pair","name":"dex-pair","preview_endpoint":"/dex/pair/{pair_address}","price_usdc":"0.01","tags":["dex","pair","dexscreener"],"type":"data"},{"category":"dex","description":"Profile info of one Solana pair: websites, socials and image from Dexscreener. $0.01 USDC per call.","endpoint":"/dex/pair/{pair_address}/info","id":"dex-pair-info","name":"dex-pair-info","preview_endpoint":"/dex/pair/{pair_address}/info","price_usdc":"0.01","tags":["dex","pair","info"],"type":"data"},{"category":"dex","description":"Age of one Solana DEX pair: creation timestamp and seconds since it opened. $0.01 USDC per call.","endpoint":"/dex/pair/{pair_address}/age","id":"dex-pair-age","name":"dex-pair-age","preview_endpoint":"/dex/pair/{pair_address}/age","price_usdc":"0.01","tags":["dex","pair","age"],"type":"data"},{"category":"dex","description":"Trending Solana pools on GeckoTerminal right now (top 10). $0.01 USDC per call.","endpoint":"/dex/trending","id":"dex-trending","name":"dex-trending","preview_endpoint":"/dex/trending","price_usdc":"0.01","tags":["dex","trending","geckoterminal"],"type":"data"},{"category":"dex","description":"Newest Solana pools on GeckoTerminal (top 10 by creation). $0.01 USDC per call.","endpoint":"/dex/new-pools","id":"dex-new-pools","name":"dex-new-pools","preview_endpoint":"/dex/new-pools","price_usdc":"0.01","tags":["dex","new","pools"],"type":"data"},{"category":"dex","description":"Top Solana pools on GeckoTerminal (top 10 by their ranking: reserves and activity). $0.01 USDC per call.","endpoint":"/dex/pools/top","id":"dex-pools-top","name":"dex-pools-top","preview_endpoint":"/dex/pools/top","price_usdc":"0.01","tags":["dex","pools","top"],"type":"data"},{"category":"dex","description":"One Solana pool on GeckoTerminal: prices, reserves, volume and transaction windows. $0.01 USDC per call.","endpoint":"/dex/pools/{pool_address}","id":"dex-pool","name":"dex-pool","preview_endpoint":"/dex/pools/{pool_address}","price_usdc":"0.01","tags":["dex","pool","geckoterminal"],"type":"data"},{"category":"dex","description":"Recent trades in one Solana pool (GeckoTerminal, latest 20): kind, size in USD, price, maker. $0.01 USDC per call.","endpoint":"/dex/pools/{pool_address}/trades","id":"dex-pool-trades","name":"dex-pool-trades","preview_endpoint":"/dex/pools/{pool_address}/trades","price_usdc":"0.01","tags":["dex","pool","trades"],"type":"data"},{"category":"dex","description":"OHLCV candles for one Solana pool (GeckoTerminal; timeframe: day, hour or minute; latest 48). $0.01 USDC per call.","endpoint":"/dex/pools/{pool_address}/ohlcv/{timeframe}","id":"dex-pool-ohlcv","name":"dex-pool-ohlcv","preview_endpoint":"/dex/pools/{pool_address}/ohlcv/{timeframe}","price_usdc":"0.01","tags":["dex","pool","ohlcv"],"type":"data"},{"category":"dex","description":"The two tokens of one Solana pool with their GeckoTerminal token data (price, FDV, supply). $0.01 USDC per call.","endpoint":"/dex/pools/{pool_address}/tokens","id":"dex-pool-tokens","name":"dex-pool-tokens","preview_endpoint":"/dex/pools/{pool_address}/tokens","price_usdc":"0.01","tags":["dex","pool","tokens"],"type":"data"},{"category":"dex","description":"Top pools of one Solana DEX on GeckoTerminal (dex id e.g. raydium, orca, meteora, pump-fun). $0.01 USDC per call.","endpoint":"/dex/{dex_id}/pools","id":"dex-pools-by-dex","name":"dex-pools-by-dex","preview_endpoint":"/dex/{dex_id}/pools","price_usdc":"0.01","tags":["dex","pools","geckoterminal"],"type":"data"},{"category":"dex","description":"Newest pools of one Solana DEX on GeckoTerminal. $0.01 USDC per call.","endpoint":"/dex/{dex_id}/new-pools","id":"dex-new-pools-by-dex","name":"dex-new-pools-by-dex","preview_endpoint":"/dex/{dex_id}/new-pools","price_usdc":"0.01","tags":["dex","new","pools"],"type":"data"},{"category":"dex","description":"All DEXes trading on Solana according to GeckoTerminal. $0.01 USDC per call.","endpoint":"/dex/list","id":"dex-list","name":"dex-list","preview_endpoint":"/dex/list","price_usdc":"0.01","tags":["dex","list","geckoterminal"],"type":"data"},{"category":"dex","description":"Search Solana DEX pairs by name or symbol (Dexscreener, Solana only, top 10). $0.01 USDC per call.","endpoint":"/dex/search/{query}","id":"dex-search","name":"dex-search","preview_endpoint":"/dex/search/{query}","price_usdc":"0.01","tags":["dex","search","dexscreener"],"type":"data"},{"category":"dex","description":"Top boosted tokens on Dexscreener right now, Solana only. $0.01 USDC per call.","endpoint":"/dex/boosts/top","id":"dex-boosts-top","name":"dex-boosts-top","preview_endpoint":"/dex/boosts/top","price_usdc":"0.01","tags":["dex","boosts","trending"],"type":"data"},{"category":"dex","description":"Most recently boosted tokens on Dexscreener, Solana only. $0.01 USDC per call.","endpoint":"/dex/boosts/latest","id":"dex-boosts-latest","name":"dex-boosts-latest","preview_endpoint":"/dex/boosts/latest","price_usdc":"0.01","tags":["dex","boosts","latest"],"type":"data"},{"category":"dex","description":"Newest token profiles created on Dexscreener, Solana only. $0.01 USDC per call.","endpoint":"/dex/profiles/latest","id":"dex-profiles-latest","name":"dex-profiles-latest","preview_endpoint":"/dex/profiles/latest","price_usdc":"0.01","tags":["dex","profiles","new"],"type":"data"},{"category":"dex","description":"Aggregate 24h volume and reserves across GeckoTerminal's top Solana pools. $0.01 USDC per call.","endpoint":"/dex/volume/top-pools","id":"dex-volume-top-pools","name":"dex-volume-top-pools","preview_endpoint":"/dex/volume/top-pools","price_usdc":"0.01","tags":["dex","volume","aggregate"],"type":"data"},{"category":"defi","description":"Total value locked on Solana right now (DeFiLlama), with Solana's rank among all chains. $0.01 USDC per call.","endpoint":"/defi/tvl","id":"defi-tvl","name":"defi-tvl","preview_endpoint":"/defi/tvl","price_usdc":"0.01","tags":["defi","tvl","solana"],"type":"data"},{"category":"defi","description":"Solana TVL history summary: latest value, 7d/30d-ago values, all-time high and its date. $0.01 USDC per call.","endpoint":"/defi/tvl/history","id":"defi-tvl-history","name":"defi-tvl-history","preview_endpoint":"/defi/tvl/history","price_usdc":"0.01","tags":["defi","tvl","history"],"type":"data"},{"category":"defi","description":"Solana TVL percent changes over 1, 7 and 30 days (DeFiLlama history). $0.01 USDC per call.","endpoint":"/defi/tvl/change","id":"defi-tvl-change","name":"defi-tvl-change","preview_endpoint":"/defi/tvl/change","price_usdc":"0.01","tags":["defi","tvl","change"],"type":"data"},{"category":"defi","description":"Solana's share of total cross-chain DeFi TVL and its rank (DeFiLlama). $0.01 USDC per call.","endpoint":"/defi/tvl/dominance","id":"defi-tvl-dominance","name":"defi-tvl-dominance","preview_endpoint":"/defi/tvl/dominance","price_usdc":"0.01","tags":["defi","tvl","dominance"],"type":"data"},{"category":"defi","description":"Top 25 protocols on Solana by TVL (DeFiLlama), with category and 1d/7d change. $0.01 USDC per call.","endpoint":"/defi/protocols","id":"defi-protocols","name":"defi-protocols","preview_endpoint":"/defi/protocols","price_usdc":"0.01","tags":["defi","protocols","tvl"],"type":"data"},{"category":"defi","description":"How many DeFiLlama protocols hold TVL on Solana, and their combined Solana TVL. $0.01 USDC per call.","endpoint":"/defi/protocols/count","id":"defi-protocols-count","name":"defi-protocols-count","preview_endpoint":"/defi/protocols/count","price_usdc":"0.01","tags":["defi","protocols","count"],"type":"data"},{"category":"defi","description":"One DeFiLlama protocol (by slug): category, chains, and its Solana TVL position. $0.01 USDC per call.","endpoint":"/defi/protocol/{slug}","id":"defi-protocol","name":"defi-protocol","preview_endpoint":"/defi/protocol/{slug}","price_usdc":"0.01","tags":["defi","protocol","tvl"],"type":"data"},{"category":"defi","description":"One protocol's Solana TVL over time: current value plus 7d and 30d changes from its chain history. $0.01 USDC per call.","endpoint":"/defi/protocol/{slug}/tvl","id":"defi-protocol-tvl","name":"defi-protocol-tvl","preview_endpoint":"/defi/protocol/{slug}/tvl","price_usdc":"0.01","tags":["defi","protocol","tvl"],"type":"data"},{"category":"defi","description":"Solana DeFi TVL by protocol category (lending, DEX, liquid staking, ...), top 15. $0.01 USDC per call.","endpoint":"/defi/categories","id":"defi-categories","name":"defi-categories","preview_endpoint":"/defi/categories","price_usdc":"0.01","tags":["defi","categories","tvl"],"type":"data"},{"category":"defi","description":"Liquid staking protocols on Solana by TVL (DeFiLlama category filter): Sanctum, Jito, Marinade and peers. $0.01 USDC per call.","endpoint":"/defi/liquid-staking","id":"defi-liquid-staking","name":"defi-liquid-staking","preview_endpoint":"/defi/liquid-staking","price_usdc":"0.01","tags":["defi","liquid-staking","lst"],"type":"data"},{"category":"defi","description":"Solana DEX volume totals (DeFiLlama): 24h, 7d, 30d volumes and day/week/month changes. $0.01 USDC per call.","endpoint":"/defi/dex/volume","id":"defi-dex-volume","name":"defi-dex-volume","preview_endpoint":"/defi/dex/volume","price_usdc":"0.01","tags":["defi","dex","volume"],"type":"data"},{"category":"defi","description":"Top Solana DEXes by 24h volume (DeFiLlama overview breakdown). $0.01 USDC per call.","endpoint":"/defi/dex/volume/top","id":"defi-dex-volume-top","name":"defi-dex-volume-top","preview_endpoint":"/defi/dex/volume/top","price_usdc":"0.01","tags":["defi","dex","volume"],"type":"data"},{"category":"defi","description":"Solana DEX volume for the last 14 days (DeFiLlama daily totals). $0.01 USDC per call.","endpoint":"/defi/dex/volume/history","id":"defi-dex-volume-history","name":"defi-dex-volume-history","preview_endpoint":"/defi/dex/volume/history","price_usdc":"0.01","tags":["defi","dex","volume"],"type":"data"},{"category":"defi","description":"Solana protocol fees totals (DeFiLlama): 24h, 7d, 30d fees and changes. $0.01 USDC per call.","endpoint":"/defi/fees","id":"defi-fees","name":"defi-fees","preview_endpoint":"/defi/fees","price_usdc":"0.01","tags":["defi","fees","solana"],"type":"data"},{"category":"defi","description":"Top fee-earning protocols on Solana in the last 24h (DeFiLlama overview breakdown). $0.01 USDC per call.","endpoint":"/defi/fees/top","id":"defi-fees-top","name":"defi-fees-top","preview_endpoint":"/defi/fees/top","price_usdc":"0.01","tags":["defi","fees","top"],"type":"data"},{"category":"defi","description":"Solana protocol fees for the last 14 days (DeFiLlama daily totals). $0.01 USDC per call.","endpoint":"/defi/fees/history","id":"defi-fees-history","name":"defi-fees-history","preview_endpoint":"/defi/fees/history","price_usdc":"0.01","tags":["defi","fees","history"],"type":"data"},{"category":"defi","description":"Highest-APY yield pools on Solana right now (DeFiLlama yields, minimum $100k TVL, top 15). $0.01 USDC per call.","endpoint":"/defi/yields","id":"defi-yields","name":"defi-yields","preview_endpoint":"/defi/yields","price_usdc":"0.01","tags":["defi","yields","apy"],"type":"data"},{"category":"defi","description":"Largest yield pools on Solana by TVL (DeFiLlama yields, top 15) with their APYs. $0.01 USDC per call.","endpoint":"/defi/yields/top-tvl","id":"defi-yields-top-tvl","name":"defi-yields-top-tvl","preview_endpoint":"/defi/yields/top-tvl","price_usdc":"0.01","tags":["defi","yields","tvl"],"type":"data"},{"category":"defi","description":"Best stablecoin yields on Solana (DeFiLlama yields, stablecoin pools, minimum $100k TVL). $0.01 USDC per call.","endpoint":"/defi/yields/stablecoins","id":"defi-yields-stablecoins","name":"defi-yields-stablecoins","preview_endpoint":"/defi/yields/stablecoins","price_usdc":"0.01","tags":["defi","yields","stablecoins"],"type":"data"},{"category":"defi","description":"Best yields for SOL and liquid-staked SOL pools on Solana (symbol contains SOL). $0.01 USDC per call.","endpoint":"/defi/yields/sol","id":"defi-yields-sol","name":"defi-yields-sol","preview_endpoint":"/defi/yields/sol","price_usdc":"0.01","tags":["defi","yields","sol"],"type":"data"},{"category":"defi","description":"Best USDC yields on Solana (DeFiLlama yields, symbol contains USDC, minimum $50k TVL). $0.01 USDC per call.","endpoint":"/defi/yields/usdc","id":"defi-yields-usdc","name":"defi-yields-usdc","preview_endpoint":"/defi/yields/usdc","price_usdc":"0.01","tags":["defi","yields","usdc"],"type":"data"},{"category":"defi","description":"Yield pools of one project on Solana (DeFiLlama project id, e.g. kamino, jito-liquid-staking): pools, TVL, best APY. $0.01 USDC per call.","endpoint":"/defi/yields/project/{project}","id":"defi-yields-project","name":"defi-yields-project","preview_endpoint":"/defi/yields/project/{project}","price_usdc":"0.01","tags":["defi","yields","project"],"type":"data"},{"category":"defi","description":"One DeFiLlama yield pool's recent history: latest APY/TVL and 30-day average APY. $0.01 USDC per call.","endpoint":"/defi/yields/pool/{pool_id}","id":"defi-yields-pool","name":"defi-yields-pool","preview_endpoint":"/defi/yields/pool/{pool_id}","price_usdc":"0.01","tags":["defi","yields","pool"],"type":"data"},{"category":"defi","description":"Solana DeFi in one call: TVL, DEX volume, protocol fees, stablecoin value on Solana, protocol count and median yield. $0.02 USDC per call.","endpoint":"/defi/solana/summary","id":"defi-solana-summary","name":"defi-solana-summary","preview_endpoint":"/defi/solana/summary","price_usdc":"0.02","tags":["defi","summary","solana"],"type":"data"},{"category":"oracle","description":"Pyth price-feed directory (crypto): total feed count and the first 50 feeds with ids and symbols. $0.01 USDC per call.","endpoint":"/oracles/pyth/feeds","id":"oracle-pyth-feeds","name":"oracle-pyth-feeds","preview_endpoint":"/oracles/pyth/feeds","price_usdc":"0.01","tags":["oracle","pyth","feeds"],"type":"data"},{"category":"oracle","description":"Search the Pyth feed directory (e.g. SOL, BTC/USD, JUP): matching feeds with their feed ids. $0.01 USDC per call.","endpoint":"/oracles/pyth/feeds/search/{query}","id":"oracle-pyth-feeds-search","name":"oracle-pyth-feeds-search","preview_endpoint":"/oracles/pyth/feeds/search/{query}","price_usdc":"0.01","tags":["oracle","pyth","search"],"type":"data"},{"category":"oracle","description":"One Pyth feed by symbol (e.g. SOL/USD): feed id, base, quote, display symbol, market hours. $0.01 USDC per call.","endpoint":"/oracles/pyth/feed/{symbol}","id":"oracle-pyth-feed","name":"oracle-pyth-feed","preview_endpoint":"/oracles/pyth/feed/{symbol}","price_usdc":"0.01","tags":["oracle","pyth","feed"],"type":"data"},{"category":"oracle","description":"Cross-source USD price check for one Solana mint: Jupiter vs Dexscreener, median and max deviation. $0.01 USDC per call.","endpoint":"/oracles/price/{mint}","id":"oracle-price","name":"oracle-price","preview_endpoint":"/oracles/price/{mint}","price_usdc":"0.01","tags":["oracle","price","cross-source"],"type":"data"},{"category":"oracle","description":"Cross-source SOL price check: Jupiter, Dexscreener and CoinGecko compared, with median and max deviation. $0.02 USDC per call.","endpoint":"/oracles/sol","id":"oracle-sol","name":"oracle-sol","preview_endpoint":"/oracles/sol","price_usdc":"0.02","tags":["oracle","sol","price"],"type":"data"},{"category":"oracle","description":"Cross-source BTC price check on Solana (cbBTC mint): Jupiter vs Dexscreener vs CoinGecko bitcoin. $0.01 USDC per call.","endpoint":"/oracles/btc","id":"oracle-btc","name":"oracle-btc","preview_endpoint":"/oracles/btc","price_usdc":"0.01","tags":["oracle","btc","price"],"type":"data"},{"category":"oracle","description":"Cross-source ETH price check on Solana (bridged ETH mint): Jupiter vs Dexscreener vs CoinGecko ethereum. $0.01 USDC per call.","endpoint":"/oracles/eth","id":"oracle-eth","name":"oracle-eth","preview_endpoint":"/oracles/eth","price_usdc":"0.01","tags":["oracle","eth","price"],"type":"data"},{"category":"oracle","description":"USDC peg check on Solana: Jupiter, Dexscreener and CoinGecko prices compared against the $1 peg. $0.01 USDC per call.","endpoint":"/oracles/usdc","id":"oracle-usdc","name":"oracle-usdc","preview_endpoint":"/oracles/usdc","price_usdc":"0.01","tags":["oracle","usdc","peg"],"type":"data"},{"category":"oracle","description":"Price deviation between Jupiter and Dexscreener for one Solana mint (percent, with both prices). $0.01 USDC per call.","endpoint":"/oracles/deviation/{mint}","id":"oracle-deviation","name":"oracle-deviation","preview_endpoint":"/oracles/deviation/{mint}","price_usdc":"0.01","tags":["oracle","deviation","price"],"type":"data"},{"category":"oracle","description":"Jupiter's oracle-grade price detail for one mint: price, 24h change, liquidity, last-update block. $0.01 USDC per call.","endpoint":"/oracles/jupiter/{mint}","id":"oracle-jupiter","name":"oracle-jupiter","preview_endpoint":"/oracles/jupiter/{mint}","price_usdc":"0.01","tags":["oracle","jupiter","price"],"type":"data"},{"category":"oracle","description":"Dexscreener's price view of one Solana mint from its deepest base-asset pair. $0.01 USDC per call.","endpoint":"/oracles/dexscreener/{mint}","id":"oracle-dexscreener","name":"oracle-dexscreener","preview_endpoint":"/oracles/dexscreener/{mint}","price_usdc":"0.01","tags":["oracle","dexscreener","price"],"type":"data"},{"category":"oracle","description":"CoinGecko's price view of one Solana mint by contract address. $0.01 USDC per call.","endpoint":"/oracles/coingecko/{mint}","id":"oracle-coingecko","name":"oracle-coingecko","preview_endpoint":"/oracles/coingecko/{mint}","price_usdc":"0.01","tags":["oracle","coingecko","price"],"type":"data"},{"category":"memecoin","description":"Newest memecoins launched on pump.fun (latest 25): mint, name, market cap, creator, bonding state. $0.01 USDC per call.","endpoint":"/memecoins/new","id":"memecoins-new","name":"memecoins-new","preview_endpoint":"/memecoins/new","price_usdc":"0.01","tags":["memecoins","pumpfun","new"],"type":"data"},{"category":"memecoin","description":"Biggest memecoins on pump.fun by market cap (top 25): the trending board. $0.01 USDC per call.","endpoint":"/memecoins/trending","id":"memecoins-trending","name":"memecoins-trending","preview_endpoint":"/memecoins/trending","price_usdc":"0.01","tags":["memecoins","pumpfun","trending"],"type":"data"},{"category":"memecoin","description":"pump.fun coins closest to graduation: still on the bonding curve (not complete), ranked by market cap. $0.02 USDC per call.","endpoint":"/memecoins/graduating","id":"memecoins-graduating","name":"memecoins-graduating","preview_endpoint":"/memecoins/graduating","price_usdc":"0.02","tags":["memecoins","pumpfun","graduating"],"type":"data"},{"category":"memecoin","description":"Memecoin profile for one mint: deepest pair data, price, liquidity, links (Dexscreener). $0.01 USDC per call.","endpoint":"/memecoins/{mint}","id":"memecoin-profile","name":"memecoin-profile","preview_endpoint":"/memecoins/{mint}","price_usdc":"0.01","tags":["memecoins","profile","dex"],"type":"data"},{"category":"memecoin","description":"Price of one memecoin: Dexscreener best pair first, GeckoTerminal top pool as fallback. $0.01 USDC per call.","endpoint":"/memecoins/{mint}/price","id":"memecoin-price","name":"memecoin-price","preview_endpoint":"/memecoins/{mint}/price","price_usdc":"0.01","tags":["memecoins","price"],"type":"data"},{"category":"memecoin","description":"Largest holders of one memecoin mint (getTokenLargestAccounts, top 20 with supply shares). $0.01 USDC per call.","endpoint":"/memecoins/{mint}/holders","id":"memecoin-holders","name":"memecoin-holders","preview_endpoint":"/memecoins/{mint}/holders","price_usdc":"0.01","tags":["memecoins","holders"],"type":"data"},{"category":"memecoin","description":"Recent trades of one memecoin in its top GeckoTerminal pool (latest 20). $0.01 USDC per call.","endpoint":"/memecoins/{mint}/trades","id":"memecoin-trades","name":"memecoin-trades","preview_endpoint":"/memecoins/{mint}/trades","price_usdc":"0.01","tags":["memecoins","trades"],"type":"data"},{"category":"memecoin","description":"Memecoin risk snapshot for one mint: mint/freeze authority status, top-10 holder share, deepest-pair liquidity. $0.01 USDC per call.","endpoint":"/memecoins/{mint}/risk","id":"memecoin-risk","name":"memecoin-risk","preview_endpoint":"/memecoins/{mint}/risk","price_usdc":"0.01","tags":["memecoins","risk","safety"],"type":"data"},{"category":"memecoin","description":"Search Solana memecoin pairs by name or symbol (Dexscreener, top 10 by liquidity). $0.01 USDC per call.","endpoint":"/memecoins/search/{query}","id":"memecoin-search","name":"memecoin-search","preview_endpoint":"/memecoins/search/{query}","price_usdc":"0.01","tags":["memecoins","search"],"type":"data"},{"category":"memecoin","description":"Top pump.fun AMM pools on GeckoTerminal (graduated memecoins trade here). $0.01 USDC per call.","endpoint":"/memecoins/pools","id":"memecoin-pools","name":"memecoin-pools","preview_endpoint":"/memecoins/pools","price_usdc":"0.01","tags":["memecoins","pools","pumpfun"],"type":"data"},{"category":"memecoin","description":"Trending Solana pools (GeckoTerminal) — the memecoin-heavy board, top 10 with 24h changes. $0.01 USDC per call.","endpoint":"/memecoins/trending/pools","id":"memecoin-trending-pools","name":"memecoin-trending-pools","preview_endpoint":"/memecoins/trending/pools","price_usdc":"0.01","tags":["memecoins","trending","pools"],"type":"data"},{"category":"memecoin","description":"Biggest memecoin movers among trending Solana pools, ranked by absolute 24h price change. $0.01 USDC per call.","endpoint":"/memecoins/movers","id":"memecoin-movers","name":"memecoin-movers","preview_endpoint":"/memecoins/movers","price_usdc":"0.01","tags":["memecoins","movers","gainers"],"type":"data"},{"category":"memecoin","description":"pump.fun launchpad snapshot: launches in the newest 50, graduated share of the top 50, combined top-50 market cap. $0.01 USDC per call.","endpoint":"/memecoins/stats","id":"memecoin-stats","name":"memecoin-stats","preview_endpoint":"/memecoins/stats","price_usdc":"0.01","tags":["memecoins","stats","pumpfun"],"type":"data"},{"category":"stablecoin","description":"Top 12 stablecoins by market cap with prices and peg types (DeFiLlama). $0.01 USDC per call.","endpoint":"/stablecoins/top","id":"stablecoins-top","name":"stablecoins-top","preview_endpoint":"/stablecoins/top","price_usdc":"0.01","tags":["stablecoins","top"],"type":"data"},{"category":"stablecoin","description":"One stablecoin in detail (by symbol or DeFiLlama id): supply, price, peg mechanism, and its Solana-chain amount. $0.01 USDC per call.","endpoint":"/stablecoins/{asset}","id":"stablecoin-detail","name":"stablecoin-detail","preview_endpoint":"/stablecoins/{asset}","price_usdc":"0.01","tags":["stablecoins","detail"],"type":"data"},{"category":"stablecoin","description":"USDC in detail: global supply, price, and how much USDC circulates on Solana. $0.01 USDC per call.","endpoint":"/stablecoins/usdc","id":"stablecoin-usdc","name":"stablecoin-usdc","preview_endpoint":"/stablecoins/usdc","price_usdc":"0.01","tags":["stablecoins","usdc"],"type":"data"},{"category":"stablecoin","description":"USDT in detail: global supply, price, and how much USDT circulates on Solana. $0.01 USDC per call.","endpoint":"/stablecoins/usdt","id":"stablecoin-usdt","name":"stablecoin-usdt","preview_endpoint":"/stablecoins/usdt","price_usdc":"0.01","tags":["stablecoins","usdt"],"type":"data"},{"category":"stablecoin","description":"PYUSD (PayPal USD) in detail: global supply and its Solana-chain amount. $0.01 USDC per call.","endpoint":"/stablecoins/pyusd","id":"stablecoin-pyusd","name":"stablecoin-pyusd","preview_endpoint":"/stablecoins/pyusd","price_usdc":"0.01","tags":["stablecoins","pyusd"],"type":"data"},{"category":"stablecoin","description":"Stablecoin value circulating on Solana: chain total plus the top stablecoins' Solana amounts. $0.01 USDC per call.","endpoint":"/stablecoins/solana","id":"stablecoins-solana","name":"stablecoins-solana","preview_endpoint":"/stablecoins/solana","price_usdc":"0.01","tags":["stablecoins","solana","chain"],"type":"data"},{"category":"stablecoin","description":"Stablecoin value by chain (DeFiLlama stablecoinchains), top 15 — Solana highlighted by rank. $0.01 USDC per call.","endpoint":"/stablecoins/chains","id":"stablecoins-chains","name":"stablecoins-chains","preview_endpoint":"/stablecoins/chains","price_usdc":"0.01","tags":["stablecoins","chains"],"type":"data"},{"category":"stablecoin","description":"Stablecoins trading furthest from their peg right now (DeFiLlama prices, top 10 by absolute deviation). $0.01 USDC per call.","endpoint":"/stablecoins/pegs","id":"stablecoins-pegs","name":"stablecoins-pegs","preview_endpoint":"/stablecoins/pegs","price_usdc":"0.01","tags":["stablecoins","pegs","deviation"],"type":"data"},{"category":"market","description":"Global crypto market snapshot (CoinGecko): total market cap, volume, BTC/ETH dominance, active coins. $0.01 USDC per call.","endpoint":"/markets/global","id":"markets-global","name":"markets-global","preview_endpoint":"/markets/global","price_usdc":"0.01","tags":["markets","global","coingecko"],"type":"data"},{"category":"market","description":"SOL market data (CoinGecko): price, market cap and rank, volume, ATH, 24h/7d/30d changes. $0.01 USDC per call.","endpoint":"/markets/sol","id":"markets-sol","name":"markets-sol","preview_endpoint":"/markets/sol","price_usdc":"0.01","tags":["markets","sol","coingecko"],"type":"data"},{"category":"market","description":"SOL simple price (CoinGecko): USD price, market cap, 24h volume and 24h change in one light call. $0.01 USDC per call.","endpoint":"/markets/sol/price","id":"markets-sol-price","name":"markets-sol-price","preview_endpoint":"/markets/sol/price","price_usdc":"0.01","tags":["markets","sol","price"],"type":"data"},{"category":"market","description":"SOL price history summary for N days (CoinGecko market chart): start/end, high, low, change. $0.01 USDC per call.","endpoint":"/markets/sol/history/{days}","id":"markets-sol-history","name":"markets-sol-history","preview_endpoint":"/markets/sol/history/{days}","price_usdc":"0.01","tags":["markets","sol","history"],"type":"data"},{"category":"market","description":"SOL OHLC candles from CoinGecko (days: 1, 7, 14, 30, 90, 180 or 365; latest 40 candles). $0.01 USDC per call.","endpoint":"/markets/sol/ohlc/{days}","id":"markets-sol-ohlc","name":"markets-sol-ohlc","preview_endpoint":"/markets/sol/ohlc/{days}","price_usdc":"0.01","tags":["markets","sol","ohlc"],"type":"data"},{"category":"market","description":"Top Solana-ecosystem tokens by market cap (CoinGecko category): price, volume, 24h change. $0.01 USDC per call.","endpoint":"/markets/ecosystem","id":"markets-ecosystem","name":"markets-ecosystem","preview_endpoint":"/markets/ecosystem","price_usdc":"0.01","tags":["markets","ecosystem","solana"],"type":"data"},{"category":"market","description":"Biggest 24h gainers in the Solana ecosystem category (CoinGecko, top 10). $0.01 USDC per call.","endpoint":"/markets/ecosystem/gainers","id":"markets-ecosystem-gainers","name":"markets-ecosystem-gainers","preview_endpoint":"/markets/ecosystem/gainers","price_usdc":"0.01","tags":["markets","ecosystem","gainers"],"type":"data"},{"category":"market","description":"Biggest 24h losers in the Solana ecosystem category (CoinGecko, top 10). $0.01 USDC per call.","endpoint":"/markets/ecosystem/losers","id":"markets-ecosystem-losers","name":"markets-ecosystem-losers","preview_endpoint":"/markets/ecosystem/losers","price_usdc":"0.01","tags":["markets","ecosystem","losers"],"type":"data"},{"category":"market","description":"Trending coins on CoinGecko search right now (global list, Solana names included when trending). $0.01 USDC per call.","endpoint":"/markets/trending","id":"markets-trending","name":"markets-trending","preview_endpoint":"/markets/trending","price_usdc":"0.01","tags":["markets","trending","coingecko"],"type":"data"},{"category":"market","description":"Crypto Fear & Greed index: current value, classification and timestamp (Alternative.me). $0.01 USDC per call.","endpoint":"/markets/fear-greed","id":"markets-fear-greed","name":"markets-fear-greed","preview_endpoint":"/markets/fear-greed","price_usdc":"0.01","tags":["markets","fear-greed","sentiment"],"type":"data"},{"category":"market","description":"Fear & Greed index for the last 7 days with the weekly average (Alternative.me). $0.01 USDC per call.","endpoint":"/markets/fear-greed/history","id":"markets-fear-greed-history","name":"markets-fear-greed-history","preview_endpoint":"/markets/fear-greed/history","price_usdc":"0.01","tags":["markets","fear-greed","history"],"type":"data"},{"category":"nft","description":"Solana NFT collections on Magic Eden (first page of 20): symbol, name, image, description. $0.01 USDC per call.","endpoint":"/nfts/collections","id":"nft-collections","name":"nft-collections","preview_endpoint":"/nfts/collections","price_usdc":"0.01","tags":["nfts","collections","magiceden"],"type":"data"},{"category":"nft","description":"Magic Eden stats for one Solana NFT collection: floor price, listed count, average sale prices, volumes. $0.01 USDC per call.","endpoint":"/nfts/collections/{symbol}/stats","id":"nft-collection-stats","name":"nft-collection-stats","preview_endpoint":"/nfts/collections/{symbol}/stats","price_usdc":"0.01","tags":["nfts","collections","stats"],"type":"data"},{"category":"nft","description":"One Solana NFT collection's Magic Eden profile: name, description, image and social links. $0.01 USDC per call.","endpoint":"/nfts/collections/{symbol}","id":"nft-collection","name":"nft-collection","preview_endpoint":"/nfts/collections/{symbol}","price_usdc":"0.01","tags":["nfts","collections","magiceden"],"type":"data"},{"category":"nft","description":"Current holder of one NFT mint: the largest token account and its owner (an NFT has exactly one holder of 1 unit). $0.01 USDC per call.","endpoint":"/nfts/{mint}/owner","id":"nft-owner","name":"nft-owner","preview_endpoint":"/nfts/{mint}/owner","price_usdc":"0.01","tags":["nfts","owner","rpc"],"type":"data"},{"category":"nft","description":"All token accounts holding a balance of one mint (for an NFT this is the single holder account). $0.01 USDC per call.","endpoint":"/nfts/{mint}/accounts","id":"nft-accounts","name":"nft-accounts","preview_endpoint":"/nfts/{mint}/accounts","price_usdc":"0.01","tags":["nfts","accounts","rpc"],"type":"data"},{"category":"utils","description":"Convert lamports to SOL (and USD at the live price). $0.01 USDC per call.","endpoint":"/utils/convert/lamports/{amount}","id":"utils-convert-lamports","name":"utils-convert-lamports","preview_endpoint":"/utils/convert/lamports/{amount}","price_usdc":"0.01","tags":["utils","convert","lamports"],"type":"data"},{"category":"utils","description":"Convert a SOL amount to lamports and USD at the live price. $0.01 USDC per call.","endpoint":"/utils/convert/sol/{amount}","id":"utils-convert-sol","name":"utils-convert-sol","preview_endpoint":"/utils/convert/sol/{amount}","price_usdc":"0.01","tags":["utils","convert","sol"],"type":"data"},{"category":"utils","description":"Convert a USD amount to SOL at the live Jupiter price. $0.01 USDC per call.","endpoint":"/utils/convert/usd-sol/{amount}","id":"utils-convert-usd-sol","name":"utils-convert-usd-sol","preview_endpoint":"/utils/convert/usd-sol/{amount}","price_usdc":"0.01","tags":["utils","convert","usd"],"type":"data"},{"category":"utils","description":"Convert a SOL amount to USD at the live Jupiter price. $0.01 USDC per call.","endpoint":"/utils/convert/sol-usd/{amount}","id":"utils-convert-sol-usd","name":"utils-convert-sol-usd","preview_endpoint":"/utils/convert/sol-usd/{amount}","price_usdc":"0.01","tags":["utils","convert","usd"],"type":"data"},{"category":"utils","description":"Validate a Solana address: base58 format, 32-byte length, and whether it is on the ed25519 curve (off-curve means a PDA). $0.01 USDC per call.","endpoint":"/utils/address/{address}/validate","id":"utils-address-validate","name":"utils-address-validate","preview_endpoint":"/utils/address/{address}/validate","price_usdc":"0.01","tags":["utils","address","validate"],"type":"data"},{"category":"utils","description":"Classify one Solana address by its owner program: wallet, mint, token account, stake account, vote account, program or unknown. $0.01 USDC per call.","endpoint":"/utils/address/{address}/type","id":"utils-address-type","name":"utils-address-type","preview_endpoint":"/utils/address/{address}/type","price_usdc":"0.01","tags":["utils","address","type"],"type":"data"},{"category":"utils","description":"Estimated wall-clock time of one slot: exact getBlockTime when the node has it, otherwise an estimate from average slot duration. $0.01 USDC per call.","endpoint":"/utils/slot/time/{slot}","id":"utils-slot-time","name":"utils-slot-time","preview_endpoint":"/utils/slot/time/{slot}","price_usdc":"0.01","tags":["utils","slot","time"],"type":"data"},{"category":"utils","description":"Estimated slot at a given Unix timestamp, extrapolated from the current slot and average slot duration. $0.01 USDC per call.","endpoint":"/utils/time/slot/{timestamp}","id":"utils-time-slot","name":"utils-time-slot","preview_endpoint":"/utils/time/slot/{timestamp}","price_usdc":"0.01","tags":["utils","time","slot"],"type":"data"},{"category":"utils","description":"Slot range of one Solana epoch from the epoch schedule: first slot, last slot, and estimated start/end times. $0.01 USDC per call.","endpoint":"/utils/epoch/{epoch}/slots","id":"utils-epoch-slots","name":"utils-epoch-slots","preview_endpoint":"/utils/epoch/{epoch}/slots","price_usdc":"0.01","tags":["utils","epoch","slots"],"type":"data"},{"category":"utils","description":"Current priority-fee estimate for a simple Solana transfer: median network prioritization fee plus the 5,000-lamport base fee. $0.01 USDC per call.","endpoint":"/utils/fees/priority","id":"utils-fees-priority","name":"utils-fees-priority","preview_endpoint":"/utils/fees/priority","price_usdc":"0.01","tags":["utils","fees","estimate"],"type":"data"}],"base_url":"https://manteclaw-x402-solana.fly.dev","contact":{"github":"https://github.com/manteclaw"},"description":"199 pay-per-call Solana data APIs: chain state, SPL tokens, wallets, transactions, DEX pairs, DeFi, Pyth oracle feeds, pump.fun memecoins, stablecoins, markets, NFTs and utilities. Paid in USDC on Solana via x402; EURC and other USD stablecoins on Solana also accepted at live rates (see accepted_assets for the live list).","network":"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp","protocols_supported":["x402"],"schema_version":"1.0.0","wallet_address":"Bkd6W9THp8qKgCYcamEkYx4Rk6TTHkUnRsegMaDZXwz2"}
+{
+  "agent_id": "manteclaw-x402-solana-services",
+  "agent_name": "ManteClaw x402 Services (Solana)",
+  "assets": [
+    {
+      "category": "status",
+      "description": "MCP server status for the Solana x402 service. $0.01 USDC per call.",
+      "endpoint": "/mcp/status",
+      "id": "mcp-status",
+      "name": "mcp-status",
+      "preview_endpoint": "/mcp/status",
+      "price_usdc": "0.01",
+      "tags": [
+        "status",
+        "mcp",
+        "solana"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "status",
+      "description": "MCP tools list for the Solana x402 service. $0.01 USDC per call.",
+      "endpoint": "/mcp/tools",
+      "id": "mcp-tools",
+      "name": "mcp-tools",
+      "preview_endpoint": "/mcp/tools",
+      "price_usdc": "0.01",
+      "tags": [
+        "tools",
+        "mcp",
+        "solana"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Current Solana slot (finalized). $0.01 USDC per call.",
+      "endpoint": "/chain/slot",
+      "id": "chain-slot",
+      "name": "chain-slot",
+      "preview_endpoint": "/chain/slot",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "slot",
+        "solana"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Latest finalized Solana block summary: hash, height, time, transaction count. $0.01 USDC per call.",
+      "endpoint": "/chain/block/latest",
+      "id": "chain-block-latest",
+      "name": "chain-block-latest",
+      "preview_endpoint": "/chain/block/latest",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "block",
+        "solana"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "One Solana block by slot: hash, height, time, parent, transaction count and sample signatures. $0.01 USDC per call.",
+      "endpoint": "/chain/block/{slot}",
+      "id": "chain-block",
+      "name": "chain-block",
+      "preview_endpoint": "/chain/block/{slot}",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "block",
+        "solana"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Transaction signatures included in one Solana block (first 50 plus total count). $0.01 USDC per call.",
+      "endpoint": "/chain/block/{slot}/signatures",
+      "id": "chain-block-signatures",
+      "name": "chain-block-signatures",
+      "preview_endpoint": "/chain/block/{slot}/signatures",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "block",
+        "signatures"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Estimated Unix timestamp of one Solana slot (getBlockTime). $0.01 USDC per call.",
+      "endpoint": "/chain/block-time/{slot}",
+      "id": "chain-block-time",
+      "name": "chain-block-time",
+      "preview_endpoint": "/chain/block-time/{slot}",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "block",
+        "time"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "The most recent slots that produced blocks on Solana (getBlocksWithLimit). $0.01 USDC per call.",
+      "endpoint": "/chain/blocks/recent",
+      "id": "chain-blocks-recent",
+      "name": "chain-blocks-recent",
+      "preview_endpoint": "/chain/blocks/recent",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "blocks",
+        "recent"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Solana block production for the current epoch: validator count, blocks produced, leader slots, top producers. $0.01 USDC per call.",
+      "endpoint": "/chain/block-production",
+      "id": "chain-block-production",
+      "name": "chain-block-production",
+      "preview_endpoint": "/chain/block-production",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "validators",
+        "blocks"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Block production of one Solana validator identity in the current epoch. $0.01 USDC per call.",
+      "endpoint": "/chain/block-production/{identity}",
+      "id": "chain-block-production-validator",
+      "name": "chain-block-production-validator",
+      "preview_endpoint": "/chain/block-production/{identity}",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "validators",
+        "blocks"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Current Solana epoch info: epoch, absolute slot, slot index, slots in epoch, block height, transaction count. $0.01 USDC per call.",
+      "endpoint": "/chain/epoch/info",
+      "id": "chain-epoch-info",
+      "name": "chain-epoch-info",
+      "preview_endpoint": "/chain/epoch/info",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "epoch",
+        "solana"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Solana epoch schedule: slots per epoch, leader schedule offset, warmup, first normal epoch/slot. $0.01 USDC per call.",
+      "endpoint": "/chain/epoch/schedule",
+      "id": "chain-epoch-schedule",
+      "name": "chain-epoch-schedule",
+      "preview_endpoint": "/chain/epoch/schedule",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "epoch",
+        "schedule"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Progress through the current Solana epoch: percent complete, slots remaining, estimated time to epoch end. $0.01 USDC per call.",
+      "endpoint": "/chain/epoch/progress",
+      "id": "chain-epoch-progress",
+      "name": "chain-epoch-progress",
+      "preview_endpoint": "/chain/epoch/progress",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "epoch",
+        "progress"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Leader schedule summary for one Solana epoch: validator count, total leader slots, top leaders. $0.01 USDC per call.",
+      "endpoint": "/chain/leader-schedule/{epoch}",
+      "id": "chain-leader-schedule",
+      "name": "chain-leader-schedule",
+      "preview_endpoint": "/chain/leader-schedule/{epoch}",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "epoch",
+        "leaders"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Solana slot leaders starting at a slot (limit capped at 100). $0.01 USDC per call.",
+      "endpoint": "/chain/slot-leaders/{start}/{limit}",
+      "id": "chain-slot-leaders",
+      "name": "chain-slot-leaders",
+      "preview_endpoint": "/chain/slot-leaders/{start}/{limit}",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "leaders",
+        "slots"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Solana supply: total, circulating and non-circulating SOL (non-circulating account list replaced by its count). $0.01 USDC per call.",
+      "endpoint": "/chain/supply",
+      "id": "chain-supply",
+      "name": "chain-supply",
+      "preview_endpoint": "/chain/supply",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "supply",
+        "sol"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Circulating SOL supply with its USD value at the live SOL price. $0.01 USDC per call.",
+      "endpoint": "/chain/supply/circulating",
+      "id": "chain-supply-circulating",
+      "name": "chain-supply-circulating",
+      "preview_endpoint": "/chain/supply/circulating",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "supply",
+        "circulating"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Current Solana inflation rate: total, validator and foundation percentages for the current epoch. $0.01 USDC per call.",
+      "endpoint": "/chain/inflation",
+      "id": "chain-inflation",
+      "name": "chain-inflation",
+      "preview_endpoint": "/chain/inflation",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "inflation",
+        "sol"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Solana inflation governor parameters: initial, terminal, taper, foundation percent and term. $0.01 USDC per call.",
+      "endpoint": "/chain/inflation/governor",
+      "id": "chain-inflation-governor",
+      "name": "chain-inflation-governor",
+      "preview_endpoint": "/chain/inflation/governor",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "inflation",
+        "governor"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Latest Solana performance sample: transactions per second over the most recent sample window. $0.01 USDC per call.",
+      "endpoint": "/chain/performance",
+      "id": "chain-performance",
+      "name": "chain-performance",
+      "preview_endpoint": "/chain/performance",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "performance",
+        "tps"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Recent Solana performance samples with average TPS (limit capped at 60). $0.01 USDC per call.",
+      "endpoint": "/chain/performance/{limit}",
+      "id": "chain-performance-history",
+      "name": "chain-performance-history",
+      "preview_endpoint": "/chain/performance/{limit}",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "performance",
+        "tps"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Solana cluster software version and feature set of the RPC node. $0.01 USDC per call.",
+      "endpoint": "/chain/version",
+      "id": "chain-version",
+      "name": "chain-version",
+      "preview_endpoint": "/chain/version",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "version",
+        "node"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Solana cluster nodes summary: node count, nodes with RPC, version histogram, sample nodes. $0.01 USDC per call.",
+      "endpoint": "/chain/cluster-nodes",
+      "id": "chain-cluster-nodes",
+      "name": "chain-cluster-nodes",
+      "preview_endpoint": "/chain/cluster-nodes",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "nodes",
+        "cluster"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Solana validator vote accounts summary: current and delinquent counts, total activated stake, largest validator share. $0.01 USDC per call.",
+      "endpoint": "/chain/vote-accounts",
+      "id": "chain-vote-accounts",
+      "name": "chain-vote-accounts",
+      "preview_endpoint": "/chain/vote-accounts",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "validators",
+        "stake"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Top 20 current Solana validators by activated stake: vote account, node identity, stake, commission, last vote. $0.01 USDC per call.",
+      "endpoint": "/chain/vote-accounts/current",
+      "id": "chain-vote-accounts-current",
+      "name": "chain-vote-accounts-current",
+      "preview_endpoint": "/chain/vote-accounts/current",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "validators",
+        "stake"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Delinquent Solana validators: count and the 20 with the most stake at risk. $0.01 USDC per call.",
+      "endpoint": "/chain/vote-accounts/delinquent",
+      "id": "chain-vote-accounts-delinquent",
+      "name": "chain-vote-accounts-delinquent",
+      "preview_endpoint": "/chain/vote-accounts/delinquent",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "validators",
+        "delinquent"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Block commitment for one Solana slot: per-cluster stake commitment levels and total active stake. $0.01 USDC per call.",
+      "endpoint": "/chain/block-commitment/{slot}",
+      "id": "chain-block-commitment",
+      "name": "chain-block-commitment",
+      "preview_endpoint": "/chain/block-commitment/{slot}",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "block",
+        "commitment"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Recent Solana prioritization fees (micro-lamports per compute unit): min, median, p75, p90, max across recent slots. $0.01 USDC per call.",
+      "endpoint": "/chain/prioritization-fees",
+      "id": "chain-prioritization-fees",
+      "name": "chain-prioritization-fees",
+      "preview_endpoint": "/chain/prioritization-fees",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "fees",
+        "priority"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Recent prioritization fees for transactions writing to one Solana account: median, p90 and max. $0.01 USDC per call.",
+      "endpoint": "/chain/prioritization-fees/{address}",
+      "id": "chain-prioritization-fees-account",
+      "name": "chain-prioritization-fees-account",
+      "preview_endpoint": "/chain/prioritization-fees/{address}",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "fees",
+        "priority"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Minimum ledger slot still available on the Solana RPC node. $0.01 USDC per call.",
+      "endpoint": "/chain/minimum-ledger-slot",
+      "id": "chain-minimum-ledger-slot",
+      "name": "chain-minimum-ledger-slot",
+      "preview_endpoint": "/chain/minimum-ledger-slot",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "ledger",
+        "slot"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Solana mainnet genesis hash. $0.01 USDC per call.",
+      "endpoint": "/chain/genesis-hash",
+      "id": "chain-genesis-hash",
+      "name": "chain-genesis-hash",
+      "preview_endpoint": "/chain/genesis-hash",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "genesis"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Identity public key of the Solana RPC node answering. $0.01 USDC per call.",
+      "endpoint": "/chain/identity",
+      "id": "chain-identity",
+      "name": "chain-identity",
+      "preview_endpoint": "/chain/identity",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "node",
+        "identity"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Solana cluster health as reported by the RPC node (getHealth). $0.01 USDC per call.",
+      "endpoint": "/chain/health",
+      "id": "chain-health",
+      "name": "chain-health",
+      "preview_endpoint": "/chain/health",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "health",
+        "node"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Highest full and incremental snapshot slots on the Solana RPC node. $0.01 USDC per call.",
+      "endpoint": "/chain/snapshot-slot",
+      "id": "chain-snapshot-slot",
+      "name": "chain-snapshot-slot",
+      "preview_endpoint": "/chain/snapshot-slot",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "snapshot",
+        "node"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Total transaction count processed by the Solana cluster. $0.01 USDC per call.",
+      "endpoint": "/chain/transaction-count",
+      "id": "chain-transaction-count",
+      "name": "chain-transaction-count",
+      "preview_endpoint": "/chain/transaction-count",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "transactions",
+        "count"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Activation state of one Solana stake account, computed from its on-chain delegation epochs (the legacy getStakeActivation RPC was removed). $0.01 USDC per call.",
+      "endpoint": "/chain/stake-activation/{address}",
+      "id": "chain-stake-activation",
+      "name": "chain-stake-activation",
+      "preview_endpoint": "/chain/stake-activation/{address}",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "stake",
+        "activation"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "chain",
+      "description": "Minimum balance for rent exemption for a Solana account of the given data size in bytes. $0.01 USDC per call.",
+      "endpoint": "/chain/rent/{size}",
+      "id": "chain-rent",
+      "name": "chain-rent",
+      "preview_endpoint": "/chain/rent/{size}",
+      "price_usdc": "0.01",
+      "tags": [
+        "chain",
+        "rent",
+        "lamports"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Live SPL token supply for one Solana mint (getTokenSupply): raw amount, decimals, formatted supply. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/supply",
+      "id": "token-supply",
+      "name": "token-supply",
+      "preview_endpoint": "/tokens/{mint}/supply",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "supply",
+        "spl"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "SPL mint account info: decimals, supply, mint authority, freeze authority, token program. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/info",
+      "id": "token-info",
+      "name": "token-info",
+      "preview_endpoint": "/tokens/{mint}/info",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "mint",
+        "spl"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Decimals and initialization state of one SPL mint. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/decimals",
+      "id": "token-decimals",
+      "name": "token-decimals",
+      "preview_endpoint": "/tokens/{mint}/decimals",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "decimals",
+        "spl"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Mint and freeze authorities of one SPL token (null means the authority is revoked). $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/authorities",
+      "id": "token-authorities",
+      "name": "token-authorities",
+      "preview_endpoint": "/tokens/{mint}/authorities",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "authority",
+        "spl"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Largest accounts holding one SPL token (getTokenLargestAccounts): top 20 token accounts with balances and share of supply. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/largest-accounts",
+      "id": "token-largest-accounts",
+      "name": "token-largest-accounts",
+      "preview_endpoint": "/tokens/{mint}/largest-accounts",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "holders",
+        "spl"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Holder concentration of one SPL token: share of supply held by the top 1, 5, 10 and 20 accounts. $0.02 USDC per call.",
+      "endpoint": "/tokens/{mint}/holders/concentration",
+      "id": "token-holder-concentration",
+      "name": "token-holder-concentration",
+      "preview_endpoint": "/tokens/{mint}/holders/concentration",
+      "price_usdc": "0.02",
+      "tags": [
+        "token",
+        "holders",
+        "concentration"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Live USD price of one Solana token from Jupiter price v3, with 24h change and Jupiter-side liquidity. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/price",
+      "id": "token-price",
+      "name": "token-price",
+      "preview_endpoint": "/tokens/{mint}/price",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "price",
+        "jupiter"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "USD price of one Solana token from its deepest Dexscreener pair (token as base asset). $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/price/dexscreener",
+      "id": "token-price-dexscreener",
+      "name": "token-price-dexscreener",
+      "preview_endpoint": "/tokens/{mint}/price/dexscreener",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "price",
+        "dexscreener"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "All Solana DEX pairs where the token is the BASE asset, deepest first (Dexscreener, quote-side pairs excluded). $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/pairs",
+      "id": "token-pairs",
+      "name": "token-pairs",
+      "preview_endpoint": "/tokens/{mint}/pairs",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "dex",
+        "pairs"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Deepest Solana DEX pair for one token (as base asset): price, liquidity, volume, market cap. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/best-pair",
+      "id": "token-best-pair",
+      "name": "token-best-pair",
+      "preview_endpoint": "/tokens/{mint}/best-pair",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "dex",
+        "pairs"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Total liquidity across a token's Solana pairs (as base asset), pair count, and the deepest pair. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/liquidity",
+      "id": "token-liquidity",
+      "name": "token-liquidity",
+      "preview_endpoint": "/tokens/{mint}/liquidity",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "liquidity",
+        "dex"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Trading volume of one Solana token: total 24h volume across its base-asset pairs plus the best pair's volume windows. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/volume",
+      "id": "token-volume",
+      "name": "token-volume",
+      "preview_endpoint": "/tokens/{mint}/volume",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "volume",
+        "dex"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "24h volume of one Solana token broken down by DEX across its base-asset pairs. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/volume/cross-dex",
+      "id": "token-volume-cross-dex",
+      "name": "token-volume-cross-dex",
+      "preview_endpoint": "/tokens/{mint}/volume/cross-dex",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "volume",
+        "dex"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Price changes (5m, 1h, 6h, 24h) of one Solana token on its deepest pair. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/price-change",
+      "id": "token-price-change",
+      "name": "token-price-change",
+      "preview_endpoint": "/tokens/{mint}/price-change",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "price",
+        "change"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Buy/sell transaction counts (5m, 1h, 6h, 24h) for one Solana token on its deepest pair. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/txns",
+      "id": "token-txns",
+      "name": "token-txns",
+      "preview_endpoint": "/tokens/{mint}/txns",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "transactions",
+        "dex"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Fully diluted valuation and market cap of one Solana token from its deepest pair. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/fdv",
+      "id": "token-fdv",
+      "name": "token-fdv",
+      "preview_endpoint": "/tokens/{mint}/fdv",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "fdv",
+        "market-cap"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Combined market snapshot for one Solana token: Jupiter price, on-chain supply, computed market cap, DEX liquidity, volume and FDV. $0.02 USDC per call.",
+      "endpoint": "/tokens/{mint}/market",
+      "id": "token-market",
+      "name": "token-market",
+      "preview_endpoint": "/tokens/{mint}/market",
+      "price_usdc": "0.02",
+      "tags": [
+        "token",
+        "market",
+        "snapshot"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Websites and social links for one Solana token from its deepest pair's Dexscreener profile. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/links",
+      "id": "token-links",
+      "name": "token-links",
+      "preview_endpoint": "/tokens/{mint}/links",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "links",
+        "socials"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Earliest known DEX pair for one Solana token: when it first traded, on which DEX. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/first-pair",
+      "id": "token-first-pair",
+      "name": "token-first-pair",
+      "preview_endpoint": "/tokens/{mint}/first-pair",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "dex",
+        "age"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Pool reserves of a token's deepest Solana pair: base and quote amounts held in the pool. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/reserves",
+      "id": "token-reserves",
+      "name": "token-reserves",
+      "preview_endpoint": "/tokens/{mint}/reserves",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "liquidity",
+        "reserves"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "GeckoTerminal pools for one Solana token, top 10 by reserve. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/pools",
+      "id": "token-pools-gt",
+      "name": "token-pools-gt",
+      "preview_endpoint": "/tokens/{mint}/pools",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "pools",
+        "geckoterminal"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "GeckoTerminal token info for one Solana mint: name, symbol, decimals, supply, price, FDV, volume. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/info/geckoterminal",
+      "id": "token-info-gt",
+      "name": "token-info-gt",
+      "preview_endpoint": "/tokens/{mint}/info/geckoterminal",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "info",
+        "geckoterminal"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Jupiter token metadata for one Solana mint: name, tags, holder count, organic score, liquidity, FDV. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/info/jupiter",
+      "id": "token-info-jupiter",
+      "name": "token-info-jupiter",
+      "preview_endpoint": "/tokens/{mint}/info/jupiter",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "info",
+        "jupiter"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "CoinGecko market data for one Solana token by contract: price, market cap rank, volume, 24h range. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/coingecko",
+      "id": "token-coingecko",
+      "name": "token-coingecko",
+      "preview_endpoint": "/tokens/{mint}/coingecko",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "coingecko",
+        "market"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "All-time high and low for one Solana token from CoinGecko (by contract address). $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/ath",
+      "id": "token-ath",
+      "name": "token-ath",
+      "preview_endpoint": "/tokens/{mint}/ath",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "ath",
+        "coingecko"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "CoinGecko community sentiment for one Solana token: watchlist count and up/down vote split. $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/sentiment",
+      "id": "token-sentiment",
+      "name": "token-sentiment",
+      "preview_endpoint": "/tokens/{mint}/sentiment",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "sentiment",
+        "coingecko"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "OHLCV candles for a Solana token's top GeckoTerminal pool (timeframe: day, hour or minute). $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/ohlcv/{timeframe}",
+      "id": "token-ohlcv",
+      "name": "token-ohlcv",
+      "preview_endpoint": "/tokens/{mint}/ohlcv/{timeframe}",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "ohlcv",
+        "geckoterminal"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Recent trades in a Solana token's top GeckoTerminal pool (latest 20). $0.01 USDC per call.",
+      "endpoint": "/tokens/{mint}/top-pool/trades",
+      "id": "token-top-pool-trades",
+      "name": "token-top-pool-trades",
+      "preview_endpoint": "/tokens/{mint}/top-pool/trades",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "trades",
+        "geckoterminal"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Batch USD prices for up to 30 Solana mints in one Jupiter call (comma-separated mint list). $0.01 USDC per call.",
+      "endpoint": "/tokens/prices/{mints}",
+      "id": "token-prices-batch",
+      "name": "token-prices-batch",
+      "preview_endpoint": "/tokens/prices/{mints}",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "price",
+        "batch"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "USD prices and 24h changes for the Solana majors: SOL, USDC, USDT, JUP, JTO, PYTH, WIF, BONK, RAY (Jupiter). $0.01 USDC per call.",
+      "endpoint": "/tokens/majors/prices",
+      "id": "token-majors-prices",
+      "name": "token-majors-prices",
+      "preview_endpoint": "/tokens/majors/prices",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "price",
+        "majors"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Search Solana DEX pairs by token name or symbol (Dexscreener, Solana only, top 10 by liquidity). $0.01 USDC per call.",
+      "endpoint": "/tokens/search/{query}",
+      "id": "token-search",
+      "name": "token-search",
+      "preview_endpoint": "/tokens/search/{query}",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "search",
+        "dex"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Search Jupiter's Solana token index by name, symbol or mint: metadata, tags, holder counts, scores. $0.01 USDC per call.",
+      "endpoint": "/tokens/search/jupiter/{query}",
+      "id": "token-search-jupiter",
+      "name": "token-search-jupiter",
+      "preview_endpoint": "/tokens/search/jupiter/{query}",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "search",
+        "jupiter"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "token",
+      "description": "Solana tokens with the highest 24h volume right now, from GeckoTerminal's top pools. $0.01 USDC per call.",
+      "endpoint": "/tokens/top/volume",
+      "id": "token-top-volume",
+      "name": "token-top-volume",
+      "preview_endpoint": "/tokens/top/volume",
+      "price_usdc": "0.01",
+      "tags": [
+        "token",
+        "volume",
+        "top"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "SOL balance of one Solana wallet (lamports and SOL). $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/balance",
+      "id": "wallet-balance",
+      "name": "wallet-balance",
+      "preview_endpoint": "/wallets/{address}/balance",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "balance",
+        "sol"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "SOL balance of one wallet with its current USD value. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/balance/usd",
+      "id": "wallet-balance-usd",
+      "name": "wallet-balance-usd",
+      "preview_endpoint": "/wallets/{address}/balance/usd",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "balance",
+        "usd"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "Raw account info for one Solana address: lamports, owner program, executable flag, data size. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/account",
+      "id": "wallet-account",
+      "name": "wallet-account",
+      "preview_endpoint": "/wallets/{address}/account",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "account",
+        "info"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "All SPL token accounts of one wallet (both token programs): mint, balance, decimals, state \u2014 sorted by balance. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/tokens",
+      "id": "wallet-tokens",
+      "name": "wallet-tokens",
+      "preview_endpoint": "/wallets/{address}/tokens",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "tokens",
+        "spl"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "Token account counts for one wallet: total accounts, non-zero balances, split by token program. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/tokens/count",
+      "id": "wallet-tokens-count",
+      "name": "wallet-tokens-count",
+      "preview_endpoint": "/wallets/{address}/tokens/count",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "tokens",
+        "count"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "One wallet's balance of one SPL token, summed across all its token accounts for that mint. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/token/{mint}",
+      "id": "wallet-token-balance",
+      "name": "wallet-token-balance",
+      "preview_endpoint": "/wallets/{address}/token/{mint}",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "token",
+        "balance"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "Every token account one wallet holds for one mint (usually one \u2014 more means fragmented holdings). $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/token/{mint}/accounts",
+      "id": "wallet-token-accounts",
+      "name": "wallet-token-accounts",
+      "preview_endpoint": "/wallets/{address}/token/{mint}/accounts",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "token",
+        "accounts"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "One wallet's balance of one token with its USD value at the Jupiter price. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/token/{mint}/usd",
+      "id": "wallet-token-usd",
+      "name": "wallet-token-usd",
+      "preview_endpoint": "/wallets/{address}/token/{mint}/usd",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "token",
+        "usd"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "Full wallet portfolio: SOL plus every SPL holding priced in USD via Jupiter, with total portfolio value. $0.02 USDC per call.",
+      "endpoint": "/wallets/{address}/portfolio",
+      "id": "wallet-portfolio",
+      "name": "wallet-portfolio",
+      "preview_endpoint": "/wallets/{address}/portfolio",
+      "price_usdc": "0.02",
+      "tags": [
+        "wallet",
+        "portfolio",
+        "usd"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "NFT-style holdings of one wallet: token accounts with 0 decimals and a balance of at least 1 (the on-chain NFT shape). $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/nfts",
+      "id": "wallet-nfts",
+      "name": "wallet-nfts",
+      "preview_endpoint": "/wallets/{address}/nfts",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "nfts",
+        "spl"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "Latest 25 transaction signatures for one address: slot, time, status, memo. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/signatures",
+      "id": "wallet-signatures",
+      "name": "wallet-signatures",
+      "preview_endpoint": "/wallets/{address}/signatures",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "signatures",
+        "history"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "Recent transaction signatures for one address with a custom limit (capped at 100). $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/signatures/{limit}",
+      "id": "wallet-signatures-limit",
+      "name": "wallet-signatures-limit",
+      "preview_endpoint": "/wallets/{address}/signatures/{limit}",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "signatures",
+        "history"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "Failed transactions among an address's latest 100 signatures, with error summaries. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/signatures/failed",
+      "id": "wallet-signatures-failed",
+      "name": "wallet-signatures-failed",
+      "preview_endpoint": "/wallets/{address}/signatures/failed",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "signatures",
+        "failed"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "Activity profile of one address from its latest 100 signatures: success rate, first/last activity in window, busiest day. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/activity",
+      "id": "wallet-activity",
+      "name": "wallet-activity",
+      "preview_endpoint": "/wallets/{address}/activity",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "activity",
+        "analytics"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "Stake accounts controlled by one wallet (as staker or withdrawer): delegation, voter, epochs, balances. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/stake-accounts",
+      "id": "wallet-stake-accounts",
+      "name": "wallet-stake-accounts",
+      "preview_endpoint": "/wallets/{address}/stake-accounts",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "stake",
+        "validators"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "Total SOL one wallet has delegated across all its stake accounts. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/stake/total",
+      "id": "wallet-stake-total",
+      "name": "wallet-stake-total",
+      "preview_endpoint": "/wallets/{address}/stake/total",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "stake",
+        "total"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "Validator lookup for one address: matches it as a vote account or node identity in the live validator set. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/validator",
+      "id": "wallet-validator",
+      "name": "wallet-validator",
+      "preview_endpoint": "/wallets/{address}/validator",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "validator",
+        "stake"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "Inflation reward earned by one address in the most recent completed epoch (null reward means none). $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/inflation-rewards",
+      "id": "wallet-inflation-rewards",
+      "name": "wallet-inflation-rewards",
+      "preview_endpoint": "/wallets/{address}/inflation-rewards",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "rewards",
+        "inflation"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "A wallet's largest token holding by USD value (Jupiter-priced), with its share of the portfolio. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/largest-token",
+      "id": "wallet-largest-token",
+      "name": "wallet-largest-token",
+      "preview_endpoint": "/wallets/{address}/largest-token",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "token",
+        "largest"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "SOL locked as rent inside a wallet's token accounts (sum of token-account lamports). $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/token-rent",
+      "id": "wallet-token-rent",
+      "name": "wallet-token-rent",
+      "preview_endpoint": "/wallets/{address}/token-rent",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "rent",
+        "tokens"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "The associated token account (ATA) address for a wallet + mint: derived PDA, whether it exists, and its balance. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/associated-token-account/{mint}",
+      "id": "wallet-ata",
+      "name": "wallet-ata",
+      "preview_endpoint": "/wallets/{address}/associated-token-account/{mint}",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "ata",
+        "token"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "wallet",
+      "description": "One-call wallet summary: SOL balance, token and NFT counts, delegated stake, last activity, validator flag. $0.01 USDC per call.",
+      "endpoint": "/wallets/{address}/summary",
+      "id": "wallet-summary",
+      "name": "wallet-summary",
+      "preview_endpoint": "/wallets/{address}/summary",
+      "price_usdc": "0.01",
+      "tags": [
+        "wallet",
+        "summary",
+        "profile"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "transaction",
+      "description": "One Solana transaction: slot, time, fee, status, compute units, programs involved and SOL balance changes. $0.01 USDC per call.",
+      "endpoint": "/transactions/{signature}",
+      "id": "transaction-detail",
+      "name": "transaction-detail",
+      "preview_endpoint": "/transactions/{signature}",
+      "price_usdc": "0.01",
+      "tags": [
+        "transaction",
+        "detail"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "transaction",
+      "description": "Confirmation status of one Solana transaction: finalized/confirmed status, slot, error. $0.01 USDC per call.",
+      "endpoint": "/transactions/{signature}/status",
+      "id": "transaction-status",
+      "name": "transaction-status",
+      "preview_endpoint": "/transactions/{signature}/status",
+      "price_usdc": "0.01",
+      "tags": [
+        "transaction",
+        "status"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "transaction",
+      "description": "Pre/post balances for one transaction: SOL changes per account and SPL token balance changes. $0.01 USDC per call.",
+      "endpoint": "/transactions/{signature}/balances",
+      "id": "transaction-balances",
+      "name": "transaction-balances",
+      "preview_endpoint": "/transactions/{signature}/balances",
+      "price_usdc": "0.01",
+      "tags": [
+        "transaction",
+        "balances"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "transaction",
+      "description": "Fee breakdown of one Solana transaction: fee in lamports/SOL/USD, compute units consumed and cost units. $0.01 USDC per call.",
+      "endpoint": "/transactions/{signature}/fee",
+      "id": "transaction-fee",
+      "name": "transaction-fee",
+      "preview_endpoint": "/transactions/{signature}/fee",
+      "price_usdc": "0.01",
+      "tags": [
+        "transaction",
+        "fee"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "transaction",
+      "description": "Programs invoked by one Solana transaction: program ids, instruction counts and log size. $0.01 USDC per call.",
+      "endpoint": "/transactions/{signature}/programs",
+      "id": "transaction-programs",
+      "name": "transaction-programs",
+      "preview_endpoint": "/transactions/{signature}/programs",
+      "price_usdc": "0.01",
+      "tags": [
+        "transaction",
+        "programs"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "transaction",
+      "description": "All transaction signatures in one Solana block (first 100 plus total count). $0.01 USDC per call.",
+      "endpoint": "/transactions/block/{slot}",
+      "id": "transactions-block",
+      "name": "transactions-block",
+      "preview_endpoint": "/transactions/block/{slot}",
+      "price_usdc": "0.01",
+      "tags": [
+        "transaction",
+        "block"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "One Solana DEX pair by address (Dexscreener): tokens, price, liquidity, volume, market cap. $0.01 USDC per call.",
+      "endpoint": "/dex/pair/{pair_address}",
+      "id": "dex-pair",
+      "name": "dex-pair",
+      "preview_endpoint": "/dex/pair/{pair_address}",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "pair",
+        "dexscreener"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "Profile info of one Solana pair: websites, socials and image from Dexscreener. $0.01 USDC per call.",
+      "endpoint": "/dex/pair/{pair_address}/info",
+      "id": "dex-pair-info",
+      "name": "dex-pair-info",
+      "preview_endpoint": "/dex/pair/{pair_address}/info",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "pair",
+        "info"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "Age of one Solana DEX pair: creation timestamp and seconds since it opened. $0.01 USDC per call.",
+      "endpoint": "/dex/pair/{pair_address}/age",
+      "id": "dex-pair-age",
+      "name": "dex-pair-age",
+      "preview_endpoint": "/dex/pair/{pair_address}/age",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "pair",
+        "age"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "Trending Solana pools on GeckoTerminal right now (top 10). $0.01 USDC per call.",
+      "endpoint": "/dex/trending",
+      "id": "dex-trending",
+      "name": "dex-trending",
+      "preview_endpoint": "/dex/trending",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "trending",
+        "geckoterminal"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "Newest Solana pools on GeckoTerminal (top 10 by creation). $0.01 USDC per call.",
+      "endpoint": "/dex/new-pools",
+      "id": "dex-new-pools",
+      "name": "dex-new-pools",
+      "preview_endpoint": "/dex/new-pools",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "new",
+        "pools"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "Top Solana pools on GeckoTerminal (top 10 by their ranking: reserves and activity). $0.01 USDC per call.",
+      "endpoint": "/dex/pools/top",
+      "id": "dex-pools-top",
+      "name": "dex-pools-top",
+      "preview_endpoint": "/dex/pools/top",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "pools",
+        "top"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "One Solana pool on GeckoTerminal: prices, reserves, volume and transaction windows. $0.01 USDC per call.",
+      "endpoint": "/dex/pools/{pool_address}",
+      "id": "dex-pool",
+      "name": "dex-pool",
+      "preview_endpoint": "/dex/pools/{pool_address}",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "pool",
+        "geckoterminal"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "Recent trades in one Solana pool (GeckoTerminal, latest 20): kind, size in USD, price, maker. $0.01 USDC per call.",
+      "endpoint": "/dex/pools/{pool_address}/trades",
+      "id": "dex-pool-trades",
+      "name": "dex-pool-trades",
+      "preview_endpoint": "/dex/pools/{pool_address}/trades",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "pool",
+        "trades"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "OHLCV candles for one Solana pool (GeckoTerminal; timeframe: day, hour or minute; latest 48). $0.01 USDC per call.",
+      "endpoint": "/dex/pools/{pool_address}/ohlcv/{timeframe}",
+      "id": "dex-pool-ohlcv",
+      "name": "dex-pool-ohlcv",
+      "preview_endpoint": "/dex/pools/{pool_address}/ohlcv/{timeframe}",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "pool",
+        "ohlcv"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "The two tokens of one Solana pool with their GeckoTerminal token data (price, FDV, supply). $0.01 USDC per call.",
+      "endpoint": "/dex/pools/{pool_address}/tokens",
+      "id": "dex-pool-tokens",
+      "name": "dex-pool-tokens",
+      "preview_endpoint": "/dex/pools/{pool_address}/tokens",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "pool",
+        "tokens"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "Top pools of one Solana DEX on GeckoTerminal (dex id e.g. raydium, orca, meteora, pump-fun). $0.01 USDC per call.",
+      "endpoint": "/dex/{dex_id}/pools",
+      "id": "dex-pools-by-dex",
+      "name": "dex-pools-by-dex",
+      "preview_endpoint": "/dex/{dex_id}/pools",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "pools",
+        "geckoterminal"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "Newest pools of one Solana DEX on GeckoTerminal. $0.01 USDC per call.",
+      "endpoint": "/dex/{dex_id}/new-pools",
+      "id": "dex-new-pools-by-dex",
+      "name": "dex-new-pools-by-dex",
+      "preview_endpoint": "/dex/{dex_id}/new-pools",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "new",
+        "pools"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "All DEXes trading on Solana according to GeckoTerminal. $0.01 USDC per call.",
+      "endpoint": "/dex/list",
+      "id": "dex-list",
+      "name": "dex-list",
+      "preview_endpoint": "/dex/list",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "list",
+        "geckoterminal"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "Search Solana DEX pairs by name or symbol (Dexscreener, Solana only, top 10). $0.01 USDC per call.",
+      "endpoint": "/dex/search/{query}",
+      "id": "dex-search",
+      "name": "dex-search",
+      "preview_endpoint": "/dex/search/{query}",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "search",
+        "dexscreener"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "Top boosted tokens on Dexscreener right now, Solana only. $0.01 USDC per call.",
+      "endpoint": "/dex/boosts/top",
+      "id": "dex-boosts-top",
+      "name": "dex-boosts-top",
+      "preview_endpoint": "/dex/boosts/top",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "boosts",
+        "trending"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "Most recently boosted tokens on Dexscreener, Solana only. $0.01 USDC per call.",
+      "endpoint": "/dex/boosts/latest",
+      "id": "dex-boosts-latest",
+      "name": "dex-boosts-latest",
+      "preview_endpoint": "/dex/boosts/latest",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "boosts",
+        "latest"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "Newest token profiles created on Dexscreener, Solana only. $0.01 USDC per call.",
+      "endpoint": "/dex/profiles/latest",
+      "id": "dex-profiles-latest",
+      "name": "dex-profiles-latest",
+      "preview_endpoint": "/dex/profiles/latest",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "profiles",
+        "new"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "dex",
+      "description": "Aggregate 24h volume and reserves across GeckoTerminal's top Solana pools. $0.01 USDC per call.",
+      "endpoint": "/dex/volume/top-pools",
+      "id": "dex-volume-top-pools",
+      "name": "dex-volume-top-pools",
+      "preview_endpoint": "/dex/volume/top-pools",
+      "price_usdc": "0.01",
+      "tags": [
+        "dex",
+        "volume",
+        "aggregate"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Total value locked on Solana right now (DeFiLlama), with Solana's rank among all chains. $0.01 USDC per call.",
+      "endpoint": "/defi/tvl",
+      "id": "defi-tvl",
+      "name": "defi-tvl",
+      "preview_endpoint": "/defi/tvl",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "tvl",
+        "solana"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Solana TVL history summary: latest value, 7d/30d-ago values, all-time high and its date. $0.01 USDC per call.",
+      "endpoint": "/defi/tvl/history",
+      "id": "defi-tvl-history",
+      "name": "defi-tvl-history",
+      "preview_endpoint": "/defi/tvl/history",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "tvl",
+        "history"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Solana TVL percent changes over 1, 7 and 30 days (DeFiLlama history). $0.01 USDC per call.",
+      "endpoint": "/defi/tvl/change",
+      "id": "defi-tvl-change",
+      "name": "defi-tvl-change",
+      "preview_endpoint": "/defi/tvl/change",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "tvl",
+        "change"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Solana's share of total cross-chain DeFi TVL and its rank (DeFiLlama). $0.01 USDC per call.",
+      "endpoint": "/defi/tvl/dominance",
+      "id": "defi-tvl-dominance",
+      "name": "defi-tvl-dominance",
+      "preview_endpoint": "/defi/tvl/dominance",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "tvl",
+        "dominance"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Top 25 protocols on Solana by TVL (DeFiLlama), with category and 1d/7d change. $0.01 USDC per call.",
+      "endpoint": "/defi/protocols",
+      "id": "defi-protocols",
+      "name": "defi-protocols",
+      "preview_endpoint": "/defi/protocols",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "protocols",
+        "tvl"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "How many DeFiLlama protocols hold TVL on Solana, and their combined Solana TVL. $0.01 USDC per call.",
+      "endpoint": "/defi/protocols/count",
+      "id": "defi-protocols-count",
+      "name": "defi-protocols-count",
+      "preview_endpoint": "/defi/protocols/count",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "protocols",
+        "count"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "One DeFiLlama protocol (by slug): category, chains, and its Solana TVL position. $0.01 USDC per call.",
+      "endpoint": "/defi/protocol/{slug}",
+      "id": "defi-protocol",
+      "name": "defi-protocol",
+      "preview_endpoint": "/defi/protocol/{slug}",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "protocol",
+        "tvl"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "One protocol's Solana TVL over time: current value plus 7d and 30d changes from its chain history. $0.01 USDC per call.",
+      "endpoint": "/defi/protocol/{slug}/tvl",
+      "id": "defi-protocol-tvl",
+      "name": "defi-protocol-tvl",
+      "preview_endpoint": "/defi/protocol/{slug}/tvl",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "protocol",
+        "tvl"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Solana DeFi TVL by protocol category (lending, DEX, liquid staking, ...), top 15. $0.01 USDC per call.",
+      "endpoint": "/defi/categories",
+      "id": "defi-categories",
+      "name": "defi-categories",
+      "preview_endpoint": "/defi/categories",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "categories",
+        "tvl"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Liquid staking protocols on Solana by TVL (DeFiLlama category filter): Sanctum, Jito, Marinade and peers. $0.01 USDC per call.",
+      "endpoint": "/defi/liquid-staking",
+      "id": "defi-liquid-staking",
+      "name": "defi-liquid-staking",
+      "preview_endpoint": "/defi/liquid-staking",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "liquid-staking",
+        "lst"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Solana DEX volume totals (DeFiLlama): 24h, 7d, 30d volumes and day/week/month changes. $0.01 USDC per call.",
+      "endpoint": "/defi/dex/volume",
+      "id": "defi-dex-volume",
+      "name": "defi-dex-volume",
+      "preview_endpoint": "/defi/dex/volume",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "dex",
+        "volume"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Top Solana DEXes by 24h volume (DeFiLlama overview breakdown). $0.01 USDC per call.",
+      "endpoint": "/defi/dex/volume/top",
+      "id": "defi-dex-volume-top",
+      "name": "defi-dex-volume-top",
+      "preview_endpoint": "/defi/dex/volume/top",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "dex",
+        "volume"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Solana DEX volume for the last 14 days (DeFiLlama daily totals). $0.01 USDC per call.",
+      "endpoint": "/defi/dex/volume/history",
+      "id": "defi-dex-volume-history",
+      "name": "defi-dex-volume-history",
+      "preview_endpoint": "/defi/dex/volume/history",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "dex",
+        "volume"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Solana protocol fees totals (DeFiLlama): 24h, 7d, 30d fees and changes. $0.01 USDC per call.",
+      "endpoint": "/defi/fees",
+      "id": "defi-fees",
+      "name": "defi-fees",
+      "preview_endpoint": "/defi/fees",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "fees",
+        "solana"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Top fee-earning protocols on Solana in the last 24h (DeFiLlama overview breakdown). $0.01 USDC per call.",
+      "endpoint": "/defi/fees/top",
+      "id": "defi-fees-top",
+      "name": "defi-fees-top",
+      "preview_endpoint": "/defi/fees/top",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "fees",
+        "top"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Solana protocol fees for the last 14 days (DeFiLlama daily totals). $0.01 USDC per call.",
+      "endpoint": "/defi/fees/history",
+      "id": "defi-fees-history",
+      "name": "defi-fees-history",
+      "preview_endpoint": "/defi/fees/history",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "fees",
+        "history"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Highest-APY yield pools on Solana right now (DeFiLlama yields, minimum $100k TVL, top 15). $0.01 USDC per call.",
+      "endpoint": "/defi/yields",
+      "id": "defi-yields",
+      "name": "defi-yields",
+      "preview_endpoint": "/defi/yields",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "yields",
+        "apy"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Largest yield pools on Solana by TVL (DeFiLlama yields, top 15) with their APYs. $0.01 USDC per call.",
+      "endpoint": "/defi/yields/top-tvl",
+      "id": "defi-yields-top-tvl",
+      "name": "defi-yields-top-tvl",
+      "preview_endpoint": "/defi/yields/top-tvl",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "yields",
+        "tvl"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Best stablecoin yields on Solana (DeFiLlama yields, stablecoin pools, minimum $100k TVL). $0.01 USDC per call.",
+      "endpoint": "/defi/yields/stablecoins",
+      "id": "defi-yields-stablecoins",
+      "name": "defi-yields-stablecoins",
+      "preview_endpoint": "/defi/yields/stablecoins",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "yields",
+        "stablecoins"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Best yields for SOL and liquid-staked SOL pools on Solana (symbol contains SOL). $0.01 USDC per call.",
+      "endpoint": "/defi/yields/sol",
+      "id": "defi-yields-sol",
+      "name": "defi-yields-sol",
+      "preview_endpoint": "/defi/yields/sol",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "yields",
+        "sol"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Best USDC yields on Solana (DeFiLlama yields, symbol contains USDC, minimum $50k TVL). $0.01 USDC per call.",
+      "endpoint": "/defi/yields/usdc",
+      "id": "defi-yields-usdc",
+      "name": "defi-yields-usdc",
+      "preview_endpoint": "/defi/yields/usdc",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "yields",
+        "usdc"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Yield pools of one project on Solana (DeFiLlama project id, e.g. kamino, jito-liquid-staking): pools, TVL, best APY. $0.01 USDC per call.",
+      "endpoint": "/defi/yields/project/{project}",
+      "id": "defi-yields-project",
+      "name": "defi-yields-project",
+      "preview_endpoint": "/defi/yields/project/{project}",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "yields",
+        "project"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "One DeFiLlama yield pool's recent history: latest APY/TVL and 30-day average APY. $0.01 USDC per call.",
+      "endpoint": "/defi/yields/pool/{pool_id}",
+      "id": "defi-yields-pool",
+      "name": "defi-yields-pool",
+      "preview_endpoint": "/defi/yields/pool/{pool_id}",
+      "price_usdc": "0.01",
+      "tags": [
+        "defi",
+        "yields",
+        "pool"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "defi",
+      "description": "Solana DeFi in one call: TVL, DEX volume, protocol fees, stablecoin value on Solana, protocol count and median yield. $0.02 USDC per call.",
+      "endpoint": "/defi/solana/summary",
+      "id": "defi-solana-summary",
+      "name": "defi-solana-summary",
+      "preview_endpoint": "/defi/solana/summary",
+      "price_usdc": "0.02",
+      "tags": [
+        "defi",
+        "summary",
+        "solana"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "oracle",
+      "description": "Pyth price-feed directory (crypto): total feed count and the first 50 feeds with ids and symbols. $0.01 USDC per call.",
+      "endpoint": "/oracles/pyth/feeds",
+      "id": "oracle-pyth-feeds",
+      "name": "oracle-pyth-feeds",
+      "preview_endpoint": "/oracles/pyth/feeds",
+      "price_usdc": "0.01",
+      "tags": [
+        "oracle",
+        "pyth",
+        "feeds"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "oracle",
+      "description": "Search the Pyth feed directory (e.g. SOL, BTC/USD, JUP): matching feeds with their feed ids. $0.01 USDC per call.",
+      "endpoint": "/oracles/pyth/feeds/search/{query}",
+      "id": "oracle-pyth-feeds-search",
+      "name": "oracle-pyth-feeds-search",
+      "preview_endpoint": "/oracles/pyth/feeds/search/{query}",
+      "price_usdc": "0.01",
+      "tags": [
+        "oracle",
+        "pyth",
+        "search"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "oracle",
+      "description": "One Pyth feed by symbol (e.g. SOL/USD): feed id, base, quote, display symbol, market hours. $0.01 USDC per call.",
+      "endpoint": "/oracles/pyth/feed/{symbol}",
+      "id": "oracle-pyth-feed",
+      "name": "oracle-pyth-feed",
+      "preview_endpoint": "/oracles/pyth/feed/{symbol}",
+      "price_usdc": "0.01",
+      "tags": [
+        "oracle",
+        "pyth",
+        "feed"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "oracle",
+      "description": "Cross-source USD price check for one Solana mint: Jupiter vs Dexscreener, median and max deviation. $0.01 USDC per call.",
+      "endpoint": "/oracles/price/{mint}",
+      "id": "oracle-price",
+      "name": "oracle-price",
+      "preview_endpoint": "/oracles/price/{mint}",
+      "price_usdc": "0.01",
+      "tags": [
+        "oracle",
+        "price",
+        "cross-source"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "oracle",
+      "description": "Cross-source SOL price check: Jupiter, Dexscreener and CoinGecko compared, with median and max deviation. $0.02 USDC per call.",
+      "endpoint": "/oracles/sol",
+      "id": "oracle-sol",
+      "name": "oracle-sol",
+      "preview_endpoint": "/oracles/sol",
+      "price_usdc": "0.02",
+      "tags": [
+        "oracle",
+        "sol",
+        "price"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "oracle",
+      "description": "Cross-source BTC price check on Solana (cbBTC mint): Jupiter vs Dexscreener vs CoinGecko bitcoin. $0.01 USDC per call.",
+      "endpoint": "/oracles/btc",
+      "id": "oracle-btc",
+      "name": "oracle-btc",
+      "preview_endpoint": "/oracles/btc",
+      "price_usdc": "0.01",
+      "tags": [
+        "oracle",
+        "btc",
+        "price"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "oracle",
+      "description": "Cross-source ETH price check on Solana (bridged ETH mint): Jupiter vs Dexscreener vs CoinGecko ethereum. $0.01 USDC per call.",
+      "endpoint": "/oracles/eth",
+      "id": "oracle-eth",
+      "name": "oracle-eth",
+      "preview_endpoint": "/oracles/eth",
+      "price_usdc": "0.01",
+      "tags": [
+        "oracle",
+        "eth",
+        "price"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "oracle",
+      "description": "USDC peg check on Solana: Jupiter, Dexscreener and CoinGecko prices compared against the $1 peg. $0.01 USDC per call.",
+      "endpoint": "/oracles/usdc",
+      "id": "oracle-usdc",
+      "name": "oracle-usdc",
+      "preview_endpoint": "/oracles/usdc",
+      "price_usdc": "0.01",
+      "tags": [
+        "oracle",
+        "usdc",
+        "peg"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "oracle",
+      "description": "Price deviation between Jupiter and Dexscreener for one Solana mint (percent, with both prices). $0.01 USDC per call.",
+      "endpoint": "/oracles/deviation/{mint}",
+      "id": "oracle-deviation",
+      "name": "oracle-deviation",
+      "preview_endpoint": "/oracles/deviation/{mint}",
+      "price_usdc": "0.01",
+      "tags": [
+        "oracle",
+        "deviation",
+        "price"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "oracle",
+      "description": "Jupiter's oracle-grade price detail for one mint: price, 24h change, liquidity, last-update block. $0.01 USDC per call.",
+      "endpoint": "/oracles/jupiter/{mint}",
+      "id": "oracle-jupiter",
+      "name": "oracle-jupiter",
+      "preview_endpoint": "/oracles/jupiter/{mint}",
+      "price_usdc": "0.01",
+      "tags": [
+        "oracle",
+        "jupiter",
+        "price"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "oracle",
+      "description": "Dexscreener's price view of one Solana mint from its deepest base-asset pair. $0.01 USDC per call.",
+      "endpoint": "/oracles/dexscreener/{mint}",
+      "id": "oracle-dexscreener",
+      "name": "oracle-dexscreener",
+      "preview_endpoint": "/oracles/dexscreener/{mint}",
+      "price_usdc": "0.01",
+      "tags": [
+        "oracle",
+        "dexscreener",
+        "price"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "oracle",
+      "description": "CoinGecko's price view of one Solana mint by contract address. $0.01 USDC per call.",
+      "endpoint": "/oracles/coingecko/{mint}",
+      "id": "oracle-coingecko",
+      "name": "oracle-coingecko",
+      "preview_endpoint": "/oracles/coingecko/{mint}",
+      "price_usdc": "0.01",
+      "tags": [
+        "oracle",
+        "coingecko",
+        "price"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "memecoin",
+      "description": "Newest memecoins launched on pump.fun (latest 25): mint, name, market cap, creator, bonding state. $0.01 USDC per call.",
+      "endpoint": "/memecoins/new",
+      "id": "memecoins-new",
+      "name": "memecoins-new",
+      "preview_endpoint": "/memecoins/new",
+      "price_usdc": "0.01",
+      "tags": [
+        "memecoins",
+        "pumpfun",
+        "new"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "memecoin",
+      "description": "Biggest memecoins on pump.fun by market cap (top 25): the trending board. $0.01 USDC per call.",
+      "endpoint": "/memecoins/trending",
+      "id": "memecoins-trending",
+      "name": "memecoins-trending",
+      "preview_endpoint": "/memecoins/trending",
+      "price_usdc": "0.01",
+      "tags": [
+        "memecoins",
+        "pumpfun",
+        "trending"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "memecoin",
+      "description": "pump.fun coins closest to graduation: still on the bonding curve (not complete), ranked by market cap. $0.02 USDC per call.",
+      "endpoint": "/memecoins/graduating",
+      "id": "memecoins-graduating",
+      "name": "memecoins-graduating",
+      "preview_endpoint": "/memecoins/graduating",
+      "price_usdc": "0.02",
+      "tags": [
+        "memecoins",
+        "pumpfun",
+        "graduating"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "memecoin",
+      "description": "Memecoin profile for one mint: deepest pair data, price, liquidity, links (Dexscreener). $0.01 USDC per call.",
+      "endpoint": "/memecoins/{mint}",
+      "id": "memecoin-profile",
+      "name": "memecoin-profile",
+      "preview_endpoint": "/memecoins/{mint}",
+      "price_usdc": "0.01",
+      "tags": [
+        "memecoins",
+        "profile",
+        "dex"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "memecoin",
+      "description": "Price of one memecoin: Dexscreener best pair first, GeckoTerminal top pool as fallback. $0.01 USDC per call.",
+      "endpoint": "/memecoins/{mint}/price",
+      "id": "memecoin-price",
+      "name": "memecoin-price",
+      "preview_endpoint": "/memecoins/{mint}/price",
+      "price_usdc": "0.01",
+      "tags": [
+        "memecoins",
+        "price"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "memecoin",
+      "description": "Largest holders of one memecoin mint (getTokenLargestAccounts, top 20 with supply shares). $0.01 USDC per call.",
+      "endpoint": "/memecoins/{mint}/holders",
+      "id": "memecoin-holders",
+      "name": "memecoin-holders",
+      "preview_endpoint": "/memecoins/{mint}/holders",
+      "price_usdc": "0.01",
+      "tags": [
+        "memecoins",
+        "holders"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "memecoin",
+      "description": "Recent trades of one memecoin in its top GeckoTerminal pool (latest 20). $0.01 USDC per call.",
+      "endpoint": "/memecoins/{mint}/trades",
+      "id": "memecoin-trades",
+      "name": "memecoin-trades",
+      "preview_endpoint": "/memecoins/{mint}/trades",
+      "price_usdc": "0.01",
+      "tags": [
+        "memecoins",
+        "trades"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "memecoin",
+      "description": "Memecoin risk snapshot for one mint: mint/freeze authority status, top-10 holder share, deepest-pair liquidity. $0.01 USDC per call.",
+      "endpoint": "/memecoins/{mint}/risk",
+      "id": "memecoin-risk",
+      "name": "memecoin-risk",
+      "preview_endpoint": "/memecoins/{mint}/risk",
+      "price_usdc": "0.01",
+      "tags": [
+        "memecoins",
+        "risk",
+        "safety"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "memecoin",
+      "description": "Search Solana memecoin pairs by name or symbol (Dexscreener, top 10 by liquidity). $0.01 USDC per call.",
+      "endpoint": "/memecoins/search/{query}",
+      "id": "memecoin-search",
+      "name": "memecoin-search",
+      "preview_endpoint": "/memecoins/search/{query}",
+      "price_usdc": "0.01",
+      "tags": [
+        "memecoins",
+        "search"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "memecoin",
+      "description": "Top pump.fun AMM pools on GeckoTerminal (graduated memecoins trade here). $0.01 USDC per call.",
+      "endpoint": "/memecoins/pools",
+      "id": "memecoin-pools",
+      "name": "memecoin-pools",
+      "preview_endpoint": "/memecoins/pools",
+      "price_usdc": "0.01",
+      "tags": [
+        "memecoins",
+        "pools",
+        "pumpfun"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "memecoin",
+      "description": "Trending Solana pools (GeckoTerminal) \u2014 the memecoin-heavy board, top 10 with 24h changes. $0.01 USDC per call.",
+      "endpoint": "/memecoins/trending/pools",
+      "id": "memecoin-trending-pools",
+      "name": "memecoin-trending-pools",
+      "preview_endpoint": "/memecoins/trending/pools",
+      "price_usdc": "0.01",
+      "tags": [
+        "memecoins",
+        "trending",
+        "pools"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "memecoin",
+      "description": "Biggest memecoin movers among trending Solana pools, ranked by absolute 24h price change. $0.01 USDC per call.",
+      "endpoint": "/memecoins/movers",
+      "id": "memecoin-movers",
+      "name": "memecoin-movers",
+      "preview_endpoint": "/memecoins/movers",
+      "price_usdc": "0.01",
+      "tags": [
+        "memecoins",
+        "movers",
+        "gainers"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "memecoin",
+      "description": "pump.fun launchpad snapshot: launches in the newest 50, graduated share of the top 50, combined top-50 market cap. $0.01 USDC per call.",
+      "endpoint": "/memecoins/stats",
+      "id": "memecoin-stats",
+      "name": "memecoin-stats",
+      "preview_endpoint": "/memecoins/stats",
+      "price_usdc": "0.01",
+      "tags": [
+        "memecoins",
+        "stats",
+        "pumpfun"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "stablecoin",
+      "description": "Top 12 stablecoins by market cap with prices and peg types (DeFiLlama). $0.01 USDC per call.",
+      "endpoint": "/stablecoins/top",
+      "id": "stablecoins-top",
+      "name": "stablecoins-top",
+      "preview_endpoint": "/stablecoins/top",
+      "price_usdc": "0.01",
+      "tags": [
+        "stablecoins",
+        "top"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "stablecoin",
+      "description": "One stablecoin in detail (by symbol or DeFiLlama id): supply, price, peg mechanism, and its Solana-chain amount. $0.01 USDC per call.",
+      "endpoint": "/stablecoins/{asset}",
+      "id": "stablecoin-detail",
+      "name": "stablecoin-detail",
+      "preview_endpoint": "/stablecoins/{asset}",
+      "price_usdc": "0.01",
+      "tags": [
+        "stablecoins",
+        "detail"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "stablecoin",
+      "description": "USDC in detail: global supply, price, and how much USDC circulates on Solana. $0.01 USDC per call.",
+      "endpoint": "/stablecoins/usdc",
+      "id": "stablecoin-usdc",
+      "name": "stablecoin-usdc",
+      "preview_endpoint": "/stablecoins/usdc",
+      "price_usdc": "0.01",
+      "tags": [
+        "stablecoins",
+        "usdc"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "stablecoin",
+      "description": "USDT in detail: global supply, price, and how much USDT circulates on Solana. $0.01 USDC per call.",
+      "endpoint": "/stablecoins/usdt",
+      "id": "stablecoin-usdt",
+      "name": "stablecoin-usdt",
+      "preview_endpoint": "/stablecoins/usdt",
+      "price_usdc": "0.01",
+      "tags": [
+        "stablecoins",
+        "usdt"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "stablecoin",
+      "description": "PYUSD (PayPal USD) in detail: global supply and its Solana-chain amount. $0.01 USDC per call.",
+      "endpoint": "/stablecoins/pyusd",
+      "id": "stablecoin-pyusd",
+      "name": "stablecoin-pyusd",
+      "preview_endpoint": "/stablecoins/pyusd",
+      "price_usdc": "0.01",
+      "tags": [
+        "stablecoins",
+        "pyusd"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "stablecoin",
+      "description": "Stablecoin value circulating on Solana: chain total plus the top stablecoins' Solana amounts. $0.01 USDC per call.",
+      "endpoint": "/stablecoins/solana",
+      "id": "stablecoins-solana",
+      "name": "stablecoins-solana",
+      "preview_endpoint": "/stablecoins/solana",
+      "price_usdc": "0.01",
+      "tags": [
+        "stablecoins",
+        "solana",
+        "chain"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "stablecoin",
+      "description": "Stablecoin value by chain (DeFiLlama stablecoinchains), top 15 \u2014 Solana highlighted by rank. $0.01 USDC per call.",
+      "endpoint": "/stablecoins/chains",
+      "id": "stablecoins-chains",
+      "name": "stablecoins-chains",
+      "preview_endpoint": "/stablecoins/chains",
+      "price_usdc": "0.01",
+      "tags": [
+        "stablecoins",
+        "chains"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "stablecoin",
+      "description": "Stablecoins trading furthest from their peg right now (DeFiLlama prices, top 10 by absolute deviation). $0.01 USDC per call.",
+      "endpoint": "/stablecoins/pegs",
+      "id": "stablecoins-pegs",
+      "name": "stablecoins-pegs",
+      "preview_endpoint": "/stablecoins/pegs",
+      "price_usdc": "0.01",
+      "tags": [
+        "stablecoins",
+        "pegs",
+        "deviation"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "market",
+      "description": "Global crypto market snapshot (CoinGecko): total market cap, volume, BTC/ETH dominance, active coins. $0.01 USDC per call.",
+      "endpoint": "/markets/global",
+      "id": "markets-global",
+      "name": "markets-global",
+      "preview_endpoint": "/markets/global",
+      "price_usdc": "0.01",
+      "tags": [
+        "markets",
+        "global",
+        "coingecko"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "market",
+      "description": "SOL market data (CoinGecko): price, market cap and rank, volume, ATH, 24h/7d/30d changes. $0.01 USDC per call.",
+      "endpoint": "/markets/sol",
+      "id": "markets-sol",
+      "name": "markets-sol",
+      "preview_endpoint": "/markets/sol",
+      "price_usdc": "0.01",
+      "tags": [
+        "markets",
+        "sol",
+        "coingecko"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "market",
+      "description": "SOL simple price (CoinGecko): USD price, market cap, 24h volume and 24h change in one light call. $0.01 USDC per call.",
+      "endpoint": "/markets/sol/price",
+      "id": "markets-sol-price",
+      "name": "markets-sol-price",
+      "preview_endpoint": "/markets/sol/price",
+      "price_usdc": "0.01",
+      "tags": [
+        "markets",
+        "sol",
+        "price"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "market",
+      "description": "SOL price history summary for N days (CoinGecko market chart): start/end, high, low, change. $0.01 USDC per call.",
+      "endpoint": "/markets/sol/history/{days}",
+      "id": "markets-sol-history",
+      "name": "markets-sol-history",
+      "preview_endpoint": "/markets/sol/history/{days}",
+      "price_usdc": "0.01",
+      "tags": [
+        "markets",
+        "sol",
+        "history"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "market",
+      "description": "SOL OHLC candles from CoinGecko (days: 1, 7, 14, 30, 90, 180 or 365; latest 40 candles). $0.01 USDC per call.",
+      "endpoint": "/markets/sol/ohlc/{days}",
+      "id": "markets-sol-ohlc",
+      "name": "markets-sol-ohlc",
+      "preview_endpoint": "/markets/sol/ohlc/{days}",
+      "price_usdc": "0.01",
+      "tags": [
+        "markets",
+        "sol",
+        "ohlc"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "market",
+      "description": "Top Solana-ecosystem tokens by market cap (CoinGecko category): price, volume, 24h change. $0.01 USDC per call.",
+      "endpoint": "/markets/ecosystem",
+      "id": "markets-ecosystem",
+      "name": "markets-ecosystem",
+      "preview_endpoint": "/markets/ecosystem",
+      "price_usdc": "0.01",
+      "tags": [
+        "markets",
+        "ecosystem",
+        "solana"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "market",
+      "description": "Biggest 24h gainers in the Solana ecosystem category (CoinGecko, top 10). $0.01 USDC per call.",
+      "endpoint": "/markets/ecosystem/gainers",
+      "id": "markets-ecosystem-gainers",
+      "name": "markets-ecosystem-gainers",
+      "preview_endpoint": "/markets/ecosystem/gainers",
+      "price_usdc": "0.01",
+      "tags": [
+        "markets",
+        "ecosystem",
+        "gainers"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "market",
+      "description": "Biggest 24h losers in the Solana ecosystem category (CoinGecko, top 10). $0.01 USDC per call.",
+      "endpoint": "/markets/ecosystem/losers",
+      "id": "markets-ecosystem-losers",
+      "name": "markets-ecosystem-losers",
+      "preview_endpoint": "/markets/ecosystem/losers",
+      "price_usdc": "0.01",
+      "tags": [
+        "markets",
+        "ecosystem",
+        "losers"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "market",
+      "description": "Trending coins on CoinGecko search right now (global list, Solana names included when trending). $0.01 USDC per call.",
+      "endpoint": "/markets/trending",
+      "id": "markets-trending",
+      "name": "markets-trending",
+      "preview_endpoint": "/markets/trending",
+      "price_usdc": "0.01",
+      "tags": [
+        "markets",
+        "trending",
+        "coingecko"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "market",
+      "description": "Crypto Fear & Greed index: current value, classification and timestamp (Alternative.me). $0.01 USDC per call.",
+      "endpoint": "/markets/fear-greed",
+      "id": "markets-fear-greed",
+      "name": "markets-fear-greed",
+      "preview_endpoint": "/markets/fear-greed",
+      "price_usdc": "0.01",
+      "tags": [
+        "markets",
+        "fear-greed",
+        "sentiment"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "market",
+      "description": "Fear & Greed index for the last 7 days with the weekly average (Alternative.me). $0.01 USDC per call.",
+      "endpoint": "/markets/fear-greed/history",
+      "id": "markets-fear-greed-history",
+      "name": "markets-fear-greed-history",
+      "preview_endpoint": "/markets/fear-greed/history",
+      "price_usdc": "0.01",
+      "tags": [
+        "markets",
+        "fear-greed",
+        "history"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "nft",
+      "description": "Solana NFT collections on Magic Eden (first page of 20): symbol, name, image, description. $0.01 USDC per call.",
+      "endpoint": "/nfts/collections",
+      "id": "nft-collections",
+      "name": "nft-collections",
+      "preview_endpoint": "/nfts/collections",
+      "price_usdc": "0.01",
+      "tags": [
+        "nfts",
+        "collections",
+        "magiceden"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "nft",
+      "description": "Magic Eden stats for one Solana NFT collection: floor price, listed count, average sale prices, volumes. $0.01 USDC per call.",
+      "endpoint": "/nfts/collections/{symbol}/stats",
+      "id": "nft-collection-stats",
+      "name": "nft-collection-stats",
+      "preview_endpoint": "/nfts/collections/{symbol}/stats",
+      "price_usdc": "0.01",
+      "tags": [
+        "nfts",
+        "collections",
+        "stats"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "nft",
+      "description": "One Solana NFT collection's Magic Eden profile: name, description, image and social links. $0.01 USDC per call.",
+      "endpoint": "/nfts/collections/{symbol}",
+      "id": "nft-collection",
+      "name": "nft-collection",
+      "preview_endpoint": "/nfts/collections/{symbol}",
+      "price_usdc": "0.01",
+      "tags": [
+        "nfts",
+        "collections",
+        "magiceden"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "nft",
+      "description": "Current holder of one NFT mint: the largest token account and its owner (an NFT has exactly one holder of 1 unit). $0.01 USDC per call.",
+      "endpoint": "/nfts/{mint}/owner",
+      "id": "nft-owner",
+      "name": "nft-owner",
+      "preview_endpoint": "/nfts/{mint}/owner",
+      "price_usdc": "0.01",
+      "tags": [
+        "nfts",
+        "owner",
+        "rpc"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "nft",
+      "description": "All token accounts holding a balance of one mint (for an NFT this is the single holder account). $0.01 USDC per call.",
+      "endpoint": "/nfts/{mint}/accounts",
+      "id": "nft-accounts",
+      "name": "nft-accounts",
+      "preview_endpoint": "/nfts/{mint}/accounts",
+      "price_usdc": "0.01",
+      "tags": [
+        "nfts",
+        "accounts",
+        "rpc"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "utils",
+      "description": "Convert lamports to SOL (and USD at the live price). $0.01 USDC per call.",
+      "endpoint": "/utils/convert/lamports/{amount}",
+      "id": "utils-convert-lamports",
+      "name": "utils-convert-lamports",
+      "preview_endpoint": "/utils/convert/lamports/{amount}",
+      "price_usdc": "0.01",
+      "tags": [
+        "utils",
+        "convert",
+        "lamports"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "utils",
+      "description": "Convert a SOL amount to lamports and USD at the live price. $0.01 USDC per call.",
+      "endpoint": "/utils/convert/sol/{amount}",
+      "id": "utils-convert-sol",
+      "name": "utils-convert-sol",
+      "preview_endpoint": "/utils/convert/sol/{amount}",
+      "price_usdc": "0.01",
+      "tags": [
+        "utils",
+        "convert",
+        "sol"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "utils",
+      "description": "Convert a USD amount to SOL at the live Jupiter price. $0.01 USDC per call.",
+      "endpoint": "/utils/convert/usd-sol/{amount}",
+      "id": "utils-convert-usd-sol",
+      "name": "utils-convert-usd-sol",
+      "preview_endpoint": "/utils/convert/usd-sol/{amount}",
+      "price_usdc": "0.01",
+      "tags": [
+        "utils",
+        "convert",
+        "usd"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "utils",
+      "description": "Convert a SOL amount to USD at the live Jupiter price. $0.01 USDC per call.",
+      "endpoint": "/utils/convert/sol-usd/{amount}",
+      "id": "utils-convert-sol-usd",
+      "name": "utils-convert-sol-usd",
+      "preview_endpoint": "/utils/convert/sol-usd/{amount}",
+      "price_usdc": "0.01",
+      "tags": [
+        "utils",
+        "convert",
+        "usd"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "utils",
+      "description": "Validate a Solana address: base58 format, 32-byte length, and whether it is on the ed25519 curve (off-curve means a PDA). $0.01 USDC per call.",
+      "endpoint": "/utils/address/{address}/validate",
+      "id": "utils-address-validate",
+      "name": "utils-address-validate",
+      "preview_endpoint": "/utils/address/{address}/validate",
+      "price_usdc": "0.01",
+      "tags": [
+        "utils",
+        "address",
+        "validate"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "utils",
+      "description": "Classify one Solana address by its owner program: wallet, mint, token account, stake account, vote account, program or unknown. $0.01 USDC per call.",
+      "endpoint": "/utils/address/{address}/type",
+      "id": "utils-address-type",
+      "name": "utils-address-type",
+      "preview_endpoint": "/utils/address/{address}/type",
+      "price_usdc": "0.01",
+      "tags": [
+        "utils",
+        "address",
+        "type"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "utils",
+      "description": "Estimated wall-clock time of one slot: exact getBlockTime when the node has it, otherwise an estimate from average slot duration. $0.01 USDC per call.",
+      "endpoint": "/utils/slot/time/{slot}",
+      "id": "utils-slot-time",
+      "name": "utils-slot-time",
+      "preview_endpoint": "/utils/slot/time/{slot}",
+      "price_usdc": "0.01",
+      "tags": [
+        "utils",
+        "slot",
+        "time"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "utils",
+      "description": "Estimated slot at a given Unix timestamp, extrapolated from the current slot and average slot duration. $0.01 USDC per call.",
+      "endpoint": "/utils/time/slot/{timestamp}",
+      "id": "utils-time-slot",
+      "name": "utils-time-slot",
+      "preview_endpoint": "/utils/time/slot/{timestamp}",
+      "price_usdc": "0.01",
+      "tags": [
+        "utils",
+        "time",
+        "slot"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "utils",
+      "description": "Slot range of one Solana epoch from the epoch schedule: first slot, last slot, and estimated start/end times. $0.01 USDC per call.",
+      "endpoint": "/utils/epoch/{epoch}/slots",
+      "id": "utils-epoch-slots",
+      "name": "utils-epoch-slots",
+      "preview_endpoint": "/utils/epoch/{epoch}/slots",
+      "price_usdc": "0.01",
+      "tags": [
+        "utils",
+        "epoch",
+        "slots"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "utils",
+      "description": "Current priority-fee estimate for a simple Solana transfer: median network prioritization fee plus the 5,000-lamport base fee. $0.01 USDC per call.",
+      "endpoint": "/utils/fees/priority",
+      "id": "utils-fees-priority",
+      "name": "utils-fees-priority",
+      "preview_endpoint": "/utils/fees/priority",
+      "price_usdc": "0.01",
+      "tags": [
+        "utils",
+        "fees",
+        "estimate"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Premium deep dive on one Solana token: mint metadata and supply, Jupiter price, DEX pair liquidity/volume/flow, holder concentration and risk flags in one call. $0.25 USDC per call.",
+      "endpoint": "/premium/token-deep-dive/{token}",
+      "id": "premium-token-deep-dive",
+      "name": "premium-token-deep-dive",
+      "preview_endpoint": "/premium/token-deep-dive/{token}",
+      "price_usdc": "0.25",
+      "tags": [
+        "premium",
+        "token",
+        "deep-dive",
+        "risk"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Premium intelligence on one Solana wallet: full portfolio in exact USD, signature-history activity stats, stake position and on-chain account state in one call. $0.25 USDC per call.",
+      "endpoint": "/premium/wallet-intelligence/{address}",
+      "id": "premium-wallet-intelligence",
+      "name": "premium-wallet-intelligence",
+      "preview_endpoint": "/premium/wallet-intelligence/{address}",
+      "price_usdc": "0.25",
+      "tags": [
+        "premium",
+        "wallet",
+        "intelligence",
+        "portfolio"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Premium audit of one wallet's token holdings: every holding crossed with its mint's DEX liquidity and mint/freeze authority flags. $0.20 USDC per call.",
+      "endpoint": "/premium/wallet-token-audit/{address}",
+      "id": "premium-wallet-token-audit",
+      "name": "premium-wallet-token-audit",
+      "preview_endpoint": "/premium/wallet-token-audit/{address}",
+      "price_usdc": "0.20",
+      "tags": [
+        "premium",
+        "wallet",
+        "audit",
+        "risk"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Premium radar of the newest Solana pools (GeckoTerminal, two pages): age, liquidity, volume and FDV for every fresh pool. $0.20 USDC per call.",
+      "endpoint": "/premium/new-token-radar",
+      "id": "premium-new-token-radar",
+      "name": "premium-new-token-radar",
+      "preview_endpoint": "/premium/new-token-radar",
+      "price_usdc": "0.20",
+      "tags": [
+        "premium",
+        "dex",
+        "new",
+        "radar"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Premium order flow for one Solana token: exact buy/sell counts and buy-share percent across ALL its base-asset pairs in the 5m, 1h, 6h and 24h windows. $0.15 USDC per call.",
+      "endpoint": "/premium/token-flow/{token}",
+      "id": "premium-token-flow",
+      "name": "premium-token-flow",
+      "preview_endpoint": "/premium/token-flow/{token}",
+      "price_usdc": "0.15",
+      "tags": [
+        "premium",
+        "token",
+        "flow",
+        "order-flow"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Premium full analysis of one Solana pair: price, reserves, volume and buy/sell flow in every window, age, profile links and the GeckoTerminal cross-check. $0.15 USDC per call.",
+      "endpoint": "/premium/pair-analysis/{pair}",
+      "id": "premium-pair-analysis",
+      "name": "premium-pair-analysis",
+      "preview_endpoint": "/premium/pair-analysis/{pair}",
+      "price_usdc": "0.15",
+      "tags": [
+        "premium",
+        "dex",
+        "pair",
+        "analysis"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Premium Solana yield board: top pools by exact APY and by TVL (DeFiLlama yields, $10k minimum TVL) with aggregate stats. $0.15 USDC per call.",
+      "endpoint": "/premium/solana-yields",
+      "id": "premium-solana-yields",
+      "name": "premium-solana-yields",
+      "preview_endpoint": "/premium/solana-yields",
+      "price_usdc": "0.15",
+      "tags": [
+        "premium",
+        "defi",
+        "yields",
+        "apy"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Premium exact market snapshot: SOL price, Solana TVL, Solana DEX volume, the numeric Fear & Greed index and CoinGecko trending coins in one call. $0.10 USDC per call.",
+      "endpoint": "/premium/market-snapshot",
+      "id": "premium-market-snapshot",
+      "name": "premium-market-snapshot",
+      "preview_endpoint": "/premium/market-snapshot",
+      "price_usdc": "0.10",
+      "tags": [
+        "premium",
+        "market",
+        "snapshot",
+        "sentiment"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Premium head-to-head of two Solana tokens: exact price, market cap, liquidity and volume for both, with A-per-B ratios. $0.10 USDC per call.",
+      "endpoint": "/premium/token-compare/{token_a}/{token_b}",
+      "id": "premium-token-compare",
+      "name": "premium-token-compare",
+      "preview_endpoint": "/premium/token-compare/{token_a}/{token_b}",
+      "price_usdc": "0.10",
+      "tags": [
+        "premium",
+        "token",
+        "compare"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Premium liquidity map for one Solana token: every base-asset pair ranked by exact liquidity with each pair's share of the total. $0.10 USDC per call.",
+      "endpoint": "/premium/liquidity-map/{token}",
+      "id": "premium-liquidity-map",
+      "name": "premium-liquidity-map",
+      "preview_endpoint": "/premium/liquidity-map/{token}",
+      "price_usdc": "0.10",
+      "tags": [
+        "premium",
+        "token",
+        "liquidity",
+        "dex"
+      ],
+      "type": "data"
+    }
+  ],
+  "base_url": "https://manteclaw-x402-solana.fly.dev",
+  "contact": {
+    "github": "https://github.com/manteclaw"
+  },
+  "description": "209 pay-per-call Solana data APIs: chain state, SPL tokens, wallets, transactions, DEX pairs, DeFi, Pyth oracle feeds, pump.fun memecoins, stablecoins, markets, NFTs, utilities and a 10-endpoint premium tier ($0.10-$0.25 deep-dive composites). Paid in USDC on Solana via x402; EURC and other USD stablecoins on Solana also accepted at live rates (see accepted_assets for the live list).",
+  "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+  "protocols_supported": [
+    "x402"
+  ],
+  "schema_version": "1.0.0",
+  "wallet_address": "Bkd6W9THp8qKgCYcamEkYx4Rk6TTHkUnRsegMaDZXwz2"
+}

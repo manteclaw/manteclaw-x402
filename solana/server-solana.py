@@ -1,6 +1,6 @@
 # Manteclaw x402 service — SOLANA-NATIVE EDITION (FastAPI + x402 2.9.0)
 #
-# 200 endpoints total: 199 paid + free /health. Every endpoint serves
+# 210 endpoints total: 209 paid + free /health. Every endpoint serves
 # SOLANA data, and payments settle in USDC on Solana mainnet via the
 # x402 "exact" SVM scheme through PayAI's facilitator.
 # Dec 3, 2026: every paid route also accepts EURC on Solana as a
@@ -18,9 +18,10 @@
 # set was rebuilt Solana-native: the payment wiring is unchanged, the
 # data is all Solana now.)
 #
-# Prices mirror the Base service's shape: 193 endpoints at $0.01 and 6
-# premium endpoints at $0.02 (the price map lives in the REGISTRY
-# below).
+# Prices mirror the Base service's shape: 193 endpoints at $0.01, 6
+# at $0.02, and a 10-endpoint premium tier at $0.10-$0.25 (added
+# Dec 5, 2026, mirroring the Base premium set, Solana-native data;
+# the price map lives in the REGISTRY below).
 #
 # Data sources (all free, no API keys):
 #   - Solana public RPC (api.mainnet-beta.solana.com): slots, blocks,
@@ -5455,6 +5456,650 @@ async def utils_fees_priority():
 
 
 
+# ===== PREMIUM (deep-dive composites, $0.10-$0.25) =====
+# Added Dec 5, 2026: the 10-endpoint premium tier mirroring the Base
+# service's premium set, rebuilt Solana-native. Each route composes
+# several of the sources the standard endpoints use (Solana RPC,
+# Jupiter, Dexscreener, GeckoTerminal, DeFiLlama, CoinGecko,
+# Alternative.me) into one deep answer — full exact values, never the
+# rounded summaries the free MCP tools serve. All amounts/prices are
+# the live upstream values at call time; nothing here is stubbed.
+
+def _pair_windows(p):
+    """Buy/sell counts and buy share per window from one Dexscreener
+    pair's txns table, with the pair's total volume per window."""
+    txns = p.get("txns") or {}
+    vol = p.get("volume") or {}
+    out = {}
+    for w in ("m5", "h1", "h6", "h24"):
+        t = txns.get(w) or {}
+        buys = t.get("buys") or 0
+        sells = t.get("sells") or 0
+        total = buys + sells
+        out[w] = {
+            "buys": buys,
+            "sells": sells,
+            "buy_share_percent": round(100.0 * buys / total, 2) if total else None,
+            "volume_usd": _round(_fnum(vol.get(w)), 2),
+        }
+    return out
+
+
+def _age_seconds(iso_ts):
+    """Seconds between an ISO-8601 timestamp and now (None-safe)."""
+    if not iso_ts:
+        return None
+    from datetime import datetime
+    try:
+        dt = datetime.fromisoformat(str(iso_ts).replace("Z", "+00:00"))
+        return int(time.time() - dt.timestamp())
+    except Exception:
+        return None
+
+
+async def _token_market_profile(mint):
+    """Compact exact market profile of one mint, for premium
+    composites: Jupiter price, on-chain supply, computed market cap,
+    and base-asset DEX aggregates. Missing sources degrade to None
+    fields rather than failing the whole profile."""
+    prices = await _jupiter_prices([mint])
+    entry = None
+    if isinstance(prices, dict) and not _is_error(prices):
+        entry = prices.get(mint)
+    price = _fnum(entry.get("usdPrice")) if isinstance(entry, dict) else None
+    supply = None
+    decimals = None
+    supply_res = await _rpc("getTokenSupply", [mint])
+    if not _is_error(supply_res):
+        sv = (supply_res or {}).get("value") or {}
+        supply = sv.get("uiAmount")
+        decimals = sv.get("decimals")
+    pairs = await _ds_base_pairs(mint)
+    pair_count = 0
+    total_liq = total_vol = None
+    best = None
+    fdv = None
+    symbol = None
+    if not _is_error(pairs):
+        pair_count = len(pairs)
+        total_liq = _round(
+            sum(_fnum((p.get("liquidity") or {}).get("usd")) or 0 for p in pairs), 2)
+        total_vol = _round(
+            sum(_fnum((p.get("volume") or {}).get("h24")) or 0 for p in pairs), 2)
+        best = _best_pair(pairs)
+        if best:
+            fdv = _round(_fnum(best.get("fdv")), 2)
+            symbol = (best.get("baseToken") or {}).get("symbol")
+    return {
+        "mint": mint,
+        "symbol": symbol,
+        "decimals": decimals,
+        "supply": supply,
+        "price_usd": _round(price, 10),
+        "price_change_24h_percent": _round(
+            _fnum(entry.get("priceChange24h")), 4) if isinstance(entry, dict) else None,
+        "market_cap_usd": _round(price * supply, 2) if price and supply else None,
+        "fdv_usd": fdv,
+        "dex_pair_count": pair_count,
+        "dex_total_liquidity_usd": total_liq,
+        "dex_volume_24h_usd": total_vol,
+        "best_pair": best.get("pairAddress") if best else None,
+        "best_pair_dex": best.get("dexId") if best else None,
+    }
+
+
+@endpoint("/premium/token-deep-dive/{token}", "$0.25",
+          "Premium deep dive on one Solana token: mint metadata and supply, Jupiter price, DEX pair liquidity/volume/flow, holder concentration and risk flags in one call. $0.25 USDC per call.",
+          "premium", ["premium", "token", "deep-dive", "risk"], "premium-token-deep-dive")
+async def premium_token_deep_dive(token: str):
+    if not _is_sol_address(token):
+        return _err_addr("token")
+    mint_res = await _mint_info(token)
+    if _is_error(mint_res):
+        return mint_res
+    info = mint_res["info"]
+    decimals = info.get("decimals")
+    supply_raw = _fnum(info.get("supply"))
+    supply = (supply_raw / (10 ** decimals)
+              if supply_raw is not None and decimals is not None else None)
+    prices = await _jupiter_prices([token])
+    entry = None
+    if isinstance(prices, dict) and not _is_error(prices):
+        entry = prices.get(token)
+    price = _fnum(entry.get("usdPrice")) if isinstance(entry, dict) else None
+    meta = None
+    results = await _jupiter_search(token)
+    if isinstance(results, list):
+        exact = next((t for t in results if t.get("id") == token), None)
+        if exact:
+            meta = _jupiter_token_trim(exact)
+    pairs = await _ds_base_pairs(token)
+    if _is_error(pairs):
+        pairs = []
+    total_liq = sum(_fnum((p.get("liquidity") or {}).get("usd")) or 0 for p in pairs)
+    total_vol = sum(_fnum((p.get("volume") or {}).get("h24")) or 0 for p in pairs)
+    best = _best_pair(pairs)
+    best_out = None
+    if best:
+        best_out = _trim_pair(best)
+        best_out["txns"] = best.get("txns")
+        best_out["volume"] = best.get("volume")
+        best_out["price_change"] = best.get("priceChange")
+    holders = None
+    top1 = top10 = None
+    largest = await _rpc("getTokenLargestAccounts", [token])
+    if not _is_error(largest):
+        value = (largest or {}).get("value") or []
+        amounts = [_fnum(a.get("amount")) or 0 for a in value]
+        def share(n):
+            if not supply_raw:
+                return None
+            return round(100.0 * sum(amounts[:n]) / supply_raw, 4)
+        top1, top10 = share(1), share(10)
+        holders = {
+            "accounts_sampled": len(amounts),
+            "top_1_share_percent": top1,
+            "top_5_share_percent": share(5),
+            "top_10_share_percent": top10,
+            "top_20_share_percent": share(20),
+            "largest_accounts": [
+                {"account": a.get("address"), "amount": a.get("uiAmount"),
+                 "share_percent": round(100.0 * (_fnum(a.get("amount")) or 0) / supply_raw, 4)
+                 if supply_raw else None}
+                for a in value[:10]
+            ],
+        }
+    flags = []
+    if info.get("mintAuthority"):
+        flags.append("mint_authority_active")
+    if info.get("freezeAuthority"):
+        flags.append("freeze_authority_active")
+    if top1 is not None and top1 > 25:
+        flags.append("top_holder_over_25_percent")
+    if top10 is not None and top10 > 60:
+        flags.append("top_10_holders_over_60_percent")
+    if not pairs:
+        flags.append("no_dex_pairs")
+    else:
+        if total_liq < 10000:
+            flags.append("low_dex_liquidity_under_10k_usd")
+        if total_vol < 1000:
+            flags.append("thin_24h_volume_under_1k_usd")
+    if meta is None:
+        flags.append("no_jupiter_metadata")
+    elif not meta.get("is_verified"):
+        flags.append("not_verified_on_jupiter")
+    return {
+        "mint": token,
+        "name": meta.get("name") if meta else None,
+        "symbol": meta.get("symbol") if meta else (
+            (best.get("baseToken") or {}).get("symbol") if best else None),
+        "decimals": decimals,
+        "supply": supply,
+        "supply_raw": info.get("supply"),
+        "mint_authority": info.get("mintAuthority"),
+        "freeze_authority": info.get("freezeAuthority"),
+        "is_initialized": info.get("isInitialized"),
+        "token_program": mint_res.get("owner_program"),
+        "price_usd": _round(price, 10),
+        "price_change_24h_percent": _round(
+            _fnum(entry.get("priceChange24h")), 4) if isinstance(entry, dict) else None,
+        "jupiter_liquidity_usd": _round(
+            _fnum(entry.get("liquidity")), 2) if isinstance(entry, dict) else None,
+        "market_cap_usd": _round(price * supply, 2) if price and supply else None,
+        "fdv_usd": meta.get("fdv") if meta else (
+            _round(_fnum(best.get("fdv")), 2) if best else None),
+        "holder_count": meta.get("holder_count") if meta else None,
+        "organic_score": meta.get("organic_score") if meta else None,
+        "is_verified": meta.get("is_verified") if meta else None,
+        "dex": {
+            "pair_count": len(pairs),
+            "total_liquidity_usd": _round(total_liq, 2),
+            "total_volume_24h_usd": _round(total_vol, 2),
+            "best_pair": best_out,
+        },
+        "holders": holders,
+        "risk_flags": flags,
+        "network": "solana",
+    }
+
+
+@endpoint("/premium/wallet-intelligence/{address}", "$0.25",
+          "Premium intelligence on one Solana wallet: full portfolio in exact USD, signature-history activity stats, stake position and on-chain account state in one call. $0.25 USDC per call.",
+          "premium", ["premium", "wallet", "intelligence", "portfolio"], "premium-wallet-intelligence")
+async def premium_wallet_intelligence(address: str):
+    if not _is_sol_address(address):
+        return _err_addr()
+    acct_res = await _rpc("getAccountInfo", [address, {"encoding": "base64"}])
+    if _is_error(acct_res):
+        return acct_res
+    value = (acct_res or {}).get("value")
+    account = {"exists": bool(value)}
+    if value:
+        data = value.get("data") or ["", ""]
+        try:
+            data_len = len(base64.b64decode(data[0])) if data and data[0] else 0
+        except Exception:
+            data_len = None
+        account.update({
+            "lamports": value.get("lamports"),
+            "sol": _round(_sol(value.get("lamports")), 9),
+            "owner_program": value.get("owner"),
+            "executable": value.get("executable"),
+            "rent_epoch": value.get("rentEpoch"),
+            "data_bytes": data_len,
+        })
+    portfolio = await wallet_portfolio(address)
+    if _is_error(portfolio):
+        return portfolio
+    holdings = portfolio.get("holdings") or []
+    portfolio_out = {
+        "sol_balance": portfolio.get("sol_balance"),
+        "sol_price_usd": portfolio.get("sol_price_usd"),
+        "sol_value_usd": portfolio.get("sol_value_usd"),
+        "tokens_value_usd": portfolio.get("tokens_value_usd"),
+        "total_value_usd": portfolio.get("total_value_usd"),
+        "priced_holdings": portfolio.get("priced_holdings"),
+        "unpriced_holdings": portfolio.get("unpriced_holdings"),
+        "largest_holding": holdings[0] if holdings else None,
+        "holdings": holdings[:15],
+    }
+    sigs = await _rpc("getSignaturesForAddress", [address, {"limit": 100}])
+    activity = None
+    if not _is_error(sigs):
+        sigs = sigs or []
+        times = [s.get("blockTime") for s in sigs if s.get("blockTime")]
+        per_day = {}
+        for t in times:
+            day = time.strftime("%Y-%m-%d", time.gmtime(t))
+            per_day[day] = per_day.get(day, 0) + 1
+        busiest = max(per_day.items(), key=lambda kv: kv[1]) if per_day else None
+        failed = sum(1 for s in sigs if s.get("err"))
+        activity = {
+            "sampled_transactions": len(sigs),
+            "successful": len(sigs) - failed,
+            "failed": failed,
+            "success_rate_percent": round(
+                100.0 * (len(sigs) - failed) / len(sigs), 2) if sigs else None,
+            "first_in_window_unix": min(times) if times else None,
+            "last_in_window_unix": max(times) if times else None,
+            "active_days_in_window": len(per_day),
+            "busiest_day": {"date": busiest[0], "transactions": busiest[1]} if busiest else None,
+        }
+    stake_rows = await _stake_accounts_for(address)
+    stake = None
+    if not _is_error(stake_rows):
+        total_delegated = sum(r.get("delegated_stake_sol") or 0 for r in stake_rows)
+        sol_price = portfolio.get("sol_price_usd")
+        stake = {
+            "accounts": len(stake_rows),
+            "total_delegated_sol": _round(total_delegated, 6),
+            "total_delegated_usd": _round(total_delegated * sol_price, 2) if sol_price else None,
+            "total_account_balance_sol": _round(
+                sum(_sol(r.get("lamports")) or 0 for r in stake_rows), 6),
+            "accounts_detail": stake_rows[:10],
+        }
+    return {
+        "address": address,
+        "account": account,
+        "portfolio": portfolio_out,
+        "activity": activity,
+        "stake": stake,
+        "network": "solana",
+    }
+
+
+@endpoint("/premium/wallet-token-audit/{address}", "$0.20",
+          "Premium audit of one wallet's token holdings: every holding crossed with its mint's DEX liquidity and mint/freeze authority flags. $0.20 USDC per call.",
+          "premium", ["premium", "wallet", "audit", "risk"], "premium-wallet-token-audit")
+async def premium_wallet_token_audit(address: str):
+    if not _is_sol_address(address):
+        return _err_addr()
+    accounts = await _wallet_token_accounts(address)
+    if _is_error(accounts):
+        return accounts
+    nonzero = [a for a in accounts if (a.get("amount") or 0) > 0]
+    nonzero.sort(key=lambda a: -(a.get("amount") or 0))
+    by_mint = {}
+    for a in nonzero:
+        mint = a.get("mint")
+        if not mint:
+            continue
+        slot = by_mint.setdefault(mint, {"amount": 0.0, "decimals": a.get("decimals"),
+                                        "accounts": 0})
+        slot["amount"] += a.get("amount") or 0
+        slot["accounts"] += 1
+    mints = list(by_mint)[:20]
+    truncated = len(by_mint) - len(mints)
+    prices = {}
+    for i in range(0, len(mints), 30):
+        chunk = await _jupiter_prices(mints[i:i + 30])
+        if isinstance(chunk, dict) and not _is_error(chunk):
+            prices.update(chunk)
+    authorities = {}
+    if mints:
+        multi = await _rpc("getMultipleAccounts", [mints, {"encoding": "jsonParsed"}])
+        if not _is_error(multi):
+            values = (multi or {}).get("value") or []
+            for mint, val in zip(mints, values):
+                parsed = ((val or {}).get("data") or {}).get("parsed") or {}
+                if parsed.get("type") == "mint":
+                    minfo = parsed.get("info") or {}
+                    authorities[mint] = {
+                        "mint_authority": minfo.get("mintAuthority"),
+                        "freeze_authority": minfo.get("freezeAuthority"),
+                    }
+    holdings = []
+    total_value = 0.0
+    flagged_authority = 0
+    illiquid = 0
+    for mint in mints:
+        slot = by_mint[mint]
+        entry = prices.get(mint) or {}
+        price = _fnum(entry.get("usdPrice")) if isinstance(entry, dict) else None
+        value = slot["amount"] * price if price is not None else None
+        if value is not None:
+            total_value += value
+        pairs = await _ds_base_pairs(mint)
+        if _is_error(pairs):
+            pair_count, dex_liq = None, None
+        else:
+            pair_count = len(pairs)
+            dex_liq = _round(
+                sum(_fnum((p.get("liquidity") or {}).get("usd")) or 0 for p in pairs), 2)
+        auth = authorities.get(mint) or {}
+        mint_auth = auth.get("mint_authority")
+        freeze_auth = auth.get("freeze_authority")
+        flags = []
+        if mint_auth:
+            flags.append("mint_authority_active")
+            flagged_authority += 1
+        if freeze_auth:
+            flags.append("freeze_authority_active")
+        if dex_liq is not None:
+            if dex_liq == 0:
+                flags.append("no_dex_liquidity")
+                illiquid += 1
+            elif dex_liq < 1000:
+                flags.append("low_dex_liquidity_under_1k_usd")
+                illiquid += 1
+        holdings.append({
+            "mint": mint,
+            "amount": slot["amount"],
+            "decimals": slot["decimals"],
+            "token_accounts": slot["accounts"],
+            "price_usd": _round(price, 10),
+            "value_usd": _round(value, 2),
+            "dex_pair_count": pair_count,
+            "dex_liquidity_usd": dex_liq,
+            "mint_authority_active": bool(mint_auth),
+            "freeze_authority_active": bool(freeze_auth),
+            "risk_flags": flags,
+        })
+    holdings.sort(key=lambda h: -(h["value_usd"] or 0))
+    return {
+        "address": address,
+        "holdings": holdings,
+        "holdings_count": len(holdings),
+        "holdings_truncated": truncated if truncated > 0 else 0,
+        "total_value_usd": _round(total_value, 2),
+        "holdings_with_active_mint_authority": flagged_authority,
+        "illiquid_holdings": illiquid,
+        "network": "solana",
+    }
+
+
+@endpoint("/premium/new-token-radar", "$0.20",
+          "Premium radar of the newest Solana pools (GeckoTerminal, two pages): age, liquidity, volume and FDV for every fresh pool. $0.20 USDC per call.",
+          "premium", ["premium", "dex", "new", "radar"], "premium-new-token-radar")
+async def premium_new_token_radar():
+    pools = []
+    for page in (1, 2):
+        data = await _gt(f"/networks/solana/new_pools?page={page}")
+        if _is_error(data):
+            if page == 1:
+                return data
+            break
+        pools.extend(data.get("data") or [])
+    rows = []
+    for p in pools:
+        row = _gt_pool_trim(p)
+        row["age_seconds"] = _age_seconds(row.get("created_at"))
+        rows.append(row)
+    rows.sort(key=lambda r: r.get("created_at") or "", reverse=True)
+    return {"pools": rows[:20], "count": len(rows), "network": "solana"}
+
+
+@endpoint("/premium/token-flow/{token}", "$0.15",
+          "Premium order flow for one Solana token: exact buy/sell counts and buy-share percent across ALL its base-asset pairs in the 5m, 1h, 6h and 24h windows. $0.15 USDC per call.",
+          "premium", ["premium", "token", "flow", "order-flow"], "premium-token-flow")
+async def premium_token_flow(token: str):
+    if not _is_sol_address(token):
+        return _err_addr("token")
+    pairs = await _ds_base_pairs(token)
+    if _is_error(pairs):
+        return pairs
+    if not pairs:
+        return {"error": "token is not the base asset of any Solana pair", "mint": token}
+    windows = {}
+    for w in ("m5", "h1", "h6", "h24"):
+        buys = sells = 0
+        volume = 0.0
+        for p in pairs:
+            t = (p.get("txns") or {}).get(w) or {}
+            buys += t.get("buys") or 0
+            sells += t.get("sells") or 0
+            volume += _fnum((p.get("volume") or {}).get(w)) or 0
+        total = buys + sells
+        windows[w] = {
+            "buys": buys,
+            "sells": sells,
+            "buy_share_percent": round(100.0 * buys / total, 2) if total else None,
+            "volume_usd": _round(volume, 2),
+        }
+    ranked = sorted(pairs, key=lambda p: -(_fnum((p.get("liquidity") or {}).get("usd")) or 0))
+    top = []
+    for p in ranked[:5]:
+        row = _trim_pair(p)
+        row["windows"] = _pair_windows(p)
+        top.append(row)
+    return {
+        "mint": token,
+        "pair_count": len(pairs),
+        "windows": windows,
+        "top_pairs": top,
+        "network": "solana",
+    }
+
+
+@endpoint("/premium/pair-analysis/{pair}", "$0.15",
+          "Premium full analysis of one Solana pair: price, reserves, volume and buy/sell flow in every window, age, profile links and the GeckoTerminal cross-check. $0.15 USDC per call.",
+          "premium", ["premium", "dex", "pair", "analysis"], "premium-pair-analysis")
+async def premium_pair_analysis(pair: str):
+    if not _is_sol_address(pair):
+        return _err_addr("pair address")
+    data = await _get_json(f"{DEXSCREENER}/latest/dex/pairs/solana/{pair}")
+    if _is_error(data):
+        return data
+    pairs = data.get("pairs") if isinstance(data, dict) else None
+    if not pairs:
+        return {"error": "pair not found on Solana", "pair": pair}
+    p = pairs[0]
+    liq = p.get("liquidity") or {}
+    created = p.get("pairCreatedAt")
+    gt_out = None
+    gt = await _gt(f"/networks/solana/pools/{pair}")
+    if not _is_error(gt) and isinstance(gt, dict) and gt.get("data"):
+        gt_out = _gt_pool_trim(gt["data"])
+    info = p.get("info") or {}
+    return {
+        "pair": pair,
+        "dex": p.get("dexId"),
+        "url": p.get("url"),
+        "base_token": {"symbol": (p.get("baseToken") or {}).get("symbol"),
+                       "address": (p.get("baseToken") or {}).get("address"),
+                       "name": (p.get("baseToken") or {}).get("name")},
+        "quote_token": {"symbol": (p.get("quoteToken") or {}).get("symbol"),
+                        "address": (p.get("quoteToken") or {}).get("address"),
+                        "name": (p.get("quoteToken") or {}).get("name")},
+        "price_usd": p.get("priceUsd"),
+        "price_native": p.get("priceNative"),
+        "liquidity_usd": liq.get("usd"),
+        "reserve_base": liq.get("base"),
+        "reserve_quote": liq.get("quote"),
+        "volume": p.get("volume"),
+        "txns": p.get("txns"),
+        "flow": _pair_windows(p),
+        "price_change": p.get("priceChange"),
+        "market_cap": p.get("marketCap"),
+        "fdv": p.get("fdv"),
+        "pair_created_at_ms": created,
+        "age_seconds": int(time.time()) - int(created / 1000) if created else None,
+        "info": {"websites": info.get("websites"), "socials": info.get("socials"),
+                 "image_url": info.get("imageUrl")},
+        "geckoterminal": gt_out,
+        "network": "solana",
+    }
+
+
+@endpoint("/premium/solana-yields", "$0.15",
+          "Premium Solana yield board: top pools by exact APY and by TVL (DeFiLlama yields, $10k minimum TVL) with aggregate stats. $0.15 USDC per call.",
+          "premium", ["premium", "defi", "yields", "apy"], "premium-solana-yields")
+async def premium_solana_yields():
+    pools = await _solana_yield_pools()
+    if _is_error(pools):
+        return pools
+    rows = [p for p in pools if (_fnum(p.get("tvlUsd")) or 0) >= 10000
+            and _fnum(p.get("apy")) is not None]
+    by_apy = sorted(rows, key=lambda p: -(p.get("apy") or 0))
+    by_tvl = sorted(rows, key=lambda p: -(p.get("tvlUsd") or 0))
+    apys = sorted(p["apy"] for p in rows)
+    return {
+        "top_by_apy": [_trim_yield_pool(p) for p in by_apy[:20]],
+        "top_by_tvl": [_trim_yield_pool(p) for p in by_tvl[:10]],
+        "pool_count": len(rows),
+        "total_tvl_usd": _round(sum(p.get("tvlUsd") or 0 for p in rows), 2),
+        "median_apy": _round(apys[len(apys) // 2], 4) if apys else None,
+        "best_apy": _round(apys[-1], 4) if apys else None,
+        "network": "solana",
+    }
+
+
+@endpoint("/premium/market-snapshot", "$0.10",
+          "Premium exact market snapshot: SOL price, Solana TVL, Solana DEX volume, the numeric Fear & Greed index and CoinGecko trending coins in one call. $0.10 USDC per call.",
+          "premium", ["premium", "market", "snapshot", "sentiment"], "premium-market-snapshot")
+async def premium_market_snapshot():
+    prices = await _jupiter_prices([WSOL])
+    sol_entry = None
+    if isinstance(prices, dict) and not _is_error(prices):
+        sol_entry = prices.get(WSOL)
+    chains = await _llama_chains()
+    tvl = None
+    if not _is_error(chains) and isinstance(chains, list):
+        solana = next((c for c in chains if c.get("name") == "Solana"), None)
+        if solana:
+            tvl = _round(_fnum(solana.get("tvl")), 2)
+    dex = await _get_json(f"{LLAMA}/overview/dexs/Solana",
+                          params={"excludeTotalDataChart": "true",
+                                  "excludeTotalDataChartBreakdown": "true"}, ttl=120)
+    fng = await _get_json(f"{FNG}/fng/", params={"limit": 1}, ttl=120)
+    fng_out = None
+    if not _is_error(fng) and isinstance(fng, dict) and fng.get("data"):
+        r = fng["data"][0]
+        fng_out = {"value": int(r["value"]),
+                   "classification": r.get("value_classification"),
+                   "timestamp": int(r["timestamp"])}
+    trending_data = await _get_json(f"{COINGECKO}/search/trending", ttl=120)
+    trending = []
+    if not _is_error(trending_data) and isinstance(trending_data, dict):
+        for entry in (trending_data.get("coins") or [])[:10]:
+            item = entry.get("item") or {}
+            trending.append({
+                "id": item.get("id"),
+                "name": item.get("name"),
+                "symbol": (item.get("symbol") or "").upper(),
+                "market_cap_rank": item.get("market_cap_rank"),
+                "price_btc": item.get("price_btc"),
+            })
+    return {
+        "sol": {
+            "price_usd": _round(_fnum(sol_entry.get("usdPrice")), 6)
+            if isinstance(sol_entry, dict) else None,
+            "price_change_24h_percent": _round(_fnum(sol_entry.get("priceChange24h")), 4)
+            if isinstance(sol_entry, dict) else None,
+            "liquidity_usd": _round(_fnum(sol_entry.get("liquidity")), 2)
+            if isinstance(sol_entry, dict) else None,
+        },
+        "solana_tvl_usd": tvl,
+        "solana_dex_volume_24h_usd": _round(_fnum(dex.get("total24h")), 2)
+        if not _is_error(dex) else None,
+        "solana_dex_volume_7d_usd": _round(_fnum(dex.get("total7d")), 2)
+        if not _is_error(dex) else None,
+        "fear_greed": fng_out,
+        "trending": trending,
+        "network": "solana",
+    }
+
+
+@endpoint("/premium/token-compare/{token_a}/{token_b}", "$0.10",
+          "Premium head-to-head of two Solana tokens: exact price, market cap, liquidity and volume for both, with A-per-B ratios. $0.10 USDC per call.",
+          "premium", ["premium", "token", "compare"], "premium-token-compare")
+async def premium_token_compare(token_a: str, token_b: str):
+    if not _is_sol_address(token_a):
+        return _err_addr("token_a")
+    if not _is_sol_address(token_b):
+        return _err_addr("token_b")
+    prof_a = await _token_market_profile(token_a)
+    prof_b = await _token_market_profile(token_b)
+    def ratio(x, y):
+        if x and y:
+            return round(x / y, 6)
+        return None
+    return {
+        "token_a": prof_a,
+        "token_b": prof_b,
+        "ratios": {
+            "price_a_per_b": ratio(prof_a.get("price_usd"), prof_b.get("price_usd")),
+            "market_cap_a_per_b": ratio(prof_a.get("market_cap_usd"), prof_b.get("market_cap_usd")),
+            "liquidity_a_per_b": ratio(prof_a.get("dex_total_liquidity_usd"),
+                                       prof_b.get("dex_total_liquidity_usd")),
+            "volume_24h_a_per_b": ratio(prof_a.get("dex_volume_24h_usd"),
+                                        prof_b.get("dex_volume_24h_usd")),
+        },
+        "network": "solana",
+    }
+
+
+@endpoint("/premium/liquidity-map/{token}", "$0.10",
+          "Premium liquidity map for one Solana token: every base-asset pair ranked by exact liquidity with each pair's share of the total. $0.10 USDC per call.",
+          "premium", ["premium", "token", "liquidity", "dex"], "premium-liquidity-map")
+async def premium_liquidity_map(token: str):
+    if not _is_sol_address(token):
+        return _err_addr("token")
+    pairs = await _ds_base_pairs(token)
+    if _is_error(pairs):
+        return pairs
+    if not pairs:
+        return {"error": "token is not the base asset of any Solana pair", "mint": token}
+    total = sum(_fnum((p.get("liquidity") or {}).get("usd")) or 0 for p in pairs)
+    ranked = sorted(pairs, key=lambda p: -(_fnum((p.get("liquidity") or {}).get("usd")) or 0))
+    rows = []
+    for p in ranked[:30]:
+        row = _trim_pair(p)
+        liq = _fnum((p.get("liquidity") or {}).get("usd")) or 0
+        row["share_of_total_percent"] = round(100.0 * liq / total, 2) if total else None
+        row["txns_24h"] = (p.get("txns") or {}).get("h24")
+        rows.append(row)
+    return {
+        "mint": token,
+        "total_liquidity_usd": _round(total, 2),
+        "pair_count": len(pairs),
+        "pairs": rows,
+        "network": "solana",
+    }
+
+
+
 # ============ APP + ROUTES + X402 WIRING ============
 # The REGISTRY list above is the single source of truth: the FastAPI
 # routes and the x402 payment config are both built from it here, so
@@ -5629,9 +6274,10 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 BASE_URL = "https://manteclaw-x402-solana.fly.dev"
 SERVICE_NAME = "Manteclaw x402 — Solana Data APIs"
 SERVICE_DESCRIPTION = (
-    "199 pay-per-call Solana data APIs: chain state, SPL tokens, wallets, "
+    "209 pay-per-call Solana data APIs: chain state, SPL tokens, wallets, "
     "transactions, DEX pairs, DeFi, Pyth oracle feeds, pump.fun memecoins, "
-    "stablecoins, markets, NFTs and utilities. Paid in USDC on Solana "
+    "stablecoins, markets, NFTs, utilities and a 10-endpoint premium tier "
+    "($0.10-$0.25 deep-dive composites). Paid in USDC on Solana "
     "via x402; EURC and other USD stablecoins on Solana also accepted "
     "at live rates (see accepted_assets for the live list)."
 )

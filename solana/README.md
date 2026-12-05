@@ -1,6 +1,6 @@
 # Manteclaw x402 service — Solana-native edition
 
-199 paid Solana-data endpoints + free `/health`, settled in USDC on
+209 paid Solana-data endpoints + free `/health`, settled in USDC on
 Solana mainnet via x402 (exact SVM scheme, PayAI facilitator).
 Live origin: `https://manteclaw-x402-solana.fly.dev` (Fly app
 `manteclaw-x402-solana`, iad, shared-cpu-1x, 256MB, always-on).
@@ -12,10 +12,11 @@ endpoint set Solana-native: the payment wiring is unchanged, the data
 is all Solana now. The Base service (`~/workspace/x402-service/`) is a
 separate service and is untouched by this build.
 
-## Endpoint families (199 paid)
+## Endpoint families (209 paid)
 
 | Family | Count | Sources |
 | --- | ---: | --- |
+| Premium | 10 | Solana RPC, Jupiter, Dexscreener, GeckoTerminal, DeFiLlama, CoinGecko, Alternative.me (composites) |
 | Service status | 2 | local registry |
 | Chain | 35 | Solana public RPC |
 | Tokens | 33 | Solana RPC, Jupiter, Dexscreener, GeckoTerminal, CoinGecko |
@@ -30,10 +31,13 @@ separate service and is untouched by this build.
 | NFTs | 5 | Magic Eden, Solana RPC |
 | Utilities | 10 | local math + Solana RPC + Jupiter |
 
-Prices mirror the Base service's shape: 193 endpoints at $0.01 and 6
-premium endpoints at $0.02 (`/tokens/{mint}/holders/concentration`,
+Prices mirror the Base service's shape: 193 endpoints at $0.01, 6
+endpoints at $0.02 (`/tokens/{mint}/holders/concentration`,
 `/tokens/{mint}/market`, `/wallets/{address}/portfolio`,
-`/defi/solana/summary`, `/oracles/sol`, `/memecoins/graduating`).
+`/defi/solana/summary`, `/oracles/sol`, `/memecoins/graduating`), and
+a 10-endpoint premium tier at $0.10–$0.25 under `/premium/*` (added
+Dec 5, 2026: token/wallet deep dives, order flow, pair analysis,
+yield board, market snapshot, token compare, liquidity map).
 
 ## Payment wiring (unchanged from v1)
 
@@ -82,7 +86,7 @@ Implementation notes that matter:
   server also serves the same documents dynamically).
 - `test-solana.py` — local verification: HTTP checks (health, catalog,
   discovery, 402 terms) against a running server on :8402, plus a
-  direct-call sweep of all 199 handlers. Run:
+  direct-call sweep of all 209 handlers. Run:
   `.venv/bin/python test-solana.py`
 - `requirements.txt` — see the `solana==0.39.0` pin note above.
 
