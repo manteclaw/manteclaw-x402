@@ -661,7 +661,7 @@ def _eurc_dynamic_price(usd_price: str):
 
 _eurc_seed_fx_cache()
 
-# ===== Extra USD stablecoins via EIP-3009 (added Dec 5, 2026, Alex's call) =====
+# ===== Extra USD stablecoins (added Dec 5, 2026, Alex's call) =====
 # Generalises the EURC pattern above: each token in _EXTRA_TOKENS gets
 # an additional accepts option on every paid route, priced from the
 # route's USD price at a live USD rate (DexScreener primary, CoinGecko
@@ -695,6 +695,7 @@ _EXTRA_TOKENS = {
         "decimals": 6,
         "enabled_env": "AUSD_ENABLED",
         "band": (0.90, 1.10),
+        "method": "eip3009",
     },
     "FRXUSD": {
         "address": "0xE5020A6d073a794B6E7f05678707dE47986Fb0b6",
@@ -703,12 +704,71 @@ _EXTRA_TOKENS = {
         "decimals": 18,
         "enabled_env": "FRXUSD_ENABLED",
         "band": (0.90, 1.10),
+        "method": "eip3009",
+    },
+    # --- Permit2 group (added Dec 5, 2026, Alex's call) ---
+    # USDT, DAI, GHO and USDe have NO EIP-3009 on Base (verified
+    # against their BaseScan ABIs in the Dec 5 research; name() and
+    # decimals() re-read on-chain Dec 5: USDT "Tether USD"/6,
+    # DAI "Dai Stablecoin"/18, GHO "Gho Token"/18, USDe "USDe"/18).
+    # They are accepted via the x402 exact scheme's Permit2 transfer
+    # method instead: the accepts option carries
+    # extra.assetTransferMethod="permit2", the buyer signs a Permit2
+    # PermitWitnessTransferFrom whose spender is the
+    # x402ExactPermit2Proxy, and the facilitator settles through that
+    # proxy. CDP's facilitator docs and PayAI's live /supported both
+    # cover Permit2 settlement on Base. A buyer needs a one-time
+    # Permit2 allowance for the token (expected; GHO additionally has
+    # EIP-2612 permit, so its approval can be gas-sponsored via the
+    # eip2612GasSponsoring extension both facilitators advertise).
+    # Kill switches: the master PERMIT2_ENABLED=0 turns the whole
+    # group off; each token also keeps its own <SYM>_ENABLED switch.
+    "USDT": {
+        "address": "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2",
+        "eip712_name": None,
+        "eip712_version": None,
+        "decimals": 6,
+        "enabled_env": "USDT_ENABLED",
+        "band": (0.95, 1.05),
+        "method": "permit2",
+    },
+    "DAI": {
+        "address": "0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb",
+        "eip712_name": None,
+        "eip712_version": None,
+        "decimals": 18,
+        "enabled_env": "DAI_ENABLED",
+        "band": (0.90, 1.10),
+        "method": "permit2",
+    },
+    "GHO": {
+        "address": "0x6bb7a212910682dcfdbd5bcbb3e28fb4e8da10ee",
+        "eip712_name": None,
+        "eip712_version": None,
+        "decimals": 18,
+        "enabled_env": "GHO_ENABLED",
+        "band": (0.90, 1.10),
+        "method": "permit2",
+    },
+    "USDE": {
+        "address": "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34",
+        "eip712_name": None,
+        "eip712_version": None,
+        "decimals": 18,
+        "enabled_env": "USDE_ENABLED",
+        "band": (0.90, 1.10),
+        "method": "permit2",
     },
 }
+PERMIT2_ENABLED = os.environ.get("PERMIT2_ENABLED", "1").strip().lower() not in (
+    "0", "false", "no", "off",
+)
 for _tcfg in _EXTRA_TOKENS.values():
     _tcfg["enabled"] = os.environ.get(
         _tcfg["enabled_env"], "1"
-    ).strip().lower() not in ("0", "false", "no", "off")
+    ).strip().lower() not in ("0", "false", "no", "off") and (
+        _tcfg.get("method") != "permit2" or PERMIT2_ENABLED
+    )
     _tcfg["fx"] = {"usd_per_token": None, "fetched_at": 0.0, "source": None}
     _tcfg["live"] = False
     # Defensive only: used if a price is ever requested with an empty
@@ -857,19 +917,27 @@ def _xtoken_atomic_amount(cfg, usd_price: str):
 
 
 def _xtoken_dynamic_price(sym, usd_price: str):
-    """DynamicPrice callable for one route's extra-token accepts option
-    (EIP-3009 flavour: the token's verified EIP-712 domain rides in
-    extra, exactly as the EURC builder does)."""
+    """DynamicPrice callable for one route's extra-token accepts option.
+    EIP-3009 tokens carry their verified EIP-712 domain in extra,
+    exactly as the EURC builder does; Permit2 tokens carry
+    extra.assetTransferMethod="permit2" instead."""
     cfg = _EXTRA_TOKENS[sym]
 
     def _price(_ctx):
+        if cfg.get("method") == "permit2":
+            # Permit2: no token EIP-712 domain — the buyer signs
+            # against the Permit2 contract's domain with the
+            # x402ExactPermit2Proxy as spender (x402 exact scheme).
+            extra = {"assetTransferMethod": "permit2"}
+        else:
+            extra = {
+                "name": cfg["eip712_name"],
+                "version": cfg["eip712_version"],
+            }
         return {
             "amount": _xtoken_atomic_amount(cfg, usd_price),
             "asset": cfg["address"],
-            "extra": {
-                "name": cfg["eip712_name"],
-                "version": cfg["eip712_version"],
-            },
+            "extra": extra,
         }
 
     return _price
@@ -5515,6 +5583,15 @@ async def health():
         "ausd_usd_rate": _EXTRA_TOKENS["AUSD"]["fx"]["usd_per_token"],
         "frxusd_accepted": _EXTRA_TOKENS["FRXUSD"]["live"],
         "frxusd_usd_rate": _EXTRA_TOKENS["FRXUSD"]["fx"]["usd_per_token"],
+        "permit2_accepted": [
+            _sym for _sym, _tcfg in _EXTRA_TOKENS.items()
+            if _tcfg.get("method") == "permit2" and _tcfg["live"]
+        ],
+        "permit2_usd_rates": {
+            _sym: _tcfg["fx"]["usd_per_token"]
+            for _sym, _tcfg in _EXTRA_TOKENS.items()
+            if _tcfg.get("method") == "permit2"
+        },
     }
 
 
