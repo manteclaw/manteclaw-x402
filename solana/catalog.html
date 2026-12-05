@@ -4,15 +4,15 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Manteclaw x402 — Solana Data APIs, Pay Per Call</title>
-<meta name="description" content="Manteclaw x402 API Catalog — 200 pay-per-call endpoints for Solana chain data, SPL token prices, wallet analytics, DEX pairs, DeFi yields, Pyth oracle feeds, pump.fun memecoins, stablecoins, NFTs and utilities. Priced in USDC from $0.01 to $0.02 per call, settled on Solana. No API key, no subscription." />
+<meta name="description" content="Manteclaw x402 API Catalog — 200 pay-per-call endpoints for Solana chain data, SPL token prices, wallet analytics, DEX pairs, DeFi yields, Pyth oracle feeds, pump.fun memecoins, stablecoins, NFTs and utilities. Priced from $0.01 to $0.02 per call, settled on Solana — pay in USDC, EURC, USDT, PYUSD, USDe or frxUSD. No API key, no subscription." />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Manteclaw" />
 <meta property="og:title" content="Manteclaw x402 — Solana data, pay per call." />
-<meta property="og:description" content="200 live Solana endpoints, priced in USDC from $0.01 to $0.02 per call via x402, settled on Solana. Chain data, tokens, wallets, DEX, DeFi, oracles, memecoins and more." />
+<meta property="og:description" content="200 live Solana endpoints, priced from $0.01 to $0.02 per call via x402, settled on Solana — pay in USDC, EURC, USDT, PYUSD, USDe or frxUSD. Chain data, tokens, wallets, DEX, DeFi, oracles, memecoins and more." />
 <meta property="og:url" content="https://manteclaw-x402-solana.fly.dev/catalog" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Manteclaw x402 — Solana data, pay per call." />
-<meta name="twitter:description" content="200 live Solana endpoints, priced in USDC from $0.01 to $0.02 per call via x402, settled on Solana." />
+<meta name="twitter:description" content="200 live Solana endpoints, priced from $0.01 to $0.02 per call via x402, settled on Solana — pay in USDC, EURC, USDT, PYUSD, USDe or frxUSD." />
 <style>
   :root{
     --bg:#F5F6F8;
@@ -204,6 +204,8 @@
   .open-note{font-size:.72rem;color:var(--faint);font-weight:600;flex:none;padding:6px 4px}
   .card .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .cardfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .accepts{font-size:.78rem;color:var(--muted);line-height:1.5}
+  .accepts b{color:var(--ink);font-weight:700}
   .paybtn{appearance:none;border:0;cursor:pointer;background:var(--accent);color:var(--on-accent);font:inherit;
     font-size:.83rem;font-weight:700;border-radius:9px;padding:9px 14px;min-height:2.25rem;flex:none}
   .paybtn:hover{background:var(--accent-hover)}
@@ -282,7 +284,7 @@
       <a href="https://manteclaw-x402-solana.fly.dev/.well-known/agent-catalog.json" target="_blank" rel="noopener">Live catalog JSON</a>
     </div>
     <h1>Solana data, pay per call.</h1>
-    <p class="lede">Manteclaw is a live <strong>x402 API service</strong> for <strong>Solana data</strong>, paid in USDC on Solana — 200 endpoints for chain state, SPL token prices, wallet analytics, DEX pairs, DeFi yields, Pyth oracle feeds, pump.fun memecoins, stablecoins, NFTs and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USDC, from <strong>$0.01 to $0.02</strong>, and paid per request by your app or AI agent.</p>
+    <p class="lede">Manteclaw is a live <strong>x402 API service</strong> for <strong>Solana data</strong>, paid on Solana in USDC, EURC, USDT, PYUSD, USDe or frxUSD — 200 endpoints for chain state, SPL token prices, wallet analytics, DEX pairs, DeFi yields, Pyth oracle feeds, pump.fun memecoins, stablecoins, NFTs and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.02</strong>, converted at live rates into the asset you pay with, and paid per request by your app or AI agent.</p>
     <div class="baseurl">
       <code class="mono">https://manteclaw-x402-solana.fly.dev</code>
       <a class="btn btn-ghost" href="https://manteclaw-x402-solana.fly.dev/health" target="_blank" rel="noopener">Check it’s live ↗</a>
@@ -291,14 +293,14 @@
     <div class="walletbar" id="walletBar">
       <div class="winfo">
         <strong id="walletTitle">Pay for calls right from this page</strong>
-        <span id="walletStatus">This service settles in <b>USDC on Solana</b>. Call any endpoint from an x402 client with a Solana wallet — or click an endpoint's <b>Pay &amp; Call</b> button to see its live 402 payment terms (network, asset, amount, payTo). The facilitator covers the Solana network fee.</span>
+        <span id="walletStatus">This service settles on Solana in <b>USDC, EURC, USDT, PYUSD, USDe and frxUSD</b>. Call any endpoint from an x402 client with a Solana wallet — or click an endpoint's <b>Pay &amp; Call</b> button to see its live 402 payment terms (every accepted asset, amount and payTo). The facilitator covers the Solana network fee.</span>
       </div>
     </div>
     <div class="stats" role="list" aria-label="Service at a glance">
       <div class="stat" role="listitem"><b>200</b><span>endpoints, all live</span></div>
       <div class="stat" role="listitem"><b>13</b><span>categories of data</span></div>
       <div class="stat" role="listitem"><b>$0.01</b><span>cheapest paid call</span></div>
-      <div class="stat" role="listitem"><b>USDC</b><span>on Solana · x402 v2</span></div>
+      <div class="stat" role="listitem"><b>6</b><span>payment assets on Solana · x402 v2</span></div>
     </div>
   </div>
 </header>
@@ -311,7 +313,7 @@
     <div class="steps">
       <div class="step"><div class="n" aria-hidden="true">1</div><p><strong>Request.</strong> Call any endpoint with a normal GET request, like any REST API.</p></div>
       <div class="step"><div class="n" aria-hidden="true">2</div><p><strong>402 reply.</strong> The service answers HTTP 402 with the exact price for that call — never more than $0.02.</p></div>
-      <div class="step"><div class="n" aria-hidden="true">3</div><p><strong>Sign.</strong> Your x402 client signs a USDC payment on Solana. The facilitator covers the network fee — no SOL needed for gas.</p></div>
+      <div class="step"><div class="n" aria-hidden="true">3</div><p><strong>Sign.</strong> Your x402 client signs a payment on Solana in the asset you chose — USDC by default. The facilitator covers the network fee — no SOL needed for gas.</p></div>
       <div class="step"><div class="n" aria-hidden="true">4</div><p><strong>Data.</strong> Retry the same request with the payment attached and the JSON comes straight back.</p></div>
     </div>
     <div class="codebox">
@@ -355,7 +357,7 @@ const data = await res.json();
 <span class="cm">#   "payee": "Bkd6W9THp8qKgCYcamEkYx4Rk6TTHkUnRsegMaDZXwz2",</span>
 <span class="cm">#   "endpoints": 200, "paid_endpoints": 199 }</span></code></pre>
     </div>
-    <p class="code-note">The asset is Solana USDC (mint EPjFWdd5…Dt1v, 6 decimals — amount 10000 = $0.01). The <span class="mono">feePayer</span> in the payment terms is the facilitator's Solana account: it pays the network fee, so callers need USDC only.</p>
+    <p class="code-note">The first accepts entry is Solana USDC (mint EPjFWdd5…Dt1v, 6 decimals — amount 10000 = $0.01); the live terms also list EURC, USDT, PYUSD, USDe and frxUSD, each with its amount converted at the live rate. The <span class="mono">feePayer</span> in the payment terms is the facilitator's Solana account: it pays the network fee, so callers need no SOL for gas.</p>
   </section>
 
   <section aria-labelledby="groups-h">
@@ -419,7 +421,7 @@ const data = await res.json();
         <dl class="facts panel" style="margin-top:14px">
           <div><dt>Network</dt><dd>Solana mainnet</dd></div>
           <div><dt>Protocol</dt><dd>x402 v2 · exact scheme (SVM)</dd></div>
-          <div><dt>Currency</dt><dd>USDC on Solana</dd></div>
+          <div><dt>Currency</dt><dd>USDC · EURC · USDT · PYUSD · USDe · frxUSD on Solana</dd></div>
           <div><dt>Price range</dt><dd>Free – $0.02 per call</dd></div>
           <div><dt>Data sources</dt><dd>Solana RPC · Jupiter · Dexscreener · GeckoTerminal · DeFiLlama · Pyth · pump.fun · CoinGecko · Magic Eden</dd></div>
           <div><dt>Payments to</dt><dd>Bkd6W9…Xwz2</dd></div>
@@ -3297,6 +3299,60 @@ function esc(s){
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 function fmtPrice(e){ return e.priceNum === 0 ? "Free" : "$" + e.price; }
+
+/* ---------- Accepted assets (live rates from /health) ----------
+   The server converts each route's USD price into every accepted asset
+   at a live rate, rounded UP to 0.001-token granularity:
+   atomic = ceil((usd / rate) * 10^dec / 1000) * 1000.
+   This mirrors server-solana.py (_stable_atomic_amount), so the amounts
+   shown here match the live 402 at the same rate. AUSD is listed in
+   MINT_INFO only so live terms can be labelled if it ever appears;
+   it is never advertised here — the /health-driven list below includes
+   a token only while the server marks it accepted with a live rate. */
+var MINT_INFO = {
+  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": { symbol: "USDC", decimals: 6 },
+  "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr": { symbol: "EURC", decimals: 6 },
+  "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": { symbol: "USDT", decimals: 6 },
+  "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo": { symbol: "PYUSD", decimals: 6 },
+  "AUSD1jCcCyPLybk1YnvPWsHQSrZ46dxwoMniN4N2UEB9": { symbol: "AUSD", decimals: 6 },
+  "DEkqHyPN7GMRJ5cArtQFAWefqbZb33Hyf6s5iCwjEonT": { symbol: "USDe", decimals: 9 },
+  "GzX1ireZDU865FiMaKrdVB1H6AE8LAqWYCg6chrMrfBw": { symbol: "frxUSD", decimals: 9 }
+};
+var ASSETS = null; /* built from /health: [{symbol, rate, decimals}] */
+function convAmount(usd, rate, dec){
+  return Math.ceil((usd / rate) * Math.pow(10, dec) / 1000) * 1000 / Math.pow(10, dec);
+}
+function fmtAmt(v){
+  var t = v.toFixed(3);
+  if (t.indexOf(".") !== -1){ t = t.replace(/0+$/, ""); if (t.slice(-1) === ".") t = t.slice(0, -1); }
+  return t;
+}
+function fmtAccepts(e){
+  if (e.priceNum === 0) return "";
+  if (!ASSETS){
+    return "<b>Pay in:</b> USDC · EURC · USDT · PYUSD · USDe · frxUSD — amounts converted at live rates in the 402.";
+  }
+  var parts = ASSETS.map(function(a){
+    return a.symbol + " " + fmtAmt(convAmount(e.priceNum, a.rate, a.decimals));
+  });
+  return "<b>Pay in:</b> " + parts.join(" · ") + " — converted at live rates.";
+}
+fetch(BASE + "/health").then(function(r){ return r.json(); }).then(function(h){
+  var list = [{ symbol: "USDC", rate: 1, decimals: 6 }];
+  if (h.eurc_accepted && h.eurc_usd_rate) list.push({ symbol: "EURC", rate: h.eurc_usd_rate, decimals: 6 });
+  ["USDT", "PYUSD", "AUSD", "USDe", "frxUSD"].forEach(function(sym){
+    if (h.stable_accepted && h.stable_accepted[sym] && h.stable_usd_rates && h.stable_usd_rates[sym]){
+      var dec = 6;
+      for (var m in MINT_INFO){ if (MINT_INFO[m].symbol === sym) dec = MINT_INFO[m].decimals; }
+      list.push({ symbol: sym, rate: h.stable_usd_rates[sym], decimals: dec });
+    }
+  });
+  ASSETS = list;
+  document.querySelectorAll("[data-accepts]").forEach(function(div){
+    var e = ENDPOINTS.filter(function(x){ return x.path === div.getAttribute("data-accepts"); })[0];
+    if (e) div.innerHTML = fmtAccepts(e);
+  });
+}).catch(function(){ /* keep the static fallback line */ });
 function paramHint(name){
   var hints = {
     mint: "SPL mint address", address: "base58 address", wallet: "base58 address",
@@ -3411,6 +3467,7 @@ function render(){
       (e.params
         ? '<span class="open-note">template</span>'
         : '<a class="openlink" href="' + esc(BASE + e.path) + '" target="_blank" rel="noopener" aria-label="Open the ' + esc(e.name) + ' endpoint in a new tab — paid endpoints answer 402 until paid">Open ↗</a>') + "</div>" +
+      '<div class="accepts" data-accepts="' + esc(e.path) + '">' + fmtAccepts(e) + "</div>" +
       '<div class="cardfoot"><div class="meta"><span class="tag">' + e.group + "</span>" +
       (e.params ? '<span class="param">takes parameters</span>' : "") + "</div>" +
       '<button type="button" class="paybtn' + (e.priceNum === 0 ? " free-btn" : "") + '" data-pay="' + esc(e.path) + '">' +
@@ -3448,10 +3505,14 @@ function showTerms(card, url){
       });
     }
     var doc = decodePaymentRequired(res);
-    if (doc && doc.accepts && doc.accepts[0]){
-      var a = doc.accepts[0];
-      box.innerHTML = '<p class="pstatus">402 Payment Required — live terms:</p><pre>' +
-        esc(JSON.stringify(a, null, 1).slice(0, 800)) + "</pre>" +
+    if (doc && doc.accepts && doc.accepts.length){
+      var lines = doc.accepts.map(function(a){
+        var info = MINT_INFO[a.asset] || { symbol: "token", decimals: 6 };
+        var human = fmtAmt(Number(a.amount) / Math.pow(10, info.decimals));
+        return info.symbol + " — " + human + " " + info.symbol + " (amount " + a.amount + ", asset " + a.asset.slice(0, 4) + "…" + a.asset.slice(-4) + ", payTo " + a.payTo.slice(0, 4) + "…" + a.payTo.slice(-4) + ")";
+      });
+      box.innerHTML = '<p class="pstatus">402 Payment Required — live terms. Pay in any of:</p><pre>' +
+        esc(lines.join("\n")) + "</pre>" +
         '<p class="pstatus">Pay with any x402 SVM client to get the data.</p>';
     } else {
       box.innerHTML = '<p class="pstatus">HTTP ' + res.status + " — no payment terms returned.</p>";
