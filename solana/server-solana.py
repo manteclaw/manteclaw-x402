@@ -6,6 +6,11 @@
 # Dec 3, 2026: every paid route also accepts EURC on Solana as a
 # second x402 option, priced from the USD price at a live EUR/USD
 # rate (see the EURC blocks below; EURC_ENABLED=0 disables it).
+# Dec 5, 2026: every paid route also accepts USDT, PYUSD, AUSD, USDe
+# and frxUSD on Solana, each priced from the USD price at that token's
+# live USD rate (see the stablecoin blocks below; each token has its
+# own <SYMBOL>_ENABLED=0 kill switch, and a token is only offered
+# while its live rate sits inside the USD-peg sanity band).
 #
 # (This service previously cloned the Base service's endpoint set and
 # served Base/EVM data with Solana settlement. Alex directed on
@@ -118,6 +123,63 @@ EURC_DECIMALS = 6
 EURC_ENABLED = os.environ.get("EURC_ENABLED", "1").strip().lower() not in (
     "0", "false", "no", "off",
 )
+
+# More USD stablecoins on Solana (added Dec 5, 2026, Alex's call):
+# every paid route also accepts these as further x402 options, priced
+# from the route's USD price at each token's live USD rate (FX
+# machinery below, next to the EURC FX block). Mints verified on
+# 2026-12-05 against issuer sources AND on-chain (getAccountInfo on
+# Solana mainnet — owner program and decimals read from the mint
+# accounts themselves):
+#   USDT   — Tether's mint, per Tether/Circle-style official listings
+#            and Jupiter's verified list; classic SPL Token program
+#            (Tokenkeg…); 6 decimals.
+#   PYUSD  — per PayPal's official PYUSD help page and solana.com:
+#            2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo. (An earlier
+#            research capture carried a one-character typo in this
+#            mint — "…5ixEnx…" — which is a nonexistent account; the
+#            correct segment is "…5ixfnx…".) Token-2022 program
+#            (TokenzQdB…, with extensions); 6 decimals.
+#   AUSD   — Agora Dollar, per Agora's official reserve reports
+#            (docs.agora.finance); Token-2022 program; 6 decimals.
+#   USDe   — Ethena USDe, per Ethena's official key-addresses page;
+#            classic SPL Token program; 9 decimals (NOT 6).
+#   frxUSD — Frax USD, per Frax's official docs
+#            (docs.frax.com/frxusd/frxusd-contracts); classic SPL
+#            Token program; 9 decimals (NOT 6).
+# Kill switches: set <SYMBOL>_ENABLED=0 in the environment to drop
+# that token's option from every route.
+# NOTE: like EURC, a real payment in one of these tokens can only
+# settle once the payee wallet holds an associated token account for
+# that mint — until then the facilitator's simulation rejects the
+# payment gracefully and the other options are unaffected.
+SOLANA_USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
+SOLANA_PYUSD = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo"
+SOLANA_AUSD = "AUSD1jCcCyPLybk1YnvPWsHQSrZ46dxwoMniN4N2UEB9"
+SOLANA_USDE = "DEkqHyPN7GMRJ5cArtQFAWefqbZb33Hyf6s5iCwjEonT"
+SOLANA_FRXUSD = "GzX1ireZDU865FiMaKrdVB1H6AE8LAqWYCg6chrMrfBw"
+
+
+def _env_flag_on(name):
+    return os.environ.get(name, "1").strip().lower() not in (
+        "0", "false", "no", "off",
+    )
+
+
+# symbol / mint / decimals / kill-switch env var for each extra
+# stablecoin. The FX machinery below keeps a live USD rate per symbol.
+EXTRA_STABLE_TOKENS = [
+    {"symbol": "USDT", "mint": SOLANA_USDT, "decimals": 6,
+     "enabled": _env_flag_on("USDT_ENABLED")},
+    {"symbol": "PYUSD", "mint": SOLANA_PYUSD, "decimals": 6,
+     "enabled": _env_flag_on("PYUSD_ENABLED")},
+    {"symbol": "AUSD", "mint": SOLANA_AUSD, "decimals": 6,
+     "enabled": _env_flag_on("AUSD_ENABLED")},
+    {"symbol": "USDe", "mint": SOLANA_USDE, "decimals": 9,
+     "enabled": _env_flag_on("USDE_ENABLED")},
+    {"symbol": "frxUSD", "mint": SOLANA_FRXUSD, "decimals": 9,
+     "enabled": _env_flag_on("FRXUSD_ENABLED")},
+]
 
 # Port: env-overridable, default 4020 (the port v3 has always used).
 PORT = int(os.environ.get("PORT", "4020"))
@@ -554,6 +616,195 @@ def _eurc_dynamic_price(usd_price: str):
 
 
 _eurc_seed_fx_cache()
+
+
+# ===== Extra USD stablecoin FX rates (USD per token) =====
+# The EURC design above, generalised to the USD stablecoins in
+# EXTRA_STABLE_TOKENS: each token's accepts option on every route is
+# priced by a DynamicPrice callable that reads a per-token cache at
+# request time. Each cache is seeded synchronously at import (below)
+# and refreshed hourly by a background task started at app startup.
+# A failed refresh keeps the last good rate; if the seed fetch fails
+# — or the live rate sits outside the USD-peg sanity band — the token
+# is not offered on any route at all: a wrong price is never served.
+# (The band matters in practice: on 2026-12-05 AUSD's Solana market
+# was nearly empty — deepest DexScreener pool ~$815 pricing it ~$0.66,
+# Jupiter ~$0.57 — so AUSD stays dark until its market prices it like
+# a dollar again, while the other four seed inside the band.)
+_STABLE_FX = {}  # symbol -> {"usd_per_token", "fetched_at", "source"}
+_STABLE_FX_REFRESH_SECONDS = 3600
+_STABLE_USD_BAND = (0.90, 1.10)  # plausible USD range for a USD stable
+# Defensive only: used if a price is ever requested with an empty
+# cache (unreachable while the route builder gates on a seeded rate).
+# Chosen above the peg so it can only overcharge, never undercharge.
+_STABLE_FX_LAST_RESORT_USD = 1.10
+
+
+def _stable_rate_in_band(rate):
+    return rate is not None and _STABLE_USD_BAND[0] < rate < _STABLE_USD_BAND[1]
+
+
+def _stable_rate_from_dex_pairs(pairs, mint):
+    """USD per token from DexScreener Solana pairs with mint as base."""
+    if not pairs:
+        return None
+    base_pairs = [
+        p for p in pairs
+        if p.get("chainId") == "solana"
+        and (p.get("baseToken") or {}).get("address") == mint
+    ]
+    best = None
+    best_liq = -1.0
+    for p in base_pairs:
+        liq = _fnum((p.get("liquidity") or {}).get("usd")) or 0.0
+        if liq > best_liq:
+            best, best_liq = p, liq
+    if not best:
+        return None
+    return _fnum(best.get("priceUsd"))
+
+
+def _stable_rate_sync_fetch(spec):
+    """Blocking USD-per-token fetch: Jupiter price v3, then DexScreener."""
+    try:
+        r = httpx.get(
+            f"{JUPITER}/price/v3", params={"ids": spec["mint"]},
+            timeout=10.0, follow_redirects=True,
+        )
+        if r.status_code == 200:
+            entry = (r.json() or {}).get(spec["mint"])
+            if isinstance(entry, dict):
+                rate = _fnum(entry.get("usdPrice"))
+                if _stable_rate_in_band(rate):
+                    return rate, "jupiter"
+    except Exception:
+        pass
+    try:
+        r = httpx.get(
+            f"{DEXSCREENER}/latest/dex/tokens/{spec['mint']}",
+            timeout=10.0, follow_redirects=True,
+        )
+        if r.status_code == 200:
+            rate = _stable_rate_from_dex_pairs(
+                r.json().get("pairs"), spec["mint"])
+            if _stable_rate_in_band(rate):
+                return rate, "dexscreener"
+    except Exception:
+        pass
+    return None, None
+
+
+async def _stable_rate_async_fetch(spec):
+    """Async USD-per-token: Jupiter price v3, then DexScreener."""
+    data = await _jupiter_prices([spec["mint"]], ttl=30)
+    entry = data.get(spec["mint"]) if isinstance(data, dict) else None
+    if isinstance(entry, dict):
+        rate = _fnum(entry.get("usdPrice"))
+        if _stable_rate_in_band(rate):
+            return rate, "jupiter"
+    pairs_data = await _get_json(
+        f"{DEXSCREENER}/latest/dex/tokens/{spec['mint']}", ttl=30
+    )
+    if isinstance(pairs_data, dict) and not _is_error(pairs_data):
+        rate = _stable_rate_from_dex_pairs(
+            pairs_data.get("pairs"), spec["mint"])
+        if _stable_rate_in_band(rate):
+            return rate, "dexscreener"
+    return None, None
+
+
+def _stable_seed_fx_cache():
+    """Seed every token's FX cache once at import. A token whose seed
+    fails (or prices outside the peg band) stays unoffered."""
+    for spec in EXTRA_STABLE_TOKENS:
+        _STABLE_FX[spec["symbol"]] = {
+            "usd_per_token": None, "fetched_at": 0.0, "source": None,
+        }
+        if not spec["enabled"]:
+            continue
+        rate, source = _stable_rate_sync_fetch(spec)
+        if rate:
+            _STABLE_FX[spec["symbol"]].update(
+                usd_per_token=rate, fetched_at=time.time(), source=source
+            )
+            print(
+                f"[stable] FX seeded: 1 {spec['symbol']} = ${rate:.4f} "
+                f"(via {source})",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"[stable] FX seed failed or out-of-band for "
+                f"{spec['symbol']}; not offering it",
+                file=sys.stderr,
+            )
+
+
+async def _stable_fx_refresh_loop():
+    """Refresh the stablecoin FX caches hourly; an out-of-band or
+    failed fetch keeps the last good rate (EURC semantics)."""
+    while True:
+        await asyncio.sleep(_STABLE_FX_REFRESH_SECONDS)
+        for spec in EXTRA_STABLE_TOKENS:
+            if not spec["enabled"]:
+                continue
+            try:
+                rate, source = await _stable_rate_async_fetch(spec)
+            except Exception:
+                rate, source = None, None
+            if rate:
+                _STABLE_FX[spec["symbol"]].update(
+                    usd_per_token=rate, fetched_at=time.time(),
+                    source=source,
+                )
+            else:
+                print(
+                    f"[stable] FX refresh failed for {spec['symbol']}; "
+                    f"keeping last good rate",
+                    file=sys.stderr,
+                )
+
+
+def _stable_atomic_amount(spec, usd_price: str):
+    """Atomic amount for a USD price string like '$0.01'.
+
+    Converts at the cached rate and rounds UP to the nearest 1000
+    atomic units so the option never undercharges versus the USD
+    price (the EURC block's rounding rule).
+    """
+    cache = _STABLE_FX.get(spec["symbol"]) or {}
+    rate = cache.get("usd_per_token") or _STABLE_FX_LAST_RESORT_USD
+    usd = float(str(usd_price).lstrip("$"))
+    atomic = math.ceil((usd / rate) * (10 ** spec["decimals"]) / 1000.0) * 1000
+    return str(int(atomic))
+
+
+def _stable_dynamic_price(spec, usd_price: str):
+    """DynamicPrice callable for one route's extra-token accepts option.
+
+    The x402 middleware resolves this per request, so the amount uses
+    the freshest cached FX rate. Returns an AssetAmount dict; the SVM
+    exact scheme adds the facilitator's feePayer to extra itself.
+    """
+    def _price(_ctx):
+        return {
+            "amount": _stable_atomic_amount(spec, usd_price),
+            "asset": spec["mint"],
+            "extra": {},
+        }
+
+    return _price
+
+
+def _stable_live(spec):
+    """True when the token is enabled AND a sane rate was seeded."""
+    if not spec["enabled"]:
+        return False
+    cache = _STABLE_FX.get(spec["symbol"]) or {}
+    return cache.get("usd_per_token") is not None
+
+
+_stable_seed_fx_cache()
 
 
 async def _jupiter_search(query, ttl=60):
@@ -5237,19 +5488,33 @@ def _route_config(entry):
         network=SOLANA_NETWORK,
         max_timeout_seconds=300,
     )
+    options = [usdc_option]
     if _EURC_LIVE:
-        accepts = [
-            usdc_option,
+        options.append(
             PaymentOption(
                 scheme="exact",
                 pay_to=WALLET_ADDRESS,
                 price=_eurc_dynamic_price(entry["price"]),
                 network=SOLANA_NETWORK,
                 max_timeout_seconds=300,
-            ),
-        ]
-    else:
-        accepts = usdc_option
+            )
+        )
+    # Extra USD stablecoins (Dec 5, 2026): one option per token whose
+    # FX seed succeeded inside the peg band; dark tokens are skipped.
+    for _spec in EXTRA_STABLE_TOKENS:
+        if _stable_live(_spec):
+            options.append(
+                PaymentOption(
+                    scheme="exact",
+                    pay_to=WALLET_ADDRESS,
+                    price=_stable_dynamic_price(_spec, entry["price"]),
+                    network=SOLANA_NETWORK,
+                    max_timeout_seconds=300,
+                )
+            )
+    # Preserve the exact pre-EURC shape (a bare PaymentOption, not a
+    # one-element list) when no extra option is live.
+    accepts = options if len(options) > 1 else usdc_option
     return RouteConfig(
         accepts=accepts,
         description=entry["description"],
@@ -5317,6 +5582,13 @@ async def _eurc_fx_refresher():
         asyncio.create_task(_eurc_fx_refresh_loop())
 
 
+@app.on_event("startup")
+async def _stable_fx_refresher():
+    """Keep the extra stablecoin FX caches fresh (hourly)."""
+    if any(spec["enabled"] for spec in EXTRA_STABLE_TOKENS):
+        asyncio.create_task(_stable_fx_refresh_loop())
+
+
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["*"],
     allow_headers=["*"],
@@ -5360,7 +5632,8 @@ SERVICE_DESCRIPTION = (
     "199 pay-per-call Solana data APIs: chain state, SPL tokens, wallets, "
     "transactions, DEX pairs, DeFi, Pyth oracle feeds, pump.fun memecoins, "
     "stablecoins, markets, NFTs and utilities. Paid in USDC on Solana "
-    "via x402; EURC on Solana also accepted at the live EUR/USD rate."
+    "via x402; EURC and other USD stablecoins on Solana also accepted "
+    "at live rates (see accepted_assets for the live list)."
 )
 
 
@@ -5389,6 +5662,11 @@ def _x402_document():
             {"symbol": "USDC", "network": SOLANA_NETWORK, "asset": SOLANA_USDC, "decimals": 6},
             {"symbol": "EURC", "network": SOLANA_NETWORK, "asset": SOLANA_EURC, "decimals": 6,
              "note": "Accepted on every paid route since Dec 3, 2026; EURC amount is the route's USD price converted at the live EUR/USD rate (see each route's 402 response for the exact amount)."},
+        ] + [
+            {"symbol": spec["symbol"], "network": SOLANA_NETWORK,
+             "asset": spec["mint"], "decimals": spec["decimals"],
+             "note": "Accepted on every paid route since Dec 5, 2026; amount is the route's USD price converted at the token's live USD rate (see each route's 402 response for the exact amount)."}
+            for spec in EXTRA_STABLE_TOKENS if _stable_live(spec)
         ],
         "scheme": "exact",
         "contact": {"github": "https://github.com/manteclaw"},
@@ -5438,6 +5716,15 @@ async def health():
         "facilitator": FACILITATOR_URL,
         "eurc_accepted": _EURC_LIVE,
         "eurc_usd_rate": _EURC_FX["usd_per_eurc"],
+        "stable_accepted": {
+            spec["symbol"]: _stable_live(spec)
+            for spec in EXTRA_STABLE_TOKENS
+        },
+        "stable_usd_rates": {
+            spec["symbol"]: (_STABLE_FX.get(spec["symbol"]) or {}).get(
+                "usd_per_token")
+            for spec in EXTRA_STABLE_TOKENS
+        },
     }
 
 
