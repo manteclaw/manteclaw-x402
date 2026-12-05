@@ -2,10 +2,12 @@
 
 A free, thin MCP (Model Context Protocol) server — **100 tools**, all
 previews: bands, buckets, rounded figures and short top-N lists. It is a
-discovery funnel for the paid **Manteclaw x402 API** — 199 pay-per-call
-endpoints on Base, paid in USDC via the x402 protocol ($0.01–0.02/call,
-no account, no API key). Full catalog:
-https://manteclaw-x402.fly.dev/catalog
+discovery funnel for the paid **Manteclaw x402 API** — 209 pay-per-call
+endpoints on Base, paid via the x402 protocol in USDC, EURC, AUSD,
+frxUSD, USDT, DAI, GHO or USDe ($0.01–0.25/call, no account, no API
+key). Full catalog: https://manteclaw-x402.fly.dev/catalog — plus a
+Solana-native service (199+ endpoints, payable in USDC, EURC, USDT,
+PYUSD, USDe or frxUSD): https://manteclaw-x402-solana.fly.dev/catalog
 
 **No-overlap rule (v1.1.1):** no lite tool returns the same answer as a
 paid endpoint. Where the paid service sells an exact value, the lite

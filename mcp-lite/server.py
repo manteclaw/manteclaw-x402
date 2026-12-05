@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Manteclaw MCP Lite — a free, thin MCP server (100 tools).
 
-A discovery funnel for the paid Manteclaw x402 API service
-(https://manteclaw-x402.fly.dev/catalog — 199 endpoints, USDC on Base,
-$0.01-0.02 per call via x402). This lite server exposes 100 free tools
+A discovery funnel for the paid Manteclaw x402 API services
+(https://manteclaw-x402.fly.dev/catalog — 209 endpoints on Base,
+payable in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe via x402;
+https://manteclaw-x402-solana.fly.dev/catalog — 199+ endpoints on
+Solana, payable in USDC, EURC, USDT, PYUSD, USDe or frxUSD).
+This lite server exposes 100 free tools
 backed by the same free public data sources the paid service uses.
 Every tool is a summary / spot-value version: current values, top-N
 lists, headline figures. The paid service keeps the depth (full
@@ -119,9 +122,11 @@ SEL_FEE = "ddca3f43"
 SEL_LIQUIDITY = "1a686502"
 
 FUNNEL = (
-    "More: full holder breakdowns, history and 199 endpoints at "
-    f"{CATALOG_URL} ($0.01/call, USDC on Base via x402); Solana-native "
-    f"paid endpoints at {SOLANA_CATALOG_URL} ($0.01/call, USDC on Solana via x402)."
+    "More: full holder breakdowns, history and 209 endpoints on Base at "
+    f"{CATALOG_URL} (pay per call via x402 in USDC, EURC, AUSD, frxUSD, "
+    "USDT, DAI, GHO or USDe); Solana-native paid endpoints (199+) at "
+    f"{SOLANA_CATALOG_URL} (pay per call via x402 in USDC, EURC, USDT, "
+    "PYUSD, USDe or frxUSD)."
 )
 
 _client = httpx.AsyncClient(timeout=HTTP_TIMEOUT, follow_redirects=True)
@@ -414,8 +419,9 @@ mcp = FastMCP(
         "transactions, token prices and DEX pairs, DeFi TVL and yields, "
         "stablecoins, global market stats, ENS, wallets, Chainlink "
         "oracles and converters — 100 tools, all spot values and top-N "
-        "summaries. For the full 199-endpoint paid API (holder "
-        f"breakdowns, history, security scans), see {CATALOG_URL}."
+        "summaries. For the full paid APIs — 209 endpoints on Base, "
+        f"199+ on Solana (holder breakdowns, history, security scans) — "
+        f"see {CATALOG_URL} and {SOLANA_CATALOG_URL}."
     ),
     host="0.0.0.0",
     port=PORT,
@@ -459,7 +465,8 @@ wallet snapshots, Chainlink feeds and more.</p>
 <p><strong>MCP endpoint:</strong> <code>https://manteclaw-mcp-lite.fly.dev/mcp</code> (streamable HTTP)</p>
 <p>Add it to any MCP client with that URL — no API key, no payment.</p>
 <ul>
-<li><a href="https://manteclaw-x402.fly.dev/catalog">Full paid API catalog</a> — 200 pay-per-call endpoints (the deep data this lite edition samples)</li>
+<li><a href="https://manteclaw-x402.fly.dev/catalog">Full paid API catalog (Base)</a> — 209 pay-per-call endpoints, payable in 8 stablecoins (the deep data this lite edition samples)</li>
+<li><a href="https://manteclaw-x402-solana.fly.dev/catalog">Full paid API catalog (Solana)</a> — 199+ pay-per-call endpoints, payable in 6 stablecoins</li>
 <li><a href="https://glama.ai/mcp/connectors/dev.fly.manteclaw-mcp-lite/manteclaw-mcp-lite">Glama listing</a></li>
 <li><a href="https://github.com/manteclaw/manteclaw-mcp-lite">GitHub repo</a></li>
 <li><a href="https://payhip.com/Manteclaw">Manteclaw store</a></li>
@@ -713,7 +720,7 @@ async def manteclaw_catalog() -> str:
     return "\n".join(
         [
             "Manteclaw x402 API — the full paid service behind these lite tools.",
-            "199 pay-per-call endpoints on Base, paid in USDC via the x402 protocol ($0.01-$0.02 per call, no account, no API key):",
+            "209 pay-per-call endpoints on Base, paid via the x402 protocol in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe (plus USD₮0 on X Layer) — $0.01-$0.25 per call, no account, no API key:",
             "- Tokens: live prices, market cap/FDV, liquidity, holder breakdowns, transfer history, security checks",
             "- Wallets: balances, portfolios, token holdings, activity and PnL-style breakdowns",
             "- DEX/DeFi: pair data, pool info, protocol volumes and fees, lending and yield data",
@@ -721,7 +728,7 @@ async def manteclaw_catalog() -> str:
             "- ENS: resolve, reverse, avatars, text records and profiles",
             "- Plus NFTs, governance, stablecoins, prediction markets and market sentiment",
             f"Catalog and how to call: {CATALOG_URL}",
-            "A second paid service covers Solana natively (199 endpoints: Solana chain, SPL tokens, wallets, DEX, DeFi, Pyth oracles, memecoins, NFTs), paid in USDC on Solana:",
+            "A second paid service covers Solana natively (199+ endpoints: Solana chain, SPL tokens, wallets, DEX, DeFi, Pyth oracles, memecoins, NFTs), paid on Solana in USDC, EURC, USDT, PYUSD, USDe or frxUSD:",
             f"Solana catalog: {SOLANA_CATALOG_URL}",
             "The free lite tools here (100 of them — chain, gas, tokens, DEX, DeFi, stablecoins, markets, ENS, wallets, oracles, converters) are a small sample.",
         ]
