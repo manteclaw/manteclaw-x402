@@ -584,7 +584,7 @@ async def token_price(token: str) -> str:
 
 @mcp.tool()
 async def token_info(contract_address: str) -> str:
-    """Lite metadata preview for a Base ERC20: name, symbol, decimals, and total supply rounded to 2 significant figures. Exact supply and market data are paid lookups."""
+    """Lite supply preview for a Base ERC20: total supply rounded to 2 significant figures. Name, symbol and decimals are paid lookups."""
     try:
         if not _is_address(contract_address):
             return "Error: token_info needs a Base contract address (0x, 42 chars)."
@@ -592,17 +592,8 @@ async def token_info(contract_address: str) -> str:
         code = await _rpc("eth_getCode", [token, "latest"])
         if not code or code == "0x":
             return f"Error: no contract code at {token} on Base."
-        name = symbol = None
         decimals = None
         supply = None
-        try:
-            name = await _erc20_str(token, SEL_NAME)
-        except Exception:
-            pass
-        try:
-            symbol = await _erc20_str(token, SEL_SYMBOL)
-        except Exception:
-            pass
         try:
             decimals = _decode_uint(await _eth_call(token, "0x" + SEL_DECIMALS))
             if decimals > 36:
@@ -613,14 +604,11 @@ async def token_info(contract_address: str) -> str:
             supply = await _erc20_uint(token, SEL_TOTAL_SUPPLY)
         except Exception:
             pass
-        lines = [
-            f"Token {token} (Base) — lite preview",
-            f"Name: {name}",
-            f"Symbol: {symbol}",
-            f"Decimals: {decimals}",
-        ]
+        lines = [f"Token {token} (Base) — lite preview"]
         if supply is not None and decimals is not None:
-            lines.append(f"Total supply: ≈{_coarse(supply / (10 ** decimals))} {symbol or ''}".rstrip())
+            lines.append(f"Total supply: ≈{_coarse(supply / (10 ** decimals))}")
+        else:
+            lines.append("Total supply: n/a")
         lines.append(FUNNEL)
         return "\n".join(lines)
     except Exception as e:
@@ -1460,14 +1448,14 @@ def _boost_lines(items, title):
     for i, it in enumerate(items):
         lines.append(
             f"{i + 1}. [{it.get('chainId')}] {it.get('tokenAddress')} "
-            f"(boost total: {it.get('totalAmount')}) — {it.get('url')}"
+            f"(boost total: ≈{_coarse(it.get('totalAmount'))}) — {it.get('url')}"
         )
     return lines
 
 
 @mcp.tool()
 async def dex_trending() -> str:
-    """Top boosted tokens on DexScreener right now (their trending board), top 10, Solana excluded (Solana boosts are a paid Solana-API lookup)."""
+    """Top boosted tokens on DexScreener right now (their trending board), top 10, boost totals rounded to 2 significant figures, Solana excluded (Solana boosts are a paid Solana-API lookup)."""
     try:
         data = await _get_json(f"{DEXSCREENER}/token-boosts/top/v1")
         items = [it for it in (data if isinstance(data, list) else []) if it.get("chainId") != "solana"]
@@ -1480,7 +1468,7 @@ async def dex_trending() -> str:
 
 @mcp.tool()
 async def dex_latest_boosts() -> str:
-    """Most recently boosted tokens on DexScreener, latest 10, Solana excluded (Solana boosts are a paid Solana-API lookup)."""
+    """Most recently boosted tokens on DexScreener, latest 10, boost totals rounded to 2 significant figures, Solana excluded (Solana boosts are a paid Solana-API lookup)."""
     try:
         data = await _get_json(f"{DEXSCREENER}/token-boosts/latest/v1")
         items = [it for it in (data if isinstance(data, list) else []) if it.get("chainId") != "solana"]
@@ -1647,11 +1635,12 @@ async def chain_tvl(chain: str) -> str:
 
 @mcp.tool()
 async def top_chains_tvl() -> str:
-    """Top 15 chains by total value locked, with rounded TVL figures. Source: DeFiLlama."""
+    """Top 15 chains by total value locked, with rounded TVL figures. Solana is excluded — Solana TVL is served by the paid Solana API. Source: DeFiLlama."""
     try:
         chains = await _llama_chains()
+        chains = [c for c in chains if str(c.get("name", "")).lower() != "solana"]
         top = sorted(chains, key=lambda c: float(c.get("tvl") or 0), reverse=True)[:15]
-        lines = ["Top chains by TVL (DeFiLlama) — lite preview"]
+        lines = ["Top chains by TVL (DeFiLlama) — lite preview (Solana excluded — paid Solana API)"]
         lines += [f"{i + 1}. {c.get('name')}: ≈{_coarse_usd(c.get('tvl'))}" for i, c in enumerate(top)]
         return _join(lines)
     except Exception as e:
