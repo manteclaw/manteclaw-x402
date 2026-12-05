@@ -661,6 +661,223 @@ def _eurc_dynamic_price(usd_price: str):
 
 _eurc_seed_fx_cache()
 
+# ===== Extra USD stablecoins via EIP-3009 (added Dec 5, 2026, Alex's call) =====
+# Generalises the EURC pattern above: each token in _EXTRA_TOKENS gets
+# an additional accepts option on every paid route, priced from the
+# route's USD price at a live USD rate (DexScreener primary, CoinGecko
+# fallback), rounded UP to 0.001-token granularity so an option never
+# undercharges versus the USD price. Rates are cached at import and
+# refreshed hourly, exactly like the EURC cache; a token whose seed
+# fetch fails is simply not offered — a wrong price is never served.
+# Per-token kill switches (AUSD_ENABLED=0 / FRXUSD_ENABLED=0) mirror
+# EURC_ENABLED.
+#
+# EIP-712 domains were verified ON-CHAIN on Dec 5, 2026 (Base RPC
+# reads + DOMAIN_SEPARATOR recomputation at chainId 8453):
+#   AUSD:   name()="AUSD", decimals()=6, but the EIP-712 domain is
+#           ("Agora Dollar", "1") — the on-chain DOMAIN_SEPARATOR
+#           matches ONLY that name/version pair. The implementation
+#           (0xc1e3C7D486d6A92fBE920232E439EeC2cEb112dA) bytecode
+#           contains transferWithAuthorization (0xe3ee160e) and
+#           receiveWithAuthorization (0xef55bec6) selectors, and an
+#           expired-authorization probe reverts inside the function.
+#   frxUSD: name()="Frax USD", version()="1.2.0", decimals()=18;
+#           DOMAIN_SEPARATOR recomputation matches ("Frax USD",
+#           "1.2.0"); implementation (0x7D412DFC7eEf6b04D0Af258830b203F05598a5a8)
+#           bytecode likewise contains both EIP-3009 selectors.
+# Addresses are the issuers' published Base deployments (Agora's
+# reserve report / BaseScan for AUSD; docs.frax.com for frxUSD).
+_EXTRA_TOKENS = {
+    "AUSD": {
+        "address": "0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a",
+        "eip712_name": "Agora Dollar",
+        "eip712_version": "1",
+        "decimals": 6,
+        "enabled_env": "AUSD_ENABLED",
+        "band": (0.90, 1.10),
+    },
+    "FRXUSD": {
+        "address": "0xE5020A6d073a794B6E7f05678707dE47986Fb0b6",
+        "eip712_name": "Frax USD",
+        "eip712_version": "1.2.0",
+        "decimals": 18,
+        "enabled_env": "FRXUSD_ENABLED",
+        "band": (0.90, 1.10),
+    },
+}
+for _tcfg in _EXTRA_TOKENS.values():
+    _tcfg["enabled"] = os.environ.get(
+        _tcfg["enabled_env"], "1"
+    ).strip().lower() not in ("0", "false", "no", "off")
+    _tcfg["fx"] = {"usd_per_token": None, "fetched_at": 0.0, "source": None}
+    _tcfg["live"] = False
+    # Defensive only: used if a price is ever requested with an empty
+    # cache (unreachable while the route builder gates on "live").
+    # Above any plausible USD-stablecoin price so it cannot undercharge.
+    _tcfg["last_resort_usd"] = 1.10
+
+_TOKEN_FX_REFRESH_SECONDS = 3600
+
+
+def _xtoken_rate_from_dex_pairs(cfg, pairs):
+    """USD per token from DexScreener pairs where the token is the base."""
+    if not pairs:
+        return None
+    base_pairs = [
+        p for p in pairs
+        if (p.get("baseToken") or {}).get("address", "").lower()
+        == cfg["address"].lower()
+    ]
+    best = _best_pair(base_pairs)
+    if not best:
+        return None
+    try:
+        rate = float(best.get("priceUsd"))
+    except Exception:
+        return None
+    lo, hi = cfg["band"]
+    return rate if lo < rate < hi else None
+
+
+def _xtoken_rate_from_coingecko(cfg, data):
+    """USD per token from a CoinGecko token_price/base response."""
+    try:
+        rate = float(data[cfg["address"].lower()]["usd"])
+    except Exception:
+        return None
+    lo, hi = cfg["band"]
+    return rate if lo < rate < hi else None
+
+
+def _xtoken_rate_sync_fetch(sym, cfg):
+    """Blocking USD-per-token fetch: DexScreener, then CoinGecko."""
+    try:
+        r = httpx.get(
+            f"{DEXSCREENER}/latest/dex/tokens/{cfg['address']}",
+            timeout=10.0, follow_redirects=True,
+        )
+        if r.status_code == 200:
+            rate = _xtoken_rate_from_dex_pairs(cfg, r.json().get("pairs"))
+            if rate:
+                return rate, "dexscreener"
+    except Exception:
+        pass
+    try:
+        r = httpx.get(
+            "https://api.coingecko.com/api/v3/simple/token_price/base"
+            f"?contract_addresses={cfg['address']}&vs_currencies=usd",
+            timeout=10.0, follow_redirects=True,
+        )
+        if r.status_code == 200:
+            rate = _xtoken_rate_from_coingecko(cfg, r.json())
+            if rate:
+                return rate, "coingecko"
+    except Exception:
+        pass
+    return None, None
+
+
+async def _xtoken_rate_async_fetch(sym, cfg):
+    """Async twin of _xtoken_rate_sync_fetch, via the shared HTTP client."""
+    pairs = await _dex_pairs_for_token(cfg["address"])
+    if not isinstance(pairs, dict):
+        rate = _xtoken_rate_from_dex_pairs(cfg, pairs)
+        if rate:
+            return rate, "dexscreener"
+    try:
+        r = await http_client.get(
+            "https://api.coingecko.com/api/v3/simple/token_price/base"
+            f"?contract_addresses={cfg['address']}&vs_currencies=usd"
+        )
+        if r.status_code == 200:
+            rate = _xtoken_rate_from_coingecko(cfg, r.json())
+            if rate:
+                return rate, "coingecko"
+    except Exception:
+        pass
+    return None, None
+
+
+def _xtoken_seed_fx_caches():
+    """Seed each enabled token's FX cache once at import. A token whose
+    seed fails stays not-live and is not offered (USDC/EURC unaffected)."""
+    for sym, cfg in _EXTRA_TOKENS.items():
+        if not cfg["enabled"]:
+            continue
+        rate, source = _xtoken_rate_sync_fetch(sym, cfg)
+        if rate:
+            cfg["fx"].update(
+                usd_per_token=rate, fetched_at=time.time(), source=source
+            )
+            cfg["live"] = True
+            print(
+                f"[xtoken] {sym} FX seeded: 1 {sym} = ${rate:.4f} "
+                f"(via {source})",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"[xtoken] {sym} FX seed fetch failed; not offering {sym}",
+                file=sys.stderr,
+            )
+
+
+async def _xtoken_fx_refresh_loop():
+    """Refresh the extra-token FX caches hourly; failures keep the
+    last good rate (same contract as the EURC loop)."""
+    while True:
+        await asyncio.sleep(_TOKEN_FX_REFRESH_SECONDS)
+        for sym, cfg in _EXTRA_TOKENS.items():
+            if not cfg["live"]:
+                continue
+            try:
+                rate, source = await _xtoken_rate_async_fetch(sym, cfg)
+            except Exception:
+                rate, source = None, None
+            if rate:
+                cfg["fx"].update(
+                    usd_per_token=rate, fetched_at=time.time(), source=source
+                )
+            else:
+                print(
+                    f"[xtoken] {sym} FX refresh failed; keeping last good rate",
+                    file=sys.stderr,
+                )
+
+
+def _xtoken_atomic_amount(cfg, usd_price: str):
+    """Atomic amount for a USD price string like '$0.01', converted at
+    the cached rate and rounded UP to 0.001-token granularity so the
+    option never undercharges versus the USD price."""
+    rate = cfg["fx"]["usd_per_token"] or cfg["last_resort_usd"]
+    usd = float(str(usd_price).lstrip("$"))
+    gran = 10 ** (cfg["decimals"] - 3)
+    atomic = math.ceil((usd / rate) * (10 ** cfg["decimals"]) / gran) * gran
+    return str(int(atomic))
+
+
+def _xtoken_dynamic_price(sym, usd_price: str):
+    """DynamicPrice callable for one route's extra-token accepts option
+    (EIP-3009 flavour: the token's verified EIP-712 domain rides in
+    extra, exactly as the EURC builder does)."""
+    cfg = _EXTRA_TOKENS[sym]
+
+    def _price(_ctx):
+        return {
+            "amount": _xtoken_atomic_amount(cfg, usd_price),
+            "asset": cfg["address"],
+            "extra": {
+                "name": cfg["eip712_name"],
+                "version": cfg["eip712_version"],
+            },
+        }
+
+    return _price
+
+
+_xtoken_seed_fx_caches()
+
+
 def _trim_pair(p):
     return {
         "chain": p.get("chainId"),
@@ -5069,6 +5286,14 @@ for _e in ORDERED:
             "price": _eurc_dynamic_price(_e["price"]),
             "network": "eip155:8453",
         })
+    for _sym, _tcfg in _EXTRA_TOKENS.items():
+        if _tcfg["live"]:
+            _extra_options.append({
+                "scheme": "exact",
+                "payTo": WALLET_ADDRESS,
+                "price": _xtoken_dynamic_price(_sym, _e["price"]),
+                "network": "eip155:8453",
+            })
     if _okx_accepts_option is not None and _e["path"] in _OKX_STARTER_PATHS:
         _extra_options.append(_okx_accepts_option(_e["price"], _OKX_PAY_TO))
     if _extra_options:
@@ -5126,6 +5351,13 @@ async def _eurc_fx_refresher():
     """Keep the EURC FX cache fresh (hourly) for the dynamic prices."""
     if _EURC_LIVE:
         asyncio.create_task(_eurc_fx_refresh_loop())
+
+
+@app.on_event("startup")
+async def _xtoken_fx_refresher():
+    """Keep the extra-token FX caches fresh (hourly) for the dynamic prices."""
+    if any(_tcfg["live"] for _tcfg in _EXTRA_TOKENS.values()):
+        asyncio.create_task(_xtoken_fx_refresh_loop())
 
 # Paths that must answer without payment. /health is the liveness probe
 # used by the service manager and monitors: it must never return 402,
@@ -5279,6 +5511,10 @@ async def health():
         "endpoints": len(ORDERED) + 1,  # 199 paid + /health = 200
         "eurc_accepted": _EURC_LIVE,
         "eurc_usd_rate": _EURC_FX["usd_per_eurc"],
+        "ausd_accepted": _EXTRA_TOKENS["AUSD"]["live"],
+        "ausd_usd_rate": _EXTRA_TOKENS["AUSD"]["fx"]["usd_per_token"],
+        "frxusd_accepted": _EXTRA_TOKENS["FRXUSD"]["live"],
+        "frxusd_usd_rate": _EXTRA_TOKENS["FRXUSD"]["fx"]["usd_per_token"],
     }
 
 
