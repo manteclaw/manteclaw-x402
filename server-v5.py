@@ -144,6 +144,9 @@ class DualFacilitatorClient:
     - Exception (Dec 3, 2026): requirements naming the EURC asset route
       to the first active client in EURC_FACILITATOR_PREFERENCE,
       regardless of the resource hash.
+    - Exception (Dec 5, 2026): Base (eip155:8453) requirements route to
+      the CDP client when one is active, so Base settlements can be
+      cataloged in CDP's Bazaar. Other networks keep the hash spread.
     - verify: if the chosen client RAISES (transport/HTTP error), try
       the other client once. A normal response — even is_valid=False —
       is returned as-is, no fallback.
@@ -195,6 +198,16 @@ class DualFacilitatorClient:
                 for idx, (name, _client) in enumerate(self._clients):
                     if name == preferred:
                         return idx
+        # Base settlements route to CDP (Dec 5, 2026, Alex's call):
+        # only CDP-settled resources are cataloged in CDP's Bazaar, and
+        # the hash spread below sent ~40% of Base routes to PayAI,
+        # which can never index them. EURC payments already returned
+        # above, so their routing is unchanged; every other network
+        # keeps the deterministic hash spread.
+        if str(getattr(requirements, "network", "")) == "eip155:8453":
+            for idx, (name, _client) in enumerate(self._clients):
+                if name == "cdp":
+                    return idx
         digest = hashlib.sha256(
             self._resource_key(payload, requirements).encode()
         ).hexdigest()
