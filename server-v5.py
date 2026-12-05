@@ -1698,7 +1698,10 @@ def _uni_pool_contract(pool: str):
           "Uniswap V3 pool state: tokens, fee, liquidity, tick. $0.01 USDC per call.",
           "dex", ["dex", "uniswap", "pool"], "dex-pool-info")
 async def dex_pool_info(pool: str):
-    p = _uni_pool_contract(pool)
+    try:
+        p = _uni_pool_contract(pool)
+    except Exception:
+        return {"error": "invalid pool address", "pool": pool}
     try:
         slot0 = p.functions.slot0().call()
         liq = p.functions.liquidity().call()
@@ -1727,7 +1730,10 @@ async def dex_pool_info(pool: str):
           "Implied price from a Uniswap V3 pool, both directions. $0.01 USDC per call.",
           "dex", ["dex", "uniswap", "price"], "dex-pool-price")
 async def dex_pool_price(pool: str):
-    p = _uni_pool_contract(pool)
+    try:
+        p = _uni_pool_contract(pool)
+    except Exception:
+        return {"error": "invalid pool address", "pool": pool}
     try:
         slot0 = p.functions.slot0().call()
         t0 = p.functions.token0().call()
@@ -3238,12 +3244,16 @@ async def lending_morpho_stable():
 
 
 async def lending_rates(asset: str):
-    """Lending rates for one asset: Aave on-chain + yield pools (Aave/Morpho/Compound)."""
+    """Lending rates for one asset: Aave on-chain + yield pools (Aave/Morpho/Compound).
+
+    Accepts a token address or a curated symbol (USDC, WETH, DAI, ...)."""
+    entry = _curated(asset)
+    raw = entry["address"] if entry else asset
     try:
-        meta = _token_meta(asset)
+        addr = _checksum(raw)
     except Exception:
-        return {"error": "invalid address or token", "asset": asset}
-    addr = _checksum(asset)
+        return {"error": "invalid address or unknown symbol", "asset": asset}
+    meta = _token_meta(addr)
     aave = None
     try:
         aave = _aave_reserve_data(addr)
