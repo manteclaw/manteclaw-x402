@@ -1,4 +1,68 @@
 {
+  "accepted_assets": [
+    {
+      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "decimals": 6,
+      "network": "base",
+      "symbol": "USDC"
+    },
+    {
+      "asset": "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42",
+      "decimals": 6,
+      "network": "base",
+      "note": "Accepted on every paid route since Dec 3, 2026; EURC amount is the route's USD price converted at the live EUR/USD rate (see each route's 402 response for the exact amount).",
+      "symbol": "EURC"
+    },
+    {
+      "asset": "0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a",
+      "decimals": 6,
+      "network": "base",
+      "note": "Accepted on every paid route since Dec 5, 2026 (EIP-3009); the amount is the route's USD price converted at the token's live USD rate (see each route's 402 response for the exact amount).",
+      "symbol": "AUSD"
+    },
+    {
+      "asset": "0xE5020A6d073a794B6E7f05678707dE47986Fb0b6",
+      "decimals": 18,
+      "network": "base",
+      "note": "Accepted on every paid route since Dec 5, 2026 (EIP-3009); the amount is the route's USD price converted at the token's live USD rate (see each route's 402 response for the exact amount).",
+      "symbol": "frxUSD"
+    },
+    {
+      "asset": "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2",
+      "decimals": 6,
+      "network": "base",
+      "note": "Accepted on every paid route since Dec 5, 2026 via Permit2 (the route's 402 lists it with extra.assetTransferMethod \"permit2\"); buyers need a one-time Permit2 allowance. The amount is the route's USD price converted at the token's live USD rate (see each route's 402 response for the exact amount).",
+      "symbol": "USDT"
+    },
+    {
+      "asset": "0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb",
+      "decimals": 18,
+      "network": "base",
+      "note": "Accepted on every paid route since Dec 5, 2026 via Permit2 (the route's 402 lists it with extra.assetTransferMethod \"permit2\"); buyers need a one-time Permit2 allowance. The amount is the route's USD price converted at the token's live USD rate (see each route's 402 response for the exact amount).",
+      "symbol": "DAI"
+    },
+    {
+      "asset": "0x6bb7a212910682dcfdbd5bcbb3e28fb4e8da10ee",
+      "decimals": 18,
+      "network": "base",
+      "note": "Accepted on every paid route since Dec 5, 2026 via Permit2 (the route's 402 lists it with extra.assetTransferMethod \"permit2\"); buyers need a one-time Permit2 allowance. The amount is the route's USD price converted at the token's live USD rate (see each route's 402 response for the exact amount).",
+      "symbol": "GHO"
+    },
+    {
+      "asset": "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34",
+      "decimals": 18,
+      "network": "base",
+      "note": "Accepted on every paid route since Dec 5, 2026 via Permit2 (the route's 402 lists it with extra.assetTransferMethod \"permit2\"); buyers need a one-time Permit2 allowance. The amount is the route's USD price converted at the token's live USD rate (see each route's 402 response for the exact amount).",
+      "symbol": "USDe"
+    },
+    {
+      "asset": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+      "decimals": 6,
+      "network": "x-layer (eip155:196)",
+      "note": "Accepted on every paid route via the OKX facilitator on X Layer (EIP-3009); the amount is the route's USD price converted at the live rate (see each route's 402 response for the exact amount).",
+      "symbol": "USD\u20ae0"
+    }
+  ],
   "agent_id": "manteclaw-x402-services",
   "agent_name": "ManteClaw Base L2 Services",
   "assets": [
@@ -3145,7 +3209,7 @@
     "github": "https://github.com/manteclaw",
     "repo": "https://github.com/manteclaw/litcoiin-solutions"
   },
-  "description": "x402 pay-per-call API on Base. 210 endpoints: live gas prices, token prices and security, wallet analytics, DEX pairs and Uniswap V3 pools, blocks and transactions, NFTs, DeFi yields and TVL, lending markets, stablecoins, Chainlink oracles, governance, memecoins, prediction markets, ENS, and utilities \u2014 all priced in USDC per call.",
+  "description": "x402 pay-per-call API on Base. 210 endpoints: live gas prices, token prices and security, wallet analytics, DEX pairs and Uniswap V3 pools, blocks and transactions, NFTs, DeFi yields and TVL, lending markets, stablecoins, Chainlink oracles, governance, memecoins, prediction markets, ENS, and utilities \u2014 priced in USD per call \u2014 payable in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base at live converted rates (see accepted_assets), plus USD\u20ae0 on X Layer.",
   "network": "base",
   "protocols_supported": [
     "x402"

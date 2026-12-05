@@ -4,14 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="description" content="Manteclaw x402 API Catalog — 210 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, ENS and more. Priced in USDC from $0.01 to $0.25 per call. No API key, no subscription." />
+<meta name="description" content="Manteclaw x402 API Catalog — 210 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, ENS and more. Priced from $0.01 to $0.25 per call — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base. No API key, no subscription." />
 <meta property="og:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
-<meta property="og:description" content="A live x402 API service on Base: token prices, wallet analytics, DEX data, DeFi yields, NFTs, ENS and on-chain utilities. No API key, no subscription — every call is $0.01–$0.02 in USDC, payable per request, right from this page." />
+<meta property="og:description" content="A live x402 API service on Base: token prices, wallet analytics, DEX data, DeFi yields, NFTs, ENS and on-chain utilities. No API key, no subscription — every call is $0.01–$0.25, payable per request in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe, right from this page." />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Manteclaw" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
-<meta name="twitter:description" content="210 live endpoints on Base, priced in USDC from $0.01 to $0.25 per call via x402. Connect a wallet and pay per call from the page." />
+<meta name="twitter:description" content="210 live endpoints on Base, priced from $0.01 to $0.25 per call via x402 — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe. Connect a wallet and pay per call from the page." />
 <link rel="icon" href="data:," />
 <title>Manteclaw x402 API Catalog</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -208,6 +208,11 @@
   .open-note{font-size:.72rem;color:var(--faint);font-weight:600;flex:none;padding:6px 4px}
   .card .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .cardfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .accepts{font-size:.78rem;color:var(--muted);line-height:1.5}
+  .accepts b{color:var(--ink);font-weight:700}
+  .assetpick{font:inherit;font-size:.8rem;font-weight:600;color:var(--ink);background:var(--surface);
+    border:1px solid var(--line);border-radius:9px;padding:8px;min-height:2.25rem;max-width:9rem}
+  .assetpick:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
   .paybtn{appearance:none;border:0;cursor:pointer;background:var(--accent);color:var(--on-accent);font:inherit;
     font-size:.83rem;font-weight:700;border-radius:9px;padding:9px 14px;min-height:2.25rem;flex:none}
   .paybtn:hover{background:var(--accent-hover)}
@@ -286,7 +291,7 @@
       <a href="https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json" target="_blank" rel="noopener">Live catalog JSON</a>
     </div>
     <h1>Base data, pay per call.</h1>
-    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 210 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, ENS and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USDC, from <strong>$0.01 to $0.25</strong>, and paid per request by your app or AI agent.</p>
+    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 210 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, ENS and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.25</strong>, and paid per request by your app or AI agent — in <strong>USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</strong> on Base, converted at live rates.</p>
     <div class="baseurl">
       <code class="mono">https://manteclaw-x402.fly.dev</code>
       <a class="btn btn-ghost" href="https://manteclaw-x402.fly.dev/health" target="_blank" rel="noopener">Check it’s live ↗</a>
@@ -295,7 +300,7 @@
     <div class="walletbar" id="walletBar">
       <div class="winfo">
         <strong id="walletTitle">Pay for calls right from this page</strong>
-        <span id="walletStatus">Connect an EVM wallet — MetaMask, Coinbase Wallet, or any wallet your browser offers — and every endpoint below gets a working <b>Pay &amp; Call</b> button. Payment is an off-chain USDC signature on Base: no gas, no ETH needed.</span>
+        <span id="walletStatus">Connect an EVM wallet — MetaMask, Coinbase Wallet, or any wallet your browser offers — and every endpoint below gets a working <b>Pay &amp; Call</b> button. Payment is an off-chain signature on Base in USDC, EURC, AUSD or frxUSD: no gas, no ETH needed. USDT, DAI, GHO and USDe (via Permit2) work from any x402 client.</span>
       </div>
       <button class="btn btn-primary" id="connectBtn" type="button">Connect Wallet</button>
       <button class="btn btn-ghost" id="disconnectBtn" type="button" hidden>Disconnect</button>
@@ -304,7 +309,7 @@
       <div class="stat" role="listitem"><b>200</b><span>endpoints, all live</span></div>
       <div class="stat" role="listitem"><b>9</b><span>categories of data</span></div>
       <div class="stat" role="listitem"><b>$0.01</b><span>cheapest paid call</span></div>
-      <div class="stat" role="listitem"><b>USDC</b><span>on Base · x402 v2</span></div>
+      <div class="stat" role="listitem"><b>8</b><span>payment assets on Base · x402 v2</span></div>
     </div>
   </div>
 </header>
@@ -350,7 +355,10 @@ curl -i https://manteclaw-x402.fly.dev/mcp/status
 #   "accepts": [{ "scheme": "exact", "network": "eip155:8453",
 #     "asset": "0x8335…2913 (USDC)", "amount": "10000",
 #     "payTo": "0xea0a…3175", "maxTimeoutSeconds": 300 }] }
-# "amount": "10000" is $0.01 — USDC has 6 decimals.</span></code></pre>
+# "amount": "10000" is $0.01 — USDC has 6 decimals.
+# The live reply lists 9 accepts entries: USDC, EURC, AUSD and frxUSD
+# (EIP-3009) plus USDT, DAI, GHO and USDe (Permit2) on Base — every
+# amount converted at the live rate — and USD₮0 on X Layer.</span></code></pre>
       <pre id="panel-health" role="tabpanel" hidden><code><span class="cm"># /health is free — no wallet needed, try it in any browser</span>
 curl https://manteclaw-x402.fly.dev/health
 
@@ -423,8 +431,8 @@ curl https://manteclaw-x402.fly.dev/health
         <dl class="facts panel" style="margin-top:14px">
           <div><dt>Network</dt><dd>Base (chain 8453)</dd></div>
           <div><dt>Protocol</dt><dd>x402 v2 · exact scheme</dd></div>
-          <div><dt>Currency</dt><dd>USDC on Base</dd></div>
-          <div><dt>Price range</dt><dd>Free – $0.02 per call</dd></div>
+          <div><dt>Currency</dt><dd>USDC · EURC · AUSD · frxUSD · USDT · DAI · GHO · USDe on Base</dd></div>
+          <div><dt>Price range</dt><dd>Free – $0.25 per call</dd></div>
           <div><dt>Data sources</dt><dd>Base RPC · Dexscreener · DeFiLlama · CoinGecko · ENS</dd></div>
           <div><dt>Payments to</dt><dd>0xea0a…3175</dd></div>
         </dl>
@@ -3386,6 +3394,45 @@ var PICKS = [
 ];
 
 function fmtPrice(e){ return e.priceNum === 0 ? "FREE" : "$" + e.price; }
+
+/* ---------- Accepted assets (live rates from /health) ----------
+   The server converts each route's USD price into every accepted asset
+   at a live rate, rounded UP to a one-thousandth-of-a-token granularity:
+   atomic = ceil((usd / rate) * 10^dec / 10^(dec-3)) * 10^(dec-3).
+   This mirrors server-v5.py (_eurc_atomic_amount / _xtoken_atomic_amount),
+   so the amounts shown here match the live 402 at the same rate. */
+var EIP3009_ASSETS = [
+  { symbol: "USDC", address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", decimals: 6 },
+  { symbol: "EURC", address: "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42", decimals: 6 },
+  { symbol: "AUSD", address: "0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a", decimals: 6 },
+  { symbol: "frxUSD", address: "0xE5020A6d073a794B6E7f05678707dE47986Fb0b6", decimals: 18 }
+];
+var PERMIT2_DECIMALS = { USDT: 6, DAI: 18, GHO: 18, USDe: 18 };
+var ASSETS = null; /* built from /health: [{symbol, rate, decimals, method, address}] */
+function convAmount(usd, rate, dec){
+  var gran = Math.pow(10, dec - 3);
+  return Math.ceil((usd / rate) * Math.pow(10, dec) / gran) * gran / Math.pow(10, dec);
+}
+function fmtAmt(v){
+  var t = v.toFixed(3);
+  return t.indexOf(".") !== -1 ? t.replace(/0+$/, "").replace(/\.$/, "") : t;
+}
+function fmtAccepts(e){
+  if (e.priceNum === 0) return "";
+  if (!ASSETS){
+    return "<b>Pay in:</b> USDC · EURC · AUSD · frxUSD · USDT · DAI · GHO · USDe — amounts converted at live rates in the 402.";
+  }
+  var parts = ASSETS.map(function(a){
+    return a.symbol + " " + fmtAmt(convAmount(e.priceNum, a.rate, a.decimals));
+  });
+  return "<b>Pay in:</b> " + parts.join(" · ") + " — converted at live rates.";
+}
+function assetOptions(){
+  var list = ASSETS ? ASSETS.filter(function(a){ return a.method === "eip3009"; }) : EIP3009_ASSETS;
+  return list.map(function(a){
+    return '<option value="' + a.address + '">' + a.symbol + "</option>";
+  }).join("");
+}
 var PARAM_HINTS = {
   address: "0x… — a Base address", wallet: "0x… — a wallet address", owner: "0x… — owner address",
   spender: "0x… — spender address", to: "0x… — recipient address", collection: "0x… — collection contract",
@@ -3532,8 +3579,10 @@ function render(){
       (e.params
         ? '<span class="open-note">template</span>'
         : '<a class="openlink" href="' + esc(BASE + e.path) + '" target="_blank" rel="noopener" aria-label="Open the ' + esc(e.name) + ' endpoint in a new tab — paid endpoints answer 402 until paid">Open ↗</a>') + '</div>' +
+      '<div class="accepts" data-accepts="' + esc(e.path) + '">' + fmtAccepts(e) + "</div>" +
       '<div class="cardfoot"><div class="meta"><span class="tag">' + e.group + "</span>" +
       (e.params ? '<span class="param">takes parameters</span>' : "") + "</div>" +
+      (e.priceNum === 0 ? "" : '<select class="assetpick" data-assetpick="' + esc(e.path) + '" aria-label="Pay with">' + assetOptions() + "</select>") +
       '<button type="button" class="paybtn' + (e.priceNum === 0 ? " free-btn" : "") + '" data-pay="' + esc(e.path) + '">' +
       (e.priceNum === 0 ? "Call — Free" : "Pay &amp; Call") + "</button></div>" +
       form +
@@ -3581,6 +3630,32 @@ function fmtUsdc(v){
   return (v < 1 && v > 0 ? v.toFixed(4) : v.toFixed(2)) + " USDC";
 }
 
+var ASSET_BY_ADDR = {};
+EIP3009_ASSETS.forEach(function(a){ ASSET_BY_ADDR[a.address.toLowerCase()] = a; });
+function refreshAccepts(){
+  document.querySelectorAll("[data-accepts]").forEach(function(div){
+    var e = ENDPOINTS.filter(function(x){ return x.path === div.getAttribute("data-accepts"); })[0];
+    if (e) div.innerHTML = fmtAccepts(e);
+  });
+  document.querySelectorAll("[data-assetpick]").forEach(function(sel){
+    var cur = sel.value;
+    sel.innerHTML = assetOptions();
+    if (cur && sel.querySelector('option[value="' + cur + '"]')) sel.value = cur;
+  });
+}
+fetch(BASE + "/health").then(function(r){ return r.json(); }).then(function(h){
+  var list = [{ symbol: "USDC", rate: 1, decimals: 6, method: "eip3009", address: USDC_CONTRACT }];
+  if (h.eurc_accepted && h.eurc_usd_rate) list.push({ symbol: "EURC", rate: h.eurc_usd_rate, decimals: 6, method: "eip3009", address: "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42" });
+  if (h.ausd_accepted && h.ausd_usd_rate) list.push({ symbol: "AUSD", rate: h.ausd_usd_rate, decimals: 6, method: "eip3009", address: "0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a" });
+  if (h.frxusd_accepted && h.frxusd_usd_rate) list.push({ symbol: "frxUSD", rate: h.frxusd_usd_rate, decimals: 18, method: "eip3009", address: "0xE5020A6d073a794B6E7f05678707dE47986Fb0b6" });
+  (h.permit2_accepted || []).forEach(function(sym){
+    var r = (h.permit2_usd_rates || {})[sym];
+    if (r && PERMIT2_DECIMALS[sym]) list.push({ symbol: sym, rate: r, decimals: PERMIT2_DECIMALS[sym], method: "permit2" });
+  });
+  ASSETS = list;
+  refreshAccepts();
+}).catch(function(){ /* keep the static fallback line */ });
+
 function renderWallet(){
   var title = document.getElementById("walletTitle");
   var status = document.getElementById("walletStatus");
@@ -3590,7 +3665,7 @@ function renderWallet(){
     title.textContent = "Wallet connected";
     var note = "";
     if (wallet.usdc === 0){
-      note = " You need a small amount of USDC on Base to make paid calls — a few cents covers many calls, since each one is $0.01–$0.02.";
+      note = " You need a small amount of USDC — or EURC, AUSD or frxUSD — on Base to make paid calls: a few cents covers many calls, since each one is $0.01–$0.25.";
     } else if (wallet.usdc !== null && wallet.usdc < 0.02){
       note = " That covers the cheapest calls (from $0.01 each).";
     }
@@ -3600,7 +3675,7 @@ function renderWallet(){
     disconnect.hidden = false;
   } else {
     title.textContent = "Pay for calls right from this page";
-    status.innerHTML = "Connect an EVM wallet — MetaMask, Coinbase Wallet, or any wallet your browser offers — and every endpoint below gets a working <b>Pay &amp; Call</b> button. Payment is an off-chain USDC signature on Base: no gas, no ETH needed.";
+    status.innerHTML = "Connect an EVM wallet — MetaMask, Coinbase Wallet, or any wallet your browser offers — and every endpoint below gets a working <b>Pay &amp; Call</b> button. Payment is an off-chain signature on Base in USDC, EURC, AUSD or frxUSD: no gas, no ETH needed. USDT, DAI, GHO and USDe (via Permit2) work from any x402 client.";
     connect.hidden = false;
     disconnect.hidden = true;
   }
@@ -3609,7 +3684,7 @@ function renderWallet(){
 function noWalletNote(){
   var status = document.getElementById("walletStatus");
   document.getElementById("walletTitle").textContent = "No wallet found in this browser";
-  status.innerHTML = "No EVM wallet is injected here. Install <b>MetaMask</b> or <b>Coinbase Wallet</b>, fund it with a little USDC on Base, and reload — or keep browsing the catalog and call the endpoints from your own code.";
+  status.innerHTML = "No EVM wallet is injected here. Install <b>MetaMask</b> or <b>Coinbase Wallet</b>, fund it with a little USDC (or EURC, AUSD, frxUSD) on Base, and reload — or keep browsing the catalog and call the endpoints from your own code.";
   toast("No EVM wallet detected in this browser");
 }
 
@@ -3714,7 +3789,7 @@ async function payAndCall(e, filledPath, card, btn){
     if (!wallet.address){
       setStatus(card, "Connect your wallet first — scroll up, or approve the connection here…");
       var addr = await connectWallet();
-      if (!addr){ setStatus(card, "Wallet not connected, so no payment was made. Connect a wallet with USDC on Base and try again.", true); return; }
+      if (!addr){ setStatus(card, "Wallet not connected, so no payment was made. Connect a wallet funded on Base and try again.", true); return; }
     }
     try { await ensureBaseChain(); }
     catch (chainErr){ setStatus(card, "Your wallet needs to be on Base (chain 8453) to pay. Switch networks and try again.", true); return; }
@@ -3733,11 +3808,19 @@ async function payAndCall(e, filledPath, card, btn){
     var header = first.headers.get("payment-required");
     if (!header){ setStatus(card, "The 402 reply carried no payment terms — no payment was made.", true); return; }
     var terms = JSON.parse(atob(header.replace(/\s/g, "")));
-    var acc = (terms.accepts || [])[0];
+    var acc = null;
+    var pick = card.querySelector("[data-assetpick]");
+    if (pick && pick.value){
+      (terms.accepts || []).forEach(function(a){
+        if (!acc && a.network === "eip155:8453" && a.asset && a.asset.toLowerCase() === pick.value.toLowerCase() && a.extra && a.extra.name) acc = a;
+      });
+    }
+    if (!acc) acc = (terms.accepts || [])[0];
     if (!acc){ setStatus(card, "The 402 reply listed no accepted payment method — no payment was made.", true); return; }
-    var amountUsdc = Number(acc.amount) / 1e6;
+    var accMeta = ASSET_BY_ADDR[(acc.asset || "").toLowerCase()] || { symbol: "USDC", decimals: 6 };
+    var amountHuman = Number(acc.amount) / Math.pow(10, accMeta.decimals);
 
-    setStatus(card, "Check your wallet: sign a $" + amountUsdc.toFixed(3) + " USDC payment (an off-chain signature — no gas, no ETH spent)…");
+    setStatus(card, "Check your wallet: sign a " + fmtAmt(amountHuman) + " " + accMeta.symbol + " payment (an off-chain signature — no gas, no ETH spent)…");
     var now = Math.floor(Date.now() / 1000);
     var authorization = {
       from: wallet.address,
@@ -3796,9 +3879,10 @@ async function payAndCall(e, filledPath, card, btn){
       "PAYMENT-SIGNATURE": encoded
     }});
     if (second.status === 402){
-      setStatus(card, "The payment wasn't accepted. The usual cause: this wallet holds less than $" +
-        amountUsdc.toFixed(3) + " USDC on Base. Your balance on Base is " +
-        (wallet.usdc === null ? "unknown" : fmtUsdc(wallet.usdc)) + " — top it up with a few cents and retry.", true);
+      setStatus(card, "The payment wasn't accepted. The usual cause: this wallet holds less than " +
+        fmtAmt(amountHuman) + " " + accMeta.symbol + " on Base" +
+        (accMeta.symbol === "USDC" ? ". Your USDC balance on Base is " + (wallet.usdc === null ? "unknown" : fmtUsdc(wallet.usdc)) : "") +
+        " — top it up and retry.", true);
       refreshUsdcBalance();
       return;
     }
@@ -3807,7 +3891,7 @@ async function payAndCall(e, filledPath, card, btn){
       setStatus(card, "Payment sent, but the service answered HTTP " + second.status + ".", true);
       return;
     }
-    var settleHtml = "✓ Paid $" + amountUsdc.toFixed(3) + " USDC — HTTP 200.";
+    var settleHtml = "✓ Paid " + fmtAmt(amountHuman) + " " + accMeta.symbol + " — HTTP 200.";
     var respHeader = second.headers.get("x-payment-response") || second.headers.get("payment-response");
     if (respHeader){
       try {
