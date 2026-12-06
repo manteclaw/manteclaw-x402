@@ -147,12 +147,19 @@ class DualFacilitatorClient:
     - Exception (Dec 5, 2026): Base (eip155:8453) requirements route to
       the CDP client when one is active, so Base settlements can be
       cataloged in CDP's Bazaar. Other networks keep the hash spread.
-    - verify: if the chosen client RAISES (transport/HTTP error), try
-      the other client once. A normal response — even is_valid=False —
-      is returned as-is, no fallback.
+    - verify: if the chosen client RAISES (transport/HTTP error), walk
+      the remaining clients in preference order until one answers. A
+      normal response — even is_valid=False — is returned as-is, no
+      fallback. (With two clients this is the original try-the-other
+      behavior; the walk matters now that the chain is longer.)
     - settle: NO fallback, ever. If the chosen facilitator's settle
       raises, the payment may already have landed on-chain; retrying on
       the other facilitator could double-settle. Errors propagate.
+    - A client may carry blocked transfer methods (the requirements'
+      extra.assetTransferMethod, e.g. "permit2"): it is never routed a
+      payment using a blocked method — neither as the pick nor as a
+      verify fallback. Used when a facilitator has not passed a probe
+      settlement for that method (see the Dexter note below).
     - get_supported: merged across active clients (kinds deduped by
       network+scheme+x402Version, extensions unioned, signers merged).
       A client that raises is logged and excluded; if ALL raise, the
@@ -161,8 +168,24 @@ class DualFacilitatorClient:
     """
 
     def __init__(self, clients):
-        # clients: list of (name, FacilitatorClient) in preference order.
-        self._clients = list(clients)
+        # clients: list of (name, FacilitatorClient) — or
+        # (name, FacilitatorClient, blocked_methods) — in preference
+        # order. blocked_methods is a set of assetTransferMethod values
+        # the client must never be routed (see class docstring).
+        self._clients = []
+        for entry in clients:
+            blocked = frozenset(entry[2]) if len(entry) > 2 else frozenset()
+            self._clients.append((entry[0], entry[1], blocked))
+
+    @staticmethod
+    def _method_of(requirements) -> str:
+        extra = getattr(requirements, "extra", None)
+        if isinstance(extra, dict):
+            return str(extra.get("assetTransferMethod") or "eip3009")
+        return "eip3009"
+
+    def _usable(self, idx, requirements) -> bool:
+        return self._method_of(requirements) not in self._clients[idx][2]
 
     @staticmethod
     def _resource_key(payload, requirements) -> str:
@@ -195,8 +218,8 @@ class DualFacilitatorClient:
         asset = getattr(requirements, "asset", None)
         if isinstance(asset, str) and asset.lower() == EURC.lower():
             for preferred in EURC_FACILITATOR_PREFERENCE:
-                for idx, (name, _client) in enumerate(self._clients):
-                    if name == preferred:
+                for idx, (name, _client, _blocked) in enumerate(self._clients):
+                    if name == preferred and self._usable(idx, requirements):
                         return idx
         # Base settlements route to CDP (Dec 5, 2026, Alex's call):
         # only CDP-settled resources are cataloged in CDP's Bazaar, and
@@ -205,34 +228,47 @@ class DualFacilitatorClient:
         # above, so their routing is unchanged; every other network
         # keeps the deterministic hash spread.
         if str(getattr(requirements, "network", "")) == "eip155:8453":
-            for idx, (name, _client) in enumerate(self._clients):
-                if name == "cdp":
+            for idx, (name, _client, _blocked) in enumerate(self._clients):
+                if name == "cdp" and self._usable(idx, requirements):
                     return idx
+        usable = [
+            idx
+            for idx in range(len(self._clients))
+            if self._usable(idx, requirements)
+        ]
+        if not usable:
+            return 0
         digest = hashlib.sha256(
             self._resource_key(payload, requirements).encode()
         ).hexdigest()
-        return int(digest, 16) % len(self._clients)
+        return usable[int(digest, 16) % len(usable)]
 
     async def verify(self, payload, requirements):
         idx = self._pick(payload, requirements)
-        name, client = self._clients[idx]
-        try:
-            return await client.verify(payload, requirements)
-        except Exception:
-            if len(self._clients) == 1:
-                raise
-            # Transport/HTTP failure only — a returned VerifyResponse
-            # (even a negative one) never reaches this branch.
-            for other_name, other in self._clients:
-                if other is client:
-                    continue
-                print(
-                    f"[facilitator] verify via {name} raised; "
-                    f"falling back to {other_name}",
-                    file=sys.stderr,
-                )
-                return await other.verify(payload, requirements)
-            raise
+        # Preference-order walk: the pick first, then every other
+        # usable client in list order. Transport/HTTP failure only —
+        # a returned VerifyResponse (even a negative one) never
+        # reaches the fallback branch.
+        order = [idx] + [
+            i
+            for i in range(len(self._clients))
+            if i != idx and self._usable(i, requirements)
+        ]
+        first_error = None
+        for pos, i in enumerate(order):
+            name, client, _blocked = self._clients[i]
+            try:
+                return await client.verify(payload, requirements)
+            except Exception as exc:
+                if first_error is None:
+                    first_error = exc
+                if pos + 1 < len(order):
+                    print(
+                        f"[facilitator] verify via {name} raised; "
+                        f"falling back to {self._clients[order[pos + 1]][0]}",
+                        file=sys.stderr,
+                    )
+        raise first_error
 
     async def settle(self, payload, requirements):
         idx = self._pick(payload, requirements)
@@ -244,7 +280,7 @@ class DualFacilitatorClient:
         extensions, signers = [], {}
         first_error = None
         answered = 0
-        for name, client in self._clients:
+        for name, client, _blocked in self._clients:
             try:
                 supported = client.get_supported()
             except Exception as exc:
@@ -302,11 +338,109 @@ if _cdp_key_id and _cdp_key_secret:
         )
         _cdp_client = None
 
-_facilitator_clients = [("payai", facilitator)]
+# Dexter — wired Dec 5, 2026 (Alex's call) as a keyless facilitator:
+# free, gas sponsored, EIP-3009 + Permit2 on Base. Probe settlements
+# before any routing (worker wallet -> main wallet, $0.01 each):
+#   Base USDC (EIP-3009): FAILED Dec 5, 2026 — Dexter's /verify
+#     returned HTTP 503 policy:price_unavailable ("Current settlement
+#     pricing is unavailable") on 5 attempts over ~1h at amounts
+#     $0.01-$1.00; its /supported showed paymentFloorAvailable:false
+#     on every kind. The identical payload verified isValid=true at
+#     PayAI, so the failure is Dexter-side. NOT routed.
+#   Base USDT (Permit2):  FAILED at the same 503 (verify never
+#     reached Permit2 validation). NOT routed.
+# Per the probe-first rule the client ships DISABLED
+# (DEXTER_FACILITATOR_ENABLED defaults to 0). After a future probe
+# settlement passes, enable with DEXTER_FACILITATOR_ENABLED=1; if the
+# Permit2 probe has not passed by then, add "permit2" to
+# _DEXTER_BLOCKED_METHODS below before enabling.
+_dexter_client = None
+if os.environ.get("DEXTER_FACILITATOR_ENABLED", "0").strip().lower() not in (
+    "0", "false", "no", "off",
+):
+    try:
+        _dexter_client = HTTPFacilitatorClient(
+            FacilitatorConfig(url="https://x402.dexter.cash")
+        )
+    except Exception as _exc:  # a broken Dexter setup must not kill the rest
+        print(
+            f"[facilitator] Dexter client disabled (init failed): {_exc}",
+            file=sys.stderr,
+        )
+        _dexter_client = None
+# Transfer methods Dexter must never be routed (probe-gated).
+_DEXTER_BLOCKED_METHODS = frozenset()
+
+# Daydreams — NOT keyless in practice: a Dec 5, 2026 probe of /verify
+# returned HTTP 401 "Valid Bearer token is required" (an independent
+# Nov 2026 probe index saw the same), despite /supported answering
+# keyless. The client is therefore built ONLY when a Daydreams auth
+# token is present in the environment (Fly secret
+# DAYDREAMS_AUTH_TOKEN); without one it stays out of the rotation.
+_daydreams_client = None
+_daydreams_token = os.environ.get("DAYDREAMS_AUTH_TOKEN")
+if _daydreams_token:
+    try:
+        _daydreams_client = HTTPFacilitatorClient(
+            {
+                "url": "https://facilitator.daydreams.systems",
+                "create_headers": lambda: {
+                    "Authorization": f"Bearer {_daydreams_token}"
+                },
+            }
+        )
+    except Exception as _exc:
+        print(
+            f"[facilitator] Daydreams client disabled (init failed): {_exc}",
+            file=sys.stderr,
+        )
+        _daydreams_client = None
+
+# OpenFacilitator — wired Dec 5, 2026 (Alex's call) as the final
+# fallback tier: free, open source. Probe settlement before routing
+# (worker wallet -> main wallet, $0.01 USDC on Base): FAILED
+# Dec 5, 2026 — /verify returned isValid=true three times, but every
+# /settle returned success=false, "Facilitator has insufficient ETH
+# for gas" (their Base signer wallet is unfunded). NOT routed; the
+# client ships DISABLED (OPENFACILITATOR_ENABLED defaults to 0)
+# until a probe settlement passes.
+_openfacilitator_client = None
+if os.environ.get("OPENFACILITATOR_ENABLED", "0").strip().lower() not in (
+    "0", "false", "no", "off",
+):
+    try:
+        _openfacilitator_client = HTTPFacilitatorClient(
+            FacilitatorConfig(url="https://pay.openfacilitator.io")
+        )
+    except Exception as _exc:
+        print(
+            f"[facilitator] OpenFacilitator client disabled (init failed): {_exc}",
+            file=sys.stderr,
+        )
+        _openfacilitator_client = None
+
+# Canonical preference order for the fallback walk (among the clients
+# actually enabled): CDP (Base primary — _pick still routes Base to
+# it explicitly), Dexter (failover / overflow), Daydreams
+# (independent fallback, token-gated above), OpenFacilitator (final
+# fallback), PayAI (EURC still prefers it by name — see
+# EURC_FACILITATOR_PREFERENCE).
+_named_clients = {"payai": (facilitator, frozenset())}
 if _cdp_client is not None:
-    _facilitator_clients.append(("cdp", _cdp_client))
+    _named_clients["cdp"] = (_cdp_client, frozenset())
+if _dexter_client is not None:
+    _named_clients["dexter"] = (_dexter_client, _DEXTER_BLOCKED_METHODS)
+if _daydreams_client is not None:
+    _named_clients["daydreams"] = (_daydreams_client, frozenset())
+if _openfacilitator_client is not None:
+    _named_clients["openfacilitator"] = (_openfacilitator_client, frozenset())
+_facilitator_clients = [
+    (name, _named_clients[name][0], _named_clients[name][1])
+    for name in ("cdp", "dexter", "daydreams", "openfacilitator", "payai")
+    if name in _named_clients
+]
 print(
-    f"[facilitator] active: {[name for name, _ in _facilitator_clients]}",
+    f"[facilitator] active: {[name for name, _, _ in _facilitator_clients]}",
     file=sys.stderr,
 )
 
@@ -5602,6 +5736,7 @@ async def health():
             for _sym, _tcfg in _EXTRA_TOKENS.items()
             if _tcfg.get("method") == "permit2"
         },
+        "facilitators": [name for name, _c, _b in _dual_client._clients],
     }
 
 
