@@ -3,6 +3,9 @@
 # 210 endpoints total: 209 paid + free /health. Every endpoint serves
 # SOLANA data, and payments settle in USDC on Solana mainnet via the
 # x402 "exact" SVM scheme through PayAI's facilitator.
+# Dec 8, 2026: Roundhouse added as a USDC-only FAILOVER facilitator
+# behind PayAI (probe settlement passed Dec 8; see the facilitator
+# block below). ROUNDHOUSE_FACILITATOR_ENABLED=0 restores PayAI-only.
 # Dec 3, 2026: every paid route also accepts EURC on Solana as a
 # second x402 option, priced from the USD price at a live EUR/USD
 # rate (see the EURC blocks below; EURC_ENABLED=0 disables it).
@@ -200,7 +203,218 @@ FACILITATOR_URL = os.environ.get(
 )
 facilitator = HTTPFacilitatorClient(FacilitatorConfig(url=FACILITATOR_URL))
 
-server = x402ResourceServer(facilitator)
+# Roundhouse — added Dec 8, 2026 (Alex's call) as a FAILOVER facilitator
+# behind PayAI, after a probe settlement passed: a $0.01 USDC /settle
+# through https://x402.roundhouseai.io landed on-chain first try
+# (verify + settle evidence in the Base service repo:
+# x402-service/roundhouse-facilitator-check-2026-12-08.md §7). Free,
+# keyless, non-custodial; its Solana signer is
+# FAC42xNoVBZctsRJqwNcRZnXCwmGZvfHcZLD7hQPXuwu (funded and actively
+# settling when checked Dec 8, 2026). Probe-proven for Solana USDC
+# ONLY — every other asset stays PayAI-only (see the dual client
+# below). Kill switch: ROUNDHOUSE_FACILITATOR_ENABLED=0 removes
+# Roundhouse entirely and the service runs on PayAI alone, exactly as
+# before this change.
+ROUNDHOUSE_FACILITATOR_URL = os.environ.get(
+    "ROUNDHOUSE_FACILITATOR_URL", "https://x402.roundhouseai.io"
+)
+ROUNDHOUSE_FACILITATOR_ENABLED = _env_flag_on(
+    "ROUNDHOUSE_FACILITATOR_ENABLED"
+)
+# Solana feePayers (from each facilitator's live /supported, verified
+# Dec 8, 2026). Used to route payments to the facilitator whose signer
+# the payment names; refreshed from /supported at every sync.
+PAYAI_SOLANA_FEEPAYER = "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww"
+ROUNDHOUSE_SOLANA_FEEPAYER = "FAC42xNoVBZctsRJqwNcRZnXCwmGZvfHcZLD7hQPXuwu"
+
+_roundhouse_client = None
+if ROUNDHOUSE_FACILITATOR_ENABLED:
+    try:
+        _roundhouse_client = HTTPFacilitatorClient(
+            FacilitatorConfig(url=ROUNDHOUSE_FACILITATOR_URL)
+        )
+    except Exception as _exc:  # a broken Roundhouse must not kill PayAI
+        print(
+            f"[facilitator] Roundhouse client disabled (init failed): "
+            f"{_exc}",
+            file=sys.stderr,
+        )
+        _roundhouse_client = None
+
+
+class DualFacilitatorClient:
+    """PayAI primary + Roundhouse failover for Solana payments.
+
+    Ported from the Base service's DualFacilitatorClient
+    (x402-service/server-v5.py) and adapted to the SVM exact scheme.
+    x402ResourceServer maps network -> scheme -> ONE facilitator
+    client, so this wrapper is the single client the resource server
+    sees; internally each verify/settle is routed to exactly one real
+    client:
+
+    - Routing is by the payment requirements, never by resource:
+      * Non-USDC assets ALWAYS route to PayAI. Roundhouse is
+        probe-proven for Solana USDC only; EURC, USDT, PYUSD, USDe
+        and frxUSD stay PayAI-only and never fall back.
+      * USDC payments route to the facilitator whose Solana signer is
+        named as feePayer in requirements.extra. An SVM transaction
+        names its fee payer and only that facilitator can co-sign and
+        broadcast it, so routing by feePayer is the only correct
+        routing. Unknown or absent feePayer -> PayAI (the primary).
+    - verify: if the routed client RAISES (transport/HTTP error), a
+      USDC payment falls back to the other client. A normal response
+      — even is_valid=False — is returned as-is, no fallback. (For an
+      SVM payload the fallback facilitator will normally reject the
+      foreign feePayer; the walk is a transport-level safety net and
+      costs nothing when it cannot help.)
+    - settle: same exception-only fallback. That is safe here even
+      though the Base client never falls back on settle: the payload
+      is one specific signed transaction naming one fee payer, and
+      the other facilitator cannot complete that signature, so a
+      retry can never broadcast a second, duplicate payment — worst
+      case it returns an error. (On EVM EIP-3009 any facilitator can
+      submit the same authorization, which is why Base is stricter.)
+    - get_supported: merged across active clients, PayAI first, so
+      402 challenges keep carrying PayAI's feePayer in the normal
+      case and buyer-facing behaviour is unchanged. Kinds are deduped
+      by network+scheme+x402Version (first wins), extensions unioned,
+      signers merged. If PayAI's get_supported raises at sync time
+      and Roundhouse answers, the merged response carries only
+      Roundhouse's kind: newly issued challenges then name
+      Roundhouse's feePayer and those payments route to Roundhouse —
+      the genuine failover path for a PayAI outage. If ALL clients
+      raise, the first error propagates (the same failure mode as a
+      lone facilitator being down at startup).
+    """
+
+    def __init__(self, clients):
+        # clients: list of (name, FacilitatorClient) in preference
+        # order; index 0 is the primary (PayAI).
+        self._clients = list(clients)
+        self._signers = {
+            "payai": {PAYAI_SOLANA_FEEPAYER},
+            "roundhouse": {ROUNDHOUSE_SOLANA_FEEPAYER},
+        }
+
+    @staticmethod
+    def _is_usdc(requirements) -> bool:
+        return getattr(requirements, "asset", None) == SOLANA_USDC
+
+    def _pick(self, payload, requirements) -> int:
+        if len(self._clients) == 1 or not self._is_usdc(requirements):
+            return 0
+        extra = getattr(requirements, "extra", None)
+        fee_payer = extra.get("feePayer") if isinstance(extra, dict) else None
+        if fee_payer:
+            for idx, (name, _client) in enumerate(self._clients):
+                if fee_payer in self._signers.get(name, ()):
+                    return idx
+        return 0
+
+    def _order(self, payload, requirements):
+        idx = self._pick(payload, requirements)
+        order = [idx]
+        # The fallback walk is USDC-only: other assets are PayAI-only.
+        if self._is_usdc(requirements):
+            order += [
+                i for i in range(len(self._clients)) if i != idx
+            ]
+        return order
+
+    async def verify(self, payload, requirements):
+        order = self._order(payload, requirements)
+        first_error = None
+        for pos, i in enumerate(order):
+            name, client = self._clients[i]
+            try:
+                return await client.verify(payload, requirements)
+            except Exception as exc:
+                if first_error is None:
+                    first_error = exc
+                if pos + 1 < len(order):
+                    print(
+                        f"[facilitator] verify via {name} raised; "
+                        f"falling back to "
+                        f"{self._clients[order[pos + 1]][0]}",
+                        file=sys.stderr,
+                    )
+        raise first_error
+
+    async def settle(self, payload, requirements):
+        # Exception-only fallback — safe for SVM payloads (see the
+        # class docstring): the other facilitator cannot complete a
+        # signature for a fee payer it does not control, so a retry
+        # can never double-settle.
+        order = self._order(payload, requirements)
+        first_error = None
+        for pos, i in enumerate(order):
+            name, client = self._clients[i]
+            try:
+                return await client.settle(payload, requirements)
+            except Exception as exc:
+                if first_error is None:
+                    first_error = exc
+                if pos + 1 < len(order):
+                    print(
+                        f"[facilitator] settle via {name} raised; "
+                        f"falling back to "
+                        f"{self._clients[order[pos + 1]][0]}",
+                        file=sys.stderr,
+                    )
+        raise first_error
+
+    def get_supported(self):
+        kinds, seen = [], set()
+        extensions, signers = [], {}
+        first_error = None
+        answered = 0
+        for name, client in self._clients:
+            try:
+                supported = client.get_supported()
+            except Exception as exc:
+                print(
+                    f"[facilitator] get_supported from {name} failed: "
+                    f"{exc}",
+                    file=sys.stderr,
+                )
+                if first_error is None:
+                    first_error = exc
+                continue
+            answered += 1
+            for kind in supported.kinds:
+                key = (str(kind.network), kind.scheme, kind.x402_version)
+                if key not in seen:
+                    seen.add(key)
+                    kinds.append(kind)
+                # Learn the client's Solana feePayer(s) for routing.
+                kind_extra = getattr(kind, "extra", None) or {}
+                fee_payer = kind_extra.get("feePayer")
+                if fee_payer and str(kind.network).startswith("solana"):
+                    self._signers.setdefault(name, set()).add(fee_payer)
+            for ext in supported.extensions:
+                if ext not in extensions:
+                    extensions.append(ext)
+            for family, addrs in (supported.signers or {}).items():
+                bucket = signers.setdefault(family, [])
+                for addr in addrs:
+                    if addr not in bucket:
+                        bucket.append(addr)
+        if answered == 0 and first_error is not None:
+            raise first_error
+        return SupportedResponse(
+            kinds=kinds, extensions=extensions, signers=signers
+        )
+
+
+_facilitator_clients = [("payai", facilitator)]
+if _roundhouse_client is not None:
+    _facilitator_clients.append(("roundhouse", _roundhouse_client))
+print(
+    f"[facilitator] active: {[name for name, _ in _facilitator_clients]}",
+    file=sys.stderr,
+)
+
+server = x402ResourceServer(DualFacilitatorClient(_facilitator_clients))
 server.register(network=SOLANA_NETWORK, server=ExactSvmServerScheme())
 
 # ===== shared HTTP client (free public APIs, no keys) =====
@@ -6360,6 +6574,11 @@ async def health():
         "endpoints": len(REGISTRY) + 1,
         "paid_endpoints": len(REGISTRY),
         "facilitator": FACILITATOR_URL,
+        "facilitator_failover": (
+            ROUNDHOUSE_FACILITATOR_URL
+            if _roundhouse_client is not None
+            else None
+        ),
         "eurc_accepted": _EURC_LIVE,
         "eurc_usd_rate": _EURC_FX["usd_per_eurc"],
         "stable_accepted": {

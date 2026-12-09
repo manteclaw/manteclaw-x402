@@ -47,7 +47,7 @@ yield board, market snapshot, token compare, liquidity map).
 | Scheme | `exact`, SVM (`ExactSvmServerScheme`, x402 SDK 2.9.0) |
 | Asset | Solana USDC mint `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` (6 decimals) |
 | payTo | Alex's Solana payout wallet `Bkd6W9THp8qKgCYcamEkYx4Rk6TTHkUnRsegMaDZXwz2` (env `SOLANA_WALLET_ADDRESS`, receive-only) |
-| Facilitator | PayAI `https://facilitator.payai.network` (env `FACILITATOR_URL`) |
+| Facilitator | PayAI `https://facilitator.payai.network` (env `FACILITATOR_URL`), primary. Roundhouse `https://x402.roundhouseai.io` is wired as a USDC-only failover behind it since Dec 8, 2026 (probe settlement passed; `ROUNDHOUSE_FACILITATOR_ENABLED=0` removes it) |
 
 Verified SDK facts (from v1, still true): x402 2.9.0 ships the SVM
 exact server scheme; its built-in USDC for the Solana mainnet network
