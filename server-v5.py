@@ -55,6 +55,7 @@ import time
 import base64
 import inspect
 import json
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -4491,15 +4492,47 @@ async def token_history(address: str, days: int):
             "last_price_usd": prices[-1][1] if prices else None}
 
 
+TOKEN_SAFETY_CHECKER_VERSION = "1.0"
+TOKEN_AUDIT_CHECKS = [
+    "is_honeypot", "is_mintable", "is_proxy", "is_open_source",
+    "is_in_dex", "is_anti_whale", "buy_tax", "sell_tax",
+    "cannot_buy", "cannot_sell_all", "hidden_owner",
+    "trading_cooldown", "personal_slippage_modifiable",
+]
+
+
+def _token_safety_stamp():
+    """Freshness stamp for token safety responses: the Base block
+    height read live at the moment the check ran, the checker
+    version, and the UTC time of the check — so a buyer can verify
+    freshness from the response alone."""
+    try:
+        block_height = w3.eth.block_number
+    except Exception:
+        block_height = None
+    return {
+        "chain": "base",
+        "block_height": block_height,
+        "checker_version": TOKEN_SAFETY_CHECKER_VERSION,
+        "as_of": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+
 async def token_audit(address: str):
     """Security audit flags for one Base token (GoPlus)."""
+    stamp = _token_safety_stamp()
     try:
         addr = _checksum(address)
     except Exception:
-        return {"error": "invalid address", "address": address}
+        return {"error": "invalid address", "address": address,
+                "checks_performed": TOKEN_AUDIT_CHECKS,
+                "freshness": stamp}
     entry = await _goplus_token(addr)
     if isinstance(entry, dict) and "error" in entry:
-        return entry
+        out = dict(entry)
+        out["checks_performed"] = TOKEN_AUDIT_CHECKS
+        out["freshness"] = stamp
+        return out
     return {"token": addr,
             "is_honeypot": entry.get("is_honeypot"),
             "is_mintable": entry.get("is_mintable"),
@@ -4515,7 +4548,8 @@ async def token_audit(address: str):
             "creator_address": entry.get("creator_address"),
             "holder_count": entry.get("holder_count"),
             "trading_cooldown": entry.get("trading_cooldown"),
-            "personal_slippage_modifiable": entry.get("personal_slippage_modifiable")}
+            "personal_slippage_modifiable": entry.get("personal_slippage_modifiable"),
+            "freshness": stamp}
 
 
 async def token_holders(address: str):

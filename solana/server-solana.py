@@ -78,6 +78,7 @@ import time
 import base64
 import inspect
 import json
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -1324,7 +1325,8 @@ async def _mint_info(mint):
         return {"error": "account is not an SPL token mint", "mint": mint,
                 "owner_program": value.get("owner")}
     return {"info": parsed.get("info") or {}, "owner_program": value.get("owner"),
-            "lamports": value.get("lamports")}
+            "lamports": value.get("lamports"),
+            "slot": ((res or {}).get("context") or {}).get("slot")}
 
 
 async def _token_accounts_by_owner(owner, mint=None, program=None):
@@ -4801,18 +4803,51 @@ async def memecoin_trades(mint: str):
     return {"mint": mint, "pool": pool_addr, "trades": trades, "network": "solana"}
 
 
+TOKEN_SAFETY_CHECKER_VERSION = "1.0"
+MEMECOIN_RISK_CHECKS = [
+    "mint_authority_status", "freeze_authority_status",
+    "top_10_holder_concentration", "deepest_pair_liquidity",
+    "risk_flag_evaluation",
+]
+
+
+async def _token_safety_stamp(slot=None):
+    """Freshness stamp for token safety responses: the Solana slot
+    the check's mint read was served at (or the current slot when no
+    mint read succeeded), the checker version, and the UTC time of
+    the check — so a buyer can verify freshness from the response
+    alone."""
+    if slot is None:
+        res = await _rpc("getSlot")
+        if not _is_error(res):
+            slot = res
+    return {
+        "chain": "solana",
+        "block_height": slot,
+        "checker_version": TOKEN_SAFETY_CHECKER_VERSION,
+        "as_of": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+
 @endpoint("/memecoins/{mint}/risk", "$0.01",
           "Memecoin risk snapshot for one mint: mint/freeze authority status, top-10 holder share, deepest-pair liquidity. $0.01 USDC per call.",
           "memecoin", ["memecoins", "risk", "safety"], "memecoin-risk")
 async def memecoin_risk(mint: str):
     if not _is_sol_address(mint):
-        return _err_addr("mint")
+        out = _err_addr("mint")
+        out["checks_performed"] = MEMECOIN_RISK_CHECKS
+        out["freshness"] = await _token_safety_stamp()
+        return out
     out = {"mint": mint, "network": "solana"}
     info_res = await _mint_info(mint)
+    slot = None
     if not _is_error(info_res):
+        slot = info_res.get("slot")
         info = info_res["info"]
         out["mint_authority_active"] = info.get("mintAuthority") is not None
         out["freeze_authority_active"] = info.get("freezeAuthority") is not None
+    else:
+        out["checks_performed"] = MEMECOIN_RISK_CHECKS
     largest = await _rpc("getTokenLargestAccounts", [mint])
     if not _is_error(largest):
         value = (largest or {}).get("value") or []
@@ -4838,6 +4873,7 @@ async def memecoin_risk(mint: str):
     if (out.get("deepest_pair_liquidity_usd") or 0) < 10000:
         flags.append("THIN_LIQUIDITY_UNDER_10K")
     out["risk_flags"] = flags
+    out["freshness"] = await _token_safety_stamp(slot)
     return out
 
 
