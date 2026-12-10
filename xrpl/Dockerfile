@@ -4,6 +4,7 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY *.py ./
+COPY output_schemas.json ./
 # NO wallet.json in the image: the payTo address comes from the
 # XRPL_PAY_TO env var (fly.toml [env]). The wallet seed never leaves
 # ~/workspace/x402-xrpl/wallet.json on the VM (chmod 600) and is never
