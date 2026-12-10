@@ -305,6 +305,7 @@ for _e in REGISTRY:
             network=NETWORK,
             asset="XRP",
             facilitator_url=FACILITATOR_URL,
+            source_tag=804681468,
             payment_options=_options,
             resource=f"manteclaw-x402-xrpl:{_e['path']}",
             description=_e["description"],
