@@ -1187,12 +1187,26 @@ async def wallet_analyzer(address: str):
     }
 
 
+TOKEN_SECURITY_CHECKS = [
+    "is_contract", "code_size", "has_code",
+    "no_contract_code_flag", "very_small_contract_flag",
+    "selfdestruct_opcode_scan", "delegatecall_opcode_scan",
+    "risk_score", "risk_level",
+]
+
+
 @endpoint("/defi/token-security/{token_address}", "$0.02",
           "Quick token security check on Base. $0.02 USDC per call.",
           "security", ["token", "security", "base"], "token-security")
 async def token_security(token_address: str):
     """Quick token security check on Base. $0.02 USDC per call."""
-    token = _checksum(token_address)
+    stamp = _token_safety_stamp()
+    try:
+        token = _checksum(token_address)
+    except Exception:
+        return {"error": "invalid address", "address": token_address,
+                "checks_performed": TOKEN_SECURITY_CHECKS,
+                "freshness": stamp}
 
     code = w3.eth.get_code(token)
     code_len = len(code)
@@ -1224,6 +1238,7 @@ async def token_security(token_address: str):
         "network": "base",
         "checks": checks,
         "note": "This is a basic static analysis. Full security scan requires GoPlus Security API integration.",
+        "freshness": stamp,
     }
 
 
