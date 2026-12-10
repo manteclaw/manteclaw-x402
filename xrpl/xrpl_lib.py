@@ -49,6 +49,9 @@ PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "https://manteclaw-x402-xrpl
 RLUSD_HEX = "524C555344000000000000000000000000000000"
 RLUSD_ISSUER = "rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De"  # official RLUSD issuer, mainnet
 
+DEXSCREENER = "https://api.dexscreener.com"
+LLAMA = "https://api.llama.fi"
+
 
 def _default_pay_to() -> str:
     env = os.environ.get("XRPL_PAY_TO")

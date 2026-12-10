@@ -1,4 +1,4 @@
-from xrpl_lib import endpoint, _xrpl_rpc, _get_json  # noqa: F401
+from xrpl_lib import endpoint, _xrpl_rpc, _get_json, NETWORK  # noqa: F401
 
 
 @endpoint('/market/xrp-chart-180d', 'XRP Market Chart 180d', 'XRP price/market-cap/volume time series, last 180 day(s) (CoinGecko).', '4000', '0.01')

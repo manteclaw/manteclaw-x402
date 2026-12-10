@@ -396,8 +396,9 @@ async def issuers_gatehub_issuer_balances():
 
 @endpoint('/market/xrp-markets', 'XRP Markets', 'Exchanges and markets where XRP trades (CoinGecko).', '4000', '0.01')
 async def market_xrp_markets():
-    _url = 'https://api.coingecko.com/api/v3/coins/ripple/markets'
+    _url = 'https://api.coingecko.com/api/v3/coins/markets'
     _params = {}
+    _params['ids'] = 'ripple'
     _params['vs_currency'] = 'usd'
     _params['per_page'] = '25'
     data = await _get_json(_url, params=_params or None)
