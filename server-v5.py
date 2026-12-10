@@ -1,4 +1,4 @@
-# Manteclaw x402 service — v5.0 (FastAPI + x402 2.9.0, Base)
+# Manteclaw x402 service — v5.2 (FastAPI + x402 2.9.0, Base)
 #
 # 210 endpoints total: 209 paid (USDC on Base via x402) + free /health.
 # Dec 3, 2026: every paid route also accepts EURC on Base as a second
@@ -5883,7 +5883,7 @@ def _catalog():
     return {
         "name": "Manteclaw Agent Services",
         "description": "x402 pay-per-call APIs on Base: gas, token prices and security, wallet analytics, DEX pairs and Uniswap V3 pools, blocks and transactions, NFTs, DeFi yields and TVL, lending, stablecoins, Chainlink oracles, governance, memecoins, prediction markets, ENS, and utilities.",
-        "version": "5.1.0",
+        "version": "5.2.0",
         "wallet": WALLET_ADDRESS,
         "network": "eip155:8453",
         "x402Version": 2,
@@ -5910,8 +5910,599 @@ def _catalog():
     }
 
 
+
+
+# ===== Workstream D+E (Dec 10, 2026): agent-ingest files + SIWX =====
+# ===== browse-free sessions ==========================================
+# D: three FREE discovery documents rendered from the live registry at
+# request time, so they can never drift from the routes actually
+# served: GET /skill.md, GET /.well-known/agent.json (A2A-style agent
+# card), GET /mcp.json (MCP descriptor pointing at MCP Lite). Shapes
+# mirror the discovery stack Clash of Coins publishes (the most
+# complete self-hosted stack in the Dec 10 top-sellers investigation);
+# only fields that are TRUE for this service are included.
+#
+# E: Bitrefill-style sign-in-to-browse-free. GET /x402/nonce issues a
+# ready-to-sign EIP-4361 (SIWE) message; POST /x402/connect verifies
+# the signature and returns a ~2h HMAC session token. A request
+# carrying a valid token (Authorization: Bearer, alias header
+# X-Browse-Session) to a BROWSE-TIER route is served without payment
+# by the x402 middleware below, in the same pre-payment bypass slot as
+# the AiPayGen gateway-secret bypass; anything else falls through to
+# the identical 402 flow. The valuable calls always still pay: the
+# browse tier is only the <= $0.01 catalog/search/screener/basic-lookup
+# reads an agent makes to decide what to buy, premium and > $0.01
+# routes are never waived, and browse-free calls never create a
+# payment, so they never increment the Phase B intro-discount counts
+# (the discount applies to paid calls only).
+import re as _re
+import secrets as _secrets
+from datetime import timedelta as _timedelta
+
+_SIWX_DOMAIN = "manteclaw-x402.fly.dev"
+_SIWX_URI = PUBLIC_ORIGIN
+_SIWX_CHAIN_ID = 8453
+_SIWX_NONCE_TTL_SECONDS = 600          # sign-in message valid ~10 min
+_SIWX_SESSION_TTL_SECONDS = 7200       # browse session ~2h (Bitrefill parity)
+_BROWSE_MAX_CALLS_PER_SESSION = 120
+_BROWSE_MAX_CALLS_PER_MINUTE = 30
+
+# Session signing secret: SIWX_SESSION_SECRET Fly secret when set;
+# otherwise a process-ephemeral random secret (sessions die on
+# restart — acceptable v1, same durability class as discount_store).
+_SIWX_SECRET_ENV = os.environ.get("SIWX_SESSION_SECRET", "")
+if _SIWX_SECRET_ENV:
+    _SIWX_SECRET = _SIWX_SECRET_ENV.encode()
+    _SIWX_SECRET_EPHEMERAL = False
+else:
+    _SIWX_SECRET = os.urandom(32)
+    _SIWX_SECRET_EPHEMERAL = True
+print(f"[siwx] session secret: {'env' if not _SIWX_SECRET_EPHEMERAL else 'ephemeral (sessions reset on restart)'}",
+      file=sys.stderr)
+
+# Issued SIWE nonces: nonce -> {"address": lower, "exp": ts}. In-memory
+# with pruning on every issue/consume (replay protection: a nonce is
+# consumed by the first connect attempt that matches it).
+_siwx_nonces = {}
+_siwx_lock = threading.Lock()
+
+# Per-wallet free-browse usage: wallet -> {"session_exp": int,
+# "calls": int, "window": [ts, ...]}. In-memory; exceeding either
+# budget makes the middleware fall back to the normal 402 flow (never
+# an error response).
+_browse_usage = {}
+
+
+def _siwx_prune_nonces(now=None):
+    now = time.time() if now is None else now
+    for _n in [n for n, v in _siwx_nonces.items() if v["exp"] <= now]:
+        _siwx_nonces.pop(_n, None)
+
+
+def _siwx_iso(ts):
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def _b64url_decode(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _siwx_issue_token(wallet: str) -> tuple:
+    exp = int(time.time()) + _SIWX_SESSION_TTL_SECONDS
+    payload = {"wallet": wallet.lower(), "chain": "eip155:8453", "exp": exp}
+    body = _b64url(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode())
+    sig = hmac.new(_SIWX_SECRET, body.encode(), hashlib.sha256).digest()
+    return body + "." + _b64url(sig), exp
+
+
+def _siwx_verify_token(token):
+    """Session payload dict for a valid token, else None."""
+    try:
+        body, sig = token.split(".", 1)
+        expected = hmac.new(_SIWX_SECRET, body.encode(), hashlib.sha256).digest()
+        if not hmac.compare_digest(expected, _b64url_decode(sig)):
+            return None
+        payload = json.loads(_b64url_decode(body))
+        if payload.get("chain") != "eip155:8453":
+            return None
+        if int(payload.get("exp", 0)) <= int(time.time()):
+            return None
+        wallet = str(payload.get("wallet") or "")
+        if not Web3.is_address(wallet):
+            return None
+        return {"wallet": wallet.lower(), "exp": int(payload["exp"])}
+    except Exception:
+        return None
+
+
+def _browse_session(request):
+    """Validated SIWX session for this request, or None. Accepts
+    'Authorization: Bearer <token>' or the alias 'X-Browse-Session'."""
+    token = None
+    auth = request.headers.get("authorization") or ""
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+    if not token:
+        token = (request.headers.get("x-browse-session") or "").strip() or None
+    if not token:
+        return None
+    return _siwx_verify_token(token)
+
+
+def _browse_budget_ok(wallet: str, session_exp: int) -> bool:
+    """Consume one free-browse call against the per-session (120) and
+    per-minute (30) budgets. False -> caller falls back to 402."""
+    now = time.time()
+    with _siwx_lock:
+        usage = _browse_usage.get(wallet)
+        if usage is None or usage["session_exp"] != session_exp:
+            usage = {"session_exp": session_exp, "calls": 0, "window": []}
+            _browse_usage[wallet] = usage
+        usage["window"] = [t for t in usage["window"] if now - t < 60]
+        if usage["calls"] >= _BROWSE_MAX_CALLS_PER_SESSION:
+            return False
+        if len(usage["window"]) >= _BROWSE_MAX_CALLS_PER_MINUTE:
+            return False
+        usage["calls"] += 1
+        usage["window"].append(now)
+        if len(_browse_usage) > 10000:  # opportunistic prune
+            for _w in [w for w, u in _browse_usage.items()
+                       if u["session_exp"] <= int(now)]:
+                _browse_usage.pop(_w, None)
+        return True
+
+
+# --- Browse tier ------------------------------------------------------
+# Predicate: registry price <= $0.01 AND the path is one of the
+# discovery/basic-lookup families below (catalog/search/screener
+# reads, market/price basics, chain status basics). Everything else —
+# every premium route and every route above $0.01 — always pays.
+_BROWSE_EXACT_PATHS = {
+    # catalog / status
+    "/mcp/status", "/mcp/tools",
+    # token discovery + basic lookups
+    "/tokens/trending", "/tokens/new", "/tokens/boosts",
+    "/tokens/{address}/price", "/tokens/{address}/info",
+    "/tokens/{address}/market",
+    # dex discovery + volume overview
+    "/dex/trending", "/dex/top", "/dex/latest-profiles",
+    "/dex/latest-boosts", "/dex/volume", "/dex/volume/base",
+    # memecoin screener
+    "/memes/new-pairs", "/memes/boosted",
+    # market basics
+    "/utils/market/trending", "/utils/market/top", "/utils/market/global",
+    "/utils/eth-usd", "/utils/fear-greed", "/utils/coin-price/{coin}",
+    # chain status basics + gas oracle
+    "/chain/network", "/chain/stats", "/chain/syncing", "/chain/client",
+    "/chain/block/latest", "/chain/pending/count",
+    "/chain/gas/oracle", "/chain/gas/priority-fee", "/defi/gas-tracker",
+    # defi / stablecoin overviews
+    "/defi/protocols", "/defi/protocols/base", "/defi/tvl",
+    "/defi/stablecoins", "/defi/chains",
+    "/stablecoins/top", "/stablecoins/total",
+    # prediction-market browse
+    "/predict/markets", "/predict/trending", "/predict/events",
+    # oracle basics
+    "/oracles/feeds", "/oracles/eth", "/oracles/btc", "/oracles/usdc",
+    # lending + governance browse
+    "/lending/top-apy", "/gov/proposals",
+}
+_BROWSE_PATH_PREFIXES = ("/tokens/search/", "/dex/search/", "/predict/search/")
+
+
+def _is_browse_tier(entry) -> bool:
+    try:
+        price = float(str(entry["price"]).lstrip("$"))
+    except Exception:
+        return False
+    if price > 0.01 + 1e-9:
+        return False
+    path = entry["path"]
+    return path in _BROWSE_EXACT_PATHS or path.startswith(_BROWSE_PATH_PREFIXES)
+
+
+def _browse_pattern(path: str):
+    return _re.compile("^" + _re.sub(r"\{(\w+)\}", r"[^/]+", path) + "$")
+
+
+_BROWSE_MATCHERS = [
+    (_browse_pattern(_e["path"]), _e) for _e in ORDERED if _is_browse_tier(_e)
+]
+BROWSE_TIER_PATHS = sorted(_e["path"] for _e in ORDERED if _is_browse_tier(_e))
+print(f"[siwx] browse tier: {len(BROWSE_TIER_PATHS)} routes", file=sys.stderr)
+
+
+def _is_browse_request(path: str) -> bool:
+    return any(_rx.match(path) for _rx, _e in _BROWSE_MATCHERS)
+
+
+# --- SIWX handlers ----------------------------------------------------
+
+async def siwx_nonce(request: Request):
+    """GET /x402/nonce?address=0x... — free. Issues a ready-to-sign
+    EIP-4361 message; the nonce is stored server-side for replay
+    protection and expires in ~10 minutes."""
+    from fastapi.responses import JSONResponse
+
+    address = (request.query_params.get("address") or "").strip()
+    if not Web3.is_address(address):
+        return JSONResponse(
+            {"error": "query parameter 'address' must be an EVM address"},
+            status_code=400)
+    address = _checksum(address)
+    now = time.time()
+    nonce = _secrets.token_hex(12)
+    with _siwx_lock:
+        _siwx_prune_nonces(now)
+        _siwx_nonces[nonce] = {
+            "address": address.lower(), "exp": now + _SIWX_NONCE_TTL_SECONDS}
+    message = "\n".join([
+        f"{_SIWX_DOMAIN} wants you to sign in with your Ethereum account:",
+        address,
+        "",
+        "Sign in to Manteclaw x402 on Base to browse the catalog free "
+        "for ~2 hours. This signature authorizes no payment and no "
+        "transaction.",
+        "",
+        f"URI: {_SIWX_URI}",
+        "Version: 1",
+        f"Chain ID: {_SIWX_CHAIN_ID}",
+        f"Nonce: {nonce}",
+        f"Issued At: {_siwx_iso(now)}",
+        f"Expiration Time: {_siwx_iso(now + _SIWX_NONCE_TTL_SECONDS)}",
+    ])
+    return {"nonce": nonce, "message": message}
+
+
+async def siwx_connect(request: Request):
+    """POST /x402/connect — free. Body {address, message, signature}.
+    Verifies the SIWE message against an outstanding nonce and the
+    signature against the address; returns a ~2h browse-session token."""
+    from fastapi.responses import JSONResponse
+    from eth_account import Account
+    from eth_account.messages import encode_defunct
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "JSON body required"}, status_code=400)
+    address = str(body.get("address") or "").strip()
+    message = body.get("message")
+    signature = body.get("signature")
+    if not Web3.is_address(address) or not isinstance(message, str) \
+            or not isinstance(signature, str):
+        return JSONResponse(
+            {"error": "body must carry address, message and signature"},
+            status_code=400)
+    address = _checksum(address)
+    lines = message.split("\n")
+    nonce_match = _re.search(r"^Nonce: (\S+)\s*$", message, _re.M)
+    header_ok = bool(lines) and lines[0] == (
+        f"{_SIWX_DOMAIN} wants you to sign in with your Ethereum account:")
+    addr_ok = len(lines) > 1 and lines[1].strip().lower() == address.lower()
+    chain_ok = _re.search(r"^Chain ID: 8453\s*$", message, _re.M) is not None
+    if not (header_ok and addr_ok and chain_ok and nonce_match):
+        return JSONResponse(
+            {"error": "message is not the SIWE message issued for this address"},
+            status_code=400)
+    nonce = nonce_match.group(1)
+    now = time.time()
+    with _siwx_lock:
+        _siwx_prune_nonces(now)
+        issued = _siwx_nonces.get(nonce)
+        if issued is not None and issued["address"] == address.lower():
+            _siwx_nonces.pop(nonce, None)  # one-shot: consume on attempt
+        else:
+            issued = None
+    if issued is None:
+        return JSONResponse(
+            {"error": "unknown, expired or already-used nonce"}, status_code=400)
+    try:
+        recovered = Account.recover_message(
+            encode_defunct(text=message), signature=signature)
+    except Exception:
+        recovered = None
+    if not recovered or recovered.lower() != address.lower():
+        return JSONResponse(
+            {"error": "signature does not recover to the address"},
+            status_code=401)
+    token, exp = _siwx_issue_token(address)
+    return {
+        "token": token,
+        "address": address,
+        "expiresAt": _siwx_iso(exp),
+        "chain": "eip155:8453",
+        "browseTierRoutes": len(BROWSE_TIER_PATHS),
+        "usage": "Send 'Authorization: Bearer <token>' (or header "
+                 "'X-Browse-Session: <token>') on browse-tier routes "
+                 "to call them free for the session. All other routes "
+                 "still require x402 payment.",
+    }
+
+
+# --- Workstream D builders (registry-derived at request time) ---------
+
+def _registry_categories():
+    cats = {}
+    for _e in ORDERED:
+        cats.setdefault(_e["category"], []).append(_e)
+    return cats
+
+
+def _example_url(entry):
+    """A callable example URL for a registry entry (Bazaar example
+    values substituted for path params, same picker as the info docs)."""
+    url = entry["path"]
+    _sig = inspect.signature(entry["handler"]).parameters
+    for _pname in _re.findall(r"\{(\w+)\}", entry["path"]):
+        _param = _sig.get(_pname)
+        url = url.replace(
+            "{" + _pname + "}",
+            str(_bazaar_example(
+                entry, _pname, _param.annotation if _param else str)))
+    return PUBLIC_ORIGIN + url
+
+
+def _skill_md_text() -> str:
+    cats = _registry_categories()
+    assets = ", ".join(
+        _a["symbol"] for _a in _catalog()["accepted_assets"])
+    lines = [
+        "---",
+        "name: manteclaw-x402-base",
+        "description: Manteclaw x402 pay-per-call data catalog on Base "
+        "(eip155:8453) — 209 endpoints: token, DEX, DeFi, chain, wallet, "
+        "lending, oracle, governance, NFT, prediction-market and premium "
+        "composite data. x402 v2 payment; SIWX browse-free sessions for "
+        "the browse tier.",
+        "---",
+        "",
+        "# Manteclaw x402 — Base catalog",
+        "",
+        f"{len(ORDERED)} pay-per-call data endpoints on Base "
+        "(eip155:8453), served from " + PUBLIC_ORIGIN + ". Every call is "
+        "a plain HTTPS GET; there are no accounts and no API keys.",
+        "",
+        "## How payment works",
+        "",
+        "- Protocol: x402 v2, scheme `exact`, network `eip155:8453`. "
+        "Call any endpoint unpaid and the 402 response carries the "
+        "payment terms (also mirrored in the response body); pay and "
+        "retry with the payment header.",
+        f"- Accepts: {assets} (primary USDC, plus EURC and extra-token "
+        "accepts priced from live FX).",
+        "- Facilitator routing: CDP-first (DualFacilitatorClient), with "
+        "PayAI and further facilitators as fallback.",
+        f"- Payee: {WALLET_ADDRESS}",
+        "- Prices: $0.01–$0.02 standard routes; premium composite "
+        "reports under /premium/ at $0.10–$0.25.",
+        "",
+        "## Intro discount (first 100 calls, 50% off)",
+        "",
+        "Every route advertises one extra accepts entry: the primary "
+        "Base USDC accept at half price (floored at $0.01), marked "
+        "`extra.introOffer = 'first100_50pct'`. A payer wallet's first "
+        "100 SETTLED discounted calls are half price; the gate is "
+        "enforced server-side at verify time (our own wallets are "
+        "ineligible). Pay the discounted accept exactly as a normal "
+        "x402 payment — no sign-up needed.",
+        "",
+        "## Browse free with SIWX (sign-in with Ethereum)",
+        "",
+        "Browse-tier routes (the <= $0.01 catalog/search/screener/"
+        "basic-lookup reads listed below) can be called FREE for a "
+        "~2-hour session after one wallet signature:",
+        "",
+        "1. `GET /x402/nonce?address=0x...` (free) returns a "
+        "ready-to-sign EIP-4361 message.",
+        "2. Sign the message with the wallet (off-chain, no gas, no "
+        "transaction).",
+        "3. `POST /x402/connect` with `{address, message, signature}` "
+        "returns a session token.",
+        "4. Send `Authorization: Bearer <token>` (or header "
+        "`X-Browse-Session: <token>`) on browse-tier routes — they run "
+        "with no payment. Budgets: 120 free browse calls per session, "
+        "~30/minute per wallet; past the budget the normal 402 flow "
+        "applies.",
+        "",
+        "Composition: browse-free calls never create a payment, so "
+        "they never consume intro-discount calls (the discount applies "
+        "to paid calls only), and a session gives NO benefit on "
+        "non-browse routes — premium and > $0.01 routes still answer "
+        "402 in-session.",
+        "",
+        "## Endpoint categories",
+        "",
+    ]
+    for _cat in sorted(cats, key=lambda c: (-len(cats[c]), c)):
+        _entries = cats[_cat]
+        _examples = ", ".join("`" + _e["path"] + "`" for _e in _entries[:3])
+        lines.append(
+            f"- **{_cat}** ({len(_entries)} endpoints): {_examples}")
+    lines += [
+        "",
+        "## Browse tier (free in-session)",
+        "",
+        f"{len(BROWSE_TIER_PATHS)} routes at <= $0.01 are browse-tier: "
+        + ", ".join("`" + _p + "`" for _p in BROWSE_TIER_PATHS),
+        "",
+        "## Discovery",
+        "",
+        f"- Full manifest (all routes + accepts): {PUBLIC_ORIGIN}/.well-known/x402",
+        f"- Agent card (A2A): {PUBLIC_ORIGIN}/.well-known/agent.json",
+        f"- MCP descriptor: {PUBLIC_ORIGIN}/mcp.json",
+        f"- Human catalog: {PUBLIC_ORIGIN}/catalog",
+        f"- This file: {PUBLIC_ORIGIN}/skill.md",
+        "",
+        "## MCP",
+        "",
+        "MCP Lite is the MCP surface for all Manteclaw catalogs: "
+        "https://manteclaw-mcp-lite.fly.dev/mcp — its free tools never "
+        "overlap the paid endpoints; browse the manifest above first, "
+        "then pay per call for the data itself.",
+        "",
+        "## Sister catalogs",
+        "",
+        "- Solana: https://manteclaw-x402-solana.fly.dev",
+        "- XRPL: https://manteclaw-x402-xrpl.fly.dev",
+        "- Cardano: pending",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _agent_card() -> dict:
+    cats = _registry_categories()
+    skills = []
+    for _cat in sorted(cats):
+        _entries = cats[_cat]
+        _tags = sorted({t for _e in _entries for t in _e["tags"]})
+        skills.append({
+            "id": f"manteclaw-{_cat}",
+            "name": _cat.replace("-", " ").title(),
+            "description": (
+                f"{len(_entries)} pay-per-call {_cat} endpoints on Base "
+                "via x402 v2 (USDC and other accepts, eip155:8453)."),
+            "tags": ["eip155:8453", "x402", "base"] + _tags[:6],
+            "examples": [_example_url(_e) for _e in _entries[:3]],
+            "inputModes": ["application/json"],
+            "outputModes": ["application/json"],
+        })
+    return {
+        "protocolVersion": "0.2.6",
+        "id": "manteclaw-x402-base",
+        "name": "Manteclaw",
+        "description": (
+            "Manteclaw x402 pay-per-call data catalog on Base: "
+            f"{len(ORDERED)} endpoints covering token, DEX, DeFi, "
+            "chain, wallet, lending, oracle, governance, NFT, "
+            "prediction-market and premium composite data, paid per "
+            "call in USDC (plus EURC and extra-token accepts) via "
+            "x402 v2."),
+        "summary": "209 pay-per-call data endpoints on Base via x402 v2.",
+        "category": "data",
+        "tags": ["x402", "base", "eip155:8453", "pay-per-call", "defi",
+                 "token-data"],
+        "url": PUBLIC_ORIGIN,
+        "preferredTransport": "https",
+        "provider": {"organization": "Manteclaw", "url": PUBLIC_ORIGIN},
+        "version": "5.2.0",
+        "documentationUrl": PUBLIC_ORIGIN + "/skill.md",
+        "skillsUrl": PUBLIC_ORIGIN + "/skill.md",
+        "skillUrl": PUBLIC_ORIGIN + "/skill.md",
+        "openApiUrl": PUBLIC_ORIGIN + "/openapi.json",
+        "supportedInterfaces": ["rest", "mcp"],
+        "capabilities": {
+            "streaming": False,
+            "pushNotifications": False,
+            "stateTransitionHistory": False,
+            "x402": {
+                "version": 2,
+                "network": "eip155:8453",
+                "scheme": "exact",
+                "introDiscount": INTRO_OFFER,
+                "browseFreeSessions": {
+                    "mechanism": "SIWX (EIP-4361) sign-in",
+                    "connect": PUBLIC_ORIGIN + "/x402/connect",
+                    "nonce": PUBLIC_ORIGIN + "/x402/nonce",
+                    "sessionTtlSeconds": _SIWX_SESSION_TTL_SECONDS,
+                    "browseTierRoutes": len(BROWSE_TIER_PATHS),
+                    "maxFreeCallsPerSession": _BROWSE_MAX_CALLS_PER_SESSION,
+                },
+            },
+        },
+        "securitySchemes": {
+            "x402PaymentSignature": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "PAYMENT-SIGNATURE",
+                "description": (
+                    "x402 v2 payment signature for paid calls. "
+                    "Browse-tier routes alternatively accept a SIWX "
+                    "browse-session token (Authorization: Bearer or "
+                    "X-Browse-Session) obtained from POST /x402/connect."),
+            }
+        },
+        "security": [{"x402PaymentSignature": []}],
+        "defaultInputModes": ["application/json"],
+        "defaultOutputModes": ["application/json"],
+        "skills": skills,
+    }
+
+
+def _mcp_descriptor() -> dict:
+    return {
+        "version": 1,
+        "name": "manteclaw-x402-base",
+        "displayName": "Manteclaw x402 — Base",
+        "description": (
+            "MCP descriptor for the Manteclaw x402 Base catalog "
+            f"({len(ORDERED)} pay-per-call endpoints on eip155:8453). "
+            "The MCP surface is MCP Lite, shared by all Manteclaw "
+            "catalogs."),
+        "homepage": PUBLIC_ORIGIN,
+        "documentationUrl": PUBLIC_ORIGIN + "/skill.md",
+        "serverCardUrl": PUBLIC_ORIGIN + "/mcp.json",
+        "oauthAuthorizationServer": None,
+        "instructions": (
+            "Browse the catalog first: the full manifest is at "
+            + PUBLIC_ORIGIN + "/.well-known/x402 and the agent guide "
+            "at " + PUBLIC_ORIGIN + "/skill.md. MCP Lite's free tools "
+            "never overlap the paid endpoints — use them for discovery, "
+            "then call the paid Base endpoints directly over HTTPS "
+            "with x402 payment (or a SIWX browse session for "
+            "browse-tier routes)."),
+        "publisher": {"name": "Manteclaw", "url": PUBLIC_ORIGIN},
+        "endpoint": "https://manteclaw-mcp-lite.fly.dev/mcp",
+        "mcpServers": {
+            "manteclaw": {
+                "url": "https://manteclaw-mcp-lite.fly.dev/mcp",
+                "transport": "streamable-http",
+            }
+        },
+        "service": {
+            "name": "Manteclaw x402 — Base",
+            "description": (
+                "x402 v2 pay-per-call data APIs on Base (eip155:8453), "
+                "USDC primary with EURC and extra-token accepts."),
+            "gatewayUrl": PUBLIC_ORIGIN,
+        },
+        "streamableHttp": {
+            "endpoint": "https://manteclaw-mcp-lite.fly.dev/mcp",
+        },
+        "transport": {
+            "type": "streamable-http",
+            "endpoint": "https://manteclaw-mcp-lite.fly.dev/mcp",
+        },
+        "capabilities": {"tools": True, "resources": False, "prompts": False},
+    }
+
+
+async def skill_md():
+    """GET /skill.md — free agent-ingest guide, registry-derived."""
+    from fastapi.responses import PlainTextResponse
+
+    return PlainTextResponse(_skill_md_text(), media_type="text/markdown")
+
+
+async def agent_card():
+    """GET /.well-known/agent.json — free A2A-style agent card."""
+    return _agent_card()
+
+
+async def mcp_descriptor():
+    """GET /mcp.json — free MCP descriptor (MCP Lite surface)."""
+    return _mcp_descriptor()
+
+
 # Create FastAPI app
-app = FastAPI(title="Manteclaw x402 service", version="5.1")
+app = FastAPI(title="Manteclaw x402 service", version="5.2")
 
 # Extensionless x402 discovery document. Agent402 probes /.well-known/x402
 # (no extension) and expects JSON. StaticFiles serves an extensionless
@@ -5936,6 +6527,18 @@ async def well_known_x402_json():
     (agent-catalog.json, verification files) is still served by the
     mount, untouched."""
     return _catalog()
+
+
+# Workstream D+E routes (Dec 10, 2026) — all FREE, registered before
+# the StaticFiles mount so /.well-known/agent.json wins over the mount
+# (the mount would 404 it). The middleware exempts these paths from
+# payment explicitly (HEALTH_PATHS / the /.well-known/ prefix below).
+app.add_api_route("/skill.md", skill_md, methods=["GET"], include_in_schema=False)
+app.add_api_route("/.well-known/agent.json", agent_card, methods=["GET"],
+                  include_in_schema=False)
+app.add_api_route("/mcp.json", mcp_descriptor, methods=["GET"], include_in_schema=False)
+app.add_api_route("/x402/nonce", siwx_nonce, methods=["GET"], include_in_schema=False)
+app.add_api_route("/x402/connect", siwx_connect, methods=["POST"], include_in_schema=False)
 
 
 # Serve the discovery + verification files for free (no payment):
@@ -5972,7 +6575,8 @@ async def _xtoken_fx_refresher():
 # and require a 200, not a 404.
 # /catalog is the public shareable catalog page (LinkedIn): it must load
 # free, or nobody can open the link.
-HEALTH_PATHS = {"/health", "/", "/catalog"}
+HEALTH_PATHS = {"/health", "/", "/catalog", "/skill.md", "/mcp.json",
+                "/x402/nonce", "/x402/connect"}
 
 
 # AiPayGen gateway-secret bypass. AiPayGen charges the buyer, then forwards
@@ -6028,6 +6632,18 @@ async def x402_middleware(request: Request, call_next):
         for _known in _AIPAYGEN_SECRETS.get(request.url.path, ()):
             if hmac.compare_digest(_gw_secret.encode(), _known):
                 return await call_next(request)
+    # SIWX browse-free session (Dec 10, 2026, Workstream E): a request
+    # with a valid session token to a BROWSE-TIER route, within the
+    # per-wallet budgets, is served without payment — the Bitrefill
+    # connect-once mechanic. Invalid/expired token, non-browse route,
+    # or exhausted budget: untouched fall-through to the identical 402
+    # flow. Browse-free calls create no payment, so they never touch
+    # the Phase B intro-discount counts.
+    if request.method in ("GET", "HEAD"):
+        _sess = _browse_session(request)
+        if _sess and _is_browse_request(request.url.path) and \
+                _browse_budget_ok(_sess["wallet"], _sess["exp"]):
+            return await call_next(request)
     response = await x402_mw(request, call_next)
     # The SDK returns 402s with an EMPTY {} JSON body: the payment terms
     # live only in the base64 `payment-required` header. Body-based
@@ -6107,7 +6723,7 @@ async def health():
     return {
         "status": "ok",
         "service": "x402-service",
-        "version": "5.1",
+        "version": "5.2",
         "network": "base",
         "payee": WALLET_ADDRESS,
         "rpc_connected": w3.is_connected(),
@@ -6139,7 +6755,7 @@ async def root():
     Directories probe the bare root and require a 200."""
     return {
         "service": "Manteclaw x402 service",
-        "version": "5.1",
+        "version": "5.2",
         "network": "base",
         "payment": (
             "x402 v2, USDC on Base, per call ($0.01-$0.02)"
@@ -6154,6 +6770,17 @@ async def root():
         "health": "/health",
         "catalog": "/.well-known/agent-catalog.json",
         "discovery": "/.well-known/x402.json",
+        "skill_md": "/skill.md",
+        "agent_card": "/.well-known/agent.json",
+        "mcp_descriptor": "/mcp.json",
+        "siwx_nonce": "/x402/nonce",
+        "siwx_connect": "/x402/connect",
+        "browse_free": {
+            "mechanism": "SIWX (EIP-4361) sign-in via POST /x402/connect",
+            "browse_tier_routes": len(BROWSE_TIER_PATHS),
+            "session_ttl_seconds": _SIWX_SESSION_TTL_SECONDS,
+            "max_free_calls_per_session": _BROWSE_MAX_CALLS_PER_SESSION,
+        },
         "tools": "/mcp/tools",
         "docs": "https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json",
         "sister_catalogs": [
