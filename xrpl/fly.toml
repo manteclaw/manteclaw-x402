@@ -1,6 +1,8 @@
 # Fly.io config for the x402 XRPL-settlement variant.
-# Same sizing as the Base/Solana services: region iad, shared-cpu-1x
-# 256MB always-on ($2.19/mo, under Fly.io's under-$5 bill waiver).
+# Region iad, shared-cpu-1x, 512MB always-on (~$4.38/mo, still under
+# Fly.io's under-$5 bill waiver). 512MB matches the Base app's machine;
+# 256MB was tried first and the xrpl-py stack OOM-killed at startup
+# (exit 137, Dec 10, 2026) — do not shrink it back.
 app = "manteclaw-x402-xrpl"
 primary_region = "iad"
 
@@ -24,7 +26,7 @@ primary_region = "iad"
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "256mb"
+  memory = "512mb"
 
 # MAINNET from day one (Alex's direction, Dec 9, 2026): testnet was
 # only a local pre-flight. Settlements complete once Alex funds the
