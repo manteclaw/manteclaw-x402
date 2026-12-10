@@ -6359,7 +6359,7 @@ async def premium_liquidity_map(token: str):
 
 import re
 
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from x402.http import PaymentOption
 from x402.http.types import RouteConfig
 
@@ -6532,6 +6532,49 @@ SERVICE_DESCRIPTION = (
     "at live rates (see accepted_assets for the live list)."
 )
 
+# Sister Manteclaw x402 catalogs on other chains (cross-linked from
+# the /catalog page and the root / response; this Solana catalog is
+# not listed — it links the OTHER two only).
+SISTER_CATALOGS = [
+    {
+        "chain": "Base",
+        "catalog_url": "https://manteclaw-x402.fly.dev/catalog",
+        "base_url": "https://manteclaw-x402.fly.dev",
+        "payment_assets": ["USDC", "EURC", "AUSD", "frxUSD", "USDT", "DAI", "GHO", "USDe"],
+    },
+    {
+        "chain": "XRPL",
+        "network": "XRP Ledger",
+        "catalog_url": "https://manteclaw-x402-xrpl.fly.dev/catalog",
+        "base_url": "https://manteclaw-x402-xrpl.fly.dev",
+        "payment_assets": ["XRP", "RLUSD"],
+    },
+]
+
+# The "More Manteclaw x402 catalogs" section for the /catalog page,
+# in the page's existing style (section / panel / linklist classes
+# from catalog.html). catalog.html and build-catalog.py carry the
+# same section statically; the /catalog handler injects this copy
+# only if the served file is missing it, so the cross-links survive
+# a stale catalog.html.
+_SISTER_CATALOGS_HTML = """
+  <section aria-labelledby="sisters-h">
+    <h2 id="sisters-h">More Manteclaw x402 catalogs</h2>
+    <p class="sec-sub">Manteclaw runs pay-per-call x402 catalogs on other chains too. This is the Solana catalog — the other two are:</p>
+    <div class="share-grid">
+      <div>
+        <div class="panel">
+          <h3>Other chains</h3>
+          <ul class="linklist">
+            <li><a href="https://manteclaw-x402.fly.dev/catalog" target="_blank" rel="noopener">Base catalog <span>Base — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</span></a></li>
+            <li><a href="https://manteclaw-x402-xrpl.fly.dev/catalog" target="_blank" rel="noopener">XRPL catalog <span>XRP Ledger — pay in XRP or RLUSD</span></a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+"""
+
 
 def _discovery_endpoints():
     """Endpoint list in the x402.json discovery shape."""
@@ -6598,6 +6641,24 @@ def _agent_catalog_document():
     }
 
 
+@app.get("/")
+async def root():
+    return {
+        "service": "manteclaw-x402-solana",
+        "name": SERVICE_NAME,
+        "description": SERVICE_DESCRIPTION,
+        "version": "2.0.0",
+        "chain": "solana",
+        "network": SOLANA_NETWORK,
+        "base_url": BASE_URL,
+        "catalog": f"{BASE_URL}/catalog",
+        "health": f"{BASE_URL}/health",
+        "endpoints": len(REGISTRY) + 1,
+        "paid_endpoints": len(REGISTRY),
+        "sister_catalogs": SISTER_CATALOGS,
+    }
+
+
 @app.get("/health")
 async def health():
     return {
@@ -6633,6 +6694,18 @@ async def health():
 async def catalog():
     html_path = os.path.join(_HERE, "catalog.html")
     if os.path.exists(html_path):
+        with open(html_path, encoding="utf-8") as f:
+            html = f.read()
+        if "More Manteclaw x402 catalogs" in html:
+            return FileResponse(html_path, media_type="text/html")
+        # Stale catalog.html without the sister-catalog cross-links:
+        # inject the section (same markup catalog.html carries)
+        # before </main> so the links are still served.
+        if "</main>" in html:
+            html = html.replace(
+                "</main>", _SISTER_CATALOGS_HTML + "\n</main>", 1
+            )
+            return HTMLResponse(html)
         return FileResponse(html_path, media_type="text/html")
     return {"service": SERVICE_NAME, "endpoints": _discovery_endpoints()}
 
