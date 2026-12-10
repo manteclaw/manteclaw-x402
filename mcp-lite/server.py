@@ -424,8 +424,9 @@ mcp = FastMCP(
         "stablecoins, global market stats, ENS, wallets, Chainlink "
         "oracles and converters — 100 tools, all spot values and top-N "
         "summaries. For the full paid APIs — 209 endpoints on Base, "
-        f"199+ on Solana (holder breakdowns, history, security scans) — "
-        f"see {CATALOG_URL} and {SOLANA_CATALOG_URL}."
+        f"209 on Solana (holder breakdowns, history, security scans) and "
+        f"210 on the XRP Ledger — see {CATALOG_URL}, "
+        f"{SOLANA_CATALOG_URL} and {XRPL_CATALOG_URL}."
     ),
     host="0.0.0.0",
     port=PORT,
