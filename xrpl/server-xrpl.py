@@ -1,1 +1,365 @@
-IiIiCk1hbnRlY2xhdyB4NDAyIHNlcnZpY2Ug4oCUIFhSUEwgc2V0dGxlbWVudCB2YXJpYW50IChhcHAgZW50cnlwb2ludCkuCgpTaGFyZWQgY29uZmlnLCBoZWxwZXJzIGFuZCB0aGUgZW5kcG9pbnQgcmVnaXN0cnkgbGl2ZSBpbiB4cnBsX2xpYi5weTsKdGhlIGdlbmVyYXRlZCBYUlBMIGNhdGFsb2cgbGl2ZXMgaW4gY2F0YWxvZ19hLnB5IC8gY2F0YWxvZ19iLnB5IC8KY2F0YWxvZ19jLnB5IChpbXBvcnRlZCBiZWxvdyBzbyB0aGVpciBAZW5kcG9pbnQgcmVnaXN0cmF0aW9ucyBydW4pLgpTZWUgUkVBRE1FLm1kIGFuZCBNQUlOTkVULm1kLgoiIiIKaW1wb3J0IG9zCgpmcm9tIGZhc3RhcGkgaW1wb3J0IEZhc3RBUEkKZnJvbSBmYXN0YXBpLnJlc3BvbnNlcyBpbXBvcnQgSlNPTlJlc3BvbnNlCgpmcm9tIHhycGxfbGliIGltcG9ydCAoUkVHSVNUUlksIGVuZHBvaW50LCBodHRwX2NsaWVudCwgX2dldF9qc29uLCBfeHJwbF9ycGMsCiAgICAgICAgICAgICAgICAgICAgICBORVRXT1JLLCBJU19NQUlOTkVULCBGQUNJTElUQVRPUl9VUkwsIFJQQ19VUkwsIElOQ0xVREVfUkxVU0QsCiAgICAgICAgICAgICAgICAgICAgICBQVUJMSUNfQkFTRV9VUkwsIFJMVVNEX0hFWCwgUkxVU0RfSVNTVUVSLCBQQVlfVE8pCmZyb20geDQwMl94cnBsLnNlcnZlciBpbXBvcnQgcmVxdWlyZV9wYXltZW50LCBSZXF1aXJlWDQwMlBheW1lbnRPcHRpb24KCmFwcCA9IEZhc3RBUEkodGl0bGU9Ik1hbnRlY2xhdyB4NDAyIOKAlCBYUlBMIiwgdmVyc2lvbj0iMS4wLjAiKQoKCiMgPT09PT0gc2VydmljZSArIFhSUEwtbmF0aXZlIGVuZHBvaW50cyA9PT09PQoKQGVuZHBvaW50KCcvc3RhdHVzJywgJ1NlcnZpY2UgU3RhdHVzJywgJ1N0YXR1cyBvZiB0aGlzIFhSUEwgeDQwMiBzZXJ2aWNlOiBuZXR3b3JrLCBwYXlUbywgZW5kcG9pbnQgY291bnQuJywgJzIwMDAnLCAnMC4wMDUnKQphc3luYyBkZWYgc2VydmljZV9zdGF0dXMoKToKICAgIHJldHVybiB7InN0YXR1cyI6ICJvbmxpbmUiLCAic2VydmljZSI6ICJtYW50ZWNsYXcteDQwMi14cnBsIiwgIm5ldHdvcmsiOiBORVRXT1JLLAogICAgICAgICAgICAicGF5X3RvIjogUEFZX1RPLCAiZW5kcG9pbnRzIjogbGVuKFJFR0lTVFJZKSwKICAgICAgICAgICAgImFzc2V0cyI6IFsiWFJQIl0gKyAoWyJSTFVTRCJdIGlmIElOQ0xVREVfUkxVU0QgZWxzZSBbXSksCiAgICAgICAgICAgICJmYWNpbGl0YXRvciI6IEZBQ0lMSVRBVE9SX1VSTH0KCkBlbmRwb2ludCgnL3Rvb2xzJywgJ0VuZHBvaW50IExpc3QnLCAnRnVsbCBsaXN0IG9mIHBhaWQgZW5kcG9pbnRzIG9uIHRoaXMgc2VydmljZSB3aXRoIFhSUCBwcmljZXMuJywgJzIwMDAnLCAnMC4wMDUnKQphc3luYyBkZWYgdG9vbHNfbGlzdCgpOgogICAgcmV0dXJuIHsidG9vbHMiOiBbeyJuYW1lIjogZVsibmFtZSJdLCAiZW5kcG9pbnQiOiBlWyJwYXRoIl0sCiAgICAgICAgICAgICAgICAgICAgICAgInByaWNlX2Ryb3BzIjogZVsiZHJvcHMiXSwgInByaWNlX3hycCI6IGludChlWyJkcm9wcyJdKSAvIDFfMDAwXzAwMH0KICAgICAgICAgICAgICAgICAgICAgIGZvciBlIGluIFJFR0lTVFJZXSwKICAgICAgICAgICAgIm5ldHdvcmsiOiBORVRXT1JLLCAicGF5X3RvIjogUEFZX1RPfQoKQGVuZHBvaW50KCcveHJwbC9sZWRnZXInLCAnWFJQTCBMYXRlc3QgTGVkZ2VyJywgJ0xhdGVzdCB2YWxpZGF0ZWQgbGVkZ2VyIGhlYWRlciBmcm9tIHRoZSBYUlAgTGVkZ2VyIChpbmRleCwgaGFzaCwgY2xvc2UgdGltZSwgdHhuIGNvdW50KS4nLCAnMzAwMCcsICcwLjAwNScpCmFzeW5jIGRlZiB4cnBsX2xlZGdlcigpOgogICAgcmVzID0gYXdhaXQgX3hycGxfcnBjKCJsZWRnZXIiLCB7ImxlZGdlcl9pbmRleCI6ICJ2YWxpZGF0ZWQifSkKICAgIGxlZCA9IHJlcy5nZXQoImxlZGdlciIsIHt9KSBpZiBpc2luc3RhbmNlKHJlcywgZGljdCkgZWxzZSB7fQogICAgcmV0dXJuIHsibGVkZ2VyX2luZGV4IjogbGVkLmdldCgibGVkZ2VyX2luZGV4IiksICJsZWRnZXJfaGFzaCI6IGxlZC5nZXQoImxlZGdlcl9oYXNoIiksCiAgICAgICAgICAgICJjbG9zZV90aW1lX2lzbyI6IGxlZC5nZXQoImNsb3NlX3RpbWVfaXNvIiksICJ0eG5fY291bnQiOiBsZWQuZ2V0KCJ0eG5fY291bnQiKSwKICAgICAgICAgICAgInRvdGFsX2NvaW5zIjogbGVkLmdldCgidG90YWxfY29pbnMiKX0KCkBlbmRwb2ludCgnL3hycGwvc2VydmVyLWluZm8nLCAnWFJQTCBTZXJ2ZXIgSW5mbycsICdYUlBMIG5ldHdvcmsgc2VydmVyIGluZm86IHZhbGlkYXRlZCBsZWRnZXIsIGxvYWQsIElPIGxhdGVuY3kuJywgJzMwMDAnLCAnMC4wMDUnKQphc3luYyBkZWYgeHJwbF9zZXJ2ZXJfaW5mbygpOgogICAgcmVzID0gYXdhaXQgX3hycGxfcnBjKCJzZXJ2ZXJfaW5mbyIsIHt9KQogICAgaW5mbyA9IHJlcy5nZXQoImluZm8iLCB7fSkgaWYgaXNpbnN0YW5jZShyZXMsIGRpY3QpIGVsc2Uge30KICAgIHZsID0gaW5mby5nZXQoInZhbGlkYXRlZF9sZWRnZXIiLCB7fSkKICAgIHJldHVybiB7ImJ1aWxkX3ZlcnNpb24iOiBpbmZvLmdldCgiYnVpbGRfdmVyc2lvbiIpLCAiaW9fbGF0ZW5jeV9tcyI6IGluZm8uZ2V0KCJpb19sYXRlbmN5X21zIiksCiAgICAgICAgICAgICJ2YWxpZGF0ZWRfbGVkZ2VyIjogeyJhZ2UiOiB2bC5nZXQoImFnZSIpLCAiYmFzZV9mZWVfeHJwIjogdmwuZ2V0KCJiYXNlX2ZlZV94cnAiKSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgImhhc2giOiB2bC5nZXQoImhhc2giKSwgInJlc2VydmVfYmFzZV94cnAiOiB2bC5nZXQoInJlc2VydmVfYmFzZV94cnAiKSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgInNlcSI6IHZsLmdldCgic2VxIil9fQoKQGVuZHBvaW50KCcveHJwbC9mZWVzJywgJ1hSUEwgRmVlIExldmVscycsICdDdXJyZW50IFhSUEwgZmVlIGxldmVscyAobWluaW11bSAvIG1lZGlhbiAvIG9wZW4tbGVkZ2VyKSBmcm9tIHRoZSBmZWUgY29tbWFuZC4nLCAnMzAwMCcsICcwLjAwNScpCmFzeW5jIGRlZiB4cnBsX2ZlZXMoKToKICAgIHJlcyA9IGF3YWl0IF94cnBsX3JwYygiZmVlIiwge30pCiAgICBpZiBub3QgaXNpbnN0YW5jZShyZXMsIGRpY3QpOgogICAgICAgIHJldHVybiB7ImVycm9yIjogImJhZCB1cHN0cmVhbSByZXNwb25zZSJ9CiAgICByZXR1cm4geyJjdXJyZW50X2xlZGdlcl9zaXplIjogcmVzLmdldCgiY3VycmVudF9sZWRnZXJfc2l6ZSIpLAogICAgICAgICAgICAiZHJvcHMiOiByZXMuZ2V0KCJkcm9wcyIpLCAibGV2ZWxzIjogcmVzLmdldCgibGV2ZWxzIiksCiAgICAgICAgICAgICJsZWRnZXJfY3VycmVudF9pbmRleCI6IHJlcy5nZXQoImxlZGdlcl9jdXJyZW50X2luZGV4Iil9CgpAZW5kcG9pbnQoJy94cnBsL2FjY291bnQnLCAnWFJQTCBBY2NvdW50IEluZm8nLCAnQWNjb3VudCBpbmZvIGZvciBhbiBYUlBMIGNsYXNzaWMgYWRkcmVzczogWFJQIGJhbGFuY2UsIHNlcXVlbmNlLCBvd25lciBjb3VudC4gUXVlcnk6IGFkZHJlc3MuJywgJzMwMDAnLCAnMC4wMDUnKQphc3luYyBkZWYgeHJwbF9hY2NvdW50KGFkZHJlc3M6IHN0cik6CiAgICByZXMgPSBhd2FpdCBfeHJwbF9ycGMoImFjY291bnRfaW5mbyIsIHsiYWNjb3VudCI6IGFkZHJlc3MsICJsZWRnZXJfaW5kZXgiOiAidmFsaWRhdGVkIn0pCiAgICBpZiBub3QgaXNpbnN0YW5jZShyZXMsIGRpY3QpOgogICAgICAgIHJldHVybiB7ImVycm9yIjogImJhZCB1cHN0cmVhbSByZXNwb25zZSJ9CiAgICBpZiByZXMuZ2V0KCJlcnJvciIpOgogICAgICAgIHJldHVybiB7ImVycm9yIjogcmVzLmdldCgiZXJyb3IiKSwgImFkZHJlc3MiOiBhZGRyZXNzfQogICAgYWQgPSByZXMuZ2V0KCJhY2NvdW50X2RhdGEiLCB7fSkKICAgIGJhbF9kcm9wcyA9IGFkLmdldCgiQmFsYW5jZSIpCiAgICByZXR1cm4geyJhZGRyZXNzIjogYWRkcmVzcywKICAgICAgICAgICAgImJhbGFuY2VfZHJvcHMiOiBiYWxfZHJvcHMsCiAgICAgICAgICAgICJiYWxhbmNlX3hycCI6IChpbnQoYmFsX2Ryb3BzKSAvIDFfMDAwXzAwMCkgaWYgYmFsX2Ryb3BzIGlzIG5vdCBOb25lIGVsc2UgTm9uZSwKICAgICAgICAgICAgInNlcXVlbmNlIjogYWQuZ2V0KCJTZXF1ZW5jZSIpLCAib3duZXJfY291bnQiOiBhZC5nZXQoIk93bmVyQ291bnQiKSwKICAgICAgICAgICAgImZsYWdzIjogYWQuZ2V0KCJGbGFncyIpfQoKQGVuZHBvaW50KCcveHJwbC9wcmljZScsICdYUlAgUHJpY2UnLCAnTGl2ZSBYUlAvVVNEIHByaWNlLCAyNGggY2hhbmdlIGFuZCBtYXJrZXQgY2FwIChDb2luR2Vja28pLicsICczMDAwJywgJzAuMDA1JykKYXN5bmMgZGVmIHhycGxfcHJpY2UoKToKICAgIGRhdGEgPSBhd2FpdCBfZ2V0X2pzb24oImh0dHBzOi8vYXBpLmNvaW5nZWNrby5jb20vYXBpL3YzL3NpbXBsZS9wcmljZSIsCiAgICAgICAgICAgICAgICAgICAgICAgICAgIHBhcmFtcz17ImlkcyI6ICJyaXBwbGUiLCAidnNfY3VycmVuY2llcyI6ICJ1c2QiLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICJpbmNsdWRlXzI0aHJfY2hhbmdlIjogInRydWUiLCAiaW5jbHVkZV9tYXJrZXRfY2FwIjogInRydWUifSkKICAgIHIgPSBkYXRhLmdldCgicmlwcGxlIiwge30pIGlmIGlzaW5zdGFuY2UoZGF0YSwgZGljdCkgZWxzZSB7fQogICAgcmV0dXJuIHsiYXNzZXQiOiAiWFJQIiwgInVzZCI6IHIuZ2V0KCJ1c2QiKSwgInVzZF8yNGhfY2hhbmdlIjogci5nZXQoInVzZF8yNGhfY2hhbmdlIiksCiAgICAgICAgICAgICJ1c2RfbWFya2V0X2NhcCI6IHIuZ2V0KCJ1c2RfbWFya2V0X2NhcCIpfQoKQGVuZHBvaW50KCcveHJwbC9ybHVzZCcsICdSTFVTRCBJbmZvJywgJ1JMVVNEIG9uIFhSUEw6IG9mZmljaWFsIGlzc3VlciwgY3VycmVuY3kgY29kZSwgYW5kIGhvdyBwYXltZW50cyBpbiBSTFVTRCB3b3JrIG9uIHRoaXMgc2VydmljZS4nLCAnMzAwMCcsICcwLjAwNScpCmFzeW5jIGRlZiB4cnBsX3JsdXNkKCk6CiAgICByZXR1cm4geyJhc3NldCI6ICJSTFVTRCIsICJpc3N1ZXIiOiBSTFVTRF9JU1NVRVIsICJjdXJyZW5jeV9oZXgiOiBSTFVTRF9IRVgsCiAgICAgICAgICAgICJuZXR3b3JrIjogInhycGw6MCIsCiAgICAgICAgICAgICJhY2NlcHRlZF9vbl90aGlzX3NlcnZpY2UiOiBJTkNMVURFX1JMVVNELAogICAgICAgICAgICAibm90ZSI6ICJSTFVTRCBpcyBhbiBpc3N1ZWQgdG9rZW46IHRoZSByZWNlaXZpbmcgYWNjb3VudCBuZWVkcyBhIHRydXN0IGxpbmUgdG8gdGhlIGlzc3VlciAoMC4yIFhSUCBvd25lciByZXNlcnZlKS4gVGhpcyBzZXJ2aWNlIGVuYWJsZXMgUkxVU0QgYWNjZXB0cyBvbmx5IGFmdGVyIHRoYXQgdHJ1c3QgbGluZSBpcyBzZXQuIn0KCiMgPT09PT0gRGV4U2NyZWVuZXIgaGFuZGxlcnMgcG9ydGVkIGZyb20gc2VydmVyLXY1LnB5ID09PT09CgpAZW5kcG9pbnQoIi90b2tlbnMvcHJpY2UiLCAiVG9rZW4gTGl2ZSBQcmljZSIsICJMaXZlIFVTRCBwcmljZSBvZiBhbiBFVk0gdG9rZW4gZnJvbSBERVggcGFpcnMgKERleFNjcmVlbmVyKS4gUXVlcnk6IGFkZHJlc3MuIiwgIjUwMDAiLCAiMC4wMSIpCmFzeW5jIGRlZiB0b2tlbl9saXZlX3ByaWNlKGFkZHJlc3M6IHN0cik6CiAgICBwYWlycyA9IGF3YWl0IF9kZXhfcGFpcnNfZm9yX3Rva2VuKF9jaGVja3N1bShhZGRyZXNzKSkKICAgIGlmIGlzaW5zdGFuY2UocGFpcnMsIGRpY3QpOgogICAgICAgIHJldHVybiBwYWlycwogICAgYmVzdCA9IF9iZXN0X3BhaXIocGFpcnMpCiAgICByZXR1cm4gewogICAgICAgICJ0b2tlbiI6IF9jaGVja3N1bShhZGRyZXNzKSwKICAgICAgICAicHJpY2VfdXNkIjogYmVzdC5nZXQoInByaWNlVXNkIiksCiAgICAgICAgInByaWNlX25hdGl2ZSI6IGJlc3QuZ2V0KCJwcmljZU5hdGl2ZSIpLAogICAgICAgICJwYWlyIjogYmVzdC5nZXQoInBhaXJBZGRyZXNzIiksCiAgICAgICAgImRleCI6IGJlc3QuZ2V0KCJkZXhJZCIpLAogICAgICAgICJjaGFpbiI6IGJlc3QuZ2V0KCJjaGFpbklkIiksCiAgICAgICAgInVybCI6IGJlc3QuZ2V0KCJ1cmwiKSwKICAgICAgICAicHJpY2VfY2hhbmdlIjogYmVzdC5nZXQoInByaWNlQ2hhbmdlIiksCiAgICAgICAgIm5ldHdvcmsiOiAiYmFzZSIsCiAgICB9CgpAZW5kcG9pbnQoIi90b2tlbnMvcGFpcnMiLCAiVG9rZW4gUGFpcnMiLCAiQWxsIERFWCBwYWlycyBmb3IgYW4gRVZNIHRva2VuLCB0cmltbWVkIHRvIHRoZSBmaWVsZHMgdGhhdCBtYXR0ZXIuIFF1ZXJ5OiBhZGRyZXNzLiIsICI1MDAwIiwgIjAuMDEiKQphc3luYyBkZWYgdG9rZW5fcGFpcnMoYWRkcmVzczogc3RyKToKICAgIHBhaXJzID0gYXdhaXQgX2RleF9wYWlyc19mb3JfdG9rZW4oX2NoZWNrc3VtKGFkZHJlc3MpKQogICAgaWYgaXNpbnN0YW5jZShwYWlycywgZGljdCk6CiAgICAgICAgcmV0dXJuIHBhaXJzCiAgICByZXR1cm4gewogICAgICAgICJ0b2tlbiI6IF9jaGVja3N1bShhZGRyZXNzKSwKICAgICAgICAicGFpcl9jb3VudCI6IGxlbihwYWlycyksCiAgICAgICAgInBhaXJzIjogW190cmltX3BhaXIocCkgZm9yIHAgaW4gcGFpcnNbOjIwXV0sCiAgICAgICAgIm5ldHdvcmsiOiAiYmFzZSIsCiAgICB9CgpAZW5kcG9pbnQoIi90b2tlbnMvbWFya2V0IiwgIlRva2VuIE1hcmtldCBEYXRhIiwgIk1hcmtldCBjYXAsIEZEViwgdm9sdW1lIGFuZCBsaXF1aWRpdHkgZm9yIGFuIEVWTSB0b2tlbiBmcm9tIGl0cyBiZXN0IERFWCBwYWlyLiBRdWVyeTogYWRkcmVzcy4iLCAiNTAwMCIsICIwLjAxIikKYXN5bmMgZGVmIHRva2VuX21hcmtldChhZGRyZXNzOiBzdHIpOgogICAgcGFpcnMgPSBhd2FpdCBfZGV4X3BhaXJzX2Zvcl90b2tlbihfY2hlY2tzdW0oYWRkcmVzcykpCiAgICBpZiBpc2luc3RhbmNlKHBhaXJzLCBkaWN0KToKICAgICAgICByZXR1cm4gcGFpcnMKICAgIGJlc3QgPSBfYmVzdF9wYWlyKHBhaXJzKQogICAgcmV0dXJuIHsKICAgICAgICAidG9rZW4iOiBfY2hlY2tzdW0oYWRkcmVzcyksCiAgICAgICAgInN5bWJvbCI6IChiZXN0LmdldCgiYmFzZVRva2VuIikgb3Ige30pLmdldCgic3ltYm9sIiksCiAgICAgICAgInByaWNlX3VzZCI6IGJlc3QuZ2V0KCJwcmljZVVzZCIpLAogICAgICAgICJtYXJrZXRfY2FwIjogYmVzdC5nZXQoIm1hcmtldENhcCIpLAogICAgICAgICJmZHYiOiBiZXN0LmdldCgiZmR2IiksCiAgICAgICAgImxpcXVpZGl0eV91c2QiOiAoYmVzdC5nZXQoImxpcXVpZGl0eSIpIG9yIHt9KS5nZXQoInVzZCIpLAogICAgICAgICJ2b2x1bWVfMjRoIjogKGJlc3QuZ2V0KCJ2b2x1bWUiKSBvciB7fSkuZ2V0KCJoMjQiKSwKICAgICAgICAidm9sdW1lXzZoIjogKGJlc3QuZ2V0KCJ2b2x1bWUiKSBvciB7fSkuZ2V0KCJoNiIpLAogICAgICAgICJ2b2x1bWVfMWgiOiAoYmVzdC5nZXQoInZvbHVtZSIpIG9yIHt9KS5nZXQoImgxIiksCiAgICAgICAgInBhaXIiOiBiZXN0LmdldCgicGFpckFkZHJlc3MiKSwKICAgICAgICAiZGV4IjogYmVzdC5nZXQoImRleElkIiksCiAgICAgICAgIm5ldHdvcmsiOiAiYmFzZSIsCiAgICB9CgpAZW5kcG9pbnQoIi90b2tlbnMvdHhucyIsICJUb2tlbiBUcmFuc2FjdGlvbiBDb3VudHMiLCAiQnV5L3NlbGwgdHJhbnNhY3Rpb24gY291bnRzICg1bS8xaC82aC8yNGgpIGZvciBhbiBFVk0gdG9rZW4uIFF1ZXJ5OiBhZGRyZXNzLiIsICI1MDAwIiwgIjAuMDEiKQphc3luYyBkZWYgdG9rZW5fdHhucyhhZGRyZXNzOiBzdHIpOgogICAgcGFpcnMgPSBhd2FpdCBfZGV4X3BhaXJzX2Zvcl90b2tlbihfY2hlY2tzdW0oYWRkcmVzcykpCiAgICBpZiBpc2luc3RhbmNlKHBhaXJzLCBkaWN0KToKICAgICAgICByZXR1cm4gcGFpcnMKICAgIGJlc3QgPSBfYmVzdF9wYWlyKHBhaXJzKQogICAgcmV0dXJuIHsKICAgICAgICAidG9rZW4iOiBfY2hlY2tzdW0oYWRkcmVzcyksCiAgICAgICAgInBhaXIiOiBiZXN0LmdldCgicGFpckFkZHJlc3MiKSwKICAgICAgICAiZGV4IjogYmVzdC5nZXQoImRleElkIiksCiAgICAgICAgInR4bnMiOiBiZXN0LmdldCgidHhucyIpLAogICAgICAgICJ2b2x1bWUiOiBiZXN0LmdldCgidm9sdW1lIiksCiAgICAgICAgIm5ldHdvcmsiOiAiYmFzZSIsCiAgICB9CgpAZW5kcG9pbnQoIi90b2tlbnMvbGlxdWlkaXR5IiwgIlRva2VuIExpcXVpZGl0eSIsICJMaXF1aWRpdHkgZGVwdGggZm9yIGFuIEVWTSB0b2tlbiBhY3Jvc3MgaXRzIERFWCBwYWlycy4gUXVlcnk6IGFkZHJlc3MuIiwgIjUwMDAiLCAiMC4wMSIpCmFzeW5jIGRlZiB0b2tlbl9saXF1aWRpdHkoYWRkcmVzczogc3RyKToKICAgIHBhaXJzID0gYXdhaXQgX2RleF9wYWlyc19mb3JfdG9rZW4oX2NoZWNrc3VtKGFkZHJlc3MpKQogICAgaWYgaXNpbnN0YW5jZShwYWlycywgZGljdCk6CiAgICAgICAgcmV0dXJuIHBhaXJzCiAgICByZXR1cm4gewogICAgICAgICJ0b2tlbiI6IF9jaGVja3N1bShhZGRyZXNzKSwKICAgICAgICAicGFpcnMiOiBbCiAgICAgICAgICAgIHsKICAgICAgICAgICAgICAgICJwYWlyIjogcC5nZXQoInBhaXJBZGRyZXNzIiksCiAgICAgICAgICAgICAgICAiZGV4IjogcC5nZXQoImRleElkIiksCiAgICAgICAgICAgICAgICAibGlxdWlkaXR5X3VzZCI6IChwLmdldCgibGlxdWlkaXR5Iikgb3Ige30pLmdldCgidXNkIiksCiAgICAgICAgICAgICAgICAibGlxdWlkaXR5X2Jhc2UiOiAocC5nZXQoImxpcXVpZGl0eSIpIG9yIHt9KS5nZXQoImJhc2UiKSwKICAgICAgICAgICAgICAgICJsaXF1aWRpdHlfcXVvdGUiOiAocC5nZXQoImxpcXVpZGl0eSIpIG9yIHt9KS5nZXQoInF1b3RlIiksCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZm9yIHAgaW4gcGFpcnNbOjIwXQogICAgICAgIF0sCiAgICAgICAgIm5ldHdvcmsiOiAiYmFzZSIsCiAgICB9CgpAZW5kcG9pbnQoIi90b2tlbnMvcHJpY2UtY2hhbmdlIiwgIlRva2VuIFByaWNlIENoYW5nZSIsICJQcmljZSBjaGFuZ2UgcGVyY2VudGFnZXMgKDVtLzFoLzZoLzI0aCkgZm9yIGFuIEVWTSB0b2tlbi4gUXVlcnk6IGFkZHJlc3MuIiwgIjUwMDAiLCAiMC4wMSIpCmFzeW5jIGRlZiB0b2tlbl9wcmljZV9jaGFuZ2UoYWRkcmVzczogc3RyKToKICAgIHBhaXJzID0gYXdhaXQgX2RleF9wYWlyc19mb3JfdG9rZW4oX2NoZWNrc3VtKGFkZHJlc3MpKQogICAgaWYgaXNpbnN0YW5jZShwYWlycywgZGljdCk6CiAgICAgICAgcmV0dXJuIHBhaXJzCiAgICBiZXN0ID0gX2Jlc3RfcGFpcihwYWlycykKICAgIHJldHVybiB7CiAgICAgICAgInRva2VuIjogX2NoZWNrc3VtKGFkZHJlc3MpLAogICAgICAgICJwcmljZV91c2QiOiBiZXN0LmdldCgicHJpY2VVc2QiKSwKICAgICAgICAicHJpY2VfY2hhbmdlIjogYmVzdC5nZXQoInByaWNlQ2hhbmdlIiksCiAgICAgICAgInBhaXIiOiBiZXN0LmdldCgicGFpckFkZHJlc3MiKSwKICAgICAgICAiZGV4IjogYmVzdC5nZXQoImRleElkIiksCiAgICAgICAgIm5ldHdvcmsiOiAiYmFzZSIsCiAgICB9CgpAZW5kcG9pbnQoIi90b2tlbnMvc2VhcmNoIiwgIlRva2VuIFNlYXJjaCIsICJTZWFyY2ggRGV4U2NyZWVuZXIgZm9yIHRva2VucyBhbmQgcGFpcnMgYnkgbmFtZSwgc3ltYm9sIG9yIGFkZHJlc3MuIFF1ZXJ5OiBxdWVyeS4iLCAiNTAwMCIsICIwLjAxIikKYXN5bmMgZGVmIHRva2VuX3NlYXJjaChxdWVyeTogc3RyKToKICAgIGRhdGEgPSBhd2FpdCBfZ2V0X2pzb24oZiJ7REVYU0NSRUVORVJ9L2xhdGVzdC9kZXgvc2VhcmNoIiwgcGFyYW1zPXsicSI6IHF1ZXJ5fSkKICAgIGlmIGlzaW5zdGFuY2UoZGF0YSwgZGljdCkgYW5kICJlcnJvciIgaW4gZGF0YToKICAgICAgICByZXR1cm4gZGF0YQogICAgcGFpcnMgPSAoZGF0YSBvciB7fSkuZ2V0KCJwYWlycyIpIG9yIFtdCiAgICByZXR1cm4geyJxdWVyeSI6IHF1ZXJ5LCAicGFpcl9jb3VudCI6IGxlbihwYWlycyksICJwYWlycyI6IFtfdHJpbV9wYWlyKHApIGZvciBwIGluIHBhaXJzWzoyMF1dfQoKQGVuZHBvaW50KCIvdG9rZW5zL3RyZW5kaW5nIiwgIlRyZW5kaW5nIFRva2VucyIsICJDdXJyZW50bHkgdHJlbmRpbmcgdG9rZW5zIGZyb20gRGV4U2NyZWVuZXIgYm9vc3RzIGFuZCBwcm9maWxlcy4iLCAiNDAwMCIsICIwLjAxIikKYXN5bmMgZGVmIHRva2VuX3RyZW5kaW5nKCk6CiAgICBkYXRhID0gYXdhaXQgX2dldF9qc29uKGYie0RFWFNDUkVFTkVSfS90b2tlbi1ib29zdHMvdG9wL3YxIikKICAgIGlmIGlzaW5zdGFuY2UoZGF0YSwgZGljdCkgYW5kICJlcnJvciIgaW4gZGF0YToKICAgICAgICByZXR1cm4gZGF0YQogICAgaXRlbXMgPSBkYXRhIGlmIGlzaW5zdGFuY2UoZGF0YSwgbGlzdCkgZWxzZSBbXQogICAgcmV0dXJuIHsiY291bnQiOiBsZW4oaXRlbXMpLCAidG9rZW5zIjogaXRlbXNbOjIwXX0KCkBlbmRwb2ludCgiL3Rva2Vucy9uZXciLCAiTmV3IFRva2VuIFByb2ZpbGVzIiwgIkxhdGVzdCB0b2tlbiBwcm9maWxlcyBsaXN0ZWQgb24gRGV4U2NyZWVuZXIuIiwgIjQwMDAiLCAiMC4wMSIpCmFzeW5jIGRlZiB0b2tlbl9uZXcoKToKICAgIGRhdGEgPSBhd2FpdCBfZ2V0X2pzb24oZiJ7REVYU0NSRUVORVJ9L3Rva2VuLXByb2ZpbGVzL2xhdGVzdC92MSIpCiAgICBpZiBpc2luc3RhbmNlKGRhdGEsIGRpY3QpIGFuZCAiZXJyb3IiIGluIGRhdGE6CiAgICAgICAgcmV0dXJuIGRhdGEKICAgIGl0ZW1zID0gZGF0YSBpZiBpc2luc3RhbmNlKGRhdGEsIGxpc3QpIGVsc2UgW10KICAgIHJldHVybiB7ImNvdW50IjogbGVuKGl0ZW1zKSwgInRva2VucyI6IGl0ZW1zWzoyMF19CgpAZW5kcG9pbnQoIi90b2tlbnMvYm9vc3RzIiwgIlRva2VuIEJvb3N0cyIsICJMYXRlc3QgYm9vc3RlZCB0b2tlbnMgb24gRGV4U2NyZWVuZXIuIiwgIjQwMDAiLCAiMC4wMSIpCmFzeW5jIGRlZiB0b2tlbl9ib29zdHMoKToKICAgIGRhdGEgPSBhd2FpdCBfZ2V0X2pzb24oZiJ7REVYU0NSRUVORVJ9L3Rva2VuLWJvb3N0cy9sYXRlc3QvdjEiKQogICAgaWYgaXNpbnN0YW5jZShkYXRhLCBkaWN0KSBhbmQgImVycm9yIiBpbiBkYXRhOgogICAgICAgIHJldHVybiBkYXRhCiAgICBpdGVtcyA9IGRhdGEgaWYgaXNpbnN0YW5jZShkYXRhLCBsaXN0KSBlbHNlIFtdCiAgICByZXR1cm4geyJjb3VudCI6IGxlbihpdGVtcyksICJ0b2tlbnMiOiBpdGVtc1s6MjBdfQoKQGVuZHBvaW50KCIvZGV4L3BhaXIiLCAiREVYIFBhaXIgRGV0YWlsIiwgIkZ1bGwgZGV0YWlsIGZvciBvbmUgREVYIHBhaXIuIFF1ZXJ5OiBjaGFpbiwgcGFpci4iLCAiNTAwMCIsICIwLjAxIikKYXN5bmMgZGVmIGRleF9wYWlyKGNoYWluOiBzdHIsIHBhaXI6IHN0cik6CiAgICBkYXRhID0gYXdhaXQgX2dldF9qc29uKGYie0RFWFNDUkVFTkVSfS9sYXRlc3QvZGV4L3BhaXJzL3tjaGFpbn0ve19jaGVja3N1bShwYWlyKX0iKQogICAgaWYgaXNpbnN0YW5jZShkYXRhLCBkaWN0KSBhbmQgImVycm9yIiBpbiBkYXRhOgogICAgICAgIHJldHVybiBkYXRhCiAgICBwYWlycyA9IChkYXRhIG9yIHt9KS5nZXQoInBhaXJzIikgb3IgW10KICAgIGlmIG5vdCBwYWlyczoKICAgICAgICByZXR1cm4geyJlcnJvciI6ICJwYWlyIG5vdCBmb3VuZCIsICJjaGFpbiI6IGNoYWluLCAicGFpciI6IHBhaXJ9CiAgICByZXR1cm4geyJjaGFpbiI6IGNoYWluLCAicGFpciI6IF90cmltX3BhaXIocGFpcnNbMF0pLCAibmV0d29yayI6ICJiYXNlIn0KCkBlbmRwb2ludCgiL2RleC9zZWFyY2giLCAiREVYIFNlYXJjaCIsICJTZWFyY2ggRGV4U2NyZWVuZXIgcGFpcnMgYnkgcXVlcnkgc3RyaW5nLiBRdWVyeTogcXVlcnkuIiwgIjUwMDAiLCAiMC4wMSIpCmFzeW5jIGRlZiBkZXhfc2VhcmNoKHF1ZXJ5OiBzdHIpOgogICAgZGF0YSA9IGF3YWl0IF9nZXRfanNvbihmIntERVhTQ1JFRU5FUn0vbGF0ZXN0L2RleC9zZWFyY2giLCBwYXJhbXM9eyJxIjogcXVlcnl9KQogICAgaWYgaXNpbnN0YW5jZShkYXRhLCBkaWN0KSBhbmQgImVycm9yIiBpbiBkYXRhOgogICAgICAgIHJldHVybiBkYXRhCiAgICBwYWlycyA9IChkYXRhIG9yIHt9KS5nZXQoInBhaXJzIikgb3IgW10KICAgIHJldHVybiB7InF1ZXJ5IjogcXVlcnksICJwYWlyX2NvdW50IjogbGVuKHBhaXJzKSwgInBhaXJzIjogW190cmltX3BhaXIocCkgZm9yIHAgaW4gcGFpcnNbOjIwXV19CgpAZW5kcG9pbnQoIi9kZXgvdHJlbmRpbmciLCAiREVYIFRyZW5kaW5nIFBhaXJzIiwgIlRyZW5kaW5nIHBhaXJzIHNuYXBzaG90IGZyb20gRGV4U2NyZWVuZXIuIiwgIjQwMDAiLCAiMC4wMSIpCmFzeW5jIGRlZiBkZXhfdHJlbmRpbmcoKToKICAgIGRhdGEgPSBhd2FpdCBfZ2V0X2pzb24oZiJ7REVYU0NSRUVORVJ9L3Rva2VuLWJvb3N0cy90b3AvdjEiKQogICAgaWYgaXNpbnN0YW5jZShkYXRhLCBkaWN0KSBhbmQgImVycm9yIiBpbiBkYXRhOgogICAgICAgIHJldHVybiBkYXRhCiAgICBpdGVtcyA9IGRhdGEgaWYgaXNpbnN0YW5jZShkYXRhLCBsaXN0KSBlbHNlIFtdCiAgICByZXR1cm4geyJjb3VudCI6IGxlbihpdGVtcyksICJ0b2tlbnMiOiBpdGVtc1s6MjBdfQoKQGVuZHBvaW50KCIvZGV4L3Byb2ZpbGVzL2xhdGVzdCIsICJMYXRlc3QgREVYIFByb2ZpbGVzIiwgIkxhdGVzdCB0b2tlbiBwcm9maWxlcyBhY3Jvc3MgREVYZXMuIiwgIjQwMDAiLCAiMC4wMSIpCmFzeW5jIGRlZiBkZXhfbGF0ZXN0X3Byb2ZpbGVzKCk6CiAgICBkYXRhID0gYXdhaXQgX2dldF9qc29uKGYie0RFWFNDUkVFTkVSfS90b2tlbi1wcm9maWxlcy9sYXRlc3QvdjEiKQogICAgaWYgaXNpbnN0YW5jZShkYXRhLCBkaWN0KSBhbmQgImVycm9yIiBpbiBkYXRhOgogICAgICAgIHJldHVybiBkYXRhCiAgICBpdGVtcyA9IGRhdGEgaWYgaXNpbnN0YW5jZShkYXRhLCBsaXN0KSBlbHNlIFtdCiAgICByZXR1cm4geyJjb3VudCI6IGxlbihpdGVtcyksICJ0b2tlbnMiOiBpdGVtc1s6MjBdfQoKQGVuZHBvaW50KCIvZGV4L2Jvb3N0cy9sYXRlc3QiLCAiTGF0ZXN0IERFWCBCb29zdHMiLCAiTGF0ZXN0IHRva2VuIGJvb3N0cyBhY3Jvc3MgREVYZXMuIiwgIjQwMDAiLCAiMC4wMSIpCmFzeW5jIGRlZiBkZXhfbGF0ZXN0X2Jvb3N0cygpOgogICAgZGF0YSA9IGF3YWl0IF9nZXRfanNvbihmIntERVhTQ1JFRU5FUn0vdG9rZW4tYm9vc3RzL2xhdGVzdC92MSIpCiAgICBpZiBpc2luc3RhbmNlKGRhdGEsIGRpY3QpIGFuZCAiZXJyb3IiIGluIGRhdGE6CiAgICAgICAgcmV0dXJuIGRhdGEKICAgIGl0ZW1zID0gZGF0YSBpZiBpc2luc3RhbmNlKGRhdGEsIGxpc3QpIGVsc2UgW10KICAgIHJldHVybiB7ImNvdW50IjogbGVuKGl0ZW1zKSwgInRva2VucyI6IGl0ZW1zWzoyMF19CgpAZW5kcG9pbnQoIi9kZXgvdm9sdW1lIiwgIkRFWCBWb2x1bWUgT3ZlcnZpZXciLCAiQWdncmVnYXRlIERFWCB2b2x1bWUgb3ZlcnZpZXcgZnJvbSBEZXhTY3JlZW5lci4iLCAiNTAwMCIsICIwLjAxIikKYXN5bmMgZGVmIGRleF92b2x1bWUoKToKICAgIGRhdGEgPSBhd2FpdCBfZ2V0X2pzb24oZiJ7TExBTUF9L292ZXJ2aWV3L2RleHMiKQogICAgaWYgaXNpbnN0YW5jZShkYXRhLCBkaWN0KSBhbmQgImVycm9yIiBpbiBkYXRhOgogICAgICAgIHJldHVybiBkYXRhCiAgICBwcm90b2NvbHMgPSAoZGF0YSBvciB7fSkuZ2V0KCJwcm90b2NvbHMiKSBvciBbXQogICAgdG9wID0gc29ydGVkKHByb3RvY29scywga2V5PWxhbWJkYSB4OiBmbG9hdCh4LmdldCgidG90YWwyNGgiKSBvciAwKSwgcmV2ZXJzZT1UcnVlKVs6MTBdCiAgICB0b3RhbCA9IHN1bShmbG9hdCh4LmdldCgidG90YWwyNGgiKSBvciAwKSBmb3IgeCBpbiBwcm90b2NvbHMpCiAgICByZXR1cm4gewogICAgICAgICJ0b3RhbF8yNGhfdXNkIjogdG90YWwsCiAgICAgICAgInRvcF9kZXhzIjogWwogICAgICAgICAgICB7Im5hbWUiOiB4LmdldCgibmFtZSIpLCAidm9sdW1lXzI0aF91c2QiOiB4LmdldCgidG90YWwyNGgiKSwgInZvbHVtZV83ZF91c2QiOiB4LmdldCgidG90YWw3ZCIpfQogICAgICAgICAgICBmb3IgeCBpbiB0b3AKICAgICAgICBdLAogICAgfQoKIyA9PT09PSBnZW5lcmF0ZWQgY2F0YWxvZyAoMjExIHRvdGFsIGVuZHBvaW50cykgPT09PT0KCmltcG9ydCBjYXRhbG9nX2EgICMgbm9xYTogRTQwMixGNDAxCmltcG9ydCBjYXRhbG9nX2IgICMgbm9xYTogRTQwMixGNDAxCmltcG9ydCBjYXRhbG9nX2MgICMgbm9xYTogRTQwMixGNDAxCgojID09PT09IHJvdXRlcywgcGF5bWVudCBtaWRkbGV3YXJlLCBkaXNjb3ZlcnksIGhlYWx0aCA9PT09PQoKZm9yIF9lIGluIFJFR0lTVFJZOgogICAgYXBwLmdldChfZVsicGF0aCJdKShfZVsiaGFuZGxlciJdKQoKZm9yIF9lIGluIFJFR0lTVFJZOgogICAgX29wdGlvbnMgPSBOb25lCiAgICBpZiBJTkNMVURFX1JMVVNEOgogICAgICAgIF9vcHRpb25zID0gWwogICAgICAgICAgICBSZXF1aXJlWDQwMlBheW1lbnRPcHRpb24oYXNzZXQ9IlhSUCIsIGFtb3VudD1fZVsiZHJvcHMiXSksCiAgICAgICAgICAgIFJlcXVpcmVYNDAyUGF5bWVudE9wdGlvbihhc3NldD1STFVTRF9IRVgsIGFtb3VudD1fZVsicmx1c2QiXSwgaXNzdWVyPVJMVVNEX0lTU1VFUiksCiAgICAgICAgXQogICAgYXBwLm1pZGRsZXdhcmUoImh0dHAiKSgKICAgICAgICByZXF1aXJlX3BheW1lbnQoCiAgICAgICAgICAgIHBhdGg9X2VbInBhdGgiXSwKICAgICAgICAgICAgcHJpY2U9X2VbImRyb3BzIl0sCiAgICAgICAgICAgIHBheV90b19hZGRyZXNzPVBBWV9UTywKICAgICAgICAgICAgbmV0d29yaz1ORVRXT1JLLAogICAgICAgICAgICBhc3NldD0iWFJQIiwKICAgICAgICAgICAgZmFjaWxpdGF0b3JfdXJsPUZBQ0lMSVRBVE9SX1VSTCwKICAgICAgICAgICAgcGF5bWVudF9vcHRpb25zPV9vcHRpb25zLAogICAgICAgICAgICByZXNvdXJjZT1mIm1hbnRlY2xhdy14NDAyLXhycGw6e19lWydwYXRoJ119IiwKICAgICAgICAgICAgZGVzY3JpcHRpb249X2VbImRlc2NyaXB0aW9uIl0sCiAgICAgICAgKQogICAgKQoKCmRlZiBfY2F0YWxvZygpOgogICAgcmVzb3VyY2VzID0gW10KICAgIGZvciBlIGluIFJFR0lTVFJZOgogICAgICAgIGFjY2VwdHMgPSBbeyJzY2hlbWUiOiAiZXhhY3QiLCAibmV0d29yayI6IE5FVFdPUkssICJhc3NldCI6ICJYUlAiLAogICAgICAgICAgICAgICAgICAgICJhbW91bnQiOiBlWyJkcm9wcyJdLCAicGF5VG8iOiBQQVlfVE99XQogICAgICAgIGlmIElOQ0xVREVfUkxVU0Q6CiAgICAgICAgICAgIGFjY2VwdHMuYXBwZW5kKHsic2NoZW1lIjogImV4YWN0IiwgIm5ldHdvcmsiOiBORVRXT1JLLCAiYXNzZXQiOiBSTFVTRF9IRVgsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAiYW1vdW50IjogZVsicmx1c2QiXSwgInBheVRvIjogUEFZX1RPLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgImV4dHJhIjogeyJpc3N1ZXIiOiBSTFVTRF9JU1NVRVIsICJuYW1lIjogIlJMVVNEIn19KQogICAgICAgIHJlc291cmNlcy5hcHBlbmQoewogICAgICAgICAgICAidXJsIjogUFVCTElDX0JBU0VfVVJMICsgZVsicGF0aCJdLAogICAgICAgICAgICAibmFtZSI6IGVbIm5hbWUiXSwKICAgICAgICAgICAgImRlc2NyaXB0aW9uIjogZVsiZGVzY3JpcHRpb24iXSwKICAgICAgICAgICAgIm1pbWVUeXBlIjogImFwcGxpY2F0aW9uL2pzb24iLAogICAgICAgICAgICAiYWNjZXB0cyI6IGFjY2VwdHMsCiAgICAgICAgfSkKICAgIHJldHVybiB7CiAgICAgICAgIm5hbWUiOiAiTWFudGVjbGF3IEFnZW50IFNlcnZpY2VzIChYUlBMKSIsCiAgICAgICAgImRlc2NyaXB0aW9uIjogIlBheS1wZXItY2FsbCBkYXRhIEFQSXMgc2V0dGxlZCBpbiBYUlAgb24gdGhlIFhSUCBMZWRnZXIgdmlhIHg0MDI6IFhSUEwgbmV0d29yayBkYXRhLCBFVk0gdG9rZW4gYW5kIERFWCBtYXJrZXQgZGF0YSAoRGV4U2NyZWVuZXIpLiBSTFVTRCBhY2NlcHRlZCBvbiBldmVyeSByb3V0ZSBvbmNlIGVuYWJsZWQuIiwKICAgICAgICAidmVyc2lvbiI6ICIxLjAuMCIsCiAgICAgICAgIndhbGxldCI6IFBBWV9UTywKICAgICAgICAibmV0d29yayI6IE5FVFdPUkssCiAgICAgICAgIng0MDJWZXJzaW9uIjogMiwKICAgICAgICAicmVzb3VyY2VzIjogcmVzb3VyY2VzLAogICAgfQoKCkBhcHAuZ2V0KCIvLndlbGwta25vd24veDQwMiIpCmFzeW5jIGRlZiB3ZWxsX2tub3duX3g0MDIoKToKICAgIHJldHVybiBfY2F0YWxvZygpCgoKQGFwcC5nZXQoIi8ud2VsbC1rbm93bi94NDAyLmpzb24iKQphc3luYyBkZWYgd2VsbF9rbm93bl94NDAyX2pzb24oKToKICAgIHJldHVybiBfY2F0YWxvZygpCgoKQGFwcC5nZXQoIi9oZWFsdGgiKQphc3luYyBkZWYgaGVhbHRoKCk6CiAgICByZXR1cm4geyJzdGF0dXMiOiAib2siLCAic2VydmljZSI6ICJtYW50ZWNsYXcteDQwMi14cnBsIiwgIm5ldHdvcmsiOiBORVRXT1JLLAogICAgICAgICAgICAicGF5X3RvIjogUEFZX1RPLCAiZW5kcG9pbnRzIjogbGVuKFJFR0lTVFJZKX0KCgpAYXBwLmdldCgiLyIpCmFzeW5jIGRlZiByb290KCk6CiAgICByZXR1cm4geyJzZXJ2aWNlIjogIm1hbnRlY2xhdy14NDAyLXhycGwiLCAibmV0d29yayI6IE5FVFdPUkssICJwYXlfdG8iOiBQQVlfVE8sCiAgICAgICAgICAgICJlbmRwb2ludHMiOiBsZW4oUkVHSVNUUlkpLCAiY2F0YWxvZyI6ICIvLndlbGwta25vd24veDQwMiIsICJoZWFsdGgiOiAiL2hlYWx0aCJ9CgoKaWYgX19uYW1lX18gPT0gIl9fbWFpbl9fIjoKICAgIGltcG9ydCB1dmljb3JuCiAgICB1dmljb3JuLnJ1bihhcHAsIGhvc3Q9IjAuMC4wLjAiLCBwb3J0PWludChvcy5lbnZpcm9uLmdldCgiUE9SVCIsICI4MDgwIikpKQo=
+"""
+Manteclaw x402 service — XRPL settlement variant (app entrypoint).
+
+Shared config, helpers and the endpoint registry live in xrpl_lib.py;
+the generated XRPL catalog lives in catalog_a.py / catalog_b.py /
+catalog_c.py (imported below so their @endpoint registrations run).
+See README.md and MAINNET.md.
+"""
+import os
+
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+
+from xrpl_lib import (REGISTRY, endpoint, http_client, _get_json, _xrpl_rpc,
+                      NETWORK, IS_MAINNET, FACILITATOR_URL, RPC_URL, INCLUDE_RLUSD,
+                      PUBLIC_BASE_URL, RLUSD_HEX, RLUSD_ISSUER, PAY_TO)
+from x402_xrpl.server import require_payment, RequireX402PaymentOption
+
+app = FastAPI(title="Manteclaw x402 — XRPL", version="1.0.0")
+
+
+# ===== service + XRPL-native endpoints =====
+
+@endpoint('/status', 'Service Status', 'Status of this XRPL x402 service: network, payTo, endpoint count.', '2000', '0.005')
+async def service_status():
+    return {"status": "online", "service": "manteclaw-x402-xrpl", "network": NETWORK,
+            "pay_to": PAY_TO, "endpoints": len(REGISTRY),
+            "assets": ["XRP"] + (["RLUSD"] if INCLUDE_RLUSD else []),
+            "facilitator": FACILITATOR_URL}
+
+@endpoint('/tools', 'Endpoint List', 'Full list of paid endpoints on this service with XRP prices.', '2000', '0.005')
+async def tools_list():
+    return {"tools": [{"name": e["name"], "endpoint": e["path"],
+                       "price_drops": e["drops"], "price_xrp": int(e["drops"]) / 1_000_000}
+                      for e in REGISTRY],
+            "network": NETWORK, "pay_to": PAY_TO}
+
+@endpoint('/xrpl/ledger', 'XRPL Latest Ledger', 'Latest validated ledger header from the XRP Ledger (index, hash, close time, txn count).', '3000', '0.005')
+async def xrpl_ledger():
+    res = await _xrpl_rpc("ledger", {"ledger_index": "validated"})
+    led = res.get("ledger", {}) if isinstance(res, dict) else {}
+    return {"ledger_index": led.get("ledger_index"), "ledger_hash": led.get("ledger_hash"),
+            "close_time_iso": led.get("close_time_iso"), "txn_count": led.get("txn_count"),
+            "total_coins": led.get("total_coins")}
+
+@endpoint('/xrpl/server-info', 'XRPL Server Info', 'XRPL network server info: validated ledger, load, IO latency.', '3000', '0.005')
+async def xrpl_server_info():
+    res = await _xrpl_rpc("server_info", {})
+    info = res.get("info", {}) if isinstance(res, dict) else {}
+    vl = info.get("validated_ledger", {})
+    return {"build_version": info.get("build_version"), "io_latency_ms": info.get("io_latency_ms"),
+            "validated_ledger": {"age": vl.get("age"), "base_fee_xrp": vl.get("base_fee_xrp"),
+                                 "hash": vl.get("hash"), "reserve_base_xrp": vl.get("reserve_base_xrp"),
+                                 "seq": vl.get("seq")}}
+
+@endpoint('/xrpl/fees', 'XRPL Fee Levels', 'Current XRPL fee levels (minimum / median / open-ledger) from the fee command.', '3000', '0.005')
+async def xrpl_fees():
+    res = await _xrpl_rpc("fee", {})
+    if not isinstance(res, dict):
+        return {"error": "bad upstream response"}
+    return {"current_ledger_size": res.get("current_ledger_size"),
+            "drops": res.get("drops"), "levels": res.get("levels"),
+            "ledger_current_index": res.get("ledger_current_index")}
+
+@endpoint('/xrpl/account', 'XRPL Account Info', 'Account info for an XRPL classic address: XRP balance, sequence, owner count. Query: address.', '3000', '0.005')
+async def xrpl_account(address: str):
+    res = await _xrpl_rpc("account_info", {"account": address, "ledger_index": "validated"})
+    if not isinstance(res, dict):
+        return {"error": "bad upstream response"}
+    if res.get("error"):
+        return {"error": res.get("error"), "address": address}
+    ad = res.get("account_data", {})
+    bal_drops = ad.get("Balance")
+    return {"address": address,
+            "balance_drops": bal_drops,
+            "balance_xrp": (int(bal_drops) / 1_000_000) if bal_drops is not None else None,
+            "sequence": ad.get("Sequence"), "owner_count": ad.get("OwnerCount"),
+            "flags": ad.get("Flags")}
+
+@endpoint('/xrpl/price', 'XRP Price', 'Live XRP/USD price, 24h change and market cap (CoinGecko).', '3000', '0.005')
+async def xrpl_price():
+    data = await _get_json("https://api.coingecko.com/api/v3/simple/price",
+                           params={"ids": "ripple", "vs_currencies": "usd",
+                                   "include_24hr_change": "true", "include_market_cap": "true"})
+    r = data.get("ripple", {}) if isinstance(data, dict) else {}
+    return {"asset": "XRP", "usd": r.get("usd"), "usd_24h_change": r.get("usd_24h_change"),
+            "usd_market_cap": r.get("usd_market_cap")}
+
+@endpoint('/xrpl/rlusd', 'RLUSD Info', 'RLUSD on XRPL: official issuer, currency code, and how payments in RLUSD work on this service.', '3000', '0.005')
+async def xrpl_rlusd():
+    return {"asset": "RLUSD", "issuer": RLUSD_ISSUER, "currency_hex": RLUSD_HEX,
+            "network": "xrpl:0",
+            "accepted_on_this_service": INCLUDE_RLUSD,
+            "note": "RLUSD is an issued token: the receiving account needs a trust line to the issuer (0.2 XRP owner reserve). This service enables RLUSD accepts only after that trust line is set."}
+
+# ===== DexScreener handlers ported from server-v5.py =====
+
+@endpoint("/tokens/price", "Token Live Price", "Live USD price of an EVM token from DEX pairs (DexScreener). Query: address.", "5000", "0.01")
+async def token_live_price(address: str):
+    pairs = await _dex_pairs_for_token(_checksum(address))
+    if isinstance(pairs, dict):
+        return pairs
+    best = _best_pair(pairs)
+    return {
+        "token": _checksum(address),
+        "price_usd": best.get("priceUsd"),
+        "price_native": best.get("priceNative"),
+        "pair": best.get("pairAddress"),
+        "dex": best.get("dexId"),
+        "chain": best.get("chainId"),
+        "url": best.get("url"),
+        "price_change": best.get("priceChange"),
+        "network": "base",
+    }
+
+@endpoint("/tokens/pairs", "Token Pairs", "All DEX pairs for an EVM token, trimmed to the fields that matter. Query: address.", "5000", "0.01")
+async def token_pairs(address: str):
+    pairs = await _dex_pairs_for_token(_checksum(address))
+    if isinstance(pairs, dict):
+        return pairs
+    return {
+        "token": _checksum(address),
+        "pair_count": len(pairs),
+        "pairs": [_trim_pair(p) for p in pairs[:20]],
+        "network": "base",
+    }
+
+@endpoint("/tokens/market", "Token Market Data", "Market cap, FDV, volume and liquidity for an EVM token from its best DEX pair. Query: address.", "5000", "0.01")
+async def token_market(address: str):
+    pairs = await _dex_pairs_for_token(_checksum(address))
+    if isinstance(pairs, dict):
+        return pairs
+    best = _best_pair(pairs)
+    return {
+        "token": _checksum(address),
+        "symbol": (best.get("baseToken") or {}).get("symbol"),
+        "price_usd": best.get("priceUsd"),
+        "market_cap": best.get("marketCap"),
+        "fdv": best.get("fdv"),
+        "liquidity_usd": (best.get("liquidity") or {}).get("usd"),
+        "volume_24h": (best.get("volume") or {}).get("h24"),
+        "volume_6h": (best.get("volume") or {}).get("h6"),
+        "volume_1h": (best.get("volume") or {}).get("h1"),
+        "pair": best.get("pairAddress"),
+        "dex": best.get("dexId"),
+        "network": "base",
+    }
+
+@endpoint("/tokens/txns", "Token Transaction Counts", "Buy/sell transaction counts (5m/1h/6h/24h) for an EVM token. Query: address.", "5000", "0.01")
+async def token_txns(address: str):
+    pairs = await _dex_pairs_for_token(_checksum(address))
+    if isinstance(pairs, dict):
+        return pairs
+    best = _best_pair(pairs)
+    return {
+        "token": _checksum(address),
+        "pair": best.get("pairAddress"),
+        "dex": best.get("dexId"),
+        "txns": best.get("txns"),
+        "volume": best.get("volume"),
+        "network": "base",
+    }
+
+@endpoint("/tokens/liquidity", "Token Liquidity", "Liquidity depth for an EVM token across its DEX pairs. Query: address.", "5000", "0.01")
+async def token_liquidity(address: str):
+    pairs = await _dex_pairs_for_token(_checksum(address))
+    if isinstance(pairs, dict):
+        return pairs
+    return {
+        "token": _checksum(address),
+        "pairs": [
+            {
+                "pair": p.get("pairAddress"),
+                "dex": p.get("dexId"),
+                "liquidity_usd": (p.get("liquidity") or {}).get("usd"),
+                "liquidity_base": (p.get("liquidity") or {}).get("base"),
+                "liquidity_quote": (p.get("liquidity") or {}).get("quote"),
+            }
+            for p in pairs[:20]
+        ],
+        "network": "base",
+    }
+
+@endpoint("/tokens/price-change", "Token Price Change", "Price change percentages (5m/1h/6h/24h) for an EVM token. Query: address.", "5000", "0.01")
+async def token_price_change(address: str):
+    pairs = await _dex_pairs_for_token(_checksum(address))
+    if isinstance(pairs, dict):
+        return pairs
+    best = _best_pair(pairs)
+    return {
+        "token": _checksum(address),
+        "price_usd": best.get("priceUsd"),
+        "price_change": best.get("priceChange"),
+        "pair": best.get("pairAddress"),
+        "dex": best.get("dexId"),
+        "network": "base",
+    }
+
+@endpoint("/tokens/search", "Token Search", "Search DexScreener for tokens and pairs by name, symbol or address. Query: query.", "5000", "0.01")
+async def token_search(query: str):
+    data = await _get_json(f"{DEXSCREENER}/latest/dex/search", params={"q": query})
+    if isinstance(data, dict) and "error" in data:
+        return data
+    pairs = (data or {}).get("pairs") or []
+    return {"query": query, "pair_count": len(pairs), "pairs": [_trim_pair(p) for p in pairs[:20]]}
+
+@endpoint("/tokens/trending", "Trending Tokens", "Currently trending tokens from DexScreener boosts and profiles.", "4000", "0.01")
+async def token_trending():
+    data = await _get_json(f"{DEXSCREENER}/token-boosts/top/v1")
+    if isinstance(data, dict) and "error" in data:
+        return data
+    items = data if isinstance(data, list) else []
+    return {"count": len(items), "tokens": items[:20]}
+
+@endpoint("/tokens/new", "New Token Profiles", "Latest token profiles listed on DexScreener.", "4000", "0.01")
+async def token_new():
+    data = await _get_json(f"{DEXSCREENER}/token-profiles/latest/v1")
+    if isinstance(data, dict) and "error" in data:
+        return data
+    items = data if isinstance(data, list) else []
+    return {"count": len(items), "tokens": items[:20]}
+
+@endpoint("/tokens/boosts", "Token Boosts", "Latest boosted tokens on DexScreener.", "4000", "0.01")
+async def token_boosts():
+    data = await _get_json(f"{DEXSCREENER}/token-boosts/latest/v1")
+    if isinstance(data, dict) and "error" in data:
+        return data
+    items = data if isinstance(data, list) else []
+    return {"count": len(items), "tokens": items[:20]}
+
+@endpoint("/dex/pair", "DEX Pair Detail", "Full detail for one DEX pair. Query: chain, pair.", "5000", "0.01")
+async def dex_pair(chain: str, pair: str):
+    data = await _get_json(f"{DEXSCREENER}/latest/dex/pairs/{chain}/{_checksum(pair)}")
+    if isinstance(data, dict) and "error" in data:
+        return data
+    pairs = (data or {}).get("pairs") or []
+    if not pairs:
+        return {"error": "pair not found", "chain": chain, "pair": pair}
+    return {"chain": chain, "pair": _trim_pair(pairs[0]), "network": "base"}
+
+@endpoint("/dex/search", "DEX Search", "Search DexScreener pairs by query string. Query: query.", "5000", "0.01")
+async def dex_search(query: str):
+    data = await _get_json(f"{DEXSCREENER}/latest/dex/search", params={"q": query})
+    if isinstance(data, dict) and "error" in data:
+        return data
+    pairs = (data or {}).get("pairs") or []
+    return {"query": query, "pair_count": len(pairs), "pairs": [_trim_pair(p) for p in pairs[:20]]}
+
+@endpoint("/dex/profiles/latest", "Latest DEX Profiles", "Latest token profiles across DEXes.", "4000", "0.01")
+async def dex_latest_profiles():
+    data = await _get_json(f"{DEXSCREENER}/token-profiles/latest/v1")
+    if isinstance(data, dict) and "error" in data:
+        return data
+    items = data if isinstance(data, list) else []
+    return {"count": len(items), "tokens": items[:20]}
+
+@endpoint("/dex/boosts/latest", "Latest DEX Boosts", "Latest token boosts across DEXes.", "4000", "0.01")
+async def dex_latest_boosts():
+    data = await _get_json(f"{DEXSCREENER}/token-boosts/latest/v1")
+    if isinstance(data, dict) and "error" in data:
+        return data
+    items = data if isinstance(data, list) else []
+    return {"count": len(items), "tokens": items[:20]}
+
+@endpoint("/dex/volume", "DEX Volume Overview", "Aggregate DEX volume overview from DexScreener.", "5000", "0.01")
+async def dex_volume():
+    data = await _get_json(f"{LLAMA}/overview/dexs")
+    if isinstance(data, dict) and "error" in data:
+        return data
+    protocols = (data or {}).get("protocols") or []
+    top = sorted(protocols, key=lambda x: float(x.get("total24h") or 0), reverse=True)[:10]
+    total = sum(float(x.get("total24h") or 0) for x in protocols)
+    return {
+        "total_24h_usd": total,
+        "top_dexs": [
+            {"name": x.get("name"), "volume_24h_usd": x.get("total24h"), "volume_7d_usd": x.get("total7d")}
+            for x in top
+        ],
+    }
+
+# ===== generated catalog (210 total endpoints) =====
+
+import catalog_a  # noqa: E402,F401
+import catalog_b  # noqa: E402,F401
+import catalog_c  # noqa: E402,F401
+
+# ===== routes, payment middleware, discovery, health =====
+
+for _e in REGISTRY:
+    app.get(_e["path"])(_e["handler"])
+
+for _e in REGISTRY:
+    _options = None
+    if INCLUDE_RLUSD:
+        _options = [
+            RequireX402PaymentOption(asset="XRP", amount=_e["drops"]),
+            RequireX402PaymentOption(asset=RLUSD_HEX, amount=_e["rlusd"], issuer=RLUSD_ISSUER),
+        ]
+    app.middleware("http")(
+        require_payment(
+            path=_e["path"],
+            price=_e["drops"],
+            pay_to_address=PAY_TO,
+            network=NETWORK,
+            asset="XRP",
+            facilitator_url=FACILITATOR_URL,
+            payment_options=_options,
+            resource=f"manteclaw-x402-xrpl:{_e['path']}",
+            description=_e["description"],
+        )
+    )
+
+
+def _catalog():
+    resources = []
+    for e in REGISTRY:
+        accepts = [{"scheme": "exact", "network": NETWORK, "asset": "XRP",
+                    "amount": e["drops"], "payTo": PAY_TO}]
+        if INCLUDE_RLUSD:
+            accepts.append({"scheme": "exact", "network": NETWORK, "asset": RLUSD_HEX,
+                            "amount": e["rlusd"], "payTo": PAY_TO,
+                            "extra": {"issuer": RLUSD_ISSUER, "name": "RLUSD"}})
+        resources.append({
+            "url": PUBLIC_BASE_URL + e["path"],
+            "name": e["name"],
+            "description": e["description"],
+            "mimeType": "application/json",
+            "accepts": accepts,
+        })
+    return {
+        "name": "Manteclaw Agent Services (XRPL)",
+        "description": "Pay-per-call data APIs settled in XRP on the XRP Ledger via x402: XRPL network data, EVM token and DEX market data (DexScreener). RLUSD accepted on every route once enabled.",
+        "version": "1.0.0",
+        "wallet": PAY_TO,
+        "network": NETWORK,
+        "x402Version": 2,
+        "resources": resources,
+    }
+
+
+@app.get("/.well-known/x402")
+async def well_known_x402():
+    return _catalog()
+
+
+@app.get("/.well-known/x402.json")
+async def well_known_x402_json():
+    return _catalog()
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "service": "manteclaw-x402-xrpl", "network": NETWORK,
+            "pay_to": PAY_TO, "endpoints": len(REGISTRY)}
+
+
+@app.get("/")
+async def root():
+    return {"service": "manteclaw-x402-xrpl", "network": NETWORK, "pay_to": PAY_TO,
+            "endpoints": len(REGISTRY), "catalog": "/.well-known/x402", "health": "/health"}
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8080")))
