@@ -5865,10 +5865,11 @@ FD_RLUSD_HEX = "524C555344000000000000000000000000000000"
 FD_RLUSD_ISSUER = "rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De"
 
 # --- Rollout subset (config list; env FRONTDOOR_SUBSET overrides) ---
-# Deploy #1 (v5.3 first push): two cheap, reliable $0.01 routes.
-# Deploy #2 widens this to None (= every route) once settlement is
-# proven live on an added rail.
-_FRONTDOOR_DEFAULT_SUBSET = {"/tokens/trending", "/defi/gas-tracker"}
+# Deploy #1 (v5.3 first push): two cheap, reliable $0.01 routes
+# ({"/tokens/trending", "/defi/gas-tracker"}). Deploy #2 widened
+# this to None (= every route) after the XRPL leg settled live
+# end-to-end against the subset (tx DA5FC48C…, tesSUCCESS).
+_FRONTDOOR_DEFAULT_SUBSET = None  # deploy #2: all routes
 if "FRONTDOOR_SUBSET" in os.environ:
     _fd_subset_raw = os.environ["FRONTDOOR_SUBSET"].strip()
     FRONTDOOR_SUBSET = (
