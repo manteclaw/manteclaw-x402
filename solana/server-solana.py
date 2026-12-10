@@ -6555,7 +6555,7 @@ if SIWX_SECRET_EPHEMERAL:
     print("[siwx] SIWX_SESSION_SECRET not set; generated an ephemeral "
           "secret at startup (sessions die on restart)", file=sys.stderr)
 
-_SIWX_NONCES = {}        # nonce -> {"address", "expires_at"}
+_SIWX_USED_NONCES = {}   # sha256(nonce) -> expiry (replay guard)
 _SIWX_NONCE_LOCK = threading.Lock()
 _BROWSE_SESSION_CALLS = {}   # token fingerprint -> free calls used
 _BROWSE_RATE = {}            # wallet -> [timestamps in last 60s]
@@ -6629,11 +6629,49 @@ BROWSE_TIER_PATHS = sorted(
     e["path"] for e in REGISTRY if is_browse_tier(e))
 
 
-def _siwx_prune_nonces_locked(now=None):
+def _siwx_prune_used_locked(now=None):
     now = time.time() if now is None else now
-    for n in [n for n, v in _SIWX_NONCES.items()
-              if v["expires_at"] <= now]:
-        _SIWX_NONCES.pop(n, None)
+    for k in [k for k, exp in _SIWX_USED_NONCES.items() if exp <= now]:
+        _SIWX_USED_NONCES.pop(k, None)
+
+
+def _siwx_issue_nonce(address):
+    """Stateless, self-validating nonce: b64url(JSON {a, exp, r}) +
+    '.' + b64url(HMAC). The Fly app runs 2 machines with no shared
+    store, so the nonce must verify on any machine (given the shared
+    SIWX_SESSION_SECRET); the used-nonce set above is a per-machine
+    replay guard on top — a nonce replayed to a *different* machine
+    inside its 10-minute TTL is the accepted v1 residual risk."""
+    exp = int(time.time()) + SIWX_NONCE_TTL_SECONDS
+    payload = _b64url_encode(json.dumps(
+        {"a": address, "exp": exp, "r": secrets.token_hex(8)},
+        separators=(",", ":"), sort_keys=True).encode("utf-8"))
+    sig = _b64url_encode(
+        hmac.new(_SIWX_SECRET, ("nonce:" + payload).encode("ascii"),
+                 hashlib.sha256).digest())
+    return f"{payload}.{sig}", exp
+
+
+def _siwx_check_nonce(nonce, address):
+    """Validate a nonce token for `address`: HMAC, expiry, binding.
+    Returns its expiry, or None when invalid."""
+    try:
+        if not nonce or nonce.count(".") != 1:
+            return None
+        payload_b64, sig_b64 = nonce.split(".")
+        expected = _b64url_encode(
+            hmac.new(_SIWX_SECRET,
+                     ("nonce:" + payload_b64).encode("ascii"),
+                     hashlib.sha256).digest())
+        if not hmac.compare_digest(expected, sig_b64):
+            return None
+        data = json.loads(_b64url_decode(payload_b64))
+        if data.get("a") != address:
+            return None
+        exp = int(data.get("exp", 0))
+        return exp if exp > int(time.time()) else None
+    except Exception:
+        return None
 
 
 def _siwx_build_message(address, nonce, issued_at_iso):
@@ -7627,22 +7665,16 @@ async def x402_nonce(address: str = ""):
             {"error": "query parameter 'address' must be a valid "
                       "Solana public key"},
             status_code=400)
-    nonce = secrets.token_hex(16)
     now = time.time()
     issued_iso = datetime.fromtimestamp(
         now, tz=timezone.utc).isoformat().replace("+00:00", "Z")
-    with _SIWX_NONCE_LOCK:
-        _siwx_prune_nonces_locked(now)
-        _SIWX_NONCES[nonce] = {
-            "address": address,
-            "expires_at": now + SIWX_NONCE_TTL_SECONDS,
-        }
+    nonce, exp = _siwx_issue_nonce(address)
     return {
         "nonce": nonce,
         "address": address,
         "domain": SIWX_DOMAIN,
         "message": _siwx_build_message(address, nonce, issued_iso),
-        "expiresAt": int(now + SIWX_NONCE_TTL_SECONDS),
+        "expiresAt": exp,
     }
 
 
@@ -7682,21 +7714,20 @@ async def x402_connect(request: Request):
     if not nonce:
         return JSONResponse({"error": "message carries no nonce"},
                             status_code=400)
-    now = time.time()
+    exp = _siwx_check_nonce(nonce, address)
+    if exp is None:
+        return JSONResponse(
+            {"error": "unknown, expired, or wrong-address nonce"},
+            status_code=400)
+    _nonce_hash = hashlib.sha256(nonce.encode("utf-8")).hexdigest()
     with _SIWX_NONCE_LOCK:
-        _siwx_prune_nonces_locked(now)
-        record = _SIWX_NONCES.get(nonce)
-        if record is None:
+        _siwx_prune_used_locked()
+        if _nonce_hash in _SIWX_USED_NONCES:
             return JSONResponse(
-                {"error": "unknown, expired, or already-used nonce"},
-                status_code=400)
-        if record["address"] != address:
-            return JSONResponse(
-                {"error": "nonce was issued for a different address"},
-                status_code=400)
+                {"error": "nonce already used"}, status_code=400)
         # Single-use: consume the nonce before verifying, so a failed
-        # attempt cannot be replayed either.
-        _SIWX_NONCES.pop(nonce, None)
+        # attempt cannot be replayed to this machine either.
+        _SIWX_USED_NONCES[_nonce_hash] = exp
     if not _verify_solana_signature(address, message, signature):
         return JSONResponse({"error": "signature verification failed"},
                             status_code=401)
