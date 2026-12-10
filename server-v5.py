@@ -5814,6 +5814,10 @@ async def root():
         "discovery": "/.well-known/x402.json",
         "tools": "/mcp/tools",
         "docs": "https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json",
+        "sister_catalogs": [
+            "https://manteclaw-x402-solana.fly.dev/catalog",
+            "https://manteclaw-x402-xrpl.fly.dev/catalog",
+        ],
     }
 
 
