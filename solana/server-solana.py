@@ -74,6 +74,7 @@ import asyncio
 import hashlib
 import math
 import sys
+import threading
 import time
 import base64
 import inspect
@@ -89,7 +90,7 @@ import httpx
 # x402 v2.9.0 imports
 from x402 import x402ResourceServer
 from x402.http import HTTPFacilitatorClient, FacilitatorConfig
-from x402.schemas import SupportedResponse
+from x402.schemas import AssetAmount, SupportedResponse, VerifyResponse
 from x402.http.middleware.fastapi import payment_middleware
 from x402.mechanisms.svm.exact import ExactSvmServerScheme
 from x402.extensions.bazaar import OutputConfig, declare_discovery_extension
@@ -243,6 +244,123 @@ if ROUNDHOUSE_FACILITATOR_ENABLED:
         _roundhouse_client = None
 
 
+# ===== First-100-calls intro discount (added Dec 10, 2026) =====
+# Mirrors Nansen's x402 promotion: a payer wallet's first 100 SETTLED
+# paid calls are 50% off. The discount applies ONLY to the route's
+# primary USDC accept: every route gains ONE additional accepts entry
+# (see _route_config) carrying the discounted USDC amount and marked
+# extra.introOffer="first100_50pct". Full-price accepts are unchanged.
+# Discounted amount = ceil(full_atomic / 2), floored at $0.01 (10000
+# atomic; USDC has 6 decimals) — so $0.01 routes show a discounted
+# accept equal to full price, distinguished only by the marker.
+# Enforcement lives in DualFacilitatorClient.verify/settle below:
+# a discounted payment whose payer has already settled 100 discounted
+# calls fails verify; a confirmed discounted settle increments the
+# payer's count by 1. Counts persist in discount_store.json next to
+# this file, following the app's tx_store.json pattern (a plain JSON
+# file in the app directory; the Fly app has NO volume, so counts live
+# on the machine filesystem and reset on redeploy/machine replacement —
+# the same durability class as tx_store.json).
+INTRO_OFFER_MARKER = "first100_50pct"
+INTRO_OFFER_CALLS = 100
+INTRO_OFFER_MIN_ATOMIC = 10000  # $0.01 floor (USDC, 6 decimals)
+# Our own Solana agent wallet is INELIGIBLE for the discount.
+SELF_PAYERS_SOL = {"3NGJCYzYHDfGvyhozLd2GUTHNAdUxq8FA2CZXiHJWj9j"}
+
+_DISCOUNT_STORE_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "discount_store.json")
+_DISCOUNT_LOCK = threading.Lock()
+_DISCOUNT_COUNTS = {}
+
+
+def _discount_store_load():
+    global _DISCOUNT_COUNTS
+    try:
+        with open(_DISCOUNT_STORE_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        counts = data.get("counts") if isinstance(data, dict) else None
+        _DISCOUNT_COUNTS = {
+            str(k): int(v) for k, v in (counts or {}).items()
+        }
+    except FileNotFoundError:
+        _DISCOUNT_COUNTS = {}
+    except Exception as exc:
+        print(f"[intro-offer] discount store load failed: {exc}",
+              file=sys.stderr)
+        _DISCOUNT_COUNTS = {}
+
+
+def _discount_store_save_locked():
+    tmp = _DISCOUNT_STORE_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"counts": _DISCOUNT_COUNTS}, f, indent=1, sort_keys=True)
+    os.replace(tmp, _DISCOUNT_STORE_PATH)
+
+
+def _discount_count(payer):
+    with _DISCOUNT_LOCK:
+        return _DISCOUNT_COUNTS.get(payer, 0)
+
+
+def _discount_increment(payer):
+    with _DISCOUNT_LOCK:
+        _DISCOUNT_COUNTS[payer] = _DISCOUNT_COUNTS.get(payer, 0) + 1
+        try:
+            _discount_store_save_locked()
+        except Exception as exc:
+            print(f"[intro-offer] discount store save failed: {exc}",
+                  file=sys.stderr)
+        return _DISCOUNT_COUNTS[payer]
+
+
+_discount_store_load()
+
+
+def _discounted_usdc_atomic(full_atomic):
+    """ceil(full/2) floored at $0.01, for an atomic USDC amount (int/str)."""
+    full = int(full_atomic)
+    return max((full + 1) // 2, INTRO_OFFER_MIN_ATOMIC)
+
+
+def _usdc_atomic_for_price(usd_price):
+    """Atomic USDC amount for a price string like '$0.01'."""
+    return int(round(float(str(usd_price).lstrip("$")) * 1_000_000))
+
+
+def _is_discounted_requirements(requirements):
+    """True when the payment requirements are the intro-discount accept:
+    primary USDC asset + the introOffer marker in extra (only the
+    discounted accepts carry the marker; see _route_config)."""
+    if getattr(requirements, "asset", None) != SOLANA_USDC:
+        return False
+    extra = getattr(requirements, "extra", None)
+    return isinstance(extra, dict) and extra.get("introOffer") == INTRO_OFFER_MARKER
+
+
+def _extract_payer(payload):
+    """Token payer (owner of the source token account) from an SVM
+    payment payload — the same derivation the facilitator's SVM scheme
+    uses (get_token_payer_from_transaction on the decoded transaction).
+    Returns '' when the payload cannot be decoded."""
+    try:
+        from x402.mechanisms.svm.types import ExactSvmPayload
+        from x402.mechanisms.svm.utils import (
+            decode_transaction_from_payload,
+            get_token_payer_from_transaction,
+        )
+        raw = getattr(payload, "payload", None)
+        if isinstance(raw, dict):
+            svm_payload = ExactSvmPayload.from_dict(raw)
+        elif raw is not None and hasattr(raw, "transaction"):
+            svm_payload = raw
+        else:
+            return ""
+        tx = decode_transaction_from_payload(svm_payload)
+        return get_token_payer_from_transaction(tx) or ""
+    except Exception:
+        return ""
+
+
 class DualFacilitatorClient:
     """PayAI primary + Roundhouse failover for Solana payments.
 
@@ -322,13 +440,56 @@ class DualFacilitatorClient:
             ]
         return order
 
+    @staticmethod
+    def _intro_rejection(payer):
+        """VerifyResponse (the wrapper's normal invalid-result shape)
+        for an ineligible/exhausted intro-discount payment, or None
+        when the payer may still use the discount."""
+        if payer in SELF_PAYERS_SOL:
+            return VerifyResponse(
+                is_valid=False,
+                invalid_reason="intro_offer_self_payer_ineligible",
+                invalid_message=(
+                    "This payer wallet is ineligible for the "
+                    "first-100-calls intro discount."),
+                payer=payer,
+            )
+        if payer and _discount_count(payer) >= INTRO_OFFER_CALLS:
+            return VerifyResponse(
+                is_valid=False,
+                invalid_reason="intro_offer_exhausted",
+                invalid_message=(
+                    "This payer wallet has already settled "
+                    f"{INTRO_OFFER_CALLS} discounted calls; the "
+                    "full-price accept remains available."),
+                payer=payer,
+            )
+        return None
+
     async def verify(self, payload, requirements):
+        # Intro-discount gate (Dec 10, 2026): only payments matching
+        # the discounted USDC accept are gated; all other payments
+        # take exactly the pre-discount path below.
+        discounted = _is_discounted_requirements(requirements)
+        payer = _extract_payer(payload) if discounted else ""
+        if discounted and payer:
+            rejection = self._intro_rejection(payer)
+            if rejection is not None:
+                return rejection
         order = self._order(payload, requirements)
         first_error = None
         for pos, i in enumerate(order):
             name, client = self._clients[i]
             try:
-                return await client.verify(payload, requirements)
+                result = await client.verify(payload, requirements)
+                if discounted and getattr(result, "is_valid", False):
+                    # Payer fallback: the facilitator's own payer field
+                    # covers payloads our local derivation missed.
+                    eff_payer = payer or getattr(result, "payer", "") or ""
+                    rejection = self._intro_rejection(eff_payer)
+                    if rejection is not None:
+                        return rejection
+                return result
             except Exception as exc:
                 if first_error is None:
                     first_error = exc
@@ -351,7 +512,22 @@ class DualFacilitatorClient:
         for pos, i in enumerate(order):
             name, client = self._clients[i]
             try:
-                return await client.settle(payload, requirements)
+                result = await client.settle(payload, requirements)
+                # Intro-discount accounting: a CONFIRMED settle of a
+                # discounted payment increments the payer's count by 1
+                # (exactly once — only the final result is inspected).
+                if (_is_discounted_requirements(requirements)
+                        and getattr(result, "success", False)):
+                    payer = (_extract_payer(payload)
+                             or getattr(result, "payer", "") or "")
+                    if payer:
+                        n = _discount_increment(payer)
+                        print(
+                            f"[intro-offer] discounted settle by {payer}: "
+                            f"{n}/{INTRO_OFFER_CALLS} used",
+                            file=sys.stderr,
+                        )
+                return result
             except Exception as exc:
                 if first_error is None:
                     first_error = exc
@@ -6363,7 +6539,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from x402.http import PaymentOption
 from x402.http.types import RouteConfig
 
-app = FastAPI(title="Manteclaw x402 — Solana Data APIs", version="2.0.0")
+app = FastAPI(title="Manteclaw x402 — Solana Data APIs", version="2.1.0")
 
 for _entry in REGISTRY:
     app.get(_entry["path"], name=_entry["id"])(_entry["handler"])
@@ -6375,6 +6551,108 @@ for _entry in REGISTRY:
 _EURC_LIVE = EURC_ENABLED and _EURC_FX["usd_per_eurc"] is not None
 
 
+# ===== Bazaar discovery declarations (added Dec 10, 2026) =====
+# Every route config carries a bazaar discovery extension with the
+# route's REAL output schema + a trimmed real example response,
+# generated by gen_output_schemas.py (which calls every handler
+# directly and generalizes its actual response) into
+# output_schemas.json, loaded here at startup. Routes the generator
+# could not observe (listed in output_schema_fallbacks.json) carry an
+# honest generic object schema, never a fabricated field-level one.
+try:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "output_schemas.json"),
+              encoding="utf-8") as _f:
+        _OUTPUT_SCHEMAS = json.load(_f)
+except Exception as _exc:
+    print(f"[bazaar] output_schemas.json not loaded: {_exc}",
+          file=sys.stderr)
+    _OUTPUT_SCHEMAS = {}
+
+_BAZAAR_JSON_TYPES = {str: "string", int: "integer", float: "number",
+                      bool: "boolean"}
+
+# Example values for path parameters, by parameter name (mirrors the
+# sample conventions in test-solana.py). Address-shaped parameters use
+# real Solana addresses (the USDC mint / the payee wallet) so a catalog
+# probe of the example URL reaches a sensible route.
+_BAZAAR_EXAMPLES = {
+    "mint": SOLANA_USDC, "token": SOLANA_USDC,
+    "token_a": SOLANA_USDC, "token_b": WSOL,
+    "address": WALLET_ADDRESS, "wallet": WALLET_ADDRESS,
+    "owner": WALLET_ADDRESS, "identity": WALLET_ADDRESS,
+    "pair": WALLET_ADDRESS, "pool": WALLET_ADDRESS,
+    "pair_address": WALLET_ADDRESS, "pool_address": WALLET_ADDRESS,
+    "signature": "1" * 88,
+    "slot": "375000000", "start_slot": "374999000", "start": "374999000",
+    "epoch": "800", "limit": "10", "days": "30", "size": "100",
+    "timestamp": "1765000000", "query": "SOL", "asset": "USDC",
+    "slug": "jupiter-exchange", "project": "jupiter-exchange",
+    "pool_id": "00000000-0000-0000-0000-000000000000",
+    "dex": "raydium", "dex_id": "raydium", "timeframe": "hour",
+    "amount": "1",
+}
+
+
+def _bazaar_example(entry, name, annotation):
+    if name == "symbol" and "/oracles/pyth/feed/" in entry["path"]:
+        return "SOL/USD"
+    if name == "symbol":
+        return "SOL"
+    if name == "mints":
+        return f"{SOLANA_USDC},{WSOL}"
+    if name in _BAZAAR_EXAMPLES:
+        return _BAZAAR_EXAMPLES[name]
+    if annotation is int:
+        return "1"
+    if annotation is float:
+        return "1.0"
+    return "example"
+
+
+def _bazaar_extension(entry):
+    """Build the {"bazaar": ...} discovery declaration for one entry,
+    following the Base service's house pattern (_bazaar_extension in
+    server-v5.py): path params with an example each, query-input schema
+    from the handler signature, and the real output schema + example
+    from output_schemas.json via the SDK's OutputConfig."""
+    path_params = re.findall(r"\{(\w+)\}", entry["path"])
+    query_props, query_required, query_example = {}, [], {}
+    path_props, path_required = {}, []
+    for pname, param in inspect.signature(entry["handler"]).parameters.items():
+        if pname in path_params:
+            path_props[pname] = {
+                "type": "string",
+                "examples": [str(_bazaar_example(entry, pname,
+                                                 param.annotation))],
+            }
+            path_required.append(pname)
+        else:
+            query_props[pname] = {
+                "type": _BAZAAR_JSON_TYPES.get(param.annotation, "string")
+            }
+            if param.default is inspect.Parameter.empty:
+                query_required.append(pname)
+                query_example[pname] = _bazaar_example(
+                    entry, pname, param.annotation)
+    observed = _OUTPUT_SCHEMAS.get(entry["path"]) or {}
+    if observed.get("output_schema"):
+        output = OutputConfig(example=observed.get("output_example") or {},
+                              schema=observed["output_schema"])
+    else:
+        output = OutputConfig(example={"status": "ok"})
+    return declare_discovery_extension(
+        input=query_example or None,
+        input_schema={"properties": query_props,
+                      "required": query_required},
+        path_params_schema=(
+            {"properties": path_props, "required": path_required}
+            if path_props else None
+        ),
+        output=output,
+    )
+
+
 def _route_config(entry):
     usdc_option = PaymentOption(
         scheme="exact",
@@ -6384,6 +6662,25 @@ def _route_config(entry):
         max_timeout_seconds=300,
     )
     options = [usdc_option]
+    # Intro discount (Dec 10, 2026): an ADDITIONAL discounted USDC
+    # accept on every route — 50% off (ceil(full/2), $0.01 floor),
+    # marked in extra so DualFacilitatorClient can gate/count it.
+    # The full-price option above is unchanged.
+    _full_atomic = _usdc_atomic_for_price(entry["price"])
+    options.append(
+        PaymentOption(
+            scheme="exact",
+            pay_to=WALLET_ADDRESS,
+            price=AssetAmount(
+                amount=str(_discounted_usdc_atomic(_full_atomic)),
+                asset=SOLANA_USDC,
+                extra={"introOffer": INTRO_OFFER_MARKER},
+            ),
+            network=SOLANA_NETWORK,
+            max_timeout_seconds=300,
+            extra={"introOffer": INTRO_OFFER_MARKER},
+        )
+    )
     if _EURC_LIVE:
         options.append(
             PaymentOption(
@@ -6414,6 +6711,7 @@ def _route_config(entry):
         accepts=accepts,
         description=entry["description"],
         mime_type="application/json",
+        extensions=_bazaar_extension(entry),
     )
 
 
@@ -6589,13 +6887,71 @@ def _discovery_endpoints():
     ]
 
 
+def _manifest_accepts(entry):
+    """Accepts for one route in the /.well-known/x402 manifest, in the
+    Cardano manifest shape — generated from what the route actually
+    offers (see _route_config): full-price USDC, the intro-discount
+    USDC accept, then EURC / extra stables when live, priced with the
+    same FX helpers the route builder uses."""
+    full = _usdc_atomic_for_price(entry["price"])
+    accepts = [
+        {"scheme": "exact", "network": SOLANA_NETWORK,
+         "asset": SOLANA_USDC, "amount": str(full),
+         "payTo": WALLET_ADDRESS, "maxTimeoutSeconds": 300, "extra": {}},
+        {"scheme": "exact", "network": SOLANA_NETWORK,
+         "asset": SOLANA_USDC,
+         "amount": str(_discounted_usdc_atomic(full)),
+         "payTo": WALLET_ADDRESS, "maxTimeoutSeconds": 300,
+         "extra": {"introOffer": INTRO_OFFER_MARKER}},
+    ]
+    if _EURC_LIVE:
+        accepts.append(
+            {"scheme": "exact", "network": SOLANA_NETWORK,
+             "asset": SOLANA_EURC,
+             "amount": _eurc_atomic_amount(entry["price"]),
+             "payTo": WALLET_ADDRESS, "maxTimeoutSeconds": 300,
+             "extra": {}})
+    for spec in EXTRA_STABLE_TOKENS:
+        if _stable_live(spec):
+            accepts.append(
+                {"scheme": "exact", "network": SOLANA_NETWORK,
+                 "asset": spec["mint"],
+                 "amount": _stable_atomic_amount(spec, entry["price"]),
+                 "payTo": WALLET_ADDRESS, "maxTimeoutSeconds": 300,
+                 "extra": {}})
+    return accepts
+
+
 def _x402_document():
+    # Shape aligned to the Cardano service's manifest (Dec 10, 2026):
+    # top-level {name, description, version, wallet, network,
+    # x402Version, resources:[{url, name, description, mimeType,
+    # accepts}]}. The legacy fields below it (asset, accepted_assets,
+    # scheme, contact, endpoints) are kept for existing consumers.
+    resources = [
+        {
+            "url": BASE_URL + e["path"],
+            "name": e["id"],
+            "description": e["description"],
+            "mimeType": "application/json",
+            "accepts": _manifest_accepts(e),
+        }
+        for e in REGISTRY
+    ]
     return {
         "name": "Manteclaw Agent Services (Solana)",
         "description": SERVICE_DESCRIPTION,
-        "version": "2.0.0",
+        "version": "2.1.0",
         "wallet": WALLET_ADDRESS,
         "network": SOLANA_NETWORK,
+        "x402Version": 2,
+        "resources": resources,
+        "introOffer": {
+            "description": "50% off your first 100 settled calls",
+            "percentOff": 50,
+            "calls": 100,
+            "scope": "per payer wallet, primary USDC accept",
+        },
         "asset": SOLANA_USDC,
         "accepted_assets": [
             {"symbol": "USDC", "network": SOLANA_NETWORK, "asset": SOLANA_USDC, "decimals": 6},
@@ -6647,7 +7003,7 @@ async def root():
         "service": "manteclaw-x402-solana",
         "name": SERVICE_NAME,
         "description": SERVICE_DESCRIPTION,
-        "version": "2.0.0",
+        "version": "2.1.0",
         "chain": "solana",
         "network": SOLANA_NETWORK,
         "base_url": BASE_URL,
@@ -6664,7 +7020,7 @@ async def health():
     return {
         "status": "ok",
         "service": "manteclaw-x402-solana",
-        "version": "2.0.0",
+        "version": "2.1.0",
         "chain": "solana",
         "network": SOLANA_NETWORK,
         "payee": WALLET_ADDRESS,
@@ -6676,6 +7032,12 @@ async def health():
             if _roundhouse_client is not None
             else None
         ),
+        "intro_offer": {
+            "marker": INTRO_OFFER_MARKER, "percent_off": 50,
+            "calls": INTRO_OFFER_CALLS,
+            "scope": "per payer wallet, primary USDC accept",
+            "payers_seen": len(_DISCOUNT_COUNTS),
+        },
         "eurc_accepted": _EURC_LIVE,
         "eurc_usd_rate": _EURC_FX["usd_per_eurc"],
         "stable_accepted": {

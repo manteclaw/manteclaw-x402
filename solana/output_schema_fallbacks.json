@@ -1,0 +1,46 @@
+[
+ {
+  "path": "/chain/stake-activation/{address}",
+  "reason": "retry: error dict: account is not a stake account"
+ },
+ {
+  "path": "/tokens/{mint}/holders/concentration",
+  "reason": "retry: error dict: upstream HTTP 429"
+ },
+ {
+  "path": "/tokens/{mint}/largest-accounts",
+  "reason": "retry: error dict: upstream HTTP 429"
+ },
+ {
+  "path": "/memecoins/trending",
+  "reason": "retry: error dict: upstream HTTP 404"
+ },
+ {
+  "path": "/memecoins/graduating",
+  "reason": "retry: error dict: upstream HTTP 404"
+ },
+ {
+  "path": "/memecoins/new",
+  "reason": "retry: error dict: upstream HTTP 404"
+ },
+ {
+  "path": "/memecoins/stats",
+  "reason": "retry: error dict: upstream HTTP 404"
+ },
+ {
+  "path": "/memecoins/{mint}/holders",
+  "reason": "retry: error dict: upstream HTTP 429"
+ },
+ {
+  "path": "/nfts/collections/{symbol}",
+  "reason": "retry: error dict: upstream HTTP 429"
+ },
+ {
+  "path": "/nfts/{mint}/owner",
+  "reason": "retry: error dict: upstream HTTP 429"
+ },
+ {
+  "path": "/nfts/{mint}/accounts",
+  "reason": "retry: error dict: upstream HTTP 429"
+ }
+]
