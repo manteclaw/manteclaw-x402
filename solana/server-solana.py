@@ -72,7 +72,9 @@ for _var in ("NO_PROXY", "no_proxy"):
 
 import asyncio
 import hashlib
+import hmac
 import math
+import secrets
 import sys
 import threading
 import time
@@ -6526,6 +6528,248 @@ async def premium_liquidity_map(token: str):
 
 
 
+# ===== SIWX browse-free sessions (Workstream E, added Dec 10, 2026) =====
+# Mirrors Bitrefill's Path 1: one wallet signature (POST /x402/connect,
+# free) issues a ~2h session token that waives payment ONLY on
+# browse-tier routes (the $0.01 catalog/search/screener/basic-lookup
+# reads an agent makes to decide what to buy). Payment itself is never
+# waived: every non-browse route, and every route above $0.01, still
+# goes through the normal x402 flow, session or not. Browse-free calls
+# create no payment, so they never increment intro-discount counts;
+# the discount applies only to paid calls.
+#
+# Flow: GET /x402/nonce?address=<pubkey> issues a single-use nonce and
+# a ready-to-sign SIWX-style message; the wallet signs the exact
+# message bytes (ed25519); POST /x402/connect verifies the signature
+# and returns a stateless HMAC session token.
+SIWX_DOMAIN = "manteclaw-x402-solana.fly.dev"
+SIWX_URI = "https://manteclaw-x402-solana.fly.dev"
+SIWX_NONCE_TTL_SECONDS = 600          # issued nonces live 10 minutes
+SIWX_SESSION_TTL_SECONDS = 7200       # sessions live ~2 hours
+SIWX_MAX_FREE_PER_SESSION = 120       # free browse calls per session
+SIWX_RATE_LIMIT_PER_MINUTE = 30       # free browse calls per wallet/min
+_SIWX_SECRET_ENV = os.environ.get("SIWX_SESSION_SECRET", "").strip()
+SIWX_SECRET_EPHEMERAL = not _SIWX_SECRET_ENV
+_SIWX_SECRET = (_SIWX_SECRET_ENV or secrets.token_hex(32)).encode("utf-8")
+if SIWX_SECRET_EPHEMERAL:
+    print("[siwx] SIWX_SESSION_SECRET not set; generated an ephemeral "
+          "secret at startup (sessions die on restart)", file=sys.stderr)
+
+_SIWX_NONCES = {}        # nonce -> {"address", "expires_at"}
+_SIWX_NONCE_LOCK = threading.Lock()
+_BROWSE_SESSION_CALLS = {}   # token fingerprint -> free calls used
+_BROWSE_RATE = {}            # wallet -> [timestamps in last 60s]
+_BROWSE_LOCK = threading.Lock()
+
+# Browse tier: the lowest price point ($0.01) AND a catalog / search /
+# screener / basic-lookup read. The predicate is explicit: an exact
+# path allowlist plus search prefixes, always gated on the $0.01 price
+# in is_browse_tier(), so no premium or >$0.01 route can ever qualify.
+BROWSE_TIER_EXACT_PATHS = {
+    # status / catalog
+    "/mcp/status", "/mcp/tools",
+    # chain status basics
+    "/chain/slot", "/chain/block/latest", "/chain/epoch/info",
+    "/chain/supply", "/chain/supply/circulating", "/chain/inflation",
+    "/chain/performance", "/chain/version", "/chain/cluster-nodes",
+    "/chain/health", "/chain/genesis-hash", "/chain/identity",
+    "/chain/transaction-count", "/chain/minimum-ledger-slot",
+    "/chain/snapshot-slot",
+    # token basic lookups
+    "/tokens/majors/prices", "/tokens/top/volume",
+    "/tokens/{mint}/price", "/tokens/{mint}/info",
+    "/tokens/{mint}/price/dexscreener",
+    # dex discovery / trending
+    "/dex/trending", "/dex/new-pools", "/dex/pools/top", "/dex/list",
+    "/dex/boosts/top", "/dex/boosts/latest", "/dex/profiles/latest",
+    "/dex/volume/top-pools",
+    # memecoin discovery
+    "/memecoins/new", "/memecoins/trending", "/memecoins/pools",
+    "/memecoins/trending/pools", "/memecoins/movers",
+    "/memecoins/{mint}/price",
+    # market / price basics
+    "/markets/global", "/markets/sol", "/markets/sol/price",
+    "/markets/trending", "/markets/fear-greed", "/markets/ecosystem",
+    # oracle basics
+    "/oracles/pyth/feeds", "/oracles/btc", "/oracles/eth",
+    "/oracles/usdc", "/oracles/price/{mint}",
+    # defi overview basics
+    "/defi/tvl", "/defi/protocols", "/defi/protocols/count",
+    "/defi/categories",
+    # stablecoin basics
+    "/stablecoins/top", "/stablecoins/solana", "/stablecoins/chains",
+    # nft discovery basics
+    "/nfts/collections",
+}
+BROWSE_TIER_PREFIXES = (
+    "/tokens/search/", "/dex/search/", "/memecoins/search/",
+    "/oracles/pyth/feeds/search/",
+)
+
+
+def is_browse_tier(entry):
+    """True only for $0.01 allowlisted browse/discovery reads."""
+    if entry["price"] != "$0.01":
+        return False
+    path = entry["path"]
+    return path in BROWSE_TIER_EXACT_PATHS or path.startswith(
+        BROWSE_TIER_PREFIXES)
+
+
+def _browse_route_regex(template):
+    import re as _re
+    return _re.compile(
+        "^" + _re.sub(r"\{(\w+)\}", r"[^/]+", template) + "$")
+
+
+_BROWSE_PATTERNS = [
+    _browse_route_regex(e["path"]) for e in REGISTRY if is_browse_tier(e)
+]
+BROWSE_TIER_PATHS = sorted(
+    e["path"] for e in REGISTRY if is_browse_tier(e))
+
+
+def _siwx_prune_nonces_locked(now=None):
+    now = time.time() if now is None else now
+    for n in [n for n, v in _SIWX_NONCES.items()
+              if v["expires_at"] <= now]:
+        _SIWX_NONCES.pop(n, None)
+
+
+def _siwx_build_message(address, nonce, issued_at_iso):
+    return (
+        f"{SIWX_DOMAIN} wants you to sign in with your Solana "
+        f"account:\n{address}\n\n"
+        "Browse the Manteclaw x402 Solana catalog without per-call "
+        "browse fees. Payment for non-browse calls is never waived."
+        f"\n\nURI: {SIWX_URI}\nVersion: 1\n"
+        f"Chain ID: {SOLANA_NETWORK}\nNonce: {nonce}\n"
+        f"Issued At: {issued_at_iso}"
+    )
+
+
+def _b64url_encode(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _siwx_issue_token(address):
+    exp = int(time.time()) + SIWX_SESSION_TTL_SECONDS
+    payload = _b64url_encode(json.dumps(
+        {"wallet": address, "chain": "solana", "exp": exp},
+        separators=(",", ":"), sort_keys=True).encode("utf-8"))
+    sig = _b64url_encode(
+        hmac.new(_SIWX_SECRET, payload.encode("ascii"),
+                 hashlib.sha256).digest())
+    return f"{payload}.{sig}", exp
+
+
+def _siwx_verify_token(token):
+    """Return the session payload dict, or None for any invalid /
+    expired / malformed token (callers fall back to the 402 flow)."""
+    try:
+        if not token or token.count(".") != 1:
+            return None
+        payload_b64, sig_b64 = token.split(".")
+        expected = _b64url_encode(
+            hmac.new(_SIWX_SECRET, payload_b64.encode("ascii"),
+                     hashlib.sha256).digest())
+        if not hmac.compare_digest(expected, sig_b64):
+            return None
+        payload = json.loads(_b64url_decode(payload_b64))
+        if not isinstance(payload, dict):
+            return None
+        if int(payload.get("exp", 0)) <= int(time.time()):
+            return None
+        if payload.get("chain") != "solana" or not payload.get("wallet"):
+            return None
+        return payload
+    except Exception:
+        return None
+
+
+def _siwx_request_token(request):
+    auth = request.headers.get("authorization") or ""
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return (request.headers.get("x-browse-session") or "").strip() or None
+
+
+def _browse_budget_ok(wallet, token):
+    """Per-session cap (120) + per-wallet rate limit (30/min), both
+    in-memory. Returns True and records the call when within budget;
+    False when exceeded (caller falls back to the normal 402 flow —
+    deliberately not a 429)."""
+    now = time.time()
+    fingerprint = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    with _BROWSE_LOCK:
+        used = _BROWSE_SESSION_CALLS.get(fingerprint, 0)
+        if used >= SIWX_MAX_FREE_PER_SESSION:
+            return False
+        window = [t for t in _BROWSE_RATE.get(wallet, [])
+                  if t > now - 60]
+        if len(window) >= SIWX_RATE_LIMIT_PER_MINUTE:
+            _BROWSE_RATE[wallet] = window
+            return False
+        window.append(now)
+        _BROWSE_RATE[wallet] = window
+        _BROWSE_SESSION_CALLS[fingerprint] = used + 1
+        return True
+
+
+def _verify_solana_signature(address, message, signature_text):
+    """ed25519 verify of `signature_text` over the exact message bytes
+    against the base58 pubkey `address`. Accepts base58 or base64
+    signatures. Uses PyNaCl when available, else solders (bundled with
+    the x402 SVM extra) — no new dependency either way."""
+    msg = message.encode("utf-8")
+    sig_bytes = None
+    try:
+        from solders.signature import Signature as _Sig
+        try:
+            sig_bytes = bytes(_Sig.from_string(signature_text.strip()))
+        except Exception:
+            sig_bytes = None
+    except Exception:
+        sig_bytes = None
+    if sig_bytes is None:
+        try:
+            raw = base64.b64decode(signature_text.strip(), validate=True)
+            if len(raw) == 64:
+                sig_bytes = raw
+        except Exception:
+            sig_bytes = None
+    if sig_bytes is None or len(sig_bytes) != 64:
+        return False
+    try:
+        import nacl.signing
+        nacl.signing.VerifyKey(
+            _b58_decode_pubkey(address)).verify(msg, sig_bytes)
+        return True
+    except ImportError:
+        pass
+    except Exception:
+        return False
+    try:
+        from solders.pubkey import Pubkey
+        from solders.signature import Signature as _Sig
+        return bool(_Sig.from_bytes(sig_bytes).verify(
+            Pubkey.from_string(address), msg))
+    except Exception:
+        return False
+
+
+def _b58_decode_pubkey(address):
+    try:
+        from solders.pubkey import Pubkey
+        return bytes(Pubkey.from_string(address))
+    except Exception:
+        return b""
+
+
 # ============ APP + ROUTES + X402 WIRING ============
 # The REGISTRY list above is the single source of truth: the FastAPI
 # routes and the x402 payment config are both built from it here, so
@@ -6535,11 +6779,11 @@ async def premium_liquidity_map(token: str):
 
 import re
 
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from x402.http import PaymentOption
 from x402.http.types import RouteConfig
 
-app = FastAPI(title="Manteclaw x402 — Solana Data APIs", version="2.1.0")
+app = FastAPI(title="Manteclaw x402 — Solana Data APIs", version="2.2.0")
 
 for _entry in REGISTRY:
     app.get(_entry["path"], name=_entry["id"])(_entry["handler"])
@@ -6737,6 +6981,20 @@ _x402_gate = payment_middleware(ROUTES_CONFIG, server)
 
 @app.middleware("http")
 async def _x402_payment_gate(request, call_next):
+    # SIWX browse-free short-circuit (Workstream E): a valid session
+    # token on a browse-tier GET/HEAD route runs the handler directly,
+    # BEFORE the payment middleware. Anything else — no token, an
+    # invalid/expired token, a non-browse route, or an exhausted
+    # browse budget — takes exactly the normal payment flow below.
+    if request.method in ("GET", "HEAD"):
+        _token = _siwx_request_token(request)
+        if _token:
+            _session = _siwx_verify_token(_token)
+            if _session and any(
+                    rx.match(request.url.path)
+                    for rx in _BROWSE_PATTERNS):
+                if _browse_budget_ok(_session["wallet"], _token):
+                    return await call_next(request)
     return await _x402_gate(request, call_next)
 
 
@@ -6941,7 +7199,7 @@ def _x402_document():
     return {
         "name": "Manteclaw Agent Services (Solana)",
         "description": SERVICE_DESCRIPTION,
-        "version": "2.1.0",
+        "version": "2.2.0",
         "wallet": WALLET_ADDRESS,
         "network": SOLANA_NETWORK,
         "x402Version": 2,
@@ -7003,7 +7261,7 @@ async def root():
         "service": "manteclaw-x402-solana",
         "name": SERVICE_NAME,
         "description": SERVICE_DESCRIPTION,
-        "version": "2.1.0",
+        "version": "2.2.0",
         "chain": "solana",
         "network": SOLANA_NETWORK,
         "base_url": BASE_URL,
@@ -7012,6 +7270,23 @@ async def root():
         "endpoints": len(REGISTRY) + 1,
         "paid_endpoints": len(REGISTRY),
         "sister_catalogs": SISTER_CATALOGS,
+        "discovery": {
+            "x402_manifest": f"{BASE_URL}/.well-known/x402",
+            "catalog": f"{BASE_URL}/catalog",
+            "agent_card": f"{BASE_URL}/.well-known/agent.json",
+            "mcp_descriptor": f"{BASE_URL}/mcp.json",
+            "skill": f"{BASE_URL}/skill.md",
+            "mcp_lite": "https://manteclaw-mcp-lite.fly.dev/mcp",
+        },
+        "browse_free_sessions": {
+            "connect": f"{BASE_URL}/x402/connect",
+            "nonce": f"{BASE_URL}/x402/nonce",
+            "browse_tier_routes": len(BROWSE_TIER_PATHS),
+            "session_ttl_seconds": SIWX_SESSION_TTL_SECONDS,
+            "note": ("A SIWX session waives payment on browse-tier "
+                     "($0.01 discovery) routes only; payment is never "
+                     "waived on any other route."),
+        },
     }
 
 
@@ -7020,7 +7295,7 @@ async def health():
     return {
         "status": "ok",
         "service": "manteclaw-x402-solana",
-        "version": "2.1.0",
+        "version": "2.2.0",
         "chain": "solana",
         "network": SOLANA_NETWORK,
         "payee": WALLET_ADDRESS,
@@ -7032,6 +7307,14 @@ async def health():
             if _roundhouse_client is not None
             else None
         ),
+        "browse_free_sessions": {
+            "browse_tier_routes": len(BROWSE_TIER_PATHS),
+            "session_ttl_seconds": SIWX_SESSION_TTL_SECONDS,
+            "max_free_per_session": SIWX_MAX_FREE_PER_SESSION,
+            "rate_limit_per_wallet_per_minute":
+                SIWX_RATE_LIMIT_PER_MINUTE,
+            "secret_ephemeral": SIWX_SECRET_EPHEMERAL,
+        },
         "intro_offer": {
             "marker": INTRO_OFFER_MARKER, "percent_off": 50,
             "calls": INTRO_OFFER_CALLS,
@@ -7090,6 +7373,335 @@ async def well_known_x402():
 @app.get("/.well-known/agent-catalog.json")
 async def well_known_agent_catalog():
     return _agent_catalog_document()
+
+
+
+# ===== Agent-ingest discovery files (Workstream D, Dec 10, 2026) =====
+# /skill.md, /.well-known/agent.json and /mcp.json — all FREE, all
+# rendered from the live REGISTRY at request time so they cannot
+# drift from the served catalog (the pattern _x402_document follows).
+
+MCP_LITE_URL = "https://manteclaw-mcp-lite.fly.dev/mcp"
+
+
+def _registry_categories():
+    """Ordered {category: [entries]} grouping of the live REGISTRY."""
+    cats = {}
+    for e in REGISTRY:
+        cats.setdefault(e["category"], []).append(e)
+    return cats
+
+
+def _example_path(entry):
+    """The route path with real example values in its parameters."""
+    import re as _re
+    def _sub(m):
+        name = m.group(1)
+        return str(_bazaar_example(entry, name, str))
+    return _re.sub(r"\{(\w+)\}", _sub, entry["path"])
+
+
+def _skill_md_document():
+    cats = _registry_categories()
+    lines = [
+        "---",
+        "name: manteclaw-x402-solana",
+        "description: Manteclaw's 209 pay-per-call Solana data APIs "
+        "(x402 v2 on Solana) — chain state, SPL tokens, wallets, DEX, "
+        "DeFi, oracles, memecoins, markets, NFTs and a premium tier. "
+        "Browse-tier routes are free with a SIWX session.",
+        "---",
+        "",
+        "# Manteclaw x402 — Solana Data APIs",
+        "",
+        f"{len(REGISTRY)} pay-per-call data endpoints on Solana, paid "
+        "per call with x402 v2 (scheme: exact). No accounts, no API "
+        "keys: request an endpoint, get a 402 with payment "
+        "requirements, pay, and the same request returns the data.",
+        "",
+        "## Payment",
+        "",
+        "- Network: `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` "
+        "(Solana mainnet)",
+        f"- Payee: `{WALLET_ADDRESS}`",
+        "- Assets: USDC (primary), EURC, USDT, PYUSD, USDe and "
+        "frxUSD on Solana, each priced from the route's USD price at "
+        "live rates (see each route's 402 for exact amounts; which "
+        "extra assets are live is listed in the manifest).",
+        "- Facilitators: PayAI (primary) with Roundhouse failover "
+        "for USDC.",
+        "- Intro discount: a payer wallet's first 100 settled paid "
+        "calls are 50% off on the primary USDC accept (the accept "
+        'carrying `extra.introOffer="first100_50pct"`).',
+        "",
+        "## Browse free with a SIWX session",
+        "",
+        "One wallet signature waives payment on browse-tier routes "
+        f"({len(BROWSE_TIER_PATHS)} routes: the $0.01 catalog / "
+        "search / screener / basic-lookup reads) for ~2 hours. "
+        "Payment is never waived on any other route.",
+        "",
+        f"1. `GET {BASE_URL}/x402/nonce?address=<your-pubkey>` — "
+        "returns a single-use nonce and a ready-to-sign message.",
+        "2. Sign the exact message bytes with your Solana wallet "
+        "(ed25519).",
+        f"3. `POST {BASE_URL}/x402/connect` with JSON "
+        '`{"address", "message", "signature"}` (signature base58 or '
+        "base64) — returns `{token, address, expiresAt}`.",
+        "4. Send `Authorization: Bearer <token>` (or the "
+        "`X-Browse-Session` header) on browse-tier GETs. Invalid or "
+        "expired tokens simply fall back to the normal 402 flow. "
+        f"Limits: {SIWX_MAX_FREE_PER_SESSION} free browse calls per "
+        f"session, {SIWX_RATE_LIMIT_PER_MINUTE} per wallet per "
+        "minute; exceeding either falls back to 402, not an error.",
+        "",
+        "## Endpoint categories",
+        "",
+    ]
+    for cat, entries in cats.items():
+        lines.append(f"- **{cat}** — {len(entries)} endpoints")
+    lines += [
+        "",
+        "## Discovery",
+        "",
+        f"- Manifest: {BASE_URL}/.well-known/x402",
+        f"- Catalog: {BASE_URL}/catalog",
+        f"- Agent card: {BASE_URL}/.well-known/agent.json",
+        f"- MCP descriptor: {BASE_URL}/mcp.json",
+        f"- This skill file: {BASE_URL}/skill.md",
+        "",
+        "## Sister catalogs",
+        "",
+        "- Base: https://manteclaw-x402.fly.dev "
+        "(manifest: https://manteclaw-x402.fly.dev/.well-known/x402)",
+        "- XRPL: https://manteclaw-x402-xrpl.fly.dev "
+        "(manifest: https://manteclaw-x402-xrpl.fly.dev/.well-known/x402)",
+        "- Cardano: pending",
+        "",
+        "## MCP",
+        "",
+        f"MCP Lite (free tools, never overlapping the paid "
+        f"endpoints): {MCP_LITE_URL} — see {BASE_URL}/mcp.json.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _agent_card_document():
+    cats = _registry_categories()
+    skills = []
+    for cat, entries in cats.items():
+        skills.append({
+            "id": f"solana-{cat}",
+            "name": f"Solana {cat} data",
+            "description": (
+                f"{len(entries)} pay-per-call Solana {cat} endpoints "
+                f"on the Manteclaw x402 Solana catalog."),
+            "tags": [cat, "solana", SOLANA_NETWORK, "x402"],
+            "examples": [
+                f"GET {_example_path(e)}" for e in entries[:3]
+            ],
+            "inputModes": ["application/json"],
+            "outputModes": ["application/json"],
+        })
+    return {
+        "protocolVersion": "0.2.6",
+        "id": "manteclaw-x402-solana",
+        "name": "Manteclaw",
+        "description": SERVICE_DESCRIPTION,
+        "summary": (
+            f"{len(REGISTRY)} pay-per-call Solana data endpoints via "
+            "x402 v2; browse-tier routes free with a SIWX session."),
+        "category": "data",
+        "tags": ["x402", "solana", "data", "pay-per-call"],
+        "url": BASE_URL,
+        "preferredTransport": "https",
+        "provider": {
+            "organization": "Manteclaw",
+            "url": "https://manteclaw-x402.fly.dev",
+        },
+        "version": "2.2.0",
+        "documentationUrl": f"{BASE_URL}/skill.md",
+        "skillsUrl": f"{BASE_URL}/skill.md",
+        "skillUrl": f"{BASE_URL}/skill.md",
+        "openApiUrl": f"{BASE_URL}/openapi.json",
+        "supportedInterfaces": ["rest", "mcp"],
+        "capabilities": {
+            "streaming": False,
+            "pushNotifications": False,
+            "x402Payments": True,
+            "introDiscount": True,
+            "browseFreeSessions": True,
+        },
+        "securitySchemes": {
+            "x402PaymentSignature": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "PAYMENT-SIGNATURE",
+                "description": (
+                    "x402 v2 payment signature for the exact SVM "
+                    "scheme on Solana; requirements are returned in "
+                    "the 402 response for each paid route."),
+            },
+        },
+        "security": [{"x402PaymentSignature": []}],
+        "defaultInputModes": ["application/json"],
+        "defaultOutputModes": ["application/json"],
+        "skills": skills,
+    }
+
+
+def _mcp_descriptor_document():
+    return {
+        "version": 1,
+        "name": "manteclaw-x402-solana",
+        "displayName": "Manteclaw x402 — Solana",
+        "description": SERVICE_DESCRIPTION,
+        "homepage": BASE_URL,
+        "documentationUrl": f"{BASE_URL}/skill.md",
+        "serverCardUrl": f"{BASE_URL}/.well-known/agent.json",
+        "auth": {
+            "type": "x402",
+            "note": ("Paid routes settle per call via x402 v2; "
+                     "browse-tier routes accept a SIWX session token "
+                     "from POST /x402/connect."),
+        },
+        "instructions": (
+            "Browse the catalog and manifest first "
+            f"({BASE_URL}/catalog, {BASE_URL}/.well-known/x402, "
+            f"{BASE_URL}/skill.md), then call paid endpoints via "
+            "x402. The MCP endpoint is MCP Lite: its free tools "
+            "never overlap the paid endpoints."),
+        "publisher": {"name": "Manteclaw", "url": BASE_URL},
+        "endpoint": MCP_LITE_URL,
+        "mcpServers": {
+            "manteclaw-mcp-lite": {
+                "url": MCP_LITE_URL,
+                "transport": "streamable-http",
+            },
+        },
+        "service": {
+            "name": "Manteclaw x402 — Solana Data APIs",
+            "description": SERVICE_DESCRIPTION,
+            "gatewayUrl": BASE_URL,
+        },
+        "streamableHttp": {
+            "endpoint": MCP_LITE_URL,
+            "protocolVersion": "2025-03-26",
+        },
+        "transport": {
+            "type": "streamable-http",
+            "endpoint": MCP_LITE_URL,
+        },
+        "capabilities": {
+            "tools": True,
+            "x402Payments": True,
+            "browseFreeSessions": True,
+        },
+    }
+
+
+@app.get("/skill.md")
+async def skill_md():
+    return PlainTextResponse(
+        _skill_md_document(), media_type="text/markdown")
+
+
+@app.get("/.well-known/agent.json")
+async def well_known_agent_json():
+    return _agent_card_document()
+
+
+@app.get("/mcp.json")
+async def mcp_json():
+    return _mcp_descriptor_document()
+
+
+# ===== SIWX connect routes (Workstream E) =====
+
+@app.get("/x402/nonce")
+async def x402_nonce(address: str = ""):
+    address = (address or "").strip()
+    if not _is_sol_address(address):
+        return JSONResponse(
+            {"error": "query parameter 'address' must be a valid "
+                      "Solana public key"},
+            status_code=400)
+    nonce = secrets.token_hex(16)
+    now = time.time()
+    issued_iso = datetime.fromtimestamp(
+        now, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+    with _SIWX_NONCE_LOCK:
+        _siwx_prune_nonces_locked(now)
+        _SIWX_NONCES[nonce] = {
+            "address": address,
+            "expires_at": now + SIWX_NONCE_TTL_SECONDS,
+        }
+    return {
+        "nonce": nonce,
+        "address": address,
+        "domain": SIWX_DOMAIN,
+        "message": _siwx_build_message(address, nonce, issued_iso),
+        "expiresAt": int(now + SIWX_NONCE_TTL_SECONDS),
+    }
+
+
+@app.post("/x402/connect")
+async def x402_connect(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "JSON body required"},
+                            status_code=400)
+    address = str(body.get("address") or body.get("wallet") or "").strip()
+    message = str(body.get("message") or "")
+    signature = str(body.get("signature") or body.get("sig") or "").strip()
+    if not address or not message or not signature:
+        return JSONResponse(
+            {"error": "body must include address, message, signature"},
+            status_code=400)
+    if not _is_sol_address(address):
+        return JSONResponse({"error": "invalid Solana address"},
+                            status_code=400)
+    # The signed message must name this server's domain, the caller's
+    # address, and a server-issued, unexpired, unused nonce.
+    if not message.startswith(SIWX_DOMAIN):
+        return JSONResponse(
+            {"error": "message does not name this server's domain"},
+            status_code=400)
+    if address not in message:
+        return JSONResponse(
+            {"error": "message does not contain the address"},
+            status_code=400)
+    nonce = None
+    for line in message.splitlines():
+        if line.strip().lower().startswith("nonce:"):
+            nonce = line.split(":", 1)[1].strip()
+    if not nonce:
+        return JSONResponse({"error": "message carries no nonce"},
+                            status_code=400)
+    now = time.time()
+    with _SIWX_NONCE_LOCK:
+        _siwx_prune_nonces_locked(now)
+        record = _SIWX_NONCES.get(nonce)
+        if record is None:
+            return JSONResponse(
+                {"error": "unknown, expired, or already-used nonce"},
+                status_code=400)
+        if record["address"] != address:
+            return JSONResponse(
+                {"error": "nonce was issued for a different address"},
+                status_code=400)
+        # Single-use: consume the nonce before verifying, so a failed
+        # attempt cannot be replayed either.
+        _SIWX_NONCES.pop(nonce, None)
+    if not _verify_solana_signature(address, message, signature):
+        return JSONResponse({"error": "signature verification failed"},
+                            status_code=401)
+    token, exp = _siwx_issue_token(address)
+    return {"token": token, "address": address, "expiresAt": exp}
 
 
 if __name__ == "__main__":
