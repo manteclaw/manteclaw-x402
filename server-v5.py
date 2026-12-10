@@ -1,4 +1,4 @@
-# Manteclaw x402 service — v5.2 (FastAPI + x402 2.9.0, Base)
+# Manteclaw x402 service — v5.3 (FastAPI + x402 2.9.0, Base)
 #
 # 210 endpoints total: 209 paid (USDC on Base via x402) + free /health.
 # Dec 3, 2026: every paid route also accepts EURC on Base as a second
@@ -56,6 +56,7 @@ import base64
 import inspect
 import json
 import threading
+import uuid
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
@@ -69,7 +70,10 @@ import httpx
 # x402 v2.9.0 imports
 from x402 import x402ResourceServer
 from x402.http import HTTPFacilitatorClient, FacilitatorConfig
-from x402.schemas import SupportedResponse, VerifyResponse
+from x402.schemas import (
+    AssetAmount, SettleResponse, SupportedKind, SupportedResponse,
+    VerifyResponse,
+)
 from x402.http.middleware.fastapi import payment_middleware
 from x402.mechanisms.evm.exact import ExactEvmServerScheme
 from x402.extensions.bazaar import OutputConfig, declare_discovery_extension
@@ -5744,6 +5748,789 @@ if _OKX_PAY_TO and _okx_routing_client is not None:
 # starter routes when the OKX route is active).
 _EURC_LIVE = EURC_ENABLED and _EURC_FX["usd_per_eurc"] is not None
 
+# ===== Front door: Solana + XRPL accepts on the Base catalog =====
+# (Phase C of the Nansen discovery-mechanics build, Dec 10, 2026)
+#
+# Nansen's pattern (nansen-x402-investigation-2026-12-10.md §2/§5):
+# ONE URL, payable from many networks. Every route in this catalog
+# additionally offers, alongside its existing Base accepts:
+#   (a) Solana USDC (network solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp,
+#       the network id the Solana sister server uses), settling via
+#       PayAI with the Roundhouse USDC failover, payTo = the Solana
+#       server's payee, amount = the route's USD price in USDC atomic
+#       units (1:1, full price only — NO intro-offer discount accept
+#       and NO introOffer marker on the added rails);
+#   (b) XRPL XRP and RLUSD (network xrpl:0), settling via the t54
+#       facilitator exactly as the XRPL sister server does, payTo =
+#       the XRPL server's merchant. RLUSD amount = the route's USD
+#       price as an issued-currency value string (the xrpl_lib
+#       convention); XRP drops are derived from the USD price at the
+#       live XRP/USD rate (CoinGecko simple/price — the same source
+#       the XRPL service's /xrpl/price handler uses), rounded UP to
+#       the nearest 100 drops, cached and refreshed hourly like the
+#       EURC FX cache above. Fallback behaviour mirrors EURC: a
+#       failed seed fetch means the XRP option is not offered at all
+#       (a wrong price is never served); a failed refresh keeps the
+#       last good rate; a defensive last-resort rate covers a price
+#       request against an empty cache.
+# The SAME handlers serve all accepts (one FastAPI app); the Solana
+# and XRPL sister apps stay live and untouched.
+#
+# Integration design (SDK evidence, x402 2.9.0 as installed):
+# - The official SDK's x402ResourceServer dispatches verify/settle by
+#   (network, scheme) to ONE facilitator client per kind, chosen at
+#   initialize() from each client's get_supported() (first client
+#   wins). _FrontDoorFacilitatorClient below is therefore placed
+#   FIRST in the server's client list and claims ONLY the solana:*
+#   and xrpl:0 kinds (plus cardano:mainnet if that gate is ever
+#   enabled); every eip155 kind still resolves to the existing
+#   OKX-routing / DualFacilitatorClient exactly as before, so Base
+#   payment flows are byte-for-byte unaffected.
+# - Solana uses the SDK's own SVM exact scheme
+#   (x402.mechanisms.svm.exact.ExactSvmServerScheme — the same class
+#   the Solana server registers), which adds the facilitator's
+#   feePayer to each accept's extra from the supported kind. The
+#   facilitator side is a faithful port of the Solana server's
+#   DualFacilitatorClient: PayAI primary, Roundhouse failover for
+#   USDC routed by the feePayer named in requirements.extra,
+#   exception-only fallback walk (safe for SVM: the other facilitator
+#   cannot complete a signature for a fee payer it does not control).
+#   The Roundhouse kill switch is renamed FRONTDOOR_ROUNDHOUSE_ENABLED
+#   on this app (default ON, matching the Solana server). The port
+#   omits the Solana server's intro-discount gate: front-door Solana
+#   accepts are full price only and never carry the marker, so there
+#   is nothing to gate.
+# - XRPL has no SDK scheme, so ExactXrplServerScheme implements the
+#   SDK's SchemeNetworkServer protocol minimally: parse_price passes
+#   explicit AssetAmounts through, and enhance_payment_requirements
+#   stamps each accept with the extras the t54 protocol requires —
+#   extra.sourceTag = 804681468 (the buyer client reads it from the
+#   accept and sets it on the signed transaction) and a fresh
+#   extra.invoiceId per 402 (uuid4 hex upper, the x402_xrpl
+#   convention; RLUSD also carries extra.issuer). The facilitator
+#   side (_T54FacilitatorClient) reproduces x402_xrpl's facilitator
+#   protocol: POST {paymentPayload, paymentRequirements} to the t54
+#   facilitator's /verify and /settle, where paymentRequirements is
+#   the accept AS ISSUED — the SDK rebuilds requirements on the paid
+#   request (minting a new invoiceId), so the client substitutes the
+#   invoiceId the buyer echoed in payload.payload.invoiceId, exactly
+#   the selected_req x402_xrpl's middleware looks up from its invoice
+#   store. Responses are mapped from t54's wire fields (isValid /
+#   invalidReason / success / errorReason / transaction / payer)
+#   onto the SDK's VerifyResponse / SettleResponse, so the settlement
+#   tx hash surfaces in the PAYMENT-RESPONSE header the SDK builds.
+#   The interception-layer fallback was NOT needed: the SDK carries
+#   the custom-network accept natively through its middleware.
+#
+# Gates:
+# - FRONTDOOR_ACCEPTS_ENABLED=0 removes every added accept and
+#   restores the pre-Phase-C server exactly (kill switch for a bad
+#   deploy; default ON).
+# - FRONTDOOR_SUBSET: comma-separated route paths limiting the added
+#   accepts. When the env var is present it wins (empty value = all
+#   routes). When absent, the built-in _FRONTDOOR_DEFAULT_SUBSET
+#   applies — the rollout config list (deploy #1 subset; deploy #2
+#   widened it to all routes).
+# - FRONTDOOR_CARDANO_ENABLED: see the Cardano branch at the bottom
+#   of this block (default OFF).
+
+def _fd_env_flag_on(name, default="1"):
+    return os.environ.get(name, default).strip().lower() not in (
+        "0", "false", "no", "off",
+    )
+
+
+FRONTDOOR_ENABLED = _fd_env_flag_on("FRONTDOOR_ACCEPTS_ENABLED")
+FRONTDOOR_ROUNDHOUSE_ENABLED = _fd_env_flag_on(
+    "FRONTDOOR_ROUNDHOUSE_ENABLED")
+
+# --- Solana leg constants (mirror server-solana.py) ---
+FD_SOLANA_NETWORK = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+FD_SOLANA_USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+FD_SOLANA_PAY_TO = "Bkd6W9THp8qKgCYcamEkYx4Rk6TTHkUnRsegMaDZXwz2"
+FD_PAYAI_FACILITATOR_URL = os.environ.get(
+    "FD_PAYAI_FACILITATOR_URL", "https://facilitator.payai.network")
+FD_ROUNDHOUSE_FACILITATOR_URL = os.environ.get(
+    "FD_ROUNDHOUSE_FACILITATOR_URL", "https://x402.roundhouseai.io")
+FD_PAYAI_SOLANA_FEEPAYER = "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww"
+FD_ROUNDHOUSE_SOLANA_FEEPAYER = "FAC42xNoVBZctsRJqwNcRZnXCwmGZvfHcZLD7hQPXuwu"
+
+# --- XRPL leg constants (mirror xrpl_lib.py / server-xrpl.py) ---
+FD_XRPL_NETWORK = "xrpl:0"
+FD_XRPL_PAY_TO = "rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM"
+FD_XRPL_FACILITATOR_URL = os.environ.get(
+    "FD_XRPL_FACILITATOR_URL", "https://xrpl-facilitator-mainnet.t54.ai")
+FD_XRPL_SOURCE_TAG = 804681468
+FD_RLUSD_HEX = "524C555344000000000000000000000000000000"
+FD_RLUSD_ISSUER = "rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De"
+
+# --- Rollout subset (config list; env FRONTDOOR_SUBSET overrides) ---
+# Deploy #1 (v5.3 first push): two cheap, reliable $0.01 routes.
+# Deploy #2 widens this to None (= every route) once settlement is
+# proven live on an added rail.
+_FRONTDOOR_DEFAULT_SUBSET = {"/tokens/trending", "/defi/gas-tracker"}
+if "FRONTDOOR_SUBSET" in os.environ:
+    _fd_subset_raw = os.environ["FRONTDOOR_SUBSET"].strip()
+    FRONTDOOR_SUBSET = (
+        {p.strip() for p in _fd_subset_raw.split(",") if p.strip()}
+        if _fd_subset_raw else None
+    )
+else:
+    FRONTDOOR_SUBSET = _FRONTDOOR_DEFAULT_SUBSET
+
+
+def _frontdoor_active_for(path):
+    return FRONTDOOR_ENABLED and (
+        FRONTDOOR_SUBSET is None or path in FRONTDOOR_SUBSET)
+
+
+# ===== XRP/USD rate cache (mirrors the EURC FX machinery) =====
+# Seeded synchronously at import from CoinGecko simple/price (the
+# XRPL service's own XRP/USD source: its /xrpl/price handler), sanity
+# banded, refreshed hourly by a startup task. Seed failure leaves the
+# cache empty and the XRP option is simply not offered (the RLUSD and
+# Solana options are unaffected); refresh failure keeps the last
+# good rate.
+_FD_XRP_FX = {"usd_per_xrp": None, "fetched_at": 0.0, "source": None}
+_FD_XRP_FX_REFRESH_SECONDS = 3600
+# Defensive only: used if an XRP price is ever requested with an
+# empty cache (unreachable while the route builder gates on a seeded
+# rate). Set well above any plausible XRP/USD level so it cannot
+# undercharge versus the USD price.
+_FD_XRP_FX_LAST_RESORT_USD = 10.0
+
+
+def _fd_xrp_rate_from_coingecko(data):
+    try:
+        rate = float(data["ripple"]["usd"])
+    except Exception:
+        return None
+    return rate if 0.05 < rate < 100.0 else None
+
+
+def _fd_xrp_rate_sync_fetch():
+    try:
+        r = httpx.get(
+            f"{COINGECKO}/simple/price?ids=ripple&vs_currencies=usd",
+            timeout=10.0, follow_redirects=True,
+        )
+        if r.status_code == 200:
+            rate = _fd_xrp_rate_from_coingecko(r.json())
+            if rate:
+                return rate, "coingecko"
+    except Exception:
+        pass
+    return None, None
+
+
+async def _fd_xrp_rate_async_fetch():
+    data = await _get_json(
+        f"{COINGECKO}/simple/price?ids=ripple&vs_currencies=usd")
+    if isinstance(data, dict):
+        rate = _fd_xrp_rate_from_coingecko(data)
+        if rate:
+            return rate, "coingecko"
+    return None, None
+
+
+def _fd_xrp_seed_fx_cache():
+    if not FRONTDOOR_ENABLED:
+        return
+    rate, source = _fd_xrp_rate_sync_fetch()
+    if rate:
+        _FD_XRP_FX.update(
+            usd_per_xrp=rate, fetched_at=time.time(), source=source)
+        print(f"[frontdoor] XRP FX seeded: 1 XRP = ${rate:.4f} "
+              f"(via {source})", file=sys.stderr)
+    else:
+        print("[frontdoor] XRP FX seed fetch failed; XRPL XRP option "
+              "not offered (RLUSD + Solana options unaffected)",
+              file=sys.stderr)
+
+
+async def _fd_xrp_fx_refresh_loop():
+    while True:
+        await asyncio.sleep(_FD_XRP_FX_REFRESH_SECONDS)
+        try:
+            rate, source = await _fd_xrp_rate_async_fetch()
+        except Exception:
+            rate, source = None, None
+        if rate:
+            _FD_XRP_FX.update(
+                usd_per_xrp=rate, fetched_at=time.time(), source=source)
+        else:
+            print("[frontdoor] XRP FX refresh failed; keeping last "
+                  "good rate", file=sys.stderr)
+
+
+def _fd_xrp_drops(usd_price):
+    """XRP drops for a USD price string like '$0.01' at the cached
+    live rate, rounded UP to the nearest 100 drops so the option
+    never undercharges versus the USD price."""
+    rate = _FD_XRP_FX["usd_per_xrp"] or _FD_XRP_FX_LAST_RESORT_USD
+    usd = float(str(usd_price).lstrip("$"))
+    drops = math.ceil((usd / rate) * 1_000_000 / 100.0) * 100
+    return str(int(drops))
+
+
+def _fd_rlusd_amount(usd_price):
+    """RLUSD issued-currency value string for a USD price: the USD
+    price itself (RLUSD is $1-pegged, 6 decimals), formatted the way
+    xrpl_lib's per-route rlusd values are ('0.005', '0.01', '0.25')."""
+    usd = float(str(usd_price).lstrip("$"))
+    return f"{usd:.6f}".rstrip("0").rstrip(".")
+
+
+def _fd_xrpl_dynamic_price(usd_price):
+    """DynamicPrice callable for one route's XRPL XRP accepts option:
+    resolved per request from the cached rate, like the EURC option."""
+    def _price(_ctx):
+        return {
+            "amount": _fd_xrp_drops(usd_price),
+            "asset": "XRP",
+            "extra": {"sourceTag": FD_XRPL_SOURCE_TAG},
+        }
+
+    return _price
+
+
+# ===== Solana facilitator: PayAI + Roundhouse (ported) =====
+# Faithful port of server-solana.py's DualFacilitatorClient, minus
+# its intro-discount gate (front-door accepts are full price only).
+class _FdSvmDualFacilitatorClient:
+    """PayAI primary + Roundhouse failover for Solana payments.
+
+    Routing is by the payment requirements, never by resource:
+    non-USDC assets always route to PayAI; USDC payments route to
+    the facilitator whose Solana signer is named as feePayer in
+    requirements.extra (an SVM transaction names its fee payer and
+    only that facilitator can co-sign and broadcast it). Unknown or
+    absent feePayer -> PayAI. verify/settle walk the other client
+    only on raised exceptions — safe for SVM payloads because the
+    other facilitator cannot complete a signature for a fee payer it
+    does not control, so a retry can never double-settle.
+    get_supported merges both clients (PayAI first) and learns each
+    client's Solana feePayer(s) from its kinds for routing.
+    """
+
+    def __init__(self, clients):
+        self._clients = list(clients)  # [(name, client)], PayAI first
+        self._signers = {
+            "payai": {FD_PAYAI_SOLANA_FEEPAYER},
+            "roundhouse": {FD_ROUNDHOUSE_SOLANA_FEEPAYER},
+        }
+
+    @staticmethod
+    def _is_usdc(requirements) -> bool:
+        return getattr(requirements, "asset", None) == FD_SOLANA_USDC
+
+    def _pick(self, payload, requirements) -> int:
+        if len(self._clients) == 1 or not self._is_usdc(requirements):
+            return 0
+        extra = getattr(requirements, "extra", None)
+        fee_payer = extra.get("feePayer") if isinstance(extra, dict) else None
+        if fee_payer:
+            for idx, (name, _client) in enumerate(self._clients):
+                if fee_payer in self._signers.get(name, ()):
+                    return idx
+        return 0
+
+    def _order(self, payload, requirements):
+        idx = self._pick(payload, requirements)
+        order = [idx]
+        if self._is_usdc(requirements):
+            order += [i for i in range(len(self._clients)) if i != idx]
+        return order
+
+    async def verify(self, payload, requirements):
+        order = self._order(payload, requirements)
+        first_error = None
+        for pos, i in enumerate(order):
+            name, client = self._clients[i]
+            try:
+                return await client.verify(payload, requirements)
+            except Exception as exc:
+                if first_error is None:
+                    first_error = exc
+                if pos + 1 < len(order):
+                    print(f"[frontdoor/solana] verify via {name} raised; "
+                          f"falling back to "
+                          f"{self._clients[order[pos + 1]][0]}",
+                          file=sys.stderr)
+        raise first_error
+
+    async def settle(self, payload, requirements):
+        order = self._order(payload, requirements)
+        first_error = None
+        for pos, i in enumerate(order):
+            name, client = self._clients[i]
+            try:
+                return await client.settle(payload, requirements)
+            except Exception as exc:
+                if first_error is None:
+                    first_error = exc
+                if pos + 1 < len(order):
+                    print(f"[frontdoor/solana] settle via {name} raised; "
+                          f"falling back to "
+                          f"{self._clients[order[pos + 1]][0]}",
+                          file=sys.stderr)
+        raise first_error
+
+    def get_supported(self):
+        kinds, seen = [], set()
+        extensions, signers = [], {}
+        first_error = None
+        answered = 0
+        for name, client in self._clients:
+            try:
+                supported = client.get_supported()
+            except Exception as exc:
+                print(f"[frontdoor/solana] get_supported from {name} "
+                      f"failed: {exc}", file=sys.stderr)
+                if first_error is None:
+                    first_error = exc
+                continue
+            answered += 1
+            for kind in supported.kinds:
+                key = (str(kind.network), kind.scheme, kind.x402_version)
+                if key not in seen:
+                    seen.add(key)
+                    kinds.append(kind)
+                kind_extra = getattr(kind, "extra", None) or {}
+                fee_payer = kind_extra.get("feePayer")
+                if fee_payer and str(kind.network).startswith("solana"):
+                    self._signers.setdefault(name, set()).add(fee_payer)
+            for ext in supported.extensions:
+                if ext not in extensions:
+                    extensions.append(ext)
+            for family, addrs in (supported.signers or {}).items():
+                bucket = signers.setdefault(family, [])
+                for addr in addrs:
+                    if addr not in bucket:
+                        bucket.append(addr)
+        if answered == 0 and first_error is not None:
+            raise first_error
+        return SupportedResponse(
+            kinds=kinds, extensions=extensions, signers=signers)
+
+
+# ===== XRPL facilitator: t54 (ported from x402_xrpl) =====
+class _FdT54FacilitatorClient:
+    """Delegates verify/settle to the t54 facilitator's REST
+    endpoints with the exact payload/response handling x402_xrpl
+    uses internally: POST {paymentPayload, paymentRequirements} to
+    /verify and /settle, where paymentRequirements is the accept as
+    issued in the 402. The SDK rebuilds requirements when the paid
+    request arrives (the XRPL scheme stamps a fresh invoiceId), so
+    the invoiceId the buyer echoed in payload.payload.invoiceId —
+    the one bound into the buyer's signed transaction memo and
+    InvoiceID field — is substituted back here, reproducing the
+    selected_req x402_xrpl's middleware retrieves from its invoice
+    store. Wire responses are mapped from t54's field names onto the
+    SDK's VerifyResponse / SettleResponse models."""
+
+    def __init__(self, base_url):
+        self._base_url = base_url.rstrip("/")
+        self._client = httpx.AsyncClient(timeout=60.0)
+
+    @staticmethod
+    def _shaped(payload, requirements):
+        payload_dict = payload.model_dump(by_alias=True, exclude_none=True)
+        req_dict = requirements.model_dump(by_alias=True, exclude_none=True)
+        body_payload = getattr(payload, "payload", None)
+        invoice_id = (
+            body_payload.get("invoiceId")
+            if isinstance(body_payload, dict) else None
+        )
+        if invoice_id:
+            extra = dict(req_dict.get("extra") or {})
+            extra["invoiceId"] = invoice_id
+            req_dict["extra"] = extra
+            # The buyer's accepted echo is authoritative for the
+            # facilitator; keep it in lockstep with the requirements.
+            accepted = payload_dict.get("accepted")
+            if isinstance(accepted, dict):
+                a_extra = dict(accepted.get("extra") or {})
+                a_extra["invoiceId"] = invoice_id
+                accepted["extra"] = a_extra
+        return {"paymentPayload": payload_dict,
+                "paymentRequirements": req_dict}
+
+    async def verify(self, payload, requirements):
+        resp = await self._client.post(
+            f"{self._base_url}/verify", json=self._shaped(payload, requirements))
+        resp.raise_for_status()
+        data = resp.json()
+        return VerifyResponse(
+            is_valid=bool(data.get("isValid")),
+            invalid_reason=data.get("invalidReason"),
+            invalid_message=data.get("invalidMessage"),
+            payer=data.get("payer"),
+        )
+
+    async def settle(self, payload, requirements):
+        resp = await self._client.post(
+            f"{self._base_url}/settle", json=self._shaped(payload, requirements))
+        resp.raise_for_status()
+        data = resp.json()
+        return SettleResponse(
+            success=bool(data.get("success")),
+            error_reason=data.get("errorReason"),
+            error_message=data.get("errorMessage"),
+            payer=data.get("payer"),
+            transaction=str(data.get("transaction") or ""),
+            network=str(data.get("network") or FD_XRPL_NETWORK),
+        )
+
+    def get_supported(self):
+        # The t54 /supported answer (fetched live, like x402_xrpl's
+        # FacilitatorClient.supported); a synthetic kind is the
+        # fallback so a t54 outage at boot can never take the Base
+        # catalog down with it.
+        try:
+            resp = httpx.get(f"{self._base_url}/supported", timeout=15.0)
+            resp.raise_for_status()
+            return SupportedResponse.model_validate(resp.json())
+        except Exception as exc:
+            print(f"[frontdoor/xrpl] t54 get_supported failed ({exc}); "
+                  "using synthetic kind", file=sys.stderr)
+            return SupportedResponse(kinds=[SupportedKind(
+                x402_version=2, scheme="exact", network=FD_XRPL_NETWORK,
+                extra={})])
+
+
+# ===== XRPL scheme server (minimal custom scheme) =====
+class ExactXrplServerScheme:
+    """SDK SchemeNetworkServer for the XRPL exact scheme.
+
+    parse_price passes explicit AssetAmounts through unchanged (XRP
+    drops strings and RLUSD issued-currency value strings are built
+    by the route options, never parsed from Money). enhance stamps
+    the t54 protocol extras onto every issued accept: sourceTag (the
+    buyer client copies it onto the signed transaction) and a fresh
+    invoiceId per 402 (uuid4 hex upper, x402_xrpl's convention,
+    shared by the route's XRP and RLUSD accepts because the SDK
+    builds them in one pass — the cache below keys the id to the
+    requirements content for the duration of one build)."""
+
+    scheme = "exact"
+    _invoice_cache = {}
+
+    def parse_price(self, price, network):
+        if isinstance(price, dict) and "amount" in price:
+            if not price.get("asset"):
+                raise ValueError(
+                    f"Asset identifier required for AssetAmount on {network}")
+            return AssetAmount(
+                amount=str(price["amount"]),
+                asset=price["asset"],
+                extra=price.get("extra") or {},
+            )
+        if isinstance(price, AssetAmount):
+            return price
+        raise ValueError(
+            f"XRPL front-door accepts require an explicit AssetAmount, "
+            f"got {type(price).__name__}")
+
+    def _invoice_id_for(self, requirements):
+        # Both XRPL accepts of one route are built back-to-back in a
+        # single _build_payment_requirements_from_options pass and
+        # must share one invoiceId (the XRPL server's 402s do). Key
+        # the minted id to the accept set's stable content and reuse
+        # it within a short window; entries are pruned opportunistically.
+        key = (requirements.pay_to, requirements.amount,
+               requirements.asset)
+        now = time.time()
+        cached = self._invoice_cache.get("current")
+        if cached and now - cached[1] < 2.0 and key not in cached[2]:
+            cached[2].add(key)
+            return cached[0]
+        if len(self._invoice_cache) > 4:
+            self._invoice_cache.clear()
+        invoice_id = uuid.uuid4().hex.upper()
+        self._invoice_cache["current"] = (invoice_id, now, {key})
+        return invoice_id
+
+    def enhance_payment_requirements(
+            self, requirements, supported_kind, extension_keys):
+        _ = supported_kind, extension_keys
+        extra = dict(requirements.extra or {})
+        extra["sourceTag"] = FD_XRPL_SOURCE_TAG
+        if requirements.asset == FD_RLUSD_HEX:
+            extra.setdefault("issuer", FD_RLUSD_ISSUER)
+        extra["invoiceId"] = self._invoice_id_for(requirements)
+        requirements.extra = extra
+        return requirements
+
+
+# ===== Front-door facilitator client (dispatch by network) =====
+class _FrontDoorFacilitatorClient:
+    """The single facilitator client the resource server sees for
+    the added rails. Registered FIRST in the server's client list so
+    its get_supported() kinds claim the solana:* / xrpl:0 networks
+    (first client wins per kind at initialize()); it never claims an
+    eip155 kind, so Base verify/settle routing is untouched. Dispatch
+    is by requirements.network: Solana -> the PayAI/Roundhouse dual
+    client, xrpl:0 -> the t54 client, cardano:mainnet -> the Cardano
+    Foundation facilitator client (only when that gate is on)."""
+
+    def __init__(self, svm_client, xrpl_client, cardano_client=None):
+        self._svm = svm_client
+        self._xrpl = xrpl_client
+        self._cardano = cardano_client
+
+    def _route(self, requirements):
+        network = str(getattr(requirements, "network", ""))
+        if network.startswith("solana:"):
+            return self._svm
+        if network == FD_XRPL_NETWORK:
+            return self._xrpl
+        if network.startswith("cardano:") and self._cardano is not None:
+            return self._cardano
+        raise ValueError(
+            f"front-door facilitator cannot route network {network!r}")
+
+    async def verify(self, payload, requirements):
+        return await self._route(requirements).verify(payload, requirements)
+
+    async def settle(self, payload, requirements):
+        return await self._route(requirements).settle(payload, requirements)
+
+    def get_supported(self):
+        kinds, seen = [], set()
+        extensions, signers = [], {}
+
+        def _merge(supported):
+            for kind in supported.kinds:
+                key = (str(kind.network), kind.scheme, kind.x402_version)
+                if key not in seen:
+                    seen.add(key)
+                    kinds.append(kind)
+            for ext in supported.extensions:
+                if ext not in extensions:
+                    extensions.append(ext)
+            for family, addrs in (supported.signers or {}).items():
+                bucket = signers.setdefault(family, [])
+                for addr in addrs:
+                    if addr not in bucket:
+                        bucket.append(addr)
+
+        # Solana kinds come from the dual client's merged /supported
+        # (PayAI first, so issued challenges carry PayAI's feePayer —
+        # the Solana server's normal case). If BOTH Solana
+        # facilitators are unreachable at boot, fall back to a
+        # synthetic PayAI kind rather than failing the whole app's
+        # initialization: the front door must never take the Base
+        # catalog down. (The Solana server propagates in that case;
+        # the front door deliberately does not.)
+        if self._svm is None:
+            _merge(SupportedResponse(kinds=[]))
+            _merge(self._xrpl.get_supported())
+            if self._cardano is not None:
+                try:
+                    _merge(self._cardano.get_supported())
+                except Exception as exc:
+                    print(f"[frontdoor] Cardano get_supported failed: {exc}",
+                          file=sys.stderr)
+            return SupportedResponse(
+                kinds=kinds, extensions=extensions, signers=signers)
+        try:
+            _merge(self._svm.get_supported())
+        except Exception as exc:
+            print(f"[frontdoor] SVM get_supported failed ({exc}); "
+                  "using synthetic PayAI kind", file=sys.stderr)
+            _merge(SupportedResponse(kinds=[SupportedKind(
+                x402_version=2, scheme="exact", network=FD_SOLANA_NETWORK,
+                extra={"feePayer": FD_PAYAI_SOLANA_FEEPAYER})]))
+        _merge(self._xrpl.get_supported())
+        if self._cardano is not None:
+            try:
+                _merge(self._cardano.get_supported())
+            except Exception as exc:
+                print(f"[frontdoor] Cardano get_supported failed: {exc}",
+                      file=sys.stderr)
+        return SupportedResponse(
+            kinds=kinds, extensions=extensions, signers=signers)
+
+
+# ===== Build the front-door clients + register the schemes =====
+_fd_svm_scheme = None
+_fd_xrpl_scheme = None
+_frontdoor_client = None
+if FRONTDOOR_ENABLED:
+    try:
+        from x402.mechanisms.svm.exact import ExactSvmServerScheme as _FdSvmScheme
+
+        _svm_clients = [(
+            "payai",
+            HTTPFacilitatorClient(
+                FacilitatorConfig(url=FD_PAYAI_FACILITATOR_URL)),
+        )]
+        if FRONTDOOR_ROUNDHOUSE_ENABLED:
+            try:
+                _svm_clients.append((
+                    "roundhouse",
+                    HTTPFacilitatorClient(FacilitatorConfig(
+                        url=FD_ROUNDHOUSE_FACILITATOR_URL)),
+                ))
+            except Exception as _exc:  # a broken Roundhouse must not kill PayAI
+                print(f"[frontdoor] Roundhouse client disabled "
+                      f"(init failed): {_exc}", file=sys.stderr)
+        _fd_svm_dual = _FdSvmDualFacilitatorClient(_svm_clients)
+        _fd_svm_scheme = _FdSvmScheme()
+        print(f"[frontdoor] Solana leg active: "
+              f"{[n for n, _ in _svm_clients]} -> {FD_SOLANA_PAY_TO}",
+              file=sys.stderr)
+    except Exception as _exc:  # SVM unavailable: XRPL leg still ships
+        print(f"[frontdoor] Solana leg disabled (init failed): {_exc}",
+              file=sys.stderr)
+        _fd_svm_dual = None
+    _fd_t54 = _FdT54FacilitatorClient(FD_XRPL_FACILITATOR_URL)
+    _fd_xrpl_scheme = ExactXrplServerScheme()
+    _fd_xrp_seed_fx_cache()
+    _FD_XRP_LIVE = _FD_XRP_FX["usd_per_xrp"] is not None
+    _frontdoor_client = _FrontDoorFacilitatorClient(_fd_svm_dual, _fd_t54)
+    print(f"[frontdoor] XRPL leg active: t54 {FD_XRPL_FACILITATOR_URL} "
+          f"-> {FD_XRPL_PAY_TO} (XRP option live: {_FD_XRP_LIVE})",
+          file=sys.stderr)
+else:
+    _FD_XRP_LIVE = False
+    print("[frontdoor] disabled via FRONTDOOR_ACCEPTS_ENABLED",
+          file=sys.stderr)
+
+
+# ===== Cardano leg — gated builder branch (default OFF) =====
+# The Cardano sister server (~/workspace/x402-cardano) settles via
+# the official SDK's Cardano exact scheme
+# (x402.mechanisms.cardano.exact.server.ExactCardanoScheme) against
+# the Cardano Foundation facilitator — but that scheme ships in
+# x402 >= 2.30.0, while this app is pinned to x402 2.9.0 (see
+# requirements.txt), whose mechanisms package contains only evm +
+# svm. The branch below therefore stays inert on the current pin:
+# FRONTDOOR_CARDANO_ENABLED=1 AND a successful scheme import AND a
+# configured payee are all required before any Cardano accept is
+# built. To flip it on later: (1) deploy the Cardano app, (2) upgrade
+# this app's x402 pin to the Cardano server's 2.30.0 line and
+# regression-test the whole Base surface, (3) set the Fly secrets
+# FRONTDOOR_CARDANO_ENABLED=1 and CARDANO_PAY_TO=<cardano payee>,
+# (4) redeploy. Amounts follow the Cardano server's ADA-native tiers
+# (cardano_lib TIER_LOVELACE): the route's USD price maps to the
+# tier ladder 1.2 / 2 / 4 / 8 ADA in lovelace.
+FRONTDOOR_CARDANO_ENABLED = _fd_env_flag_on(
+    "FRONTDOOR_CARDANO_ENABLED", default="0")
+FD_CARDANO_NETWORK = os.environ.get("CARDANO_NETWORK", "cardano:mainnet")
+FD_CARDANO_FACILITATOR_URL = os.environ.get(
+    "CARDANO_FACILITATOR_URL", "https://x402.mainnet.cardanofoundation.org")
+FD_CARDANO_PAY_TO = os.environ.get("CARDANO_PAY_TO", "")
+FD_CARDANO_TIER_LOVELACE = (
+    (0.02, 1_200_000), (0.10, 2_000_000), (0.20, 4_000_000),
+    (float("inf"), 8_000_000),
+)
+_fd_cardano_scheme = None
+if FRONTDOOR_ENABLED and FRONTDOOR_CARDANO_ENABLED and FD_CARDANO_PAY_TO:
+    try:
+        from x402.mechanisms.cardano.exact.server import (
+            ExactCardanoScheme as _FdCardanoScheme,
+        )
+
+        _fd_cardano_client = HTTPFacilitatorClient(FacilitatorConfig(
+            url=FD_CARDANO_FACILITATOR_URL, timeout=120.0))
+        _fd_cardano_scheme = _FdCardanoScheme()
+        if _frontdoor_client is not None:
+            _frontdoor_client._cardano = _fd_cardano_client
+        print("[frontdoor] Cardano leg active (gated branch)",
+              file=sys.stderr)
+    except Exception as _exc:
+        print(f"[frontdoor] Cardano leg unavailable on this SDK pin "
+              f"(needs x402 >= 2.30.0): {_exc}", file=sys.stderr)
+        _fd_cardano_scheme = None
+
+
+def _fd_cardano_lovelace(usd_price):
+    usd = float(str(usd_price).lstrip("$"))
+    for ceiling, lovelace in FD_CARDANO_TIER_LOVELACE:
+        if usd <= ceiling:
+            return str(lovelace)
+    return str(FD_CARDANO_TIER_LOVELACE[-1][1])
+
+
+# Rebuild the resource server with the front-door client FIRST in
+# the facilitator list (its kinds claim only the added networks; the
+# existing client's eip155 kinds are claimed exactly as before) and
+# register the added schemes. When the front door is disabled the
+# server built above is left completely untouched.
+if _frontdoor_client is not None:
+    server = x402ResourceServer(
+        [_frontdoor_client, _okx_routing_client or _dual_client])
+    server.register(network="eip155:8453", server=ExactEvmServerScheme())
+    if _okx_routing_client is not None:
+        server.register(network="eip155:196", server=ExactEvmServerScheme())
+    if _fd_svm_scheme is not None:
+        server.register(network=FD_SOLANA_NETWORK, server=_fd_svm_scheme)
+    server.register(network=FD_XRPL_NETWORK, server=_fd_xrpl_scheme)
+    if _fd_cardano_scheme is not None:
+        server.register(network=FD_CARDANO_NETWORK, server=_fd_cardano_scheme)
+    print("[frontdoor] resource server rebuilt: front-door client "
+          "first, Base routing unchanged", file=sys.stderr)
+
+
+def _frontdoor_options_for(_e):
+    """The added-rails accepts options for one route (full price
+    only, no discount accept, no introOffer marker), in wire order
+    after the route's existing accepts: Solana USDC, XRPL XRP,
+    XRPL RLUSD, then Cardano ADA when that gate is ever enabled.
+    Empty when the front door is off or the route is outside the
+    rollout subset."""
+    if not _frontdoor_active_for(_e["path"]):
+        return []
+    _opts = []
+    if _fd_svm_scheme is not None:
+        _opts.append({
+            "scheme": "exact",
+            "payTo": FD_SOLANA_PAY_TO,
+            "price": {
+                "amount": str(int(round(
+                    float(str(_e["price"]).lstrip("$")) * 1_000_000))),
+                "asset": FD_SOLANA_USDC,
+                "extra": {},
+            },
+            "network": FD_SOLANA_NETWORK,
+        })
+    if _FD_XRP_LIVE:
+        _opts.append({
+            "scheme": "exact",
+            "payTo": FD_XRPL_PAY_TO,
+            "price": _fd_xrpl_dynamic_price(_e["price"]),
+            "network": FD_XRPL_NETWORK,
+            "maxTimeoutSeconds": 600,
+        })
+    _opts.append({
+        "scheme": "exact",
+        "payTo": FD_XRPL_PAY_TO,
+        "price": {
+            "amount": _fd_rlusd_amount(_e["price"]),
+            "asset": FD_RLUSD_HEX,
+            "extra": {"issuer": FD_RLUSD_ISSUER,
+                      "sourceTag": FD_XRPL_SOURCE_TAG},
+        },
+        "network": FD_XRPL_NETWORK,
+        "maxTimeoutSeconds": 600,
+    })
+    if _fd_cardano_scheme is not None:
+        _opts.append({
+            "scheme": "exact",
+            "payTo": FD_CARDANO_PAY_TO,
+            "price": {
+                "amount": _fd_cardano_lovelace(_e["price"]),
+                "asset": "lovelace",
+                "extra": {},
+            },
+            "network": FD_CARDANO_NETWORK,
+            "maxTimeoutSeconds": 600,
+        })
+    return _opts
+
+
 
 def _route_options(_e):
     """The accepts options for one route, in wire order: primary Base
@@ -5790,6 +6577,11 @@ def _route_options(_e):
             })
     if _okx_accepts_option is not None and _e["path"] in _OKX_STARTER_PATHS:
         _options.append(_okx_accepts_option(_e["price"], _OKX_PAY_TO))
+    # Front door (Phase C): Solana + XRPL accepts appended AFTER all
+    # existing accepts — existing accepts, amounts and order are
+    # byte-for-byte unchanged. Empty list when the front door is off
+    # or the route is outside the rollout subset.
+    _options.extend(_frontdoor_options_for(_e))
     return _options
 
 
@@ -5861,12 +6653,20 @@ def _option_to_accept(_opt):
 def _catalog():
     _resources = []
     for _e in ORDERED:
+        _accepts = [_option_to_accept(_o) for _o in _route_options(_e)]
+        # Front-door manifest parity with the XRPL sister server: its
+        # manifest carries extra.name="RLUSD" on the RLUSD accept (its
+        # 402s carry issuer/sourceTag/invoiceId instead). The invoiceId
+        # is per-402 and never appears in a manifest.
+        for _a in _accepts:
+            if _a["network"] == FD_XRPL_NETWORK and _a["asset"] == FD_RLUSD_HEX:
+                _a["extra"] = {**_a["extra"], "name": "RLUSD"}
         _resources.append({
             "url": PUBLIC_ORIGIN + _e["path"],
             "name": _e["id"].replace("-", " ").replace("_", " ").title(),
             "description": _e["description"],
             "mimeType": "application/json",
-            "accepts": [_option_to_accept(_o) for _o in _route_options(_e)],
+            "accepts": _accepts,
         })
     _accepted_assets = [
         {"symbol": "USDC", "network": "base", "asset": USDC, "decimals": 6},
@@ -5880,10 +6680,22 @@ def _catalog():
                 "symbol": _sym, "network": "base",
                 "asset": _tcfg["address"], "decimals": _tcfg["decimals"],
             })
+    if FRONTDOOR_ENABLED:
+        # Front-door rails (Phase C): offered on the rollout subset
+        # of routes (all routes once the subset is widened).
+        _accepted_assets.append({
+            "symbol": "USDC", "network": "solana",
+            "asset": FD_SOLANA_USDC, "decimals": 6})
+        _accepted_assets.append({
+            "symbol": "XRP", "network": "xrpl",
+            "asset": "XRP", "decimals": 6})
+        _accepted_assets.append({
+            "symbol": "RLUSD", "network": "xrpl",
+            "asset": FD_RLUSD_HEX, "decimals": 6})
     return {
         "name": "Manteclaw Agent Services",
         "description": "x402 pay-per-call APIs on Base: gas, token prices and security, wallet analytics, DEX pairs and Uniswap V3 pools, blocks and transactions, NFTs, DeFi yields and TVL, lending, stablecoins, Chainlink oracles, governance, memecoins, prediction markets, ENS, and utilities.",
-        "version": "5.2.0",
+        "version": "5.3.0",
         "wallet": WALLET_ADDRESS,
         "network": "eip155:8453",
         "x402Version": 2,
@@ -6392,7 +7204,7 @@ def _agent_card() -> dict:
         "url": PUBLIC_ORIGIN,
         "preferredTransport": "https",
         "provider": {"organization": "Manteclaw", "url": PUBLIC_ORIGIN},
-        "version": "5.2.0",
+        "version": "5.3.0",
         "documentationUrl": PUBLIC_ORIGIN + "/skill.md",
         "skillsUrl": PUBLIC_ORIGIN + "/skill.md",
         "skillUrl": PUBLIC_ORIGIN + "/skill.md",
@@ -6502,7 +7314,7 @@ async def mcp_descriptor():
 
 
 # Create FastAPI app
-app = FastAPI(title="Manteclaw x402 service", version="5.2")
+app = FastAPI(title="Manteclaw x402 service", version="5.3")
 
 # Extensionless x402 discovery document. Agent402 probes /.well-known/x402
 # (no extension) and expects JSON. StaticFiles serves an extensionless
@@ -6557,6 +7369,13 @@ async def _eurc_fx_refresher():
     """Keep the EURC FX cache fresh (hourly) for the dynamic prices."""
     if _EURC_LIVE:
         asyncio.create_task(_eurc_fx_refresh_loop())
+
+
+@app.on_event("startup")
+async def _fd_xrp_fx_refresher():
+    """Keep the front-door XRP/USD cache fresh (hourly)."""
+    if FRONTDOOR_ENABLED and _FD_XRP_LIVE:
+        asyncio.create_task(_fd_xrp_fx_refresh_loop())
 
 
 @app.on_event("startup")
@@ -6723,7 +7542,7 @@ async def health():
     return {
         "status": "ok",
         "service": "x402-service",
-        "version": "5.2",
+        "version": "5.3",
         "network": "base",
         "payee": WALLET_ADDRESS,
         "rpc_connected": w3.is_connected(),
@@ -6755,7 +7574,7 @@ async def root():
     Directories probe the bare root and require a 200."""
     return {
         "service": "Manteclaw x402 service",
-        "version": "5.2",
+        "version": "5.3",
         "network": "base",
         "payment": (
             "x402 v2, USDC on Base, per call ($0.01-$0.02)"

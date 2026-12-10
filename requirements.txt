@@ -4,7 +4,9 @@
 # ExactEvmServerScheme). Newer x402 releases changed that API.
 # The [extensions] extra on the pin below adds jsonschema, without
 # which x402.extensions.bazaar (Bazaar discovery declarations in
-# server-v5.py) refuses to import.
+# server-v5.py) refuses to import. The [svm] extra adds the Solana
+# mechanism (solana + solders) used by the Phase C front door's
+# Solana accepts on this app (Dec 10, 2026).
 fastapi==0.136.1
 uvicorn==0.46.0
 httpx==0.28.1
@@ -13,7 +15,13 @@ qrcode==8.2
 Pillow==12.2.0
 web3==7.16.0
 eth-account==0.13.7
-x402[extensions]==2.9.0
+x402[extensions,svm]==2.9.0
+# solana pinned to 0.39.0 ON PURPOSE (same pin + rationale as the
+# Solana sister service): the [svm] extra declares only
+# "solana>=0.36.0", and solana 0.42.0 removed solana.rpc.api, the
+# module x402 2.9.0's SVM signers import. 0.39.0 is the newest line
+# that satisfies the SDK's ranges and still ships solana.rpc.api.
+solana==0.39.0
 pydantic==2.13.4
 # cdp-sdk: Coinbase CDP x402 facilitator config (create_facilitator_config)
 # for the optional second facilitator in server-v5.py, built only when
