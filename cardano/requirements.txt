@@ -1,0 +1,23 @@
+# x402 Cardano variant. The `x402` package is the official Python SDK
+# (cardano-foundation / x402 ecosystem); 2.30.0 is the version whose
+# Cardano exact scheme (x402.mechanisms.cardano) this server was built
+# against (Dec 10, 2026). pycardano is used ONLY for wallet generation
+# and address utilities — the server itself never signs.
+x402[cardano]==2.30.0
+# jsonschema is required by x402.extensions.bazaar (it is in the SDK's
+# x402[extensions] extra, not [cardano]): importing the bazaar discovery
+# extension module raises ImportError without it. Needed since Phase A
+# attached bazaar discovery extensions to every route config.
+jsonschema==4.26.0
+# cbor2 + PyNaCl are required directly by siwx.py (Workstream E,
+# CIP-30 COSE_Sign1 verification for browse-free sessions). They
+# were already installed transitively via pycardano / x402[cardano]
+# at exactly these versions; pinned here so the dependency is
+# explicit and cannot drift away under the server.
+cbor2==5.9.0
+PyNaCl==1.6.2
+pycardano==0.19.2
+fastapi==0.115.14
+uvicorn==0.30.6
+httpx==0.28.1
+pydantic==2.14.4

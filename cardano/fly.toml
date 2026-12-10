@@ -1,0 +1,43 @@
+# Fly.io config for the x402 Cardano-settlement variant.
+# Region iad, shared-cpu-1x, 512MB always-on. 512MB matches the other
+# rails; the XRPL app OOM-killed at 256MB (exit 137, Dec 10, 2026) —
+# do not shrink.
+app = "manteclaw-x402-cardano"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[http_service.checks]]
+    name = "health"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+# MAINNET from day one (mirrors the XRPL build): the Cardano
+# Foundation's hosted facilitator settles on cardano:mainnet; the
+# preprod facilitator was only a research cross-check. Settlements
+# complete once Alex funds the payTo wallet (10 ADA recommended — see
+# MAINNET.md; receiving strictly needs 0, the buffer proves the wallet
+# end-to-end and covers future outbound operations).
+# CARDANO_INCLUDE_USDM = "1": every route also accepts USDM (the
+# scheme's default stablecoin) at face value; set "0" to kill-switch.
+[env]
+  CARDANO_NETWORK = "cardano:mainnet"
+  CARDANO_FACILITATOR_URL = "https://x402.mainnet.cardanofoundation.org"
+  CARDANO_PAY_TO = "addr1qy384tgja4s8fd63a27xwz8659w4m2pumpnjxt9apcctwzarm0t749upxqxxg9rg79679g4k8h728yty3mrqyq7p6tdsxar0eq"
+  CARDANO_INCLUDE_USDM = "1"
+  PUBLIC_BASE_URL = "https://manteclaw-x402-cardano.fly.dev"
