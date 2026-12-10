@@ -30,13 +30,13 @@ primary_region = "iad"
 
 # MAINNET from day one (Alex's direction, Dec 9, 2026): testnet was
 # only a local pre-flight. Settlements complete once Alex funds the
-# payTo wallet (~3 XRP — see MAINNET.md). XRPL_INCLUDE_RLUSD stays "0"
-# until the RLUSD trust line is set on the funded wallet; flip to "1"
-# and redeploy to enable RLUSD accepts.
+# payTo wallet (~3 XRP — see MAINNET.md). RLUSD trust line was set on the
+# funded wallet Dec 9, 2026 (tx CC73AFE5…F68B), so XRPL_INCLUDE_RLUSD is
+# "1" — RLUSD accepts are enabled on every route.
 [env]
   XRPL_NETWORK = "xrpl:0"
   XRPL_FACILITATOR_URL = "https://xrpl-facilitator-mainnet.t54.ai"
   XRPL_RPC_URL = "https://xrplcluster.com/"
   XRPL_PAY_TO = "rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM"
-  XRPL_INCLUDE_RLUSD = "0"
+  XRPL_INCLUDE_RLUSD = "1"
   PUBLIC_BASE_URL = "https://manteclaw-x402-xrpl.fly.dev"
