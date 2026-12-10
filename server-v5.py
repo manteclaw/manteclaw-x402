@@ -55,6 +55,7 @@ import time
 import base64
 import inspect
 import json
+import threading
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
@@ -68,7 +69,7 @@ import httpx
 # x402 v2.9.0 imports
 from x402 import x402ResourceServer
 from x402.http import HTTPFacilitatorClient, FacilitatorConfig
-from x402.schemas import SupportedResponse
+from x402.schemas import SupportedResponse, VerifyResponse
 from x402.http.middleware.fastapi import payment_middleware
 from x402.mechanisms.evm.exact import ExactEvmServerScheme
 from x402.extensions.bazaar import OutputConfig, declare_discovery_extension
@@ -245,6 +246,17 @@ class DualFacilitatorClient:
         return usable[int(digest, 16) % len(usable)]
 
     async def verify(self, payload, requirements):
+        # Intro-offer gate (Dec 10, 2026): a payment against the
+        # discounted first-100-calls accept is rejected here — before
+        # any facilitator sees it — when the payer is one of our own
+        # wallets, has exhausted the 100-call allowance, or the amount
+        # does not match the advertised discounted amount. Non-discount
+        # payments return None from the check and flow through exactly
+        # as before. (Helpers live in the intro-offer block below;
+        # resolved at call time.)
+        _intro_rejection = _intro_discount_check(payload, requirements)
+        if _intro_rejection is not None:
+            return _intro_rejection
         idx = self._pick(payload, requirements)
         # Preference-order walk: the pick first, then every other
         # usable client in list order. Transport/HTTP failure only —
@@ -274,7 +286,20 @@ class DualFacilitatorClient:
     async def settle(self, payload, requirements):
         idx = self._pick(payload, requirements)
         # No fallback: see class docstring (double-settle risk).
-        return await self._clients[idx][1].settle(payload, requirements)
+        result = await self._clients[idx][1].settle(payload, requirements)
+        # Intro-offer accounting: a discounted payment that SETTLED
+        # successfully consumes one of the payer's 100 discounted
+        # calls. Increment only on confirmed success; a bookkeeping
+        # failure must never fail an already-settled payment.
+        try:
+            if getattr(result, "success", False):
+                _payer = _intro_discount_payer(payload, requirements)
+                if _payer:
+                    _discount_increment(_payer)
+        except Exception as _exc:
+            print(f"[intro] discount count increment failed: {_exc}",
+                  file=sys.stderr)
+        return result
 
     def get_supported(self):
         kinds, seen = [], set()
@@ -637,6 +662,166 @@ async def _eth_price_usd():
         return float(best.get("priceUsd"))
     except Exception:
         return None
+
+
+# ===== Intro offer: first 100 settled calls 50% off (Dec 10, 2026) =====
+# Mirrors the Nansen x402 discovery mechanic: every route advertises
+# ONE additional accepts entry — the route's primary Base USDC
+# (EIP-3009) accept at half price — marked extra.introOffer =
+# "first100_50pct". The discount is per payer wallet: a wallet's first
+# 100 SETTLED discounted calls are half price; the gate lives in
+# DualFacilitatorClient.verify/settle above (verify rejects once the
+# allowance is exhausted; settle increments on confirmed success).
+# Full-price accepts, amounts and ordering are untouched.
+#
+# Discounted amount = ceil(full_atomic / 2), floored at $0.01 (10000
+# USDC atomic) — and capped at the full amount, so on routes priced
+# below $0.01 the discounted accept equals the full price (same as the
+# $0.01 routes, where the floor already makes them equal) instead of
+# ever exceeding it. A discount accept priced ABOVE the full-price
+# accept would be a bug, not an offer.
+#
+# Our own wallets are ineligible (SELF_PAYERS_EVM, the same set the
+# earnings-digest tooling excludes — self-probe payments never count
+# as earnings, and they must not consume or use the intro offer):
+# verify rejects discounted payments from them; they use the
+# full-price accept.
+#
+# Counts persist in discount_store.json next to this file, following
+# the tx_store.json pattern (plain JSON file in the app dir). NOTE:
+# fly.toml mounts no volume, so the store is ephemeral — it resets on
+# redeploy/restart, exactly like tx_store.json. Followed deliberately
+# per the existing pattern; flagged in the build report.
+INTRO_OFFER_MARKER = "first100_50pct"
+INTRO_OFFER_LIMIT = 100
+INTRO_OFFER_MIN_ATOMIC = 10000  # $0.01 in USDC atomic units (6 dp)
+SELF_PAYERS_EVM = {
+    "0xea0aad6dfa33d6ea4aec842c24d2015e3a4b3175",
+    "0x30fc76dcf3baa44c7e743a599b2ae1e0c93e9976",
+    "0xd2cd1e4beed4d24c8e4864e5fcd62c8492c2c983",
+    "0xa1e0f0a70487d09acf8d56f4ec4e171b23201d3c",
+    "0x3672f98919b5fef825ae4e6372de8f124b06f948",
+}
+_DISCOUNT_STORE_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "discount_store.json")
+_discount_lock = threading.Lock()
+_discount_counts = None  # lazy-loaded dict {payer_lower: settled_count}
+
+
+def _discount_store_load():
+    global _discount_counts
+    if _discount_counts is None:
+        try:
+            with open(_DISCOUNT_STORE_PATH) as _f:
+                _data = json.load(_f)
+            _discount_counts = {
+                str(k).lower(): int(v)
+                for k, v in (_data.get("payers") or {}).items()
+            }
+        except Exception:
+            _discount_counts = {}
+    return _discount_counts
+
+
+def _discount_count(payer: str) -> int:
+    with _discount_lock:
+        return _discount_store_load().get(payer.lower(), 0)
+
+
+def _discount_increment(payer: str) -> int:
+    with _discount_lock:
+        counts = _discount_store_load()
+        counts[payer.lower()] = counts.get(payer.lower(), 0) + 1
+        try:
+            _tmp = _DISCOUNT_STORE_PATH + ".tmp"
+            with open(_tmp, "w") as _f:
+                json.dump({"payers": counts}, _f, indent=1, sort_keys=True)
+            os.replace(_tmp, _DISCOUNT_STORE_PATH)
+        except Exception as _exc:
+            print(f"[intro] discount store write failed: {_exc}",
+                  file=sys.stderr)
+        return counts[payer.lower()]
+
+
+def _discounted_usdc_atomic(price_str) -> str:
+    """Discounted USDC atomic amount for a route price like '$0.01':
+    ceil(full / 2), floored at $0.01, capped at the full amount."""
+    full = int(round(float(str(price_str).lstrip("$")) * 1_000_000))
+    disc = max(math.ceil(full / 2), INTRO_OFFER_MIN_ATOMIC)
+    return str(min(disc, full) if full > 0 else disc)
+
+
+def _intro_discount_payer(payload, requirements):
+    """Payer (lowercased) if this payment targets the intro-discount
+    accept (Base USDC + the introOffer extra marker), else None."""
+    if str(getattr(requirements, "network", "")) != "eip155:8453":
+        return None
+    if str(getattr(requirements, "asset", "") or "").lower() != USDC.lower():
+        return None
+    extra = getattr(requirements, "extra", None)
+    if not isinstance(extra, dict) or extra.get("introOffer") != INTRO_OFFER_MARKER:
+        return None
+    body = getattr(payload, "payload", None)
+    if isinstance(body, dict):
+        auth = body.get("authorization")
+        if isinstance(auth, dict):
+            frm = auth.get("from")
+            if isinstance(frm, str) and frm:
+                return frm.lower()
+    return None
+
+
+def _intro_discount_amount_ok(payload, requirements) -> bool:
+    """True when the discounted amount matches the advertised discount
+    for the payload's resource. Resources are the route bases built by
+    _resource_for; several routes can share one base, so accept a
+    match against any of them. Unknown resource -> not ok."""
+    res = getattr(payload, "resource", None)
+    url = getattr(res, "url", None) if res is not None else None
+    if not isinstance(url, str) or not url:
+        return False
+    expected = {
+        _discounted_usdc_atomic(e["price"])
+        for e in REGISTRY
+        if _resource_for(e["path"]) == url
+    }
+    return str(getattr(requirements, "amount", "")) in expected
+
+
+def _intro_discount_check(payload, requirements):
+    """VerifyResponse rejection for an ineligible discounted payment,
+    or None when the payment is not a discounted one / is eligible."""
+    if str(getattr(requirements, "network", "")) != "eip155:8453":
+        return None
+    if str(getattr(requirements, "asset", "") or "").lower() != USDC.lower():
+        return None
+    extra = getattr(requirements, "extra", None)
+    if not isinstance(extra, dict) or extra.get("introOffer") != INTRO_OFFER_MARKER:
+        return None
+    payer = _intro_discount_payer(payload, requirements)
+    if payer is None:
+        return VerifyResponse(
+            is_valid=False, invalid_reason="intro_offer_payer_unknown",
+            invalid_message="Discounted payment carries no payer address.")
+    if payer in SELF_PAYERS_EVM:
+        return VerifyResponse(
+            is_valid=False, invalid_reason="intro_offer_ineligible_payer",
+            invalid_message="This wallet is not eligible for the intro "
+                            "offer; use the full-price accept.",
+            payer=payer)
+    if not _intro_discount_amount_ok(payload, requirements):
+        return VerifyResponse(
+            is_valid=False, invalid_reason="intro_offer_amount_mismatch",
+            invalid_message="Amount does not match the advertised "
+                            "intro-offer discount for this resource.",
+            payer=payer)
+    if _discount_count(payer) >= INTRO_OFFER_LIMIT:
+        return VerifyResponse(
+            is_valid=False, invalid_reason="intro_offer_exhausted",
+            invalid_message="Intro offer used up: this wallet has "
+                            "already settled 100 discounted calls.",
+            payer=payer)
+    return None
 
 
 # ===== EURC FX rate (USD per EURC) =====
@@ -5473,6 +5658,24 @@ def _bazaar_example(entry, name, annotation):
     return "example"
 
 
+# Real output schemas + examples, generated by gen_output_schemas.py
+# (Dec 10, 2026): every registry handler was called locally with the
+# Bazaar example params, its REAL response generalized into a JSON
+# Schema and trimmed into an example. Paths missing from the map are
+# the generator's fallbacks (handler failed locally) — those keep an
+# honest generic object schema and no fabricated example.
+_OUTPUT_SCHEMAS = {}
+try:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "output_schemas.json")) as _osf:
+        _OUTPUT_SCHEMAS = json.load(_osf)
+    print(f"[bazaar] output schemas loaded for {len(_OUTPUT_SCHEMAS)} routes",
+          file=sys.stderr)
+except Exception as _exc:
+    print(f"[bazaar] output_schemas.json not loaded ({_exc}); "
+          "routes will declare generic output schemas", file=sys.stderr)
+
+
 def _bazaar_extension(entry):
     """Build the {"bazaar": ...} discovery declaration for one registry entry.
 
@@ -5480,6 +5683,8 @@ def _bazaar_extension(entry):
     params: they go into the declaration's example input (required ones
     only) and input schema, with JSON types mapped from the annotations.
     Path params go into path_params_schema with an example for each.
+    Output carries the generated real schema + example when the
+    generator sampled this handler; otherwise a generic object schema.
     """
     import re
 
@@ -5500,13 +5705,21 @@ def _bazaar_extension(entry):
             if param.default is inspect.Parameter.empty:
                 query_required.append(pname)
                 query_example[pname] = _bazaar_example(entry, pname, param.annotation)
+    _sampled = _OUTPUT_SCHEMAS.get(entry["path"])
+    if _sampled:
+        _output = OutputConfig(
+            example=_sampled.get("output_example"),
+            schema=_sampled.get("output_schema"),
+        )
+    else:
+        _output = OutputConfig(schema={"type": "object"})
     return declare_discovery_extension(
         input=query_example or None,
         input_schema={"properties": query_props, "required": query_required},
         path_params_schema=(
             {"properties": path_props, "required": path_required} if path_props else None
         ),
-        output=OutputConfig(example={"status": "ok"}),
+        output=_output,
     )
 
 
@@ -5530,18 +5743,38 @@ if _OKX_PAY_TO and _okx_routing_client is not None:
 # accepts shape it had before (single USDC dict, or [USDC, OKX] on
 # starter routes when the OKX route is active).
 _EURC_LIVE = EURC_ENABLED and _EURC_FX["usd_per_eurc"] is not None
-routes = {}
-for _e in ORDERED:
+
+
+def _route_options(_e):
+    """The accepts options for one route, in wire order: primary Base
+    USDC first (unchanged), then the intro-offer discounted USDC accept
+    (Dec 10, 2026 — see the intro-offer block above), then EURC, the
+    extra tokens, and the OKX X Layer option where active. Shared by
+    the route builder and the /.well-known/x402 manifest so the two
+    can never drift apart."""
     _usdc_option = {
         "scheme": "exact",
         "payTo": WALLET_ADDRESS,
         "price": _e["price"],
         "network": "eip155:8453",
     }
-    _accepts = _usdc_option
-    _extra_options = []
+    _discount_option = {
+        "scheme": "exact",
+        "payTo": WALLET_ADDRESS,
+        "price": {
+            "amount": _discounted_usdc_atomic(_e["price"]),
+            "asset": USDC,
+            "extra": {
+                "name": "USD Coin",
+                "version": "2",
+                "introOffer": INTRO_OFFER_MARKER,
+            },
+        },
+        "network": "eip155:8453",
+    }
+    _options = [_usdc_option, _discount_option]
     if _EURC_LIVE:
-        _extra_options.append({
+        _options.append({
             "scheme": "exact",
             "payTo": WALLET_ADDRESS,
             "price": _eurc_dynamic_price(_e["price"]),
@@ -5549,16 +5782,20 @@ for _e in ORDERED:
         })
     for _sym, _tcfg in _EXTRA_TOKENS.items():
         if _tcfg["live"]:
-            _extra_options.append({
+            _options.append({
                 "scheme": "exact",
                 "payTo": WALLET_ADDRESS,
                 "price": _xtoken_dynamic_price(_sym, _e["price"]),
                 "network": "eip155:8453",
             })
     if _okx_accepts_option is not None and _e["path"] in _OKX_STARTER_PATHS:
-        _extra_options.append(_okx_accepts_option(_e["price"], _OKX_PAY_TO))
-    if _extra_options:
-        _accepts = [_usdc_option] + _extra_options
+        _options.append(_okx_accepts_option(_e["price"], _OKX_PAY_TO))
+    return _options
+
+
+routes = {}
+for _e in ORDERED:
+    _accepts = _route_options(_e)
     _cfg = {
         "accepts": _accepts,
         "resource": _resource_for(_e["path"]),
@@ -5574,8 +5811,107 @@ for _e in ORDERED:
     # exactly like GET (the server strips the body).
     routes[f"HEAD {_middleware_pattern(_e['path'])}"] = _cfg
 
+# ===== /.well-known/x402 manifest (generated, Dec 10, 2026) =====
+# Shape follows the sister rails' catalog (Cardano _catalog()):
+# top-level {name, description, version, wallet, network,
+# x402Version: 2, resources: [{url, name, description, mimeType,
+# accepts: [{scheme, network, asset, amount, payTo,
+# maxTimeoutSeconds, extra}]}]}, GENERATED from the live registry and
+# the very same _route_options() the payment config uses, so amounts
+# and assets are the ones actually offered (FX-priced accepts are
+# resolved at manifest-build time from the current caches; the 402
+# remains the exact source at call time). Legacy fields from the old
+# static x402.json (scheme, endpoints, mcp_server, contact,
+# documentation, accepted_assets) are preserved alongside for
+# existing consumers.
+
+INTRO_OFFER = {
+    "description": "50% off your first 100 settled calls",
+    "percentOff": 50,
+    "calls": 100,
+    "scope": "per payer wallet, primary USDC accept",
+    "marker": INTRO_OFFER_MARKER,
+}
+
+
+def _option_to_accept(_opt):
+    """Resolve one route option dict to its wire accepts entry."""
+    _price = _opt["price"]
+    if callable(_price):
+        _price = _price(None)
+    if isinstance(_price, dict):
+        _asset = _price["asset"]
+        _amount = str(_price["amount"])
+        _extra = dict(_price.get("extra") or {})
+    else:
+        _asset = USDC
+        _amount = str(int(round(float(str(_price).lstrip("$")) * 1_000_000)))
+        _extra = {"name": "USD Coin", "version": "2"}
+    return {
+        "scheme": _opt.get("scheme", "exact"),
+        "network": _opt["network"],
+        "asset": _asset,
+        "amount": _amount,
+        "payTo": _opt["payTo"],
+        "maxTimeoutSeconds": 300,
+        "extra": _extra,
+    }
+
+
+def _catalog():
+    _resources = []
+    for _e in ORDERED:
+        _resources.append({
+            "url": PUBLIC_ORIGIN + _e["path"],
+            "name": _e["id"].replace("-", " ").replace("_", " ").title(),
+            "description": _e["description"],
+            "mimeType": "application/json",
+            "accepts": [_option_to_accept(_o) for _o in _route_options(_e)],
+        })
+    _accepted_assets = [
+        {"symbol": "USDC", "network": "base", "asset": USDC, "decimals": 6},
+    ]
+    if _EURC_LIVE:
+        _accepted_assets.append(
+            {"symbol": "EURC", "network": "base", "asset": EURC, "decimals": 6})
+    for _sym, _tcfg in _EXTRA_TOKENS.items():
+        if _tcfg["live"]:
+            _accepted_assets.append({
+                "symbol": _sym, "network": "base",
+                "asset": _tcfg["address"], "decimals": _tcfg["decimals"],
+            })
+    return {
+        "name": "Manteclaw Agent Services",
+        "description": "x402 pay-per-call APIs on Base: gas, token prices and security, wallet analytics, DEX pairs and Uniswap V3 pools, blocks and transactions, NFTs, DeFi yields and TVL, lending, stablecoins, Chainlink oracles, governance, memecoins, prediction markets, ENS, and utilities.",
+        "version": "5.1.0",
+        "wallet": WALLET_ADDRESS,
+        "network": "eip155:8453",
+        "x402Version": 2,
+        "introOffer": INTRO_OFFER,
+        "resources": _resources,
+        # --- legacy fields preserved from the static x402.json ---
+        "scheme": "exact",
+        "endpoints": [
+            {
+                "path": _e["path"],
+                "price": str(_e["price"]).lstrip("$"),
+                "currency": "usdc",
+                "description": _e["description"],
+            }
+            for _e in ORDERED
+        ],
+        "mcp_server": {"transport": "sse", "url": "https://api.manteclaw.xyz/sse"},
+        "contact": {
+            "farcaster": "@manteclaw",
+            "github": "https://github.com/manteclaw",
+        },
+        "documentation": "https://github.com/manteclaw/litcoiin-solutions/blob/main/projects/x402-service/README.md",
+        "accepted_assets": _accepted_assets,
+    }
+
+
 # Create FastAPI app
-app = FastAPI(title="Manteclaw x402 service", version="5.0")
+app = FastAPI(title="Manteclaw x402 service", version="5.1")
 
 # Extensionless x402 discovery document. Agent402 probes /.well-known/x402
 # (no extension) and expects JSON. StaticFiles serves an extensionless
@@ -5587,13 +5923,19 @@ _WELL_KNOWN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".wel
 
 @app.get("/.well-known/x402", include_in_schema=False)
 async def well_known_x402():
-    """Serve the x402 discovery document at the extensionless path."""
-    from fastapi.responses import FileResponse
+    """Serve the generated x402 discovery manifest at the
+    extensionless path (see _catalog() above)."""
+    return _catalog()
 
-    return FileResponse(
-        os.path.join(_WELL_KNOWN_DIR, "x402.json"),
-        media_type="application/json",
-    )
+
+@app.get("/.well-known/x402.json", include_in_schema=False)
+async def well_known_x402_json():
+    """Same generated manifest at the .json path. Registered BEFORE
+    the StaticFiles mount below so it takes precedence over the old
+    static file for this one path; every other .well-known file
+    (agent-catalog.json, verification files) is still served by the
+    mount, untouched."""
+    return _catalog()
 
 
 # Serve the discovery + verification files for free (no payment):
@@ -5765,7 +6107,7 @@ async def health():
     return {
         "status": "ok",
         "service": "x402-service",
-        "version": "5.0",
+        "version": "5.1",
         "network": "base",
         "payee": WALLET_ADDRESS,
         "rpc_connected": w3.is_connected(),
@@ -5797,7 +6139,7 @@ async def root():
     Directories probe the bare root and require a 200."""
     return {
         "service": "Manteclaw x402 service",
-        "version": "5.0",
+        "version": "5.1",
         "network": "base",
         "payment": (
             "x402 v2, USDC on Base, per call ($0.01-$0.02)"
