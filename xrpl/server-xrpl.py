@@ -360,7 +360,13 @@ async def health():
 async def root():
     return {"service": "manteclaw-x402-xrpl", "network": NETWORK, "pay_to": PAY_TO,
             "endpoints": len(REGISTRY), "catalog": "/.well-known/x402",
-            "catalog_page": "/catalog", "health": "/health"}
+            "catalog_page": "/catalog", "health": "/health",
+            "sister_catalogs": [
+                {"chain": "Base", "catalog": "https://manteclaw-x402.fly.dev/catalog",
+                 "assets": ["USDC", "EURC", "AUSD", "frxUSD", "USDT", "DAI", "GHO", "USDe"]},
+                {"chain": "Solana", "catalog": "https://manteclaw-x402-solana.fly.dev/catalog",
+                 "assets": ["USDC", "EURC", "USDT", "PYUSD", "USDe", "frxUSD"]},
+            ]}
 
 
 # ===== /catalog — the public shareable catalog page =====
@@ -754,6 +760,19 @@ def _catalog_page():
     <div class="empty" id="empty" hidden>
       <strong>No endpoints match that search</strong><br />
       Try a shorter term — &ldquo;ledger&rdquo;, &ldquo;account&rdquo;, &ldquo;book&rdquo; — or clear the category and price filters.
+    </div>
+  </section>
+
+  <section aria-labelledby="more-h">
+    <h2 id="more-h">More Manteclaw x402 catalogs</h2>
+    <p class="sec-sub">Manteclaw runs pay-per-call x402 catalogs on other chains too — pick the chain and assets that suit your wallet.</p>
+    <div class="pay-grid">
+      <div class="panel"><h3>Base</h3>
+        <p>Pay-per-call APIs on Base. Pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe.</p>
+        <p><a href="https://manteclaw-x402.fly.dev/catalog">View the Base catalog</a></p></div>
+      <div class="panel"><h3>Solana</h3>
+        <p>Pay-per-call APIs on Solana. Pay in USDC, EURC, USDT, PYUSD, USDe or frxUSD.</p>
+        <p><a href="https://manteclaw-x402-solana.fly.dev/catalog">View the Solana catalog</a></p></div>
     </div>
   </section>
 
