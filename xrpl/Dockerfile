@@ -1,1 +1,12 @@
-IyB4NDAyIFhSUEwtc2V0dGxlbWVudCB2YXJpYW50IChGYXN0QVBJICsgdXZpY29ybikgb24gRmx5LmlvCkZST00gcHl0aG9uOjMuMTItc2xpbQpXT1JLRElSIC9hcHAKQ09QWSByZXF1aXJlbWVudHMudHh0IC4vClJVTiBwaXAgaW5zdGFsbCAtLW5vLWNhY2hlLWRpciAtciByZXF1aXJlbWVudHMudHh0CkNPUFkgKi5weSAuLwojIE5PIHdhbGxldC5qc29uIGluIHRoZSBpbWFnZTogdGhlIHBheVRvIGFkZHJlc3MgY29tZXMgZnJvbSB0aGUKIyBYUlBMX1BBWV9UTyBlbnYgdmFyIChmbHkudG9tbCBbZW52XSkuIFRoZSB3YWxsZXQgc2VlZCBuZXZlciBsZWF2ZXMKIyB+L3dvcmtzcGFjZS94NDAyLXhycGwvd2FsbGV0Lmpzb24gb24gdGhlIFZNIChjaG1vZCA2MDApIGFuZCBpcyBuZXZlcgojIHB1c2hlZCB0byBnaXQg4oCUIG1hbnRlY2xhdy9tYW50ZWNsYXcteDQwMiBpcyBhIFBVQkxJQyByZXBvLgpFWFBPU0UgODA4MApDTUQgWyJzaCIsICItYyIsICJ1dmljb3JuIHNlcnZlci14cnBsOmFwcCAtLWhvc3QgMC4wLjAuMCAtLXBvcnQgJHtQT1JUOi04MDgwfSJdCg==
+# x402 XRPL-settlement variant (FastAPI + uvicorn) on Fly.io
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY *.py ./
+# NO wallet.json in the image: the payTo address comes from the
+# XRPL_PAY_TO env var (fly.toml [env]). The wallet seed never leaves
+# ~/workspace/x402-xrpl/wallet.json on the VM (chmod 600) and is never
+# pushed to git — manteclaw/manteclaw-x402 is a PUBLIC repo.
+EXPOSE 8080
+CMD ["sh", "-c", "uvicorn server-xrpl:app --host 0.0.0.0 --port ${PORT:-8080}"]

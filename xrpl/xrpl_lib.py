@@ -1,1 +1,159 @@
-IiIiCk1hbnRlY2xhdyB4NDAyIHNlcnZpY2Ug4oCUIFhSUEwgc2V0dGxlbWVudCB2YXJpYW50LgoKU2FtZSBkYXRhLXNlcnZpY2UgY2F0YWxvZyBmYW1pbHkgYXMgdGhlIEJhc2UgKHNlcnZlci12NS5weSkgYW5kIFNvbGFuYQooc2VydmVyLXNvbGFuYS5weSkgc2VydmljZXMsIHNldHRsZWQgaW4gWFJQIChhbmQgb3B0aW9uYWxseSBSTFVTRCkgb24gdGhlClhSUCBMZWRnZXIgdmlhIHRoZSB0NTQgaG9zdGVkIGZhY2lsaXRhdG9yIGFuZCB0aGUgeDQwMi14cnBsIFNESy4KCkNvbmZpZyBpcyBlbnYtZHJpdmVuIChzZWUgLmVudi5leGFtcGxlKToKICBYUlBMX05FVFdPUksgICAgICAgICAgeHJwbDoxICh0ZXN0bmV0LCBkZWZhdWx0KSB8IHhycGw6MCAobWFpbm5ldCkKICBYUlBMX0ZBQ0lMSVRBVE9SX1VSTCAgZGVmYXVsdDogdDU0IGhvc3RlZCBmYWNpbGl0YXRvciBmb3IgdGhlIG5ldHdvcmsKICBYUlBMX1BBWV9UTyAgICAgICAgICAgbWVyY2hhbnQgY2xhc3NpYyBhZGRyZXNzIChkZWZhdWx0OiB3YWxsZXQuanNvbikKICBYUlBMX1JQQ19VUkwgICAgICAgICAgSlNPTi1SUEMgZW5kcG9pbnQgZm9yIHRoZSBmcmVzaCAveHJwbC8qIGhhbmRsZXJzCiAgWFJQTF9JTkNMVURFX1JMVVNEICAgIDEgPSBhZGQgYW4gUkxVU0QgYWNjZXB0cyBvcHRpb24gb24gZXZlcnkgcm91dGUKICAgICAgICAgICAgICAgICAgICAgICAgKG1haW5uZXQgb25seTsgbmVlZHMgdGhlIHBheVRvIHRydXN0IGxpbmUgZmlyc3QpCiAgUE9SVCAgICAgICAgICAgICAgICAgIGxpc3RlbiBwb3J0IChGbHkgc2V0cyBpdDsgZGVmYXVsdCA4MDgwKQoKVGhlIERleFNjcmVlbmVyIGhhbmRsZXJzIGJlbG93IGFyZSBwb3J0ZWQgdmVyYmF0aW0gZnJvbSBzZXJ2ZXItdjUucHkKKHRoZXkgd2VyZSB0aGUgc2VsZi1jb250YWluZWQgc3Vic2V0OiBodHRweCArIERleFNjcmVlbmVyIG9ubHkpLiBQYXRocwp1c2UgcXVlcnkgcGFyYW1ldGVycyBpbnN0ZWFkIG9mIHBhdGggcGFyYW1ldGVycyBiZWNhdXNlIHRoZSB4NDAyLXhycGwKcmVxdWlyZV9wYXltZW50IG1pZGRsZXdhcmUgbWF0Y2hlcyBleGFjdCBVUkwgcGF0aHMgb25seS4KIiIiCmltcG9ydCBqc29uCmltcG9ydCBvcwoKaW1wb3J0IGh0dHB4CmZyb20gZmFzdGFwaSBpbXBvcnQgRmFzdEFQSSwgUmVxdWVzdApmcm9tIGZhc3RhcGkucmVzcG9uc2VzIGltcG9ydCBKU09OUmVzcG9uc2UKZnJvbSBDcnlwdG8uSGFzaCBpbXBvcnQga2VjY2FrIGFzIF9rZWNjYWsKCmZyb20geDQwMl94cnBsLnNlcnZlciBpbXBvcnQgcmVxdWlyZV9wYXltZW50LCBSZXF1aXJlWDQwMlBheW1lbnRPcHRpb24KCkJBU0VfRElSID0gb3MucGF0aC5kaXJuYW1lKG9zLnBhdGguYWJzcGF0aChfX2ZpbGVfXykpCgpORVRXT1JLID0gb3MuZW52aXJvbi5nZXQoIlhSUExfTkVUV09SSyIsICJ4cnBsOjEiKQpJU19NQUlOTkVUID0gTkVUV09SSyA9PSAieHJwbDowIgpGQUNJTElUQVRPUl9VUkwgPSBvcy5lbnZpcm9uLmdldCgKICAgICJYUlBMX0ZBQ0lMSVRBVE9SX1VSTCIsCiAgICAiaHR0cHM6Ly94cnBsLWZhY2lsaXRhdG9yLW1haW5uZXQudDU0LmFpIiBpZiBJU19NQUlOTkVUCiAgICBlbHNlICJodHRwczovL3hycGwtZmFjaWxpdGF0b3ItdGVzdG5ldC50NTQuYWkiLAopClJQQ19VUkwgPSBvcy5lbnZpcm9uLmdldCgKICAgICJYUlBMX1JQQ19VUkwiLAogICAgImh0dHBzOi8veHJwbGNsdXN0ZXIuY29tLyIgaWYgSVNfTUFJTk5FVAogICAgZWxzZSAiaHR0cHM6Ly9zLmFsdG5ldC5yaXBwbGV0ZXN0Lm5ldDo1MTIzNC8iLAopCklOQ0xVREVfUkxVU0QgPSBvcy5lbnZpcm9uLmdldCgiWFJQTF9JTkNMVURFX1JMVVNEIiwgIjAiKSA9PSAiMSIKUFVCTElDX0JBU0VfVVJMID0gb3MuZW52aXJvbi5nZXQoIlBVQkxJQ19CQVNFX1VSTCIsICJodHRwczovL21hbnRlY2xhdy14NDAyLXhycGwuZmx5LmRldiIpCgpSTFVTRF9IRVggPSAiNTI0QzU1NTM0NDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIKUkxVU0RfSVNTVUVSID0gInJNeENLYkVEd3FyNzZRdWhlU1VNZEVHZjRCOXhKOG01RGUiICAjIG9mZmljaWFsIFJMVVNEIGlzc3VlciwgbWFpbm5ldAoKCmRlZiBfZGVmYXVsdF9wYXlfdG8oKSAtPiBzdHI6CiAgICBlbnYgPSBvcy5lbnZpcm9uLmdldCgiWFJQTF9QQVlfVE8iKQogICAgaWYgZW52OgogICAgICAgIHJldHVybiBlbnYKICAgIHRyeToKICAgICAgICB3aXRoIG9wZW4ob3MucGF0aC5qb2luKEJBU0VfRElSLCAid2FsbGV0Lmpzb24iKSkgYXMgZjoKICAgICAgICAgICAgcmV0dXJuIGpzb24ubG9hZChmKVsiYWRkcmVzcyJdICAjIGFkZHJlc3Mgb25seTsgdGhlIHNlZWQgaXMgbmV2ZXIgcmVhZCBieSB0aGUgc2VydmVyCiAgICBleGNlcHQgRXhjZXB0aW9uOgogICAgICAgIHJldHVybiAiIgoKClBBWV9UTyA9IF9kZWZhdWx0X3BheV90bygpCgojIEV4cGxpY2l0IHByb3h5ICsgdHJ1c3RfZW52PUZhbHNlOiB0aGlzIFZNJ3MgTk9fUFJPWFkgZW52IGNvbnRhaW5zCiMgYnJhY2tldGVkIElQdjYgZW50cmllcyB0aGF0IGNyYXNoIGh0dHB4J3MgZW52IHBhcnNpbmcsIGFuZCBhbGwgVk0KIyBlZ3Jlc3MgbXVzdCBnbyB0aHJvdWdoIHRoZSBwcm94eS4gT24gRmx5IHRoZXJlIGFyZSBubyBwcm94eSBlbnYgdmFycywKIyBzbyBfcHJveHkgaXMgTm9uZSBhbmQgdGhlIGNsaWVudCBjb25uZWN0cyBkaXJlY3RseS4KX3Byb3h5ID0gKG9zLmVudmlyb24uZ2V0KCJIVFRQU19QUk9YWSIpIG9yIG9zLmVudmlyb24uZ2V0KCJodHRwc19wcm94eSIpCiAgICAgICAgICBvciBvcy5lbnZpcm9uLmdldCgiSFRUUF9QUk9YWSIpIG9yIG9zLmVudmlyb24uZ2V0KCJodHRwX3Byb3h5IikpCiMgdmVyaWZ5OiB0aGlzIFZNJ3MgZWdyZXNzIHByb3h5IE1JVE1zIFRMUyB3aXRoIGEgQ0EgaW4gU1NMX0NFUlRfRklMRTsKIyBodHRweCB3aXRoIHRydXN0X2Vudj1GYWxzZSB3b3VsZCBpZ25vcmUgaXQgYW5kIGZhaWwgdmVyaWZpY2F0aW9uLgojIE9uIEZseSB0aGUgZW52IHZhciBpcyB1bnNldCBhbmQgaHR0cHgncyBkZWZhdWx0IGJ1bmRsZSBhcHBsaWVzLgpfdmVyaWZ5ID0gb3MuZW52aXJvbi5nZXQoIlNTTF9DRVJUX0ZJTEUiKSBvciBUcnVlCmh0dHBfY2xpZW50ID0gaHR0cHguQXN5bmNDbGllbnQodGltZW91dD0yMC4wLCBwcm94eT1fcHJveHksIHRydXN0X2Vudj1GYWxzZSwgdmVyaWZ5PV92ZXJpZnksCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgaGVhZGVycz17IlVzZXItQWdlbnQiOiAibWFudGVjbGF3LXg0MDIteHJwbC8xLjAifSkKCgojID09PT09IHNoYXJlZCBlbmRwb2ludCByZWdpc3RyeSA9PT09PQoKUkVHSVNUUlkgPSBbXSAgIyB7cGF0aCwgbmFtZSwgZGVzY3JpcHRpb24sIGRyb3BzLCBybHVzZCwgaGFuZGxlcn0KCgpkZWYgZW5kcG9pbnQocGF0aCwgbmFtZSwgZGVzY3JpcHRpb24sIGRyb3BzLCBybHVzZCk6CiAgICBkZWYgZGVjbyhmbik6CiAgICAgICAgUkVHSVNUUlkuYXBwZW5kKHsicGF0aCI6IHBhdGgsICJuYW1lIjogbmFtZSwgImRlc2NyaXB0aW9uIjogZGVzY3JpcHRpb24sCiAgICAgICAgICAgICAgICAgICAgICAgICAiZHJvcHMiOiBkcm9wcywgInJsdXNkIjogcmx1c2QsICJoYW5kbGVyIjogZm59KQogICAgICAgIHJldHVybiBmbgogICAgcmV0dXJuIGRlY28KCgojID09PT09IHNoYXJlZCBoZWxwZXJzID09PT09Cgphc3luYyBkZWYgX2dldF9qc29uKHVybCwgcGFyYW1zPU5vbmUpOgogICAgIiIiR0VUIGEgcHVibGljIEpTT04gQVBJLiBSZXR1cm5zIHRoZSBwYXJzZWQgYm9keSwgb3IgYW4gZXJyb3IgZGljdC4iIiIKICAgIHRyeToKICAgICAgICByID0gYXdhaXQgaHR0cF9jbGllbnQuZ2V0KHVybCwgcGFyYW1zPXBhcmFtcykKICAgICAgICBpZiByLnN0YXR1c19jb2RlICE9IDIwMDoKICAgICAgICAgICAgcmV0dXJuIHsiZXJyb3IiOiBmInVwc3RyZWFtIEhUVFAge3Iuc3RhdHVzX2NvZGV9IiwgInVybCI6IHVybH0KICAgICAgICB0cnk6CiAgICAgICAgICAgIHJldHVybiByLmpzb24oKQogICAgICAgIGV4Y2VwdCBFeGNlcHRpb246CiAgICAgICAgICAgIHJldHVybiB7ImVycm9yIjogInVwc3RyZWFtIHJldHVybmVkIG5vbi1KU09OIiwgInVybCI6IHVybH0KICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZToKICAgICAgICByZXR1cm4geyJlcnJvciI6IHN0cihlKVs6MjAwXSwgInVybCI6IHVybH0KCmRlZiBfYmVzdF9wYWlyKHBhaXJzKToKICAgICIiIlBpY2sgdGhlIERleHNjcmVlbmVyIHBhaXIgd2l0aCB0aGUgbW9zdCBsaXF1aWRpdHkgKGJlc3QgcHJpY2Ugc291cmNlKS4iIiIKICAgIGlmIG5vdCBwYWlyczoKICAgICAgICByZXR1cm4gTm9uZQogICAgZGVmIGxpcShwKToKICAgICAgICB0cnk6CiAgICAgICAgICAgIHJldHVybiBmbG9hdCgocC5nZXQoImxpcXVpZGl0eSIpIG9yIHt9KS5nZXQoInVzZCIpIG9yIDApCiAgICAgICAgZXhjZXB0IEV4Y2VwdGlvbjoKICAgICAgICAgICAgcmV0dXJuIDAuMAogICAgcmV0dXJuIG1heChwYWlycywga2V5PWxpcSkKCmFzeW5jIGRlZiBfZGV4X3BhaXJzX2Zvcl90b2tlbihhZGRyOiBzdHIpOgogICAgZGF0YSA9IGF3YWl0IF9nZXRfanNvbihmIntERVhTQ1JFRU5FUn0vbGF0ZXN0L2RleC90b2tlbnMve2FkZHJ9IikKICAgIGlmIGlzaW5zdGFuY2UoZGF0YSwgZGljdCkgYW5kICJlcnJvciIgaW4gZGF0YToKICAgICAgICByZXR1cm4gZGF0YQogICAgcGFpcnMgPSBkYXRhLmdldCgicGFpcnMiKSBpZiBpc2luc3RhbmNlKGRhdGEsIGRpY3QpIGVsc2UgTm9uZQogICAgaWYgbm90IHBhaXJzOgogICAgICAgIHJldHVybiB7ImVycm9yIjogIm5vIERFWCBwYWlycyBmb3VuZCBmb3IgdG9rZW4iLCAidG9rZW4iOiBhZGRyfQogICAgcmV0dXJuIHBhaXJzCgpkZWYgX3RyaW1fcGFpcihwKToKICAgIHJldHVybiB7CiAgICAgICAgImNoYWluIjogcC5nZXQoImNoYWluSWQiKSwKICAgICAgICAiZGV4IjogcC5nZXQoImRleElkIiksCiAgICAgICAgInBhaXIiOiBwLmdldCgicGFpckFkZHJlc3MiKSwKICAgICAgICAidXJsIjogcC5nZXQoInVybCIpLAogICAgICAgICJiYXNlX3Rva2VuIjogKHAuZ2V0KCJiYXNlVG9rZW4iKSBvciB7fSkuZ2V0KCJzeW1ib2wiKSwKICAgICAgICAicXVvdGVfdG9rZW4iOiAocC5nZXQoInF1b3RlVG9rZW4iKSBvciB7fSkuZ2V0KCJzeW1ib2wiKSwKICAgICAgICAicHJpY2VfdXNkIjogcC5nZXQoInByaWNlVXNkIiksCiAgICAgICAgInByaWNlX25hdGl2ZSI6IHAuZ2V0KCJwcmljZU5hdGl2ZSIpLAogICAgICAgICJsaXF1aWRpdHlfdXNkIjogKHAuZ2V0KCJsaXF1aWRpdHkiKSBvciB7fSkuZ2V0KCJ1c2QiKSwKICAgICAgICAidm9sdW1lXzI0aCI6IChwLmdldCgidm9sdW1lIikgb3Ige30pLmdldCgiaDI0IiksCiAgICAgICAgIm1hcmtldF9jYXAiOiBwLmdldCgibWFya2V0Q2FwIiksCiAgICAgICAgImZkdiI6IHAuZ2V0KCJmZHYiKSwKICAgIH0KCmRlZiBfY2hlY2tzdW0oYWRkcjogc3RyKSAtPiBzdHI6CiAgICAiIiJFSVAtNTUgY2hlY2tzdW0gYWRkcmVzcyAocHVyZSBLZWNjYWstMjU2OyByZXBsYWNlcyBXZWIzLnRvX2NoZWNrc3VtX2FkZHJlc3MKICAgIHNvIHRoaXMgc2VydmljZSBkb2VzIG5vdCBuZWVkIHdlYjMsIHdob3NlIHdlYnNvY2tldHMgcGluIGNvbmZsaWN0cyB3aXRoIHhycGwtcHkpLiIiIgogICAgYSA9IGFkZHIubG93ZXIoKS5yZXBsYWNlKCIweCIsICIiKQogICAgayA9IF9rZWNjYWsubmV3KGRpZ2VzdF9iaXRzPTI1NikKICAgIGsudXBkYXRlKGEuZW5jb2RlKCJhc2NpaSIpKQogICAgaCA9IGsuaGV4ZGlnZXN0KCkKICAgIHJldHVybiAiMHgiICsgIiIuam9pbihjLnVwcGVyKCkgaWYgaW50KGhbaV0sIDE2KSA+PSA4IGVsc2UgYyBmb3IgaSwgYyBpbiBlbnVtZXJhdGUoYSkpCgphc3luYyBkZWYgX3hycGxfcnBjKG1ldGhvZCwgcGFyYW1zKToKICAgIHRyeToKICAgICAgICByID0gYXdhaXQgaHR0cF9jbGllbnQucG9zdChSUENfVVJMLCBqc29uPXsibWV0aG9kIjogbWV0aG9kLCAicGFyYW1zIjogW3BhcmFtc119KQogICAgICAgIGRhdGEgPSByLmpzb24oKQogICAgICAgIHJldHVybiBkYXRhLmdldCgicmVzdWx0IiwgeyJlcnJvciI6ICJubyByZXN1bHQiLCAicmF3IjogZGF0YX0pCiAgICBleGNlcHQgRXhjZXB0aW9uIGFzIGU6CiAgICAgICAgcmV0dXJuIHsiZXJyb3IiOiBzdHIoZSlbOjIwMF19Cg==
+"""
+Manteclaw x402 service — XRPL settlement variant.
+
+Same data-service catalog family as the Base (server-v5.py) and Solana
+(server-solana.py) services, settled in XRP (and optionally RLUSD) on the
+XRP Ledger via the t54 hosted facilitator and the x402-xrpl SDK.
+
+Config is env-driven (see .env.example):
+  XRPL_NETWORK          xrpl:1 (testnet, default) | xrpl:0 (mainnet)
+  XRPL_FACILITATOR_URL  default: t54 hosted facilitator for the network
+  XRPL_PAY_TO           merchant classic address (default: wallet.json)
+  XRPL_RPC_URL          JSON-RPC endpoint for the fresh /xrpl/* handlers
+  XRPL_INCLUDE_RLUSD    1 = add an RLUSD accepts option on every route
+                        (mainnet only; needs the payTo trust line first)
+  PORT                  listen port (Fly sets it; default 8080)
+
+The DexScreener handlers below are ported verbatim from server-v5.py
+(they were the self-contained subset: httpx + DexScreener only). Paths
+use query parameters instead of path parameters because the x402-xrpl
+require_payment middleware matches exact URL paths only.
+"""
+import json
+import os
+
+import httpx
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from Crypto.Hash import keccak as _keccak
+
+from x402_xrpl.server import require_payment, RequireX402PaymentOption
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+NETWORK = os.environ.get("XRPL_NETWORK", "xrpl:1")
+IS_MAINNET = NETWORK == "xrpl:0"
+FACILITATOR_URL = os.environ.get(
+    "XRPL_FACILITATOR_URL",
+    "https://xrpl-facilitator-mainnet.t54.ai" if IS_MAINNET
+    else "https://xrpl-facilitator-testnet.t54.ai",
+)
+RPC_URL = os.environ.get(
+    "XRPL_RPC_URL",
+    "https://xrplcluster.com/" if IS_MAINNET
+    else "https://s.altnet.rippletest.net:51234/",
+)
+INCLUDE_RLUSD = os.environ.get("XRPL_INCLUDE_RLUSD", "0") == "1"
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "https://manteclaw-x402-xrpl.fly.dev")
+
+RLUSD_HEX = "524C555344000000000000000000000000000000"
+RLUSD_ISSUER = "rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De"  # official RLUSD issuer, mainnet
+
+
+def _default_pay_to() -> str:
+    env = os.environ.get("XRPL_PAY_TO")
+    if env:
+        return env
+    try:
+        with open(os.path.join(BASE_DIR, "wallet.json")) as f:
+            return json.load(f)["address"]  # address only; the seed is never read by the server
+    except Exception:
+        return ""
+
+
+PAY_TO = _default_pay_to()
+
+# Explicit proxy + trust_env=False: this VM's NO_PROXY env contains
+# bracketed IPv6 entries that crash httpx's env parsing, and all VM
+# egress must go through the proxy. On Fly there are no proxy env vars,
+# so _proxy is None and the client connects directly.
+_proxy = (os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+          or os.environ.get("HTTP_PROXY") or os.environ.get("http_proxy"))
+# verify: this VM's egress proxy MITMs TLS with a CA in SSL_CERT_FILE;
+# httpx with trust_env=False would ignore it and fail verification.
+# On Fly the env var is unset and httpx's default bundle applies.
+_verify = os.environ.get("SSL_CERT_FILE") or True
+http_client = httpx.AsyncClient(timeout=20.0, proxy=_proxy, trust_env=False, verify=_verify,
+                                headers={"User-Agent": "manteclaw-x402-xrpl/1.0"})
+
+
+# ===== shared endpoint registry =====
+
+REGISTRY = []  # {path, name, description, drops, rlusd, handler}
+
+
+def endpoint(path, name, description, drops, rlusd):
+    def deco(fn):
+        REGISTRY.append({"path": path, "name": name, "description": description,
+                         "drops": drops, "rlusd": rlusd, "handler": fn})
+        return fn
+    return deco
+
+
+# ===== shared helpers =====
+
+async def _get_json(url, params=None):
+    """GET a public JSON API. Returns the parsed body, or an error dict."""
+    try:
+        r = await http_client.get(url, params=params)
+        if r.status_code != 200:
+            return {"error": f"upstream HTTP {r.status_code}", "url": url}
+        try:
+            return r.json()
+        except Exception:
+            return {"error": "upstream returned non-JSON", "url": url}
+    except Exception as e:
+        return {"error": str(e)[:200], "url": url}
+
+def _best_pair(pairs):
+    """Pick the Dexscreener pair with the most liquidity (best price source)."""
+    if not pairs:
+        return None
+    def liq(p):
+        try:
+            return float((p.get("liquidity") or {}).get("usd") or 0)
+        except Exception:
+            return 0.0
+    return max(pairs, key=liq)
+
+async def _dex_pairs_for_token(addr: str):
+    data = await _get_json(f"{DEXSCREENER}/latest/dex/tokens/{addr}")
+    if isinstance(data, dict) and "error" in data:
+        return data
+    pairs = data.get("pairs") if isinstance(data, dict) else None
+    if not pairs:
+        return {"error": "no DEX pairs found for token", "token": addr}
+    return pairs
+
+def _trim_pair(p):
+    return {
+        "chain": p.get("chainId"),
+        "dex": p.get("dexId"),
+        "pair": p.get("pairAddress"),
+        "url": p.get("url"),
+        "base_token": (p.get("baseToken") or {}).get("symbol"),
+        "quote_token": (p.get("quoteToken") or {}).get("symbol"),
+        "price_usd": p.get("priceUsd"),
+        "price_native": p.get("priceNative"),
+        "liquidity_usd": (p.get("liquidity") or {}).get("usd"),
+        "volume_24h": (p.get("volume") or {}).get("h24"),
+        "market_cap": p.get("marketCap"),
+        "fdv": p.get("fdv"),
+    }
+
+def _checksum(addr: str) -> str:
+    """EIP-55 checksum address (pure Keccak-256; replaces Web3.to_checksum_address
+    so this service does not need web3, whose websockets pin conflicts with xrpl-py)."""
+    a = addr.lower().replace("0x", "")
+    k = _keccak.new(digest_bits=256)
+    k.update(a.encode("ascii"))
+    h = k.hexdigest()
+    return "0x" + "".join(c.upper() if int(h[i], 16) >= 8 else c for i, c in enumerate(a))
+
+async def _xrpl_rpc(method, params):
+    try:
+        r = await http_client.post(RPC_URL, json={"method": method, "params": [params]})
+        data = r.json()
+        return data.get("result", {"error": "no result", "raw": data})
+    except Exception as e:
+        return {"error": str(e)[:200]}

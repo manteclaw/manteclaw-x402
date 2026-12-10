@@ -1,1 +1,45 @@
-IiIiUG9zdC1mdW5kaW5nIG1haW5uZXQgYWN0aXZhdGlvbiBzdGVwIDE6IHNldCB0aGUgUkxVU0QgdHJ1c3QgbGluZS4KClBSRVBBUkVELCBOT1QgUlVOLiBSdW4gb25seSBhZnRlciBBbGV4IGZ1bmRzIHRoZSB3YWxsZXQgKH4zIFhSUCkgYW5kCm9ubHkgZnJvbSB0aGUgbWFpbiBjaGF0IHdpdGggQWxleCdzIGdvLWFoZWFkIOKAlCB0aGlzIHNwZW5kcyByZWFsIFhSUAooYSAwLjIgWFJQIG93bmVyIHJlc2VydmUgaXMgbG9ja2VkIHdoaWxlIHRoZSB0cnVzdCBsaW5lIGV4aXN0cykuCgpSZWFkcyB0aGUgc2VlZCBmcm9tIHdhbGxldC5qc29uIChjaG1vZCA2MDApIGF0IHJ1biB0aW1lOyBuZXZlciBwcmludHMgaXQuCkFmdGVyIHRoaXMgc3VjY2VlZHM6IGZsaXAgWFJQTF9JTkNMVURFX1JMVVNEIHRvICIxIiBpbiBmbHkudG9tbCwgcmVkZXBsb3ksCnRoZW4gcnVuIHRoZSBtYWlubmV0IHNldHRsZW1lbnQgcHJvYmUgKHNlZSBNQUlOTkVULm1kKS4KIiIiCmltcG9ydCBqc29uLCBzeXMKaW1wb3J0IHJlcXVlc3RzCmZyb20geHJwbC5jbGllbnRzIGltcG9ydCBKc29uUnBjQ2xpZW50CmZyb20geHJwbC5tb2RlbHMudHJhbnNhY3Rpb25zIGltcG9ydCBUcnVzdFNldApmcm9tIHhycGwubW9kZWxzLmFtb3VudHMgaW1wb3J0IElzc3VlZEN1cnJlbmN5QW1vdW50CmZyb20geHJwbC50cmFuc2FjdGlvbiBpbXBvcnQgc3VibWl0X2FuZF93YWl0CmZyb20geHJwbC53YWxsZXQgaW1wb3J0IFdhbGxldAoKUlBDID0gImh0dHBzOi8veHJwbGNsdXN0ZXIuY29tLyIKUkxVU0RfSVNTVUVSID0gInJNeENLYkVEd3FyNzZRdWhlU1VNZEVHZjRCOXhKOG01RGUiClJMVVNEX0hFWCA9ICI1MjRDNTU1MzQ0MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIgoKdyA9IGpzb24ubG9hZChvcGVuKCJ3YWxsZXQuanNvbiIpKQphZGRyID0gd1siYWRkcmVzcyJdCgpyID0gcmVxdWVzdHMucG9zdChSUEMsIGpzb249eyJtZXRob2QiOiAiYWNjb3VudF9pbmZvIiwKICAgICAgICAgICAgICAgICAgInBhcmFtcyI6IFt7ImFjY291bnQiOiBhZGRyLCAibGVkZ2VyX2luZGV4IjogInZhbGlkYXRlZCJ9XX0sIHRpbWVvdXQ9MzApCnJlcyA9IHIuanNvbigpLmdldCgicmVzdWx0Iiwge30pCmlmICJhY2NvdW50X2RhdGEiIG5vdCBpbiByZXM6CiAgICBwcmludCgiV2FsbGV0IG5vdCBmdW5kZWQvYWN0aXZhdGVkIG9uIG1haW5uZXQgeWV0IOKAlCBhYm9ydGluZy4iKTsgc3lzLmV4aXQoMSkKYmFsID0gaW50KHJlc1siYWNjb3VudF9kYXRhIl1bIkJhbGFuY2UiXSkgLyAxXzAwMF8wMDAKcHJpbnQoZiJ7YWRkcn0gYmFsYW5jZToge2JhbH0gWFJQIikKaWYgYmFsIDwgMS4zOgogICAgcHJpbnQoIkJhbGFuY2UgYmVsb3cgMS4zIFhSUCAocmVzZXJ2ZSArIHRydXN0IGxpbmUgKyBmZWUpIOKAlCBhYm9ydGluZy4iKTsgc3lzLmV4aXQoMSkKCndhbGxldCA9IFdhbGxldC5mcm9tX3NlZWQod1sic2VlZCJdKQpjbGllbnQgPSBKc29uUnBjQ2xpZW50KFJQQykKdHggPSBUcnVzdFNldCgKICAgIGFjY291bnQ9YWRkciwKICAgIGxpbWl0X2Ftb3VudD1Jc3N1ZWRDdXJyZW5jeUFtb3VudChjdXJyZW5jeT1STFVTRF9IRVgsIGlzc3Vlcj1STFVTRF9JU1NVRVIsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgdmFsdWU9IjEwMDAwMDAwMDAiKSwKKQpyZXN1bHQgPSBzdWJtaXRfYW5kX3dhaXQodHgsIGNsaWVudCwgd2FsbGV0KQpwcmludCgiVHJ1c3RTZXQgcmVzdWx0OiIsIHJlc3VsdC5yZXN1bHQuZ2V0KCJtZXRhIiwge30pLmdldCgiVHJhbnNhY3Rpb25SZXN1bHQiKSkKcHJpbnQoInR4IGhhc2g6IiwgcmVzdWx0LnJlc3VsdC5nZXQoImhhc2giKSkK
+"""Post-funding mainnet activation step 1: set the RLUSD trust line.
+
+PREPARED, NOT RUN. Run only after Alex funds the wallet (~3 XRP) and
+only from the main chat with Alex's go-ahead — this spends real XRP
+(a 0.2 XRP owner reserve is locked while the trust line exists).
+
+Reads the seed from wallet.json (chmod 600) at run time; never prints it.
+After this succeeds: flip XRPL_INCLUDE_RLUSD to "1" in fly.toml, redeploy,
+then run the mainnet settlement probe (see MAINNET.md).
+"""
+import json, sys
+import requests
+from xrpl.clients import JsonRpcClient
+from xrpl.models.transactions import TrustSet
+from xrpl.models.amounts import IssuedCurrencyAmount
+from xrpl.transaction import submit_and_wait
+from xrpl.wallet import Wallet
+
+RPC = "https://xrplcluster.com/"
+RLUSD_ISSUER = "rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De"
+RLUSD_HEX = "524C555344000000000000000000000000000000"
+
+w = json.load(open("wallet.json"))
+addr = w["address"]
+
+r = requests.post(RPC, json={"method": "account_info",
+                  "params": [{"account": addr, "ledger_index": "validated"}]}, timeout=30)
+res = r.json().get("result", {})
+if "account_data" not in res:
+    print("Wallet not funded/activated on mainnet yet — aborting."); sys.exit(1)
+bal = int(res["account_data"]["Balance"]) / 1_000_000
+print(f"{addr} balance: {bal} XRP")
+if bal < 1.3:
+    print("Balance below 1.3 XRP (reserve + trust line + fee) — aborting."); sys.exit(1)
+
+wallet = Wallet.from_seed(w["seed"])
+client = JsonRpcClient(RPC)
+tx = TrustSet(
+    account=addr,
+    limit_amount=IssuedCurrencyAmount(currency=RLUSD_HEX, issuer=RLUSD_ISSUER,
+                                      value="1000000000"),
+)
+result = submit_and_wait(tx, client, wallet)
+print("TrustSet result:", result.result.get("meta", {}).get("TransactionResult"))
+print("tx hash:", result.result.get("hash"))

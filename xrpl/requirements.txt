@@ -1,1 +1,13 @@
-IyB4NDAyLXhycGwgaXMgdGhlIHQ1NCBYUlBMIHg0MDIgU0RLIChGYXN0QVBJIHJlcXVpcmVfcGF5bWVudCBtaWRkbGV3YXJlCiMgKyBidXllciBjbGllbnRzKS4gUGlubmVkIHRvIHRoZSB2ZXJzaW9uIHRoaXMgc2VydmVyIHdhcyBidWlsdCBhbmQKIyB0ZXN0bmV0LXZlcmlmaWVkIGFnYWluc3QgKERlYyA5LCAyMDI2KS4gd2ViMyBpcyBkZWxpYmVyYXRlbHkgTk9UIGEKIyBkZXBlbmRlbmN5OiBpdHMgd2Vic29ja2V0czwxNiBwaW4gY29uZmxpY3RzIHdpdGggeHJwbC1weSdzCiMgd2Vic29ja2V0cz49MTYuMS4xLCBhbmQgdGhlIG9ubHkgd2ViMyB1c2UgKEVJUC01NSBjaGVja3N1bXMpIGlzIGRvbmUKIyB3aXRoIHB5Y3J5cHRvZG9tZSdzIEtlY2Nhay0yNTYgaW5zdGVhZC4KeDQwMi14cnBsPT0wLjMuNAp4cnBsLXB5PT01LjIuMQpmYXN0YXBpPT0wLjExNS4xNAp1dmljb3JuPT0wLjMwLjYKaHR0cHg9PTAuMjguMQpweWNyeXB0b2RvbWU9PTMuMjQuMQpweWRhbnRpYz09Mi4xNC40Cg==
+# x402-xrpl is the t54 XRPL x402 SDK (FastAPI require_payment middleware
+# + buyer clients). Pinned to the version this server was built and
+# testnet-verified against (Dec 9, 2026). web3 is deliberately NOT a
+# dependency: its websockets<16 pin conflicts with xrpl-py's
+# websockets>=16.1.1, and the only web3 use (EIP-55 checksums) is done
+# with pycryptodome's Keccak-256 instead.
+x402-xrpl==0.3.4
+xrpl-py==5.2.1
+fastapi==0.115.14
+uvicorn==0.30.6
+httpx==0.28.1
+pycryptodome==3.24.1
+pydantic==2.14.4

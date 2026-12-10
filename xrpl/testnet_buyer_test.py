@@ -1,1 +1,53 @@
-IiIiVGVzdG5ldCBwcmUtZmxpZ2h0OiBmdWxsIGJ1eWVyIGZsb3cgYWdhaW5zdCB0aGUgbG9jYWwgc2VydmVyLgoKRnVuZHMgYSB0aHJvd2F3YXkgYnV5ZXIgZnJvbSB0aGUgcHVibGljIHRlc3RuZXQgZmF1Y2V0ICh0aGUgbWVyY2hhbnQKd2FsbGV0IG11c3QgYWxzbyBiZSBmYXVjZXQtZnVuZGVkKSwgdGhlbiBwYXlzIGZvciAveHJwbC9wcmljZSB0aHJvdWdoCnRoZSB4NDAyLXhycGwgYnV5ZXIgc2Vzc2lvbiBhbmQgcHJpbnRzIHRoZSBzZXR0bGVtZW50IHR4IGhhc2guCgpOT1RFIChEZWMgOSwgMjAyNik6IHRoZSBwdWJsaWMgZmF1Y2V0IHJhdGUtbGltaXRlZCAoSFRUUCA0MjkpIHRoZSBWTSdzCmVncmVzcyBJUCBkdXJpbmcgdGhlIGJ1aWxkLCBzbyB0aGlzIHByb29mIGNvdWxkIG5vdCBjb21wbGV0ZSBpbiB0aGUKYnVpbGQgcnVuLiBSZS1ydW4gd2hlbiB0aGUgZmF1Y2V0IGFsbG93czogIHB5dGhvbiB0ZXN0bmV0X2J1eWVyX3Rlc3QucHkKVGhlIG1lcmNoYW50IHdhbGxldCdzIHRlc3RuZXQgZnVuZGluZyBpcyBhbHNvIG91dHN0YW5kaW5nIGZvciB0aGUgc2FtZQpyZWFzb24uIFRlc3RuZXQgb25seSDigJQgdGhpcyBzY3JpcHQgbmV2ZXIgdG91Y2hlcyBtYWlubmV0IG9yIHJlYWwgZnVuZHMuCiIiIgppbXBvcnQganNvbiwgb3MsIHN5cywgdGltZQppbXBvcnQgcmVxdWVzdHMKZnJvbSB4cnBsLndhbGxldCBpbXBvcnQgV2FsbGV0CmZyb20geDQwMl94cnBsLmNsaWVudHMucmVxdWVzdHMgaW1wb3J0IHg0MDJfcmVxdWVzdHMKZnJvbSB4NDAyX3hycGwuY2xpZW50cy5iYXNlIGltcG9ydCBkZWNvZGVfcGF5bWVudF9yZXNwb25zZQoKUlBDID0gImh0dHBzOi8vcy5hbHRuZXQucmlwcGxldGVzdC5uZXQ6NTEyMzQvIgpCQVNFID0gb3MuZW52aXJvbi5nZXQoIlRFU1RfQkFTRV9VUkwiLCAiaHR0cDovLzEyNy4wLjAuMTo4NDAyIikKTUVSQ0hBTlQgPSAiclBIb0VpQzdtdUtuYzZBY3lMdzJ4Q0x5c2V0aHRWZmRjTSIKCmRlZiBiYWxhbmNlKGFkZHIpOgogICAgciA9IHJlcXVlc3RzLnBvc3QoUlBDLCBqc29uPXsibWV0aG9kIjogImFjY291bnRfaW5mbyIsCiAgICAgICAgICAgICAgICAgICAgICAicGFyYW1zIjogW3siYWNjb3VudCI6IGFkZHIsICJsZWRnZXJfaW5kZXgiOiAidmFsaWRhdGVkIn1dfSwgdGltZW91dD0zMCkKICAgIHJlcyA9IHIuanNvbigpLmdldCgicmVzdWx0Iiwge30pCiAgICByZXR1cm4gaW50KHJlc1siYWNjb3VudF9kYXRhIl1bIkJhbGFuY2UiXSkgLyAxXzAwMF8wMDAgaWYgImFjY291bnRfZGF0YSIgaW4gcmVzIGVsc2UgMC4wCgpkZWYgZmF1Y2V0KGFkZHIpOgogICAgciA9IHJlcXVlc3RzLnBvc3QoImh0dHBzOi8vZmF1Y2V0LmFsdG5ldC5yaXBwbGV0ZXN0Lm5ldC9hY2NvdW50cyIsCiAgICAgICAgICAgICAgICAgICAgICBqc29uPXsiZGVzdGluYXRpb24iOiBhZGRyfSwgdGltZW91dD02MCkKICAgIHByaW50KCJmYXVjZXQ6Iiwgci5zdGF0dXNfY29kZSkKICAgIHJldHVybiByLnN0YXR1c19jb2RlID09IDIwMAoKYnAgPSAiL3RtcC94cnBsLWJ1eWVyLmpzb24iCmJ1eWVyID0gV2FsbGV0LmZyb21fc2VlZChqc29uLmxvYWQob3BlbihicCkpWyJzZWVkIl0pIGlmIG9zLnBhdGguZXhpc3RzKGJwKSBlbHNlIFdhbGxldC5jcmVhdGUoKQppZiBub3Qgb3MucGF0aC5leGlzdHMoYnApOgogICAganNvbi5kdW1wKHsic2VlZCI6IGJ1eWVyLnNlZWQsICJhZGRyZXNzIjogYnV5ZXIuY2xhc3NpY19hZGRyZXNzfSwgb3BlbihicCwgInciKSkKCmZvciBhZGRyIGluIChNRVJDSEFOVCwgYnV5ZXIuY2xhc3NpY19hZGRyZXNzKToKICAgIGlmIGJhbGFuY2UoYWRkcikgPCA1OgogICAgICAgIGZhdWNldChhZGRyKQp0aW1lLnNsZWVwKDUpCnByaW50KCJtZXJjaGFudCBYUlA6IiwgYmFsYW5jZShNRVJDSEFOVCksICJ8IGJ1eWVyIFhSUDoiLCBiYWxhbmNlKGJ1eWVyLmNsYXNzaWNfYWRkcmVzcykpCgpzZXNzaW9uID0geDQwMl9yZXF1ZXN0cyhidXllciwgcnBjX3VybD1SUEMsIG5ldHdvcmtfZmlsdGVyPSJ4cnBsOjEiLCBzY2hlbWVfZmlsdGVyPSJleGFjdCIpCnJlc3AgPSBzZXNzaW9uLmdldChCQVNFICsgIi94cnBsL3ByaWNlIiwgdGltZW91dD0xODApCnByaW50KCJIVFRQIiwgcmVzcC5zdGF0dXNfY29kZSkKcHJpbnQocmVzcC50ZXh0WzozMDBdKQppZiAiUEFZTUVOVC1SRVNQT05TRSIgaW4gcmVzcC5oZWFkZXJzOgogICAgcHJpbnQoIlNFVFRMRU1FTlQgVFg6IiwgZGVjb2RlX3BheW1lbnRfcmVzcG9uc2UocmVzcC5oZWFkZXJzWyJQQVlNRU5ULVJFU1BPTlNFIl0pLmdldCgidHJhbnNhY3Rpb24iKSkKZWxzZToKICAgIHByaW50KCJubyBQQVlNRU5ULVJFU1BPTlNFIGhlYWRlciIpOyBzeXMuZXhpdCgxKQo=
+"""Testnet pre-flight: full buyer flow against the local server.
+
+Funds a throwaway buyer from the public testnet faucet (the merchant
+wallet must also be faucet-funded), then pays for /xrpl/price through
+the x402-xrpl buyer session and prints the settlement tx hash.
+
+NOTE (Dec 9, 2026): the public faucet rate-limited (HTTP 429) the VM's
+egress IP during the build, so this proof could not complete in the
+build run. Re-run when the faucet allows:  python testnet_buyer_test.py
+The merchant wallet's testnet funding is also outstanding for the same
+reason. Testnet only — this script never touches mainnet or real funds.
+"""
+import json, os, sys, time
+import requests
+from xrpl.wallet import Wallet
+from x402_xrpl.clients.requests import x402_requests
+from x402_xrpl.clients.base import decode_payment_response
+
+RPC = "https://s.altnet.rippletest.net:51234/"
+BASE = os.environ.get("TEST_BASE_URL", "http://127.0.0.1:8402")
+MERCHANT = "rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM"
+
+def balance(addr):
+    r = requests.post(RPC, json={"method": "account_info",
+                      "params": [{"account": addr, "ledger_index": "validated"}]}, timeout=30)
+    res = r.json().get("result", {})
+    return int(res["account_data"]["Balance"]) / 1_000_000 if "account_data" in res else 0.0
+
+def faucet(addr):
+    r = requests.post("https://faucet.altnet.rippletest.net/accounts",
+                      json={"destination": addr}, timeout=60)
+    print("faucet:", r.status_code)
+    return r.status_code == 200
+
+bp = "/tmp/xrpl-buyer.json"
+buyer = Wallet.from_seed(json.load(open(bp))["seed"]) if os.path.exists(bp) else Wallet.create()
+if not os.path.exists(bp):
+    json.dump({"seed": buyer.seed, "address": buyer.classic_address}, open(bp, "w"))
+
+for addr in (MERCHANT, buyer.classic_address):
+    if balance(addr) < 5:
+        faucet(addr)
+time.sleep(5)
+print("merchant XRP:", balance(MERCHANT), "| buyer XRP:", balance(buyer.classic_address))
+
+session = x402_requests(buyer, rpc_url=RPC, network_filter="xrpl:1", scheme_filter="exact")
+resp = session.get(BASE + "/xrpl/price", timeout=180)
+print("HTTP", resp.status_code)
+print(resp.text[:300])
+if "PAYMENT-RESPONSE" in resp.headers:
+    print("SETTLEMENT TX:", decode_payment_response(resp.headers["PAYMENT-RESPONSE"]).get("transaction"))
+else:
+    print("no PAYMENT-RESPONSE header"); sys.exit(1)

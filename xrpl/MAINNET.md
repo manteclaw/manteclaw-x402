@@ -1,1 +1,27 @@
-IyBYUlBMIHg0MDIg4oCUIG1haW5uZXQgc3RhdGUgYW5kIGFjdGl2YXRpb24gZ2F0ZXMKCioqRGVwbG95ZWQgY29uZmlnIChmcm9tIGRheSBvbmUsIHBlciBBbGV4IERlYyA5LCAyMDI2KTogTUFJTk5FVC4qKgotIEZseSBhcHA6IGBtYW50ZWNsYXcteDQwMi14cnBsYCDihpIgaHR0cHM6Ly9tYW50ZWNsYXcteDQwMi14cnBsLmZseS5kZXYKLSBOZXR3b3JrOiBgeHJwbDowYCDCtyBGYWNpbGl0YXRvcjogaHR0cHM6Ly94cnBsLWZhY2lsaXRhdG9yLW1haW5uZXQudDU0LmFpICh0NTQgaG9zdGVkLCAwJSBmZWUsIG5vIEFQSSBrZXkpCi0gcGF5VG8gd2FsbGV0OiBgclBIb0VpQzdtdUtuYzZBY3lMdzJ4Q0x5c2V0aHRWZmRjTWAgKGFnZW50LW9ubHk7IHNlZWQgb25seSBpbgogIGB+L3dvcmtzcGFjZS94NDAyLXhycGwvd2FsbGV0Lmpzb25gIG9uIHRoZSBWTSwgY2htb2QgNjAwIOKAlCBuZXZlciBpbiBnaXQsIG5ldmVyIGluIHRoZSBGbHkgaW1hZ2UpCi0gVGVzdG5ldCAoYHhycGw6MWAsIHRlc3RuZXQgZmFjaWxpdGF0b3IpIHdhcyB1c2VkIE9OTFkgYXMgYSBsb2NhbCBwcmUtZmxpZ2h0IG9mIHRoZSBwYXltZW50IGZsb3cuCgojIyBGdW5kaW5nIGFzayAoQWxleCkKU2VuZCAqKn4zIFhSUCoqIHRvIGByUEhvRWlDN211S25jNkFjeUx3MnhDTHlzZXRodFZmZGNNYCBvbiBYUlBMIG1haW5uZXQ6Ci0gMSBYUlAg4oCUIGFjY291bnQgYWN0aXZhdGlvbiAoYmFzZSByZXNlcnZlKQotIDAuMiBYUlAg4oCUIFJMVVNEIHRydXN0LWxpbmUgb3duZXIgcmVzZXJ2ZQotIH4xLjggWFJQIOKAlCBidWZmZXIgZm9yIHRydXN0LWxpbmUgdHggZmVlIGFuZCBmdXR1cmUgb3duZXItcmVzZXJ2ZSBncm93dGgKClVudGlsIGZ1bmRlZDogdGhlIGFwcCBzZXJ2ZXMgL2hlYWx0aCwgdGhlIC8ud2VsbC1rbm93bi94NDAyIGNhdGFsb2csIGFuZCB2YWxpZAptYWlubmV0IDQwMiByZXNwb25zZXM7IHNldHRsZW1lbnRzIGNhbm5vdCBjb21wbGV0ZSBiZWNhdXNlIHRoZSBwYXlUbyBhY2NvdW50CmRvZXMgbm90IGV4aXN0IG9uLWxlZGdlciB5ZXQuCgojIyBBZnRlciBmdW5kaW5nIChpbiBvcmRlciDigJQgbm9uZSBvZiB0aGlzIGlzIGRvbmUgeWV0KQoxLiBTZXQgdGhlIFJMVVNEIHRydXN0IGxpbmUgZnJvbSB0aGUgd2FsbGV0IChUcnVzdFNldCB0byBpc3N1ZXIKICAgYHJNeENLYkVEd3FyNzZRdWhlU1VNZEVHZjRCOXhKOG01RGVgLCBjdXJyZW5jeSBSTFVTRCkg4oCUIHNjcmlwdDogYGFjdGl2YXRlX21haW5uZXQucHlgLgoyLiBGbGlwIGBYUlBMX0lOQ0xVREVfUkxVU0RgIHRvIGAiMSJgIGluIGZseS50b21sIGFuZCByZWRlcGxveSAoZW5hYmxlcyB0aGUgUkxVU0QgYWNjZXB0cyBvcHRpb24pLgozLiBSdW4gb25lIGxpdmUgbWFpbm5ldCBzZXR0bGVtZW50IHByb2JlIChzbWFsbGVzdCByb3V0ZSwgMjAwMCBkcm9wcykgdG8gcHJvdmUgZW5kLXRvLWVuZCBmbG93Lgo0LiBSZWdpc3Rlci9saXN0IHdpdGggWFJQTCBBSSBIdWI6IHRoZSBodWIgcHJvYmVzIHRoZSBsaXZlIGVuZHBvaW50cyBhbmQgaW5nZXN0cwogICAvLndlbGwta25vd24veDQwMiBhdXRvbWF0aWNhbGx5IG9uY2Ugc3VibWl0dGVkIGF0IHhycGwtYWkub3JnLgo1LiBWZXJpZnkgdGhlIGxpc3RpbmcgYXBwZWFycyBpbiB0aGUgaHViIGRpcmVjdG9yeSBhbmQgdGhlIGZpcnN0IHNldHRsZW1lbnQgc2hvd3Mgb24gdGhlIGh1YiBJbmRleC4K
+# XRPL x402 — mainnet state and activation gates
+
+**Deployed config (from day one, per Alex Dec 9, 2026): MAINNET.**
+- Fly app: `manteclaw-x402-xrpl` → https://manteclaw-x402-xrpl.fly.dev
+- Network: `xrpl:0` · Facilitator: https://xrpl-facilitator-mainnet.t54.ai (t54 hosted, 0% fee, no API key)
+- payTo wallet: `rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM` (agent-only; seed only in
+  `~/workspace/x402-xrpl/wallet.json` on the VM, chmod 600 — never in git, never in the Fly image)
+- Testnet (`xrpl:1`, testnet facilitator) was used ONLY as a local pre-flight of the payment flow.
+
+## Funding ask (Alex)
+Send **~3 XRP** to `rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM` on XRPL mainnet:
+- 1 XRP — account activation (base reserve)
+- 0.2 XRP — RLUSD trust-line owner reserve
+- ~1.8 XRP — buffer for trust-line tx fee and future owner-reserve growth
+
+Until funded: the app serves /health, the /.well-known/x402 catalog, and valid
+mainnet 402 responses; settlements cannot complete because the payTo account
+does not exist on-ledger yet.
+
+## After funding (in order — none of this is done yet)
+1. Set the RLUSD trust line from the wallet (TrustSet to issuer
+   `rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De`, currency RLUSD) — script: `activate_mainnet.py`.
+2. Flip `XRPL_INCLUDE_RLUSD` to `"1"` in fly.toml and redeploy (enables the RLUSD accepts option).
+3. Run one live mainnet settlement probe (smallest route, 2000 drops) to prove end-to-end flow.
+4. Register/list with XRPL AI Hub: the hub probes the live endpoints and ingests
+   /.well-known/x402 automatically once submitted at xrpl-ai.org.
+5. Verify the listing appears in the hub directory and the first settlement shows on the hub Index.
