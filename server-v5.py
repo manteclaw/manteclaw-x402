@@ -6646,7 +6646,11 @@ def _option_to_accept(_opt):
         "asset": _asset,
         "amount": _amount,
         "payTo": _opt["payTo"],
-        "maxTimeoutSeconds": 300,
+        # Options that declare their own timeout (the front-door
+        # XRPL/Cardano accepts, 600s like the XRPL sister server)
+        # report it; every pre-Phase-C option declares none and
+        # keeps the historical 300.
+        "maxTimeoutSeconds": _opt.get("maxTimeoutSeconds", 300),
         "extra": _extra,
     }
 
