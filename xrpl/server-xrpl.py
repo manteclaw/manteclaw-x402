@@ -588,7 +588,7 @@ def _catalog_page():
   .inside strong{color:var(--ink)}
   .picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
   .pick p{margin:0 0 6px;color:var(--muted)}
-  .pick .path{color:var(--ink)}
+  .pick .path{color:var(--ink);overflow-wrap:anywhere}
   .controls{margin-bottom:12px}
   .controls .line1{display:flex;flex-wrap:wrap;gap:10px}
   .search{flex:1 1 280px;display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);
@@ -607,13 +607,13 @@ def _catalog_page():
   .showing{color:var(--faint);font-size:.9rem;margin:10px 0 14px}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
   .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow);
-    display:flex;flex-direction:column;gap:7px}
+    display:flex;flex-direction:column;gap:7px;min-width:0}
   .card.premium{border-color:var(--gold-line);background:linear-gradient(180deg,var(--gold-bg),var(--surface) 55%)}
   .card-top{display:flex;align-items:flex-start;gap:10px}
   .card h3{margin:0;font-size:1rem;line-height:1.35;flex:1}
   .tag-premium{flex:none;font-size:.7rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
     color:var(--gold);border:1px solid var(--gold-line);background:var(--gold-bg);border-radius:999px;padding:3px 9px}
-  .card .path{font-size:.78rem;color:var(--accent);word-break:break-all;margin:0;overflow-x:auto;white-space:nowrap}
+  .card .path{font-size:.78rem;color:var(--accent);word-break:break-all;margin:0}
   .card .desc{margin:0;color:var(--muted);font-size:.92rem;flex:1}
   .prices{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 0}
   .price{background:var(--price-bg);color:var(--price-ink);font-weight:700;font-size:.85rem;border-radius:8px;padding:4px 10px}
@@ -634,7 +634,28 @@ def _catalog_page():
   .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);
     padding:10px 18px;border-radius:999px;font-size:.9rem;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-  @media (max-width:640px){ .inside{columns:1} .grid{grid-template-columns:1fr} }
+  @media (max-width:640px){
+    .inside{columns:1} .grid{grid-template-columns:1fr}
+    .wrap{padding:0 16px}
+    .hero-inner{padding:32px 0 30px}
+    .baseurl{flex-direction:column}
+    .baseurl code{white-space:normal;word-break:break-all;font-size:.88rem}
+    .baseurl .btn{justify-content:center;min-height:44px}
+    .payto{flex-direction:column;align-items:stretch;gap:10px}
+    .payto .btn{justify-content:center;min-height:44px}
+    .hero-top a{padding:11px 14px}
+    pre.code{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:visible;font-size:.78rem;padding:14px}
+    .controls .line1{gap:8px}
+    .search{flex:1 1 100%}
+    .search input{padding:11px 0}
+    select{flex:1 1 140px;min-height:44px}
+    .pill{min-height:44px;padding:10px 15px;font-size:.9rem;display:inline-flex;align-items:center;gap:5px}
+    .card .path{font-size:.82rem}
+    .card .desc{font-size:.95rem}
+    dl.facts>div{flex-direction:column;gap:1px}
+    dl.facts dt{flex:none}
+    .toast{max-width:calc(100vw - 24px);text-align:center}
+  }
 </style>
 </head>
 <body>
