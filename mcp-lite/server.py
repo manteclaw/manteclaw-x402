@@ -4,8 +4,10 @@
 A discovery funnel for the paid Manteclaw x402 API services
 (https://manteclaw-x402.fly.dev/catalog — 209 endpoints on Base,
 payable in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe via x402;
-https://manteclaw-x402-solana.fly.dev/catalog — 199+ endpoints on
-Solana, payable in USDC, EURC, USDT, PYUSD, USDe or frxUSD).
+https://manteclaw-x402-solana.fly.dev/catalog — 209 endpoints on
+Solana, payable in USDC, EURC, USDT, PYUSD, USDe or frxUSD;
+https://manteclaw-x402-xrpl.fly.dev/catalog — 210 endpoints on the
+XRP Ledger, payable in XRP or RLUSD).
 This lite server exposes 100 free tools
 backed by the same free public data sources the paid service uses.
 Every tool is a summary / spot-value version: current values, top-N
@@ -62,7 +64,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 
 # ===== config =====
 
-VERSION = "1.1.2"
+VERSION = "1.1.3"
 
 PORT = int(os.environ.get("PORT", "8080"))
 BASE_RPC = "https://mainnet.base.org"
@@ -78,6 +80,7 @@ HTTP_TIMEOUT = 10.0  # seconds, per upstream call
 
 CATALOG_URL = "https://manteclaw-x402.fly.dev/catalog"
 SOLANA_CATALOG_URL = "https://manteclaw-x402-solana.fly.dev/catalog"
+XRPL_CATALOG_URL = "https://manteclaw-x402-xrpl.fly.dev/catalog"
 
 # Well-known Base token contracts (public constants, same as paid service).
 USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
@@ -124,9 +127,10 @@ SEL_LIQUIDITY = "1a686502"
 FUNNEL = (
     "More: full holder breakdowns, history and 209 endpoints on Base at "
     f"{CATALOG_URL} (pay per call via x402 in USDC, EURC, AUSD, frxUSD, "
-    "USDT, DAI, GHO or USDe); Solana-native paid endpoints (199+) at "
+    "USDT, DAI, GHO or USDe); Solana-native paid endpoints (209) at "
     f"{SOLANA_CATALOG_URL} (pay per call via x402 in USDC, EURC, USDT, "
-    "PYUSD, USDe or frxUSD)."
+    "PYUSD, USDe or frxUSD); XRP Ledger paid endpoints (210) at "
+    f"{XRPL_CATALOG_URL} (pay per call via x402 in XRP or RLUSD)."
 )
 
 _client = httpx.AsyncClient(timeout=HTTP_TIMEOUT, follow_redirects=True)
@@ -466,7 +470,8 @@ wallet snapshots, Chainlink feeds and more.</p>
 <p>Add it to any MCP client with that URL — no API key, no payment.</p>
 <ul>
 <li><a href="https://manteclaw-x402.fly.dev/catalog">Full paid API catalog (Base)</a> — 209 pay-per-call endpoints, payable in 8 stablecoins (the deep data this lite edition samples)</li>
-<li><a href="https://manteclaw-x402-solana.fly.dev/catalog">Full paid API catalog (Solana)</a> — 199+ pay-per-call endpoints, payable in 6 stablecoins</li>
+<li><a href="https://manteclaw-x402-solana.fly.dev/catalog">Full paid API catalog (Solana)</a> — 209 pay-per-call endpoints, payable in 6 stablecoins</li>
+<li><a href="https://manteclaw-x402-xrpl.fly.dev/catalog">Full paid API catalog (XRP Ledger)</a> — 210 pay-per-call endpoints, payable in XRP or RLUSD</li>
 <li><a href="https://glama.ai/mcp/connectors/dev.fly.manteclaw-mcp-lite/manteclaw-mcp-lite">Glama listing</a></li>
 <li><a href="https://github.com/manteclaw/manteclaw-mcp-lite">GitHub repo</a></li>
 <li><a href="https://payhip.com/Manteclaw">Manteclaw store</a></li>
@@ -716,8 +721,10 @@ async def manteclaw_catalog() -> str:
             "- ENS: resolve, reverse, avatars, text records and profiles",
             "- Plus NFTs, governance, stablecoins, prediction markets and market sentiment",
             f"Catalog and how to call: {CATALOG_URL}",
-            "A second paid service covers Solana natively (199+ endpoints: Solana chain, SPL tokens, wallets, DEX, DeFi, Pyth oracles, memecoins, NFTs), paid on Solana in USDC, EURC, USDT, PYUSD, USDe or frxUSD:",
+            "A second paid service covers Solana natively (209 endpoints: Solana chain, SPL tokens, wallets, DEX, DeFi, Pyth oracles, memecoins, NFTs), paid on Solana in USDC, EURC, USDT, PYUSD, USDe or frxUSD:",
             f"Solana catalog: {SOLANA_CATALOG_URL}",
+            "A third paid service covers the XRP Ledger (210 endpoints: ledger and account data, issued tokens and trust lines, DEX order books, NFTs, RLUSD), paid on XRPL in XRP or RLUSD:",
+            f"XRPL catalog: {XRPL_CATALOG_URL}",
             "The free lite tools here (100 of them — chain, gas, tokens, DEX, DeFi, stablecoins, markets, ENS, wallets, oracles, converters) are a small sample.",
         ]
     )
