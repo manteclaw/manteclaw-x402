@@ -38,3 +38,5 @@ curl http://localhost:4020/health
 ## Deploy
 
 Deploys go through GitHub Actions (`.github/workflows/deploy.yml`) to Fly.io (`flyctl deploy --remote-only`). The Dockerfile lists every file the image ships explicitly — add a `COPY` line for any new file, or it will not be in the container.
+
+<!-- deploy trigger 2026-12-10: redeploy HEAD so the Base app runs the current main (token safety freshness stamp) after the 04:25 UTC deploy races -->
