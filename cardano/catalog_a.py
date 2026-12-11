@@ -73,7 +73,7 @@ async def cardano_epoch_params(epoch: int = None):
           'Block counts by protocol version for a Cardano epoch from Koios. Query: epoch (optional; default current).', 2.0)
 async def cardano_epoch_block_protocol(epoch: int = None):
     params = {"_epoch_no": epoch} if epoch is not None else None
-    return _cap_list(await _koios_get("/epoch_block_protocol", params=params))
+    return _cap_list(await _koios_get("/epoch_block_protocols", params=params))
 
 
 @endpoint('/cardano/blocks', 'Latest Blocks',
@@ -85,13 +85,13 @@ async def cardano_blocks():
 @endpoint('/cardano/block', 'Block Info',
           'Full info for one Cardano block from Koios. Query: hash (block hash).', 1.2)
 async def cardano_block(hash: str):
-    return _first(await _koios_get("/block_info", params={"_block_hash": hash}))
+    return _first(await _koios_post("/block_info", {"_block_hashes": [hash]}))
 
 
 @endpoint('/cardano/block/txs', 'Block Transactions',
           'Transaction hashes included in a Cardano block from Koios. Query: hash (block hash).', 2.0)
 async def cardano_block_txs(hash: str):
-    return _cap_list(await _koios_get("/block_txs", params={"_block_hash": hash}), cap=250)
+    return _cap_list(await _koios_post("/block_txs", {"_block_hashes": [hash]}), cap=250)
 
 
 @endpoint('/cardano/totals', 'Chain Totals (Current Epoch)',
@@ -210,31 +210,31 @@ async def cardano_protocol():
 @endpoint('/cardano/address', 'Address Info',
           'Info for a Cardano payment address from Koios: balance, UTxO count, stake address, first/last activity. Query: address.', 1.2)
 async def cardano_address(address: str):
-    return _first(await _koios_get("/address_info", params={"_address": address}))
+    return _first(await _koios_post("/address_info", {"_addresses": [address]}))
 
 
 @endpoint('/cardano/address/txs', 'Address Transactions',
           'Transactions involving a Cardano payment address from Koios. Query: address.', 2.0)
 async def cardano_address_txs(address: str):
-    return _cap_list(await _koios_get("/address_txs", params={"_address": address}))
+    return _cap_list(await _koios_post("/address_txs", {"_addresses": [address]}))
 
 
 @endpoint('/cardano/address/assets', 'Address Assets',
           'Native assets held by a Cardano payment address from Koios. Query: address.', 1.2)
 async def cardano_address_assets(address: str):
-    return _cap_list(await _koios_get("/address_assets", params={"_address": address}))
+    return _cap_list(await _koios_post("/address_assets", {"_addresses": [address]}))
 
 
 @endpoint('/cardano/address/utxos', 'Address UTxOs',
           'Current UTxOs at a Cardano payment address from Koios, with values and datum/script references. Query: address.', 2.0)
 async def cardano_address_utxos(address: str):
-    return _cap_list(await _koios_get("/address_utxos", params={"_address": address}))
+    return _cap_list(await _koios_post("/address_utxos", {"_addresses": [address]}))
 
 
 @endpoint('/cardano/account', 'Stake Account Info',
           'Info for a Cardano stake account from Koios: status, delegated pool, total rewards, withdrawals, stake balance. Query: account (stake address).', 1.2)
 async def cardano_account(account: str):
-    return _first(await _koios_get("/account_info", params={"_stake_address": account}))
+    return _first(await _koios_post("/account_info", {"_stake_addresses": [account]}))
 
 
 @endpoint('/cardano/account/txs', 'Stake Account Transactions',
@@ -246,25 +246,25 @@ async def cardano_account_txs(account: str):
 @endpoint('/cardano/account/assets', 'Stake Account Assets',
           'Native assets held across a stake account\u2019s payment addresses from Koios. Query: account (stake address).', 1.2)
 async def cardano_account_assets(account: str):
-    return _cap_list(await _koios_get("/account_assets", params={"_stake_address": account}))
+    return _cap_list(await _koios_post("/account_assets", {"_stake_addresses": [account]}))
 
 
 @endpoint('/cardano/account/rewards', 'Stake Account Rewards',
           'Staking reward history for a Cardano stake account from Koios, by epoch and pool. Query: account (stake address).', 2.0)
 async def cardano_account_rewards(account: str):
-    return _cap_list(await _koios_get("/account_rewards", params={"_stake_address": account}))
+    return _cap_list(await _koios_post("/account_rewards", {"_stake_addresses": [account]}))
 
 
 @endpoint('/cardano/account/updates', 'Stake Account Updates',
           'Registration, delegation, withdrawal and MIR updates for a Cardano stake account from Koios. Query: account (stake address).', 2.0)
 async def cardano_account_updates(account: str):
-    return _cap_list(await _koios_get("/account_updates", params={"_stake_address": account}))
+    return _cap_list(await _koios_post("/account_updates", {"_stake_addresses": [account]}))
 
 
 @endpoint('/cardano/account/addresses', 'Stake Account Addresses',
           'Payment addresses controlled by a Cardano stake account from Koios. Query: account (stake address).', 1.2)
 async def cardano_account_addresses(account: str):
-    return _cap_list(await _koios_get("/account_addresses", params={"_stake_address": account}))
+    return _cap_list(await _koios_post("/account_addresses", {"_stake_addresses": [account]}))
 
 
 @endpoint('/cardano/account/list', 'Stake Account List',
@@ -276,14 +276,14 @@ async def cardano_account_list():
 @endpoint('/cardano/credential/txs', 'Payment Credential Transactions',
           'Transactions involving a Cardano payment credential from Koios. Query: credential (payment key/script hash, hex).', 2.0)
 async def cardano_credential_txs(credential: str):
-    return _cap_list(await _koios_get("/credential_txs", params={"_payment_credential": credential}))
+    return _cap_list(await _koios_post("/credential_txs", {"_payment_credentials": [credential]}))
 
 
 @endpoint('/cardano/account/history', 'Stake Account History',
           'Combined reward and update history for a Cardano stake account from Koios. Query: account (stake address).', 2.0)
 async def cardano_account_history(account: str):
-    rewards = await _koios_get("/account_rewards", params={"_stake_address": account})
-    updates = await _koios_get("/account_updates", params={"_stake_address": account})
+    rewards = await _koios_post("/account_rewards", {"_stake_addresses": [account]})
+    updates = await _koios_post("/account_updates", {"_stake_addresses": [account]})
     return {"account": account,
             "rewards": _cap_list(rewards, cap=50),
             "updates": _cap_list(updates, cap=50)}
@@ -292,11 +292,11 @@ async def cardano_account_history(account: str):
 @endpoint('/cardano/address/full', 'Address Full Report',
           'Full report for a Cardano payment address from Koios: address info plus its stake account info when delegated. Query: address.', 2.0)
 async def cardano_address_full(address: str):
-    info = _first(await _koios_get("/address_info", params={"_address": address}))
+    info = _first(await _koios_post("/address_info", {"_addresses": [address]}))
     out = {"address_info": info}
     if isinstance(info, dict) and info.get("stake_address"):
-        out["account_info"] = _first(await _koios_get(
-            "/account_info", params={"_stake_address": info["stake_address"]}))
+        out["account_info"] = _first(await _koios_post(
+            "/account_info", {"_stake_addresses": [info["stake_address"]]}))
     return out
 
 
@@ -311,13 +311,13 @@ async def cardano_pools():
 @endpoint('/cardano/pool', 'Stake Pool Info',
           'Full info for one Cardano stake pool from Koios: live stake, delegators, fees, pledge, owners, relays. Query: pool (bech32 pool id).', 1.2)
 async def cardano_pool(pool: str):
-    return _first(await _koios_get("/pool_info", params={"_pool_bech32": pool}))
+    return _first(await _koios_post("/pool_info", {"_pool_bech32_ids": [pool]}))
 
 
 @endpoint('/cardano/pool/delegators', 'Pool Delegators',
           'Live delegators of a Cardano stake pool from Koios, with each delegator\u2019s stake. Query: pool (bech32 pool id).', 2.0)
 async def cardano_pool_delegators(pool: str):
-    return _cap_list(await _koios_get("/pool_delegators", params={"_pool_bech32": pool}))
+    return _cap_list(await _koios_get("/pool_delegators_list", params={"_pool_bech32": pool}))
 
 
 @endpoint('/cardano/pool/blocks', 'Pool Blocks',
@@ -347,13 +347,22 @@ async def cardano_pool_updates(pool: str):
 @endpoint('/cardano/pool/relays', 'Pool Relays',
           'Relay nodes of a Cardano stake pool from Koios. Query: pool (bech32 pool id).', 1.2)
 async def cardano_pool_relays(pool: str):
-    return _cap_list(await _koios_get("/pool_relays", params={"_pool_bech32": pool}))
+    # Koios pool_relays() now returns one row per pool with a nested
+    # relays array; filter to the requested pool and unwrap the array.
+    rows = await _koios_get("/pool_relays",
+                            params={"pool_id_bech32": f"eq.{pool}"})
+    if isinstance(rows, list):
+        for row in rows:
+            if isinstance(row, dict) and row.get("pool_id_bech32") == pool:
+                return _cap_list(row.get("relays") or [])
+        return _cap_list([])
+    return rows
 
 
 @endpoint('/cardano/pool/metadata', 'Pool Metadata',
           'Off-chain metadata of a Cardano stake pool from Koios: name, ticker, description, homepage. Query: pool (bech32 pool id).', 1.2)
 async def cardano_pool_metadata(pool: str):
-    return _cap_list(await _koios_get("/pool_metadata", params={"_pool_bech32": pool}))
+    return _cap_list(await _koios_post("/pool_metadata", {"_pool_bech32_ids": [pool]}))
 
 
 @endpoint('/cardano/pools/registered', 'Registered Stake Pools',
@@ -381,7 +390,7 @@ async def cardano_pools_retiring():
 @endpoint('/cardano/pool/saturation', 'Pool Saturation',
           'Saturation analysis for a Cardano stake pool: live stake vs the epoch\u2019s optimal pool size derived from Koios pool info and epoch parameters. Query: pool (bech32 pool id).', 2.0)
 async def cardano_pool_saturation(pool: str):
-    info = _first(await _koios_get("/pool_info", params={"_pool_bech32": pool}))
+    info = _first(await _koios_post("/pool_info", {"_pool_bech32_ids": [pool]}))
     if not isinstance(info, dict):
         return info
     ep = await _latest_epoch_no()
@@ -427,7 +436,7 @@ async def cardano_pool_rewards(pool: str):
 @endpoint('/cardano/pool/delegator-summary', 'Pool Delegator Summary',
           'Delegator summary for a Cardano stake pool derived from Koios: delegator count, total live stake, largest delegators. Query: pool (bech32 pool id).', 2.0)
 async def cardano_pool_delegator_summary(pool: str):
-    dels = await _koios_get("/pool_delegators", params={"_pool_bech32": pool})
+    dels = await _koios_get("/pool_delegators_list", params={"_pool_bech32": pool})
     if not isinstance(dels, list):
         return dels
     def _amt(r):
@@ -465,7 +474,7 @@ async def cardano_stake_epoch_summary():
 @endpoint('/cardano/pool/votes', 'Pool Governance Votes',
           'Governance votes cast by a Cardano stake pool (as voter) from Koios. Query: pool (pool id, bech32 or hex).', 2.0)
 async def cardano_pool_votes(pool: str):
-    return _cap_list(await _koios_get("/votes_list", params={"_voter": pool}))
+    return _cap_list(await _koios_get("/vote_list", params={"voter_id": f"eq.{pool}"}))
 
 
 @endpoint('/cardano/pool/gov-participation', 'Pool Governance Participation',
@@ -473,7 +482,7 @@ async def cardano_pool_votes(pool: str):
 async def cardano_pool_gov_participation(pool: str):
     import asyncio as _aio
     votes, proposals = await _aio.gather(
-        _koios_get("/votes_list", params={"_voter": pool}),
+        _koios_get("/vote_list", params={"voter_id": f"eq.{pool}"}),
         _koios_get("/proposal_list"))
     nv = len(votes) if isinstance(votes, list) else None
     np_ = len(proposals) if isinstance(proposals, list) else None
@@ -507,14 +516,14 @@ async def cardano_asset_txs(policy: str, name: str = ""):
 @endpoint('/cardano/asset/addresses', 'Native Asset Holders',
           'Addresses holding a Cardano native asset from Koios, with quantities. Query: policy, name (optional).', 2.0)
 async def cardano_asset_addresses(policy: str, name: str = ""):
-    return _cap_list(await _koios_get("/asset_address_list", params={
+    return _cap_list(await _koios_get("/asset_addresses", params={
         "_asset_policy": policy, "_asset_name": name}))
 
 
 @endpoint('/cardano/asset/policy', 'Asset Policy Info',
           'Summary of all assets under one Cardano policy id from Koios. Query: policy.', 2.0)
 async def cardano_asset_policy(policy: str):
-    return _first(await _koios_get("/asset_policy_info", params={"_asset_policy": policy}))
+    return _first(await _koios_get("/policy_asset_info", params={"_asset_policy": policy}))
 
 
 @endpoint('/cardano/asset/history', 'Native Asset History',
@@ -527,14 +536,14 @@ async def cardano_asset_history(policy: str, name: str = ""):
 @endpoint('/cardano/asset/summary', 'Native Asset Summary',
           'Summary for a Cardano native asset from Koios: total supply, holder count, transaction count. Query: policy, name (optional).', 1.2)
 async def cardano_asset_summary(policy: str, name: str = ""):
-    return _first(await _koios_get("/asset_summary", params={
+    return _first(await _koios_post("/asset_summary", {
         "_asset_policy": policy, "_asset_name": name}))
 
 
 @endpoint('/cardano/policy/assets', 'Policy Assets (Full)',
           'Full asset list and totals for one Cardano policy id from Koios. Query: policy.', 2.0)
 async def cardano_policy_assets(policy: str):
-    return _first(await _koios_get("/asset_policy_info", params={"_asset_policy": policy}))
+    return _first(await _koios_get("/policy_asset_info", params={"_asset_policy": policy}))
 
 
 @endpoint('/cardano/token-registry', 'Token Registry Metadata',
@@ -621,7 +630,7 @@ async def cardano_usdm():
 @endpoint('/cardano/usdm/supply', 'USDM Supply Summary',
           'Supply and holder summary for USDM from Koios.', 1.2)
 async def cardano_usdm_supply():
-    return _first(await _koios_get("/asset_summary", params={
+    return _first(await _koios_post("/asset_summary", {
         "_asset_policy": USDM_POLICY_ID, "_asset_name": USDM_ASSET_NAME_HEX}))
 
 
@@ -649,13 +658,13 @@ async def cardano_tx_status(tx: str):
 @endpoint('/cardano/tx/utxos', 'Transaction UTxOs',
           'Inputs and outputs of a Cardano transaction from Koios. Query: tx (transaction hash).', 2.0)
 async def cardano_tx_utxos(tx: str):
-    return _first(await _koios_post("/tx_utxos", {"_tx_hashes": [tx], "_inputs": True}))
+    return _first(await _koios_post("/tx_utxos", {"_tx_hashes": [tx]}))
 
 
 @endpoint('/cardano/tx/metalabels', 'Transactions by Metadata Label',
           'Cardano transactions carrying a given metadata label from Koios. Query: label (metadata label integer).', 2.0)
 async def cardano_tx_metalabels(label: int):
-    return _cap_list(await _koios_get("/tx_metalabels", params={"_metalabel": label}))
+    return _cap_list(await _koios_get("/tx_by_metalabel", params={"_label": label}))
 
 
 @endpoint('/cardano/tx/full', 'Transaction Full Report',
@@ -664,7 +673,7 @@ async def cardano_tx_full(tx: str):
     import asyncio as _aio
     info, utxos, status = await _aio.gather(
         _koios_post("/tx_info", {"_tx_hashes": [tx]}),
-        _koios_post("/tx_utxos", {"_tx_hashes": [tx], "_inputs": True}),
+        _koios_post("/tx_utxos", {"_tx_hashes": [tx]}),
         _koios_post("/tx_status", {"_tx_hashes": [tx]}))
     return {"tx_hash": tx, "info": _first(info), "utxos": _first(utxos),
             "status": _first(status)}
@@ -673,13 +682,20 @@ async def cardano_tx_full(tx: str):
 @endpoint('/cardano/scripts', 'Script List',
           'List of Cardano scripts (native and Plutus) from Koios: script hashes, types, sizes.', 2.0)
 async def cardano_scripts():
-    return _cap_list(await _koios_get("/script_list"), cap=250)
+    # Koios split script_list into native_script_list + plutus_script_list.
+    import asyncio as _aio
+    native, plutus = await _aio.gather(_koios_get("/native_script_list"),
+                                       _koios_get("/plutus_script_list"))
+    parts = [p for p in (native, plutus) if isinstance(p, list)]
+    if not parts:
+        return native if isinstance(native, dict) else plutus
+    return _cap_list([r for part in parts for r in part], cap=250)
 
 
 @endpoint('/cardano/script', 'Script Info',
           'Info for one Cardano script from Koios: type, serialized size, creation transaction. Query: hash (script hash).', 1.2)
 async def cardano_script(hash: str):
-    return _first(await _koios_get("/script_info", params={"_script_hash": hash}))
+    return _first(await _koios_post("/script_info", {"_script_hashes": [hash]}))
 
 
 @endpoint('/cardano/script/redeemers', 'Script Redeemers',
@@ -697,7 +713,7 @@ async def cardano_script_utxos(hash: str):
 @endpoint('/cardano/datum', 'Datum Info',
           'Datum contents for a Cardano datum hash from Koios. Query: hash (datum hash).', 1.2)
 async def cardano_datum(hash: str):
-    return _first(await _koios_get("/datum_info", params={"_datum_hash": hash}))
+    return _first(await _koios_post("/datum_info", {"_datum_hashes": [hash]}))
 
 
 @endpoint('/cardano/native-scripts', 'Native Script List',
@@ -716,7 +732,7 @@ async def cardano_gov_proposals():
           'Voting summary for one Cardano governance action from Koios. Query: gov_action (governance action id).', 2.0)
 async def cardano_gov_proposal(gov_action: str):
     return _first(await _koios_get("/proposal_voting_summary",
-                                   params={"_gov_action_id": gov_action}))
+                                   params={"_proposal_id": gov_action}))
 
 
 @endpoint('/cardano/gov/committee', 'Constitutional Committee',
@@ -734,25 +750,29 @@ async def cardano_gov_dreps():
 @endpoint('/cardano/gov/drep', 'DRep Info',
           'Info for one Cardano DRep from Koios: voting power, status, linked stake addresses count. Query: drep (DRep id).', 1.2)
 async def cardano_gov_drep(drep: str):
-    return _first(await _koios_get("/drep_info", params={"_drep_id": drep}))
+    return _first(await _koios_post("/drep_info", {"_drep_ids": [drep]}))
 
 
 @endpoint('/cardano/gov/votes', 'Governance Votes',
           'Cardano governance votes from Koios; optionally filter by voter. Query: voter (optional: pool id, DRep id or committee hash).', 2.0)
 async def cardano_gov_votes(voter: str = None):
-    params = {"_voter": voter} if voter else None
-    return _cap_list(await _koios_get("/votes_list", params=params))
+    params = {"voter_id": f"eq.{voter}"} if voter else None
+    return _cap_list(await _koios_get("/vote_list", params=params))
 
 
 @endpoint('/cardano/gov/voter-proposals', 'Voter Proposals',
           'Governance proposals a Cardano voter is eligible on / has acted on, from Koios. Query: voter.', 2.0)
 async def cardano_gov_voter_proposals(voter: str):
-    return _cap_list(await _koios_get("/voter_proposals", params={"_voter": voter}))
+    return _cap_list(await _koios_get("/voter_proposal_list", params={"_voter_id": voter}))
 
 
 @endpoint('/cardano/gov/mir', 'MIR Certificates',
           'Move-instantaneous-rewards (MIR) certificates from Koios.', 1.2)
 async def cardano_gov_mir():
+    # Koios has removed the MIR endpoints entirely (no mir_list function
+    # in the current grest RPC tree); this returns the upstream error
+    # until/unless Koios restores a MIR source. Flagged in the bugfix
+    # report 2026-12-10 - no working replacement exists.
     return _cap_list(await _koios_get("/mir_list"))
 
 

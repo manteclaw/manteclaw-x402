@@ -250,10 +250,10 @@ async def premium_cardano_defi_report():
           "Composite stake pool report with pool info, recent history, recent blocks and delegator summary.", 4.0)
 async def premium_pool_report(pool: str):
     info, history, blocks, delegators = await _gather(
-        _koios_get("/pool_info", params={"_pool_bech32": pool}),
+        _koios_post("/pool_info", {"_pool_bech32_ids": [pool]}),
         _koios_get("/pool_history", params={"_pool_bech32": pool}),
         _koios_get("/pool_blocks", params={"_pool_bech32": pool}),
-        _koios_get("/pool_delegators", params={"_pool_bech32": pool}),
+        _koios_get("/pool_delegators_list", params={"_pool_bech32": pool}),
     )
     hist = history[:10] if isinstance(history, list) else history
     blks = blocks[:10] if isinstance(blocks, list) else blocks
@@ -273,15 +273,15 @@ async def premium_pool_report(pool: str):
 @endpoint("/premium/address-report", "Address Report",
           "Composite address report with address info and, when a stake address is present, account info and recent rewards.", 4.0)
 async def premium_address_report(address: str):
-    info = await _koios_get("/address_info", params={"_address": address})
+    info = await _koios_post("/address_info", {"_addresses": [address]})
     result = {"report": "Address Report", "generated_at": _now(),
               "address": address, "address_info": _first(info)}
     row = _first(info) if isinstance(info, list) else info
     stake = row.get("stake_address") if isinstance(row, dict) else None
     if stake:
         account, rewards = await _gather(
-            _koios_get("/account_info", params={"_address": stake}),
-            _koios_get("/account_rewards", params={"_address": stake}),
+            _koios_post("/account_info", {"_stake_addresses": [stake]}),
+            _koios_post("/account_rewards", {"_stake_addresses": [stake]}),
         )
         result["stake_address"] = stake
         result["account_info"] = _first(account)
@@ -295,9 +295,9 @@ async def premium_asset_report(policy: str, name: str = ""):
     params = {"_asset_policy": policy, "_asset_name": name}
     info, summary, history, holders = await _gather(
         _koios_get("/asset_info", params=params),
-        _koios_get("/asset_summary", params=params),
+        _koios_post("/asset_summary", params),
         _koios_get("/asset_history", params=params),
-        _koios_get("/asset_address_list", params=params),
+        _koios_get("/asset_addresses", params=params),
     )
     hist = history[-15:] if isinstance(history, list) else history
     holder_section = holders
@@ -370,7 +370,7 @@ async def premium_epoch_report(epoch: int | None = None):
     info, eparams, block_proto, totals = await _gather(
         _koios_get("/epoch_info", params=params),
         _koios_get("/epoch_params", params=params),
-        _koios_get("/epoch_block_protocol"),
+        _koios_get("/epoch_block_protocols"),
         _koios_get("/totals", params=params),
     )
     info_row = _first(info)
@@ -455,7 +455,7 @@ async def premium_market_overview():
 async def premium_stablecoin_report():
     stables, summary, info = await _gather(
         _stables("/stablecoins"),
-        _koios_get("/asset_summary", params={"_asset_policy": USDM_POLICY_ID,
+        _koios_post("/asset_summary", {"_asset_policy": USDM_POLICY_ID,
                                              "_asset_name": USDM_NAME_HEX}),
         _koios_get("/asset_info", params={"_asset_policy": USDM_POLICY_ID,
                                           "_asset_name": USDM_NAME_HEX}),
@@ -582,8 +582,8 @@ async def premium_chains_comparison():
           "Composite DRep report with DRep info, recent votes and the total registered DRep count for context.", 4.0)
 async def premium_drep_report(drep: str):
     info, votes, drep_list = await _gather(
-        _koios_get("/drep_info", params={"_drep_id": drep}),
-        _koios_get("/votes_list", params={"_voter": drep}),
+        _koios_post("/drep_info", {"_drep_ids": [drep]}),
+        _koios_get("/vote_list", params={"voter_id": f"eq.{drep}"}),
         _koios_get("/drep_list"),
     )
     recent = votes[-15:] if isinstance(votes, list) else votes
@@ -690,7 +690,7 @@ async def analytics_pair(chain: str, pair: str):
 @endpoint("/analytics/token-holders", "Token Holder Analytics",
           "Holder concentration analytics for a Cardano native asset with the top 25 holders and top-ten share of observed supply.", 4.0)
 async def analytics_token_holders(policy: str, name: str = ""):
-    data = await _koios_get("/asset_address_list",
+    data = await _koios_get("/asset_addresses",
                             params={"_asset_policy": policy, "_asset_name": name})
     if _is_err(data):
         return data
@@ -953,11 +953,11 @@ async def analytics_epoch_rewards():
           "Governance participation proxies from proposal, recent vote and registered DRep counts with the method stated.", 4.0)
 async def analytics_gov_participation():
     proposals, votes, dreps = await _gather(
-        _koios_get("/proposal_list"), _koios_get("/votes_list"), _koios_get("/drep_list"))
+        _koios_get("/proposal_list"), _koios_get("/vote_list"), _koios_get("/drep_list"))
     return {"proposal_count": len(proposals) if isinstance(proposals, list) else proposals,
             "recent_votes_page_count": len(votes) if isinstance(votes, list) else votes,
             "drep_count": len(dreps) if isinstance(dreps, list) else dreps,
-            "method_note": "Proxies only: total rows returned by /proposal_list, rows in the latest /votes_list page, and total rows in /drep_list; these are counts, not unique-voter participation rates."}
+            "method_note": "Proxies only: total rows returned by /proposal_list, rows in the latest /vote_list page, and total rows in /drep_list; these are counts, not unique-voter participation rates."}
 
 
 @endpoint("/analytics/pool-epoch-rewards", "Pool Epoch Rewards Analytics",
@@ -1437,7 +1437,7 @@ async def premium_whale_pools():
             pid = r.get("pool_id_bech32") or r.get("pool_id") or r.get("pool_bech32")
             if pid:
                 ids.append(pid)
-    infos = await _koios_post("/pool_info", {"_pool_bech32s": ids[:25]}) if ids else {"error": "no pool ids in sampled page"}
+    infos = await _koios_post("/pool_info", {"_pool_bech32_ids": ids[:25]}) if ids else {"error": "no pool ids in sampled page"}
     info_rows = infos if isinstance(infos, list) else []
     epoch_row = _first(epoch)
     active_stake = _num(epoch_row.get("active_stake"), None) if isinstance(epoch_row, dict) else None
@@ -1474,9 +1474,9 @@ async def premium_full_audit_token(policy: str, name: str = ""):
     params = {"_asset_policy": policy, "_asset_name": name}
     info, summary, history, holders, ds_pairs, registry = await _gather(
         _koios_get("/asset_info", params=params),
-        _koios_get("/asset_summary", params=params),
+        _koios_post("/asset_summary", params),
         _koios_get("/asset_history", params=params),
-        _koios_get("/asset_address_list", params=params),
+        _koios_get("/asset_addresses", params=params),
         _ds(f"/tokens/v1/cardano/{unit}"),
         _get_json(f"https://tokens.cardano.org/metadata/{unit}"),
     )
