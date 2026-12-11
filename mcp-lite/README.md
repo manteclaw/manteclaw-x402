@@ -10,6 +10,8 @@ Solana-native service (209 endpoints, payable in USDC, EURC, USDT,
 PYUSD, USDe or frxUSD): https://manteclaw-x402-solana.fly.dev/catalog
 — plus an XRP Ledger service (210 endpoints, payable in XRP or
 RLUSD): https://manteclaw-x402-xrpl.fly.dev/catalog
+— plus a Cardano service (210 endpoints, payable in ADA or
+USDM): https://manteclaw-x402-cardano.fly.dev/catalog
 
 **No-overlap rule (v1.1.1):** no lite tool returns the same answer as a
 paid endpoint. Where the paid service sells an exact value, the lite

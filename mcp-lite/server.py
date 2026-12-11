@@ -7,7 +7,9 @@ payable in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe via x402;
 https://manteclaw-x402-solana.fly.dev/catalog — 209 endpoints on
 Solana, payable in USDC, EURC, USDT, PYUSD, USDe or frxUSD;
 https://manteclaw-x402-xrpl.fly.dev/catalog — 210 endpoints on the
-XRP Ledger, payable in XRP or RLUSD).
+XRP Ledger, payable in XRP or RLUSD;
+https://manteclaw-x402-cardano.fly.dev/catalog — 210 endpoints on
+Cardano, payable in ADA or USDM).
 This lite server exposes 100 free tools
 backed by the same free public data sources the paid service uses.
 Every tool is a summary / spot-value version: current values, top-N
@@ -64,7 +66,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 
 # ===== config =====
 
-VERSION = "1.1.3"
+VERSION = "1.1.4"
 
 PORT = int(os.environ.get("PORT", "8080"))
 BASE_RPC = "https://mainnet.base.org"
@@ -81,6 +83,7 @@ HTTP_TIMEOUT = 10.0  # seconds, per upstream call
 CATALOG_URL = "https://manteclaw-x402.fly.dev/catalog"
 SOLANA_CATALOG_URL = "https://manteclaw-x402-solana.fly.dev/catalog"
 XRPL_CATALOG_URL = "https://manteclaw-x402-xrpl.fly.dev/catalog"
+CARDANO_CATALOG_URL = "https://manteclaw-x402-cardano.fly.dev/catalog"
 
 # Well-known Base token contracts (public constants, same as paid service).
 USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
@@ -424,9 +427,10 @@ mcp = FastMCP(
         "stablecoins, global market stats, ENS, wallets, Chainlink "
         "oracles and converters — 100 tools, all spot values and top-N "
         "summaries. For the full paid APIs — 209 endpoints on Base, "
-        f"209 on Solana (holder breakdowns, history, security scans) and "
-        f"210 on the XRP Ledger — see {CATALOG_URL}, "
-        f"{SOLANA_CATALOG_URL} and {XRPL_CATALOG_URL}."
+        f"209 on Solana (holder breakdowns, history, security scans), "
+        f"210 on the XRP Ledger and 210 on Cardano — see {CATALOG_URL}, "
+        f"{SOLANA_CATALOG_URL}, {XRPL_CATALOG_URL} and "
+        f"{CARDANO_CATALOG_URL}."
     ),
     host="0.0.0.0",
     port=PORT,
@@ -473,6 +477,7 @@ wallet snapshots, Chainlink feeds and more.</p>
 <li><a href="https://manteclaw-x402.fly.dev/catalog">Full paid API catalog (Base)</a> — 209 pay-per-call endpoints, payable in 8 stablecoins (the deep data this lite edition samples)</li>
 <li><a href="https://manteclaw-x402-solana.fly.dev/catalog">Full paid API catalog (Solana)</a> — 209 pay-per-call endpoints, payable in 6 stablecoins</li>
 <li><a href="https://manteclaw-x402-xrpl.fly.dev/catalog">Full paid API catalog (XRP Ledger)</a> — 210 pay-per-call endpoints, payable in XRP or RLUSD</li>
+<li><a href="https://manteclaw-x402-cardano.fly.dev/catalog">Full paid API catalog (Cardano)</a> — 210 pay-per-call endpoints, payable in ADA or USDM</li>
 <li><a href="https://glama.ai/mcp/connectors/dev.fly.manteclaw-mcp-lite/manteclaw-mcp-lite">Glama listing</a></li>
 <li><a href="https://github.com/manteclaw/manteclaw-mcp-lite">GitHub repo</a></li>
 <li><a href="https://payhip.com/Manteclaw">Manteclaw store</a></li>
@@ -726,6 +731,8 @@ async def manteclaw_catalog() -> str:
             f"Solana catalog: {SOLANA_CATALOG_URL}",
             "A third paid service covers the XRP Ledger (210 endpoints: ledger and account data, issued tokens and trust lines, DEX order books, NFTs, RLUSD), paid on XRPL in XRP or RLUSD:",
             f"XRPL catalog: {XRPL_CATALOG_URL}",
+            "A fourth paid service covers Cardano (210 endpoints: Cardano chain and stake pools, native assets and governance, ADA markets, DeFi and DEX data, premium reports), paid on Cardano in ADA or USDM:",
+            f"Cardano catalog: {CARDANO_CATALOG_URL}",
             "The free lite tools here (100 of them — chain, gas, tokens, DEX, DeFi, stablecoins, markets, ENS, wallets, oracles, converters) are a small sample.",
         ]
     )
