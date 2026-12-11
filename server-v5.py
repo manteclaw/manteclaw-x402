@@ -7168,7 +7168,7 @@ def _skill_md_text() -> str:
         "",
         "- Solana: https://manteclaw-x402-solana.fly.dev",
         "- XRPL: https://manteclaw-x402-xrpl.fly.dev",
-        "- Cardano: pending",
+        "- Cardano: https://manteclaw-x402-cardano.fly.dev",
         "",
     ]
     return "\n".join(lines)
@@ -7610,6 +7610,7 @@ async def root():
         "sister_catalogs": [
             "https://manteclaw-x402-solana.fly.dev/catalog",
             "https://manteclaw-x402-xrpl.fly.dev/catalog",
+            "https://manteclaw-x402-cardano.fly.dev/catalog",
         ],
     }
 
