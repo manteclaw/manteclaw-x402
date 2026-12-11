@@ -22,6 +22,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Res
 
 from xrpl_lib import (REGISTRY, endpoint, http_client, _get_json, _xrpl_rpc,
                       NETWORK, IS_MAINNET, FACILITATOR_URL, RPC_URL, INCLUDE_RLUSD,
+                      INCLUDE_USDC, USDC_HEX, USDC_ISSUER,
                       PUBLIC_BASE_URL, RLUSD_HEX, RLUSD_ISSUER, PAY_TO,
                       DEXSCREENER, LLAMA, _dex_pairs_for_token, _best_pair,
                       _trim_pair, _checksum)
@@ -296,7 +297,7 @@ def _with_browse(inner, entry, is_browse):
 async def service_status():
     return {"status": "online", "service": "manteclaw-x402-xrpl", "network": NETWORK,
             "pay_to": PAY_TO, "endpoints": len(REGISTRY),
-            "assets": ["XRP"] + (["RLUSD"] if INCLUDE_RLUSD else []),
+            "assets": ["XRP"] + (["RLUSD"] if INCLUDE_RLUSD else []) + (["USDC"] if INCLUDE_USDC else []),
             "facilitator": FACILITATOR_URL}
 
 @endpoint('/tools', 'Endpoint List', 'Full list of paid endpoints on this service with XRP prices.', '2000', '0.005')
@@ -565,11 +566,16 @@ BROWSE_PATHS = sorted(_e["path"] for _e in REGISTRY if _is_browse_tier(_e, _MIN_
 
 for _e in REGISTRY:
     _options = None
-    if INCLUDE_RLUSD:
+    if INCLUDE_RLUSD or INCLUDE_USDC:
         _options = [
             RequireX402PaymentOption(asset="XRP", amount=_e["drops"]),
-            RequireX402PaymentOption(asset=RLUSD_HEX, amount=_e["rlusd"], issuer=RLUSD_ISSUER),
         ]
+        if INCLUDE_RLUSD:
+            _options.append(
+                RequireX402PaymentOption(asset=RLUSD_HEX, amount=_e["rlusd"], issuer=RLUSD_ISSUER))
+        if INCLUDE_USDC:
+            _options.append(
+                RequireX402PaymentOption(asset=USDC_HEX, amount=_e["rlusd"], issuer=USDC_ISSUER))
     app.middleware("http")(
         _with_browse(
             _with_bazaar(
@@ -602,6 +608,10 @@ def _catalog():
             accepts.append({"scheme": "exact", "network": NETWORK, "asset": RLUSD_HEX,
                             "amount": e["rlusd"], "payTo": PAY_TO,
                             "extra": {"issuer": RLUSD_ISSUER, "name": "RLUSD"}})
+        if INCLUDE_USDC:
+            accepts.append({"scheme": "exact", "network": NETWORK, "asset": USDC_HEX,
+                            "amount": e["rlusd"], "payTo": PAY_TO,
+                            "extra": {"issuer": USDC_ISSUER, "name": "USDC"}})
         _os = _OUTPUT_SCHEMAS.get(e["path"]) or {}
         resources.append({
             "url": PUBLIC_BASE_URL + e["path"],
@@ -655,7 +665,7 @@ async def root():
                 {"chain": "Solana", "catalog": "https://manteclaw-x402-solana.fly.dev/catalog",
                  "assets": ["USDC", "EURC", "USDT", "PYUSD", "USDe", "frxUSD"]},
                 {"chain": "Cardano", "catalog": "https://manteclaw-x402-cardano.fly.dev/catalog",
-                 "assets": ["ADA", "USDM"]},
+                 "assets": ["ADA", "USDM", "USDCx"]},
             ]}
 
 
@@ -720,11 +730,51 @@ def _catalog_page():
     ordered_groups += [g for g in groups if g not in ordered_groups]
 
     # --- endpoint cards (server-rendered, in group order) ---
+    # Each card carries the Base catalog's Pay & Call affordances: an
+    # asset picker (one option per accepted asset the server is
+    # configured with), a Pay & Call button, a query-parameter form for
+    # endpoints whose handler takes parameters, and a result panel the
+    # page script fills with the paid response. The script is
+    # asset-generic: it pays with whatever accept the live 402 returns.
     cards = []
     for g in ordered_groups:
         for e in sorted(groups[g], key=lambda x: x["path"]):
             prem = _is_premium(e)
             search_text = esc((e["name"] + " " + e["path"] + " " + e["description"]).lower(), quote=True)
+            params = []
+            for _pname, _param in _inspect.signature(e["handler"]).parameters.items():
+                if _pname == "request":
+                    continue
+                params.append((_pname, _param.default is _inspect.Parameter.empty))
+            form = ""
+            if params:
+                fields = "".join(
+                    f'<label>{esc(_pn)}{" *" if _req else ""}'
+                    f'<input type="text" data-param="{esc(_pn, quote=True)}" '
+                    f'data-required="{1 if _req else 0}" '
+                    f'value="{esc(str(_INPUT_EXAMPLES.get(_pn, "")), quote=True)}" '
+                    f'placeholder="{esc(_pn, quote=True)}" autocomplete="off" spellcheck="false"></label>'
+                    for _pn, _req in params
+                )
+                form = (
+                    f'<div class="payform" hidden>{fields}'
+                    f'<button type="button" class="paybtn" data-confirm="{esc(e["path"], quote=True)}">'
+                    f'Pay &amp; Call</button></div>'
+                )
+            foot = '<div class="cardfoot"><span class="paymeta">'
+            if params:
+                foot += '<span class="param">takes parameters</span>'
+            foot += "</span>"
+            if INCLUDE_RLUSD or INCLUDE_USDC:
+                foot += ('<select class="assetpick" data-assetpick aria-label="Pay with">'
+                         '<option value="XRP" selected>XRP</option>')
+                if INCLUDE_RLUSD:
+                    foot += f'<option value="{RLUSD_HEX}">RLUSD</option>'
+                if INCLUDE_USDC:
+                    foot += f'<option value="{USDC_HEX}">USDC</option>'
+                foot += "</select>"
+            foot += (f'<button type="button" class="paybtn" data-pay="{esc(e["path"], quote=True)}">'
+                     f'Pay &amp; Call</button></div>')
             cards.append(
                 f'<article class="card{" premium" if prem else ""}" '
                 f'data-group="{esc(g, quote=True)}" data-drops="{int(e["drops"])}" '
@@ -735,7 +785,8 @@ def _catalog_page():
                 f'<p class="desc">{esc(e["description"])}</p>'
                 f'<p class="prices"><span class="price">{_xrp_str(e["drops"])} XRP</span>'
                 + (f'<span class="price alt">{esc(e["rlusd"])} RLUSD</span>' if INCLUDE_RLUSD else "")
-                + "</p></article>"
+                + (f'<span class="price alt">{esc(e["rlusd"])} USDC</span>' if INCLUDE_USDC else "")
+                + "</p>" + foot + form + '<div class="payresult" hidden></div></article>'
             )
 
     pills = ['<button type="button" class="pill active" data-pill="all">All categories</button>']
@@ -761,6 +812,7 @@ def _catalog_page():
                 f'<p><strong>{esc(e["name"])}</strong> — {esc(e["description"])}</p>'
                 f'<p class="prices"><span class="price">{_xrp_str(e["drops"])} XRP</span>'
                 + (f'<span class="price alt">{esc(e["rlusd"])} RLUSD</span>' if INCLUDE_RLUSD else "")
+                + (f'<span class="price alt">{esc(e["rlusd"])} USDC</span>' if INCLUDE_USDC else "")
                 + "</p></div>"
             )
 
@@ -777,6 +829,12 @@ def _catalog_page():
                 '    {"scheme": "exact", "network": "' + NETWORK + '", "amount": "' + led["rlusd"]
                 + '", "asset": "' + RLUSD_HEX + '",\n     "payTo": "' + PAY_TO
                 + '", "maxTimeoutSeconds": 600, "extra": {"issuer": "' + RLUSD_ISSUER + '"}}'
+            )
+        if INCLUDE_USDC:
+            accepts.append(
+                '    {"scheme": "exact", "network": "' + NETWORK + '", "amount": "' + led["rlusd"]
+                + '", "asset": "' + USDC_HEX + '",\n     "payTo": "' + PAY_TO
+                + '", "maxTimeoutSeconds": 600, "extra": {"issuer": "' + USDC_ISSUER + '"}}'
             )
     example_402 = (
         '{\n  "x402Version": 2,\n  "resource": {"url": "manteclaw-x402-xrpl:/xrpl/ledger",\n'
@@ -796,15 +854,32 @@ def _catalog_page():
             '<p class="mono small">Issuer ' + esc(RLUSD_ISSUER) + "</p></div>"
         )
 
+    usdc_panel = ""
+    if INCLUDE_USDC:
+        usdc_panel = (
+            '<div class="panel"><h3>USDC</h3>'
+            "<p>Circle's native USDC on XRPL. Every endpoint also quotes a "
+            "USDC amount — standard calls run " + esc(std_rlusd[0]) + "–" + esc(std_rlusd[-1])
+            + " USDC, premium reports " + esc(premium[0]["rlusd"]) + " USDC.</p>"
+            '<p class="mono small">Issuer ' + esc(USDC_ISSUER) + "</p></div>"
+        )
+
+    _asset_names = ["XRP"] + (["RLUSD"] if INCLUDE_RLUSD else []) + (["USDC"] if INCLUDE_USDC else [])
+    _asset_count_word = {1: "One asset", 2: "Two assets", 3: "Three assets"}.get(
+        len(_asset_names), f"{len(_asset_names)} assets")
+    pay_sub = (_asset_count_word + ", one wallet. Prices are quoted per call in "
+               + ", ".join(_asset_names[:-1]) + (" and " if len(_asset_names) > 1 else "")
+               + _asset_names[-1] + ".")
+
     page = """<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="description" content="Manteclaw x402 XRPL Catalog — __TOTAL__ pay-per-call endpoints on the XRP Ledger: XRPL network data, ledger entries, accounts, order books, AMM pools, NFTs and EVM token / DEX market data. Pay per call in XRP or RLUSD via x402. No API key, no subscription." />
+<meta name="description" content="Manteclaw x402 XRPL Catalog — __TOTAL__ pay-per-call endpoints on the XRP Ledger: XRPL network data, ledger entries, accounts, order books, AMM pools, NFTs and EVM token / DEX market data. Pay per call in XRP__ASSET_META__ via x402. No API key, no subscription." />
 <meta property="og:title" content="Manteclaw x402 XRPL Catalog" />
-<meta property="og:description" content="__TOTAL__ live x402 endpoints on the XRP Ledger (xrpl:0), priced per call in XRP or RLUSD." />
+<meta property="og:description" content="__TOTAL__ live x402 endpoints on the XRP Ledger (xrpl:0), priced per call in XRP__ASSET_META__." />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Manteclaw" />
 <link rel="icon" href="data:," />
@@ -928,6 +1003,50 @@ def _catalog_page():
   dl.facts dd{margin:0;color:var(--muted);font-size:.92rem;word-break:break-all}
   footer{border-top:1px solid var(--line);margin-top:44px;padding:22px 0 34px;color:var(--faint);font-size:.88rem}
   footer .wrap{display:flex;flex-wrap:wrap;gap:6px 26px;justify-content:space-between}
+  .walletbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;background:rgba(255,255,255,.07);
+    border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:14px 18px;margin-top:12px}
+  .walletbar .winfo{flex:1 1 300px;min-width:0}
+  .walletbar .winfo strong{display:block;font-size:1rem;margin-bottom:2px}
+  .walletbar .winfo span{font-size:.88rem;color:var(--navy-muted);overflow-wrap:anywhere}
+  .walletbar .winfo span b{color:#fff;font-family:"JetBrains Mono",monospace;font-weight:700}
+  .walletbar .btn{flex:none}
+  .btn-ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35)}
+  .btn-ghost:hover{background:rgba(255,255,255,.12);color:#fff}
+  .cardfoot{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:2px}
+  .cardfoot .paymeta{flex:1}
+  .param{font-size:.72rem;color:var(--gold);background:var(--gold-bg);border-radius:6px;padding:3px 8px;font-weight:600}
+  .assetpick{font:inherit;font-size:.8rem;font-weight:600;color:var(--ink);background:var(--surface);
+    border:1px solid var(--line);border-radius:9px;padding:8px;min-height:2.25rem;max-width:9rem}
+  .assetpick:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+  .paybtn{appearance:none;border:0;cursor:pointer;background:var(--accent);color:var(--on-accent);font:inherit;
+    font-size:.83rem;font-weight:700;border-radius:9px;padding:9px 14px;min-height:2.25rem;flex:none}
+  .paybtn:hover{background:var(--accent-hover)}
+  .paybtn[disabled]{opacity:.55;cursor:wait}
+  .payform{border-top:1px dashed var(--line);padding-top:12px;display:flex;flex-direction:column;gap:9px}
+  .payform label{font-size:.78rem;font-weight:700;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+  .payform input{font:inherit;font-size:.88rem;color:var(--ink);background:var(--surface);border:1px solid var(--line);
+    border-radius:8px;padding:9px 11px;width:100%;min-height:2.4rem}
+  .payform input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+  .payresult{border-top:1px dashed var(--line);padding-top:10px}
+  .payresult .pstatus{font-size:.85rem;font-weight:600;margin-bottom:8px;overflow-wrap:anywhere}
+  .payresult .pstatus.err{color:#B3261E}
+  @media (prefers-color-scheme: dark){ .payresult .pstatus.err{color:#FF8A80} }
+  .payresult .pstatus a{font-family:"JetBrains Mono",monospace;font-size:.78rem}
+  .payresult pre{background:var(--code-bg);color:var(--code-ink);border-radius:9px;padding:12px 14px;margin:0;
+    font-family:"JetBrains Mono",monospace;font-size:.72rem;line-height:1.55;overflow:auto;max-height:300px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .payresult .terms-note{font-size:.85rem;color:var(--muted);margin:6px 0}
+  dl.terms{margin:8px 0}
+  dl.terms>div{display:flex;gap:14px;padding:5px 0;border-bottom:1px solid var(--line)}
+  dl.terms>div:last-child{border-bottom:0}
+  dl.terms dt{flex:0 0 92px;font-weight:700;font-size:.85rem}
+  dl.terms dd{margin:0;color:var(--muted);font-size:.88rem;word-break:break-all}
+  @media (max-width:640px){
+    .walletbar{flex-direction:column;align-items:stretch}
+    .walletbar .btn{justify-content:center;min-height:44px}
+    .paybtn,.assetpick{min-height:44px}
+    dl.terms>div{flex-direction:column;gap:1px}
+    dl.terms dt{flex:none}
+  }
   .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);
     padding:10px 18px;border-radius:999px;font-size:.9rem;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -967,7 +1086,7 @@ def _catalog_page():
     </div>
     <h1>XRPL data, pay per call.</h1>
     <p class="lede">__TOTAL__ pay-per-call APIs on the <strong>XRP Ledger</strong> — ledger data, accounts,
-      order books, AMM pools, NFTs and token market data. Every call is priced in <strong>XRP</strong>__RLUSD_LEDE__,
+      order books, AMM pools, NFTs and token market data. Every call is priced in <strong>XRP</strong>__RLUSD_LEDE____USDC_LEDE__,
       paid per request with the x402 protocol. <strong>No API key, no subscription.</strong></p>
     <div class="baseurl">
       <code class="mono" id="baseUrl">__BASE__</code>
@@ -977,6 +1096,15 @@ def _catalog_page():
       <span class="k">Payments to</span>
       <code class="mono">__PAYTO__</code>
       <button type="button" class="btn btn-primary" data-copy="__PAYTO__">Copy</button>
+    </div>
+    <div class="walletbar" id="walletBar">
+      <div class="winfo">
+        <strong id="walletTitle">Pay for calls right from this page</strong>
+        <span id="walletStatus">Connect an XRPL wallet — <b>GemWallet</b> or <b>Crossmark</b> — and every endpoint below gets a working <b>Pay &amp; Call</b> button: your wallet signs the payment, the facilitator submits it, and the result lands right on the card. With GemWallet you can also sign in once to browse the standard tier free for ~2 hours.</span>
+      </div>
+      <button class="btn btn-primary" id="connectBtn" type="button">Connect Wallet</button>
+      <button class="btn btn-ghost" id="browseBtn" type="button" hidden>Browse free — sign in</button>
+      <button class="btn btn-ghost" id="disconnectBtn" type="button" hidden>Disconnect</button>
     </div>
   </div>
 </header>
@@ -992,7 +1120,7 @@ def _catalog_page():
       <div class="step"><span class="n">2</span><h3>Get a 402 with the price</h3>
         <p>The server answers <span class="mono">402 Payment Required</span> with the exact amount and the wallet to pay.</p></div>
       <div class="step"><span class="n">3</span><h3>Pay and retry</h3>
-        <p>Your x402 client signs an XRP__RLUSD_STEP__ payment, attaches it to the same request, and the data comes back — settled on the XRP Ledger.</p></div>
+        <p>Your x402 client signs an XRP__RLUSD_STEP____USDC_STEP__ payment, attaches it to the same request, and the data comes back — settled on the XRP Ledger.</p></div>
     </div>
     <pre class="code">__EXAMPLE402__</pre>
     <p class="sec-sub">A real 402 response from this server, for <span class="mono">GET /xrpl/ledger</span>.</p>
@@ -1000,12 +1128,13 @@ def _catalog_page():
 
   <section aria-labelledby="pay-h">
     <h2 id="pay-h">Ways to pay</h2>
-    <p class="sec-sub">Two assets, one wallet. Prices are quoted per call in both.</p>
+    <p class="sec-sub">__PAY_SUB__</p>
     <div class="pay-grid">
       <div class="panel"><h3>XRP</h3>
         <p>The native asset of the XRP Ledger. Standard calls run __STD_XRP__ XRP;
            the __N_PREMIUM__ premium reports are __PREM_XRP__ XRP each.</p></div>
       __RLUSD_PANEL__
+      __USDC_PANEL__
     </div>
   </section>
 
@@ -1064,7 +1193,7 @@ def _catalog_page():
         <p>Pay-per-call APIs on Solana. Pay in USDC, EURC, USDT, PYUSD, USDe or frxUSD.</p>
         <p><a href="https://manteclaw-x402-solana.fly.dev/catalog">View the Solana catalog</a></p></div>
       <div class="panel"><h3>Cardano</h3>
-        <p>Pay-per-call APIs on Cardano. Pay in ADA or USDM.</p>
+        <p>Pay-per-call APIs on Cardano. Pay in ADA, USDM or USDCx.</p>
         <p><a href="https://manteclaw-x402-cardano.fly.dev/catalog">View the Cardano catalog</a></p></div>
     </div>
   </section>
@@ -1084,7 +1213,7 @@ def _catalog_page():
       <dl class="facts panel">
         <div><dt>Network</dt><dd>XRP Ledger mainnet (__NETWORK__)</dd></div>
         <div><dt>Protocol</dt><dd>x402 v2 &middot; exact scheme</dd></div>
-        <div><dt>Currency</dt><dd>XRP__RLUSD_FACT__</dd></div>
+        <div><dt>Currency</dt><dd>XRP__RLUSD_FACT____USDC_FACT__</dd></div>
         <div><dt>Price range</dt><dd>__STD_XRP__ XRP standard &middot; __PREM_XRP__ XRP premium</dd></div>
         <div><dt>Payments to</dt><dd class="mono">__PAYTO__</dd></div>
       </dl>
@@ -1159,6 +1288,650 @@ def _catalog_page():
   });
 })();
 </script>
+<script>
+/* ---------- Pay & Call (XRPL) ----------
+   Mirrors the Base catalog's flow, with XRPL payment construction that
+   matches the proven x402-xrpl presigned payer field-for-field:
+   the signed Payment carries the invoiceId as a Memo (UTF-8 hex) AND
+   as the InvoiceID field (SHA-256 of the invoiceId, uppercase hex),
+   the SourceTag from the accept's extra (804681468 on this service),
+   a facilitator memo when the accept declares one, and a
+   LastLedgerSequence bound to maxTimeoutSeconds. The retry carries
+   PAYMENT-SIGNATURE: base64(JSON {x402Version: 2, accepted, payload:
+   {signedTxBlob, invoiceId}, resource?}) — the exact envelope the
+   Python probe client builds. Asset handling is generic: XRP pays a
+   drops string; any other accept is an IOU amount object
+   {currency: asset, issuer: extra.issuer, value: amount} with an equal
+   SendMax, so RLUSD, USDC, or any future IOU works unchanged. */
+(function(){
+  "use strict";
+  var XRPL_RPC_PRIMARY = __RPC_URL_JSON__;
+  var XRPL_RPC_FALLBACK = __RPC_FALLBACK_JSON__;
+  var NETWORK_ID_EXPECTED = __NETWORK_ID__;
+  var SOURCE_TAG_FALLBACK = 804681468;
+  var MAX_FEE_DROPS = 10000;
+  var XRPL_CDN = "https://cdn.jsdelivr.net/npm/xrpl@4.2.5/build/xrpl-latest-min.js";
+  var XRPL_CDN_SRI = "sha384-J7PqxLCqaHM/pbIDWeW/yXzoVfDsXFxA6Y1uyZ9dQBN1OJ2OCDVcxa82moQX9ecX";
+  var GEM_CDN = "https://cdn.jsdelivr.net/npm/@gemwallet/api@3.5.1/umd/gemwallet-api.js";
+  var GEM_CDN_SRI = "sha384-legoNjSvHlHf1x3OAUoaeAEour09I9qw4MQR1fFjJh7g84ZIW79/kPGS+p+NAQCU";
+  var BROWSE_KEY = "manteclaw-x402-xrpl:browse";
+  var EXPLORER_TX = "https://xrpscan.com/tx/";
+
+  /* ---------- small helpers ---------- */
+  function esc(s){
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function fmtXrp(drops){
+    var s = (Number(drops) / 1000000).toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+    return s === "" || s === "-" ? "0" : s;
+  }
+  function symbolOf(asset){
+    if (!asset || asset === "XRP") return "XRP";
+    if (/^[0-9A-Fa-f]{40}$/.test(asset)){
+      var out = "";
+      for (var i = 0; i < 40; i += 2){
+        var code = parseInt(asset.substr(i, 2), 16);
+        if (code === 0) continue;
+        if (code < 32 || code > 126) return asset;
+        out += String.fromCharCode(code);
+      }
+      return out || asset;
+    }
+    return asset;
+  }
+  function fmtAmount(acc){
+    if (!acc) return "";
+    if (acc.asset === "XRP") return fmtXrp(acc.amount) + " XRP";
+    return String(acc.amount) + " " + symbolOf(acc.asset);
+  }
+  function utf8Hex(s){
+    var bytes = new TextEncoder().encode(s);
+    var out = "";
+    bytes.forEach(function(b){ out += b.toString(16).padStart(2, "0"); });
+    return out.toUpperCase();
+  }
+  async function sha256HexUpper(s){
+    var buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+    return Array.prototype.map.call(new Uint8Array(buf), function(b){
+      return b.toString(16).padStart(2, "0");
+    }).join("").toUpperCase();
+  }
+  function b64encodeJson(obj){
+    var bytes = new TextEncoder().encode(JSON.stringify(obj));
+    var bin = "";
+    bytes.forEach(function(b){ bin += String.fromCharCode(b); });
+    return btoa(bin);
+  }
+  function b64decodeJson(str){
+    var bin = atob(String(str).replace(/\s/g, ""));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  var _scriptCache = {};
+  function loadScriptOnce(src, sri){
+    if (_scriptCache[src]) return _scriptCache[src];
+    _scriptCache[src] = new Promise(function(resolve, reject){
+      var s = document.createElement("script");
+      s.src = src;
+      if (sri){ s.integrity = sri; s.crossOrigin = "anonymous"; }
+      s.onload = function(){ resolve(); };
+      s.onerror = function(){ reject(new Error("failed to load " + src)); };
+      document.head.appendChild(s);
+    });
+    return _scriptCache[src];
+  }
+  async function ensureXrpl(){
+    if (typeof window !== "undefined" && window.xrpl) return window.xrpl;
+    await loadScriptOnce(XRPL_CDN, XRPL_CDN_SRI);
+    if (!window.xrpl) throw new Error("xrpl.js did not initialise");
+    return window.xrpl;
+  }
+
+  /* ---------- XRPL JSON-RPC (autofill data) ---------- */
+  async function rpcCall(method, params){
+    var urls = [XRPL_RPC_PRIMARY, XRPL_RPC_FALLBACK].filter(Boolean);
+    var lastErr = null;
+    for (var i = 0; i < urls.length; i++){
+      try {
+        var r = await fetch(urls[i], { method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ method: method, params: [params || {}] }) });
+        var j = await r.json();
+        if (j && j.result) return j.result;
+        lastErr = new Error("XRPL RPC error on " + method);
+      } catch (e){ lastErr = e; }
+    }
+    throw lastErr || new Error("XRPL RPC unreachable");
+  }
+  async function getNetState(address){
+    var info = await rpcCall("server_info", {});
+    var vi = info && info.info && info.info.validated_ledger;
+    if (!vi) throw new Error("could not read the current ledger state");
+    var nid = info.info.network_id;
+    if (typeof nid === "number" && nid !== NETWORK_ID_EXPECTED)
+      throw new Error("the RPC node is on network " + nid + ", expected " + NETWORK_ID_EXPECTED);
+    var acct = await rpcCall("account_info", { account: address, ledger_index: "validated" });
+    if (!acct || !acct.account_data){
+      if (acct && acct.error === "actNotFound")
+        throw new Error("this wallet is not activated on XRPL mainnet yet (an account needs a small XRP reserve before it can pay)");
+      throw new Error("could not read the wallet account from the ledger");
+    }
+    var feeRes = await rpcCall("fee", {});
+    var drops = (feeRes && feeRes.drops) || {};
+    var fee = parseInt(drops.open_ledger_fee || drops.median_fee || drops.base_fee || "12", 10);
+    if (!(fee >= 1 && fee <= MAX_FEE_DROPS))
+      throw new Error("the current network fee (" + fee + " drops) is outside this page's safety limit");
+    return { sequence: acct.account_data.Sequence, feeDrops: String(fee),
+             validatedLedger: vi.seq };
+  }
+
+  /* ---------- payment construction (probe-faithful) ---------- */
+  async function buildPaymentTx(acc, address, net, invoiceId){
+    var extra = acc.extra || {};
+    var isXrp = acc.asset === "XRP";
+    var amount, sendMax = null;
+    if (isXrp){
+      amount = String(parseInt(acc.amount, 10));
+    } else {
+      amount = { currency: acc.asset, issuer: extra.issuer, value: String(acc.amount) };
+      sendMax = { currency: acc.asset, issuer: extra.issuer, value: String(acc.amount) };
+    }
+    var memos = [{ Memo: { MemoData: utf8Hex(invoiceId) } }];
+    var fac = extra.facilitator;
+    if (fac && typeof fac.id === "string" && fac.id.trim()){
+      var fobj = { id: fac.id.trim().slice(0, 64) };
+      if (typeof fac.name === "string" && fac.name.trim()) fobj.name = fac.name.trim().slice(0, 128);
+      if (extra.sourceTag != null) fobj.sourceTag = Number(extra.sourceTag);
+      memos.push({ Memo: {
+        MemoType: utf8Hex("urn:x402:facilitator"),
+        MemoData: utf8Hex(JSON.stringify(fobj)),
+        MemoFormat: utf8Hex("application/json")
+      }});
+    }
+    var tx = {
+      TransactionType: "Payment",
+      Account: address,
+      Destination: acc.payTo,
+      Amount: amount,
+      Memos: memos,
+      InvoiceID: await sha256HexUpper(invoiceId),
+      SourceTag: extra.sourceTag != null ? Number(extra.sourceTag) : SOURCE_TAG_FALLBACK,
+      Fee: net.feeDrops,
+      Sequence: net.sequence,
+      LastLedgerSequence: net.validatedLedger + Math.ceil((acc.maxTimeoutSeconds || 600) / 5) + 2
+    };
+    if (sendMax) tx.SendMax = sendMax;
+    if (extra.destinationTag != null) tx.DestinationTag = Number(extra.destinationTag);
+    return tx;
+  }
+  function buildEnvelope(terms, acc, blob, invoiceId){
+    var env = { x402Version: 2, accepted: acc,
+                payload: { signedTxBlob: blob, invoiceId: invoiceId } };
+    if (terms && terms.resource) env.resource = terms.resource;
+    return env;
+  }
+  function findSignedBlob(node, depth){
+    if (node == null || depth > 5) return null;
+    if (typeof node === "string"){
+      if (/^[0-9A-Fa-f]{100,}$/.test(node) && node.length % 2 === 0) return node;
+      return null;
+    }
+    if (typeof node === "object"){
+      if (node.TxnSignature && node.TransactionType) return node;
+      var keys = ["signature", "signedTxBlob", "txBlob", "tx_blob", "blob",
+                  "tx_json", "txJson", "signedTxJson", "result", "response", "data", "transaction"];
+      for (var i = 0; i < keys.length; i++){
+        if (node[keys[i]] != null){
+          var v = findSignedBlob(node[keys[i]], depth + 1);
+          if (v != null) return v;
+        }
+      }
+      for (var k in node){
+        if (Object.prototype.hasOwnProperty.call(node, k)){
+          var v2 = findSignedBlob(node[k], depth + 1);
+          if (v2 != null) return v2;
+        }
+      }
+    }
+    return null;
+  }
+  async function extractSignedBlob(res){
+    var found = findSignedBlob(res, 0);
+    if (found == null) return null;
+    if (typeof found === "string") return found.toUpperCase();
+    var xrpl = await ensureXrpl();
+    return xrpl.encode(found);
+  }
+  async function verifySignedBlob(blob, acc, address, invoiceId){
+    var xrpl;
+    try { xrpl = await ensureXrpl(); }
+    catch (e){ return { ok: true, skipped: true }; }
+    var dec;
+    try { dec = xrpl.decode(blob); }
+    catch (e){ return { ok: false, reason: "the wallet's reply could not be decoded as a signed transaction" }; }
+    if (!dec || dec.TransactionType !== "Payment") return { ok: false, reason: "it is not a Payment" };
+    if (dec.Account !== address) return { ok: false, reason: "a different sender account" };
+    if (dec.Destination !== acc.payTo) return { ok: false, reason: "a different destination" };
+    var wantTag = (acc.extra && acc.extra.sourceTag) != null ? Number(acc.extra.sourceTag) : SOURCE_TAG_FALLBACK;
+    if (Number(dec.SourceTag) !== wantTag) return { ok: false, reason: "a missing or wrong SourceTag" };
+    var wantInv = await sha256HexUpper(invoiceId);
+    if ((dec.InvoiceID || "").toUpperCase() !== wantInv) return { ok: false, reason: "a missing or wrong InvoiceID" };
+    if (acc.asset === "XRP"){
+      if (String(dec.Amount) !== String(parseInt(acc.amount, 10)))
+        return { ok: false, reason: "a different amount" };
+    } else {
+      var a = dec.Amount || {};
+      if (a.currency !== acc.asset || a.issuer !== (acc.extra || {}).issuer || String(a.value) !== String(acc.amount))
+        return { ok: false, reason: "a different amount" };
+    }
+    var memoOk = false;
+    (dec.Memos || []).forEach(function(m){
+      if (m && m.Memo && m.Memo.MemoData === utf8Hex(invoiceId)) memoOk = true;
+    });
+    if (!memoOk) return { ok: false, reason: "the invoice memo is missing" };
+    if (!dec.TxnSignature) return { ok: false, reason: "the transaction is not signed" };
+    return { ok: true };
+  }
+
+  /* ---------- wallet adapters (GemWallet / Crossmark) ---------- */
+  var wallet = { kind: null, address: null, publicKey: null, xrp: null, networkBad: false };
+  function gemApi(){ return window.GemWalletApi || window.gemWalletApi || null; }
+  function gemResult(r){
+    if (r && typeof r === "object" && "result" in r){
+      if (r.type === "reject") throw new Error("rejected in the wallet");
+      return r.result;
+    }
+    return r;
+  }
+  async function gemInstalled(){
+    try {
+      var api = gemApi();
+      if (!api){ await loadScriptOnce(GEM_CDN, GEM_CDN_SRI); api = gemApi(); }
+      if (!api) return false;
+      if (typeof api.isInstalled === "function"){
+        var r = gemResult(await api.isInstalled());
+        if (r && typeof r === "object" && "isInstalled" in r) return !!r.isInstalled;
+        return !!r;
+      }
+      return true;
+    } catch (e){ return false; }
+  }
+  function crossmarkApi(){ return window.crossmark || null; }
+  function crossmarkInstalled(){
+    var cm = crossmarkApi();
+    if (!cm) return false;
+    try {
+      if (cm.sync && typeof cm.sync.isInstalled === "function") return !!cm.sync.isInstalled();
+    } catch (e){}
+    return true;
+  }
+  async function detectWallets(){
+    var g = await gemInstalled();
+    var c = crossmarkInstalled();
+    return { gem: g, crossmark: c, any: g || c };
+  }
+  async function connectGem(){
+    var api = gemApi();
+    var addr = gemResult(await api.getAddress());
+    if (addr && typeof addr === "object") addr = addr.address;
+    if (!addr || typeof addr !== "string") throw new Error("GemWallet did not return an address");
+    wallet.kind = "gem"; wallet.address = addr;
+    try {
+      var pk = gemResult(await api.getPublicKey());
+      if (pk && typeof pk === "object") wallet.publicKey = pk.publicKey || pk.public_key || null;
+    } catch (e){}
+    try {
+      var net = gemResult(await api.getNetwork());
+      var netStr = String((net && typeof net === "object" ? (net.network || "") : net) || "");
+      wallet.networkBad = /test|dev/i.test(netStr);
+    } catch (e){}
+  }
+  async function connectCrossmark(){
+    var cm = crossmarkApi();
+    var addr = null;
+    if (cm.async && typeof cm.async.signInAndWait === "function"){
+      var res = await cm.async.signInAndWait();
+      var resp = (res && res.response) || {};
+      addr = resp.address || (resp.data && resp.data.address) || null;
+    }
+    if (!addr && cm.sync && typeof cm.sync.getAddress === "function") addr = cm.sync.getAddress();
+    if (!addr || typeof addr !== "string") throw new Error("Crossmark did not return an address");
+    wallet.kind = "crossmark"; wallet.address = addr;
+  }
+  async function signTx(tx){
+    if (wallet.kind === "gem"){
+      var api = gemApi();
+      var r = await api.signTransaction({ transaction: tx });
+      if (r && r.type === "reject") throw new Error("rejected in the wallet");
+      return extractSignedBlob(gemResult(r));
+    }
+    if (wallet.kind === "crossmark"){
+      var cm = crossmarkApi();
+      if (!cm.async || typeof cm.async.signAndWait !== "function")
+        throw new Error("this Crossmark version cannot sign without submitting");
+      var out = await cm.async.signAndWait(tx);
+      return extractSignedBlob(out);
+    }
+    throw new Error("no wallet connected");
+  }
+
+  /* ---------- browse-free session (SIWX) ---------- */
+  function loadBrowse(){
+    try {
+      var raw = localStorage.getItem(BROWSE_KEY);
+      if (!raw) return null;
+      var b = JSON.parse(raw);
+      if (!b || !b.token || !b.exp || b.exp * 1000 <= Date.now()) return null;
+      return b;
+    } catch (e){ return null; }
+  }
+  function saveBrowse(b){
+    try { localStorage.setItem(BROWSE_KEY, JSON.stringify(b)); } catch (e){}
+  }
+  function clearBrowse(){
+    try { localStorage.removeItem(BROWSE_KEY); } catch (e){}
+  }
+
+  /* ---------- DOM wiring ---------- */
+  if (typeof document !== "undefined"){
+    var toastEl = document.getElementById("toast");
+    function toast(msg){
+      if (!toastEl) return;
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      setTimeout(function(){ toastEl.classList.remove("show"); }, 2400);
+    }
+    function setStatus(card, text, isErr){
+      var box = card.querySelector(".payresult");
+      box.hidden = false;
+      box.innerHTML = '<div class="pstatus' + (isErr ? " err" : "") + '">' + esc(text) + "</div>";
+    }
+    function showJson(card, statusHtml, data){
+      var box = card.querySelector(".payresult");
+      var text = typeof data === "string" ? data : JSON.stringify(data, null, 2);
+      if (text == null) text = "";
+      if (text.length > 6000) text = text.slice(0, 6000) + "\\n… (truncated for display)";
+      box.hidden = false;
+      box.innerHTML = '<div class="pstatus">' + statusHtml + "</div><pre>" + esc(text) + "</pre>";
+    }
+    function showTerms(card, acc){
+      var box = card.querySelector(".payresult");
+      box.hidden = false;
+      var extra = acc.extra || {};
+      var rows = "";
+      rows += '<div><dt>Pay to</dt><dd class="mono">' + esc(acc.payTo) + "</dd></div>";
+      rows += '<div><dt>Amount</dt><dd>' + esc(fmtAmount(acc)) +
+              (acc.asset === "XRP" ? " (" + esc(acc.amount) + " drops)" : "") + "</dd></div>";
+      if (acc.asset !== "XRP"){
+        rows += '<div><dt>Asset</dt><dd class="mono">' + esc(acc.asset) + " (" + esc(symbolOf(acc.asset)) + ")</dd></div>";
+        if (extra.issuer) rows += '<div><dt>Issuer</dt><dd class="mono">' + esc(extra.issuer) + "</dd></div>";
+      }
+      rows += '<div><dt>SourceTag</dt><dd>' + esc(String(extra.sourceTag != null ? extra.sourceTag : SOURCE_TAG_FALLBACK)) + "</dd></div>";
+      if (extra.invoiceId) rows += '<div><dt>Invoice ID</dt><dd class="mono">' + esc(extra.invoiceId) + "</dd></div>";
+      box.innerHTML =
+        '<div class="pstatus">No XRPL wallet extension found in this browser, so this page cannot sign a payment for you.</div>' +
+        '<p class="terms-note">Install <strong>GemWallet</strong> or <strong>Crossmark</strong>, fund it, and reload — the Pay &amp; Call button will then pay right here. The exact terms of this call are:</p>' +
+        '<dl class="terms">' + rows + "</dl>" +
+        '<p class="terms-note">A plain manual transfer does not unlock the call by itself: x402 requires the signed payment to be attached to the request (bound to the invoice ID above) so the facilitator can verify and settle it — see <a href="/skill.md">/skill.md</a> for the client flow.</p>';
+    }
+    function renderWallet(){
+      var title = document.getElementById("walletTitle");
+      var status = document.getElementById("walletStatus");
+      var connect = document.getElementById("connectBtn");
+      var disconnect = document.getElementById("disconnectBtn");
+      var browseBtn = document.getElementById("browseBtn");
+      var browse = loadBrowse();
+      var browseNote = browse
+        ? ' · <b>Browse session active</b> for <b>' + esc(browse.wallet) + "</b> until " +
+          esc(new Date(browse.exp * 1000).toLocaleTimeString()) + " — browse-tier routes are free."
+        : "";
+      if (wallet.address){
+        title.textContent = "Wallet connected — " + (wallet.kind === "gem" ? "GemWallet" : "Crossmark");
+        status.innerHTML = "Paying as <b>" + esc(wallet.address) + "</b>" +
+          (wallet.xrp != null ? " · Balance <b>" + esc(fmtXrp(wallet.xrp)) + " XRP</b>" : "") + browseNote;
+        connect.hidden = true;
+        disconnect.hidden = false;
+        browseBtn.hidden = !(wallet.kind === "gem" && !(browse && browse.wallet === wallet.address));
+      } else {
+        title.textContent = "Pay for calls right from this page";
+        status.innerHTML = "Connect an XRPL wallet — <b>GemWallet</b> or <b>Crossmark</b> — and every endpoint below gets a working <b>Pay &amp; Call</b> button: your wallet signs the payment, the facilitator submits it, and the result lands right on the card. With GemWallet you can also sign in once to browse the standard tier free for ~2 hours." + browseNote;
+        connect.hidden = false;
+        disconnect.hidden = true;
+        browseBtn.hidden = true;
+      }
+    }
+    async function refreshBalance(){
+      if (!wallet.address) return;
+      try {
+        var acct = await rpcCall("account_info", { account: wallet.address, ledger_index: "validated" });
+        wallet.xrp = acct && acct.account_data ? parseInt(acct.account_data.Balance, 10) : 0;
+      } catch (e){ wallet.xrp = null; }
+      renderWallet();
+    }
+    function noWalletNote(){
+      var status = document.getElementById("walletStatus");
+      document.getElementById("walletTitle").textContent = "No XRPL wallet found in this browser";
+      status.innerHTML = "No GemWallet or Crossmark extension is injected here. Install one, fund it with some XRP (and any RLUSD or USDC you want to spend), and reload — or keep browsing the catalog: each Pay &amp; Call button will show the call's exact payment terms instead.";
+      toast("No XRPL wallet detected in this browser");
+    }
+    async function connectWallet(){
+      if (wallet.address) return wallet.address;
+      var det = await detectWallets();
+      if (!det.any){ noWalletNote(); return null; }
+      try {
+        if (det.gem) await connectGem(); else await connectCrossmark();
+      } catch (e){
+        toast("Could not connect the wallet" + (e && e.message ? ": " + e.message : ""));
+        return null;
+      }
+      renderWallet();
+      refreshBalance();
+      toast("Wallet connected: " + wallet.address);
+      return wallet.address;
+    }
+    async function browseSignIn(){
+      if (!wallet.address){
+        var a = await connectWallet();
+        if (!a) return;
+      }
+      if (wallet.kind !== "gem"){
+        toast("Browse sign-in needs a wallet that can sign messages (GemWallet)");
+        return;
+      }
+      var api = gemApi();
+      try {
+        var nres = await fetch("/x402/nonce?address=" + encodeURIComponent(wallet.address),
+                               { headers: { "Accept": "application/json" } });
+        var nj = await nres.json().catch(function(){ return null; });
+        if (!nres.ok || !nj || !nj.message) throw new Error((nj && nj.error) || "nonce request failed");
+        toast("Check your wallet: sign the sign-in message (free, no transaction)…");
+        var sig = gemResult(await api.signMessage(nj.message));
+        if (sig && typeof sig === "object") sig = sig.signature || sig.signedMessage || null;
+        if (!sig || typeof sig !== "string") throw new Error("the wallet did not return a signature");
+        var pk = wallet.publicKey;
+        if (!pk){
+          var pkr = gemResult(await api.getPublicKey());
+          if (pkr && typeof pkr === "object") pk = pkr.publicKey || null;
+        }
+        if (!pk) throw new Error("could not get your public key from the wallet");
+        var cres = await fetch("/x402/connect", { method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ address: wallet.address, publicKey: pk,
+                                 message: nj.message, signature: sig }) });
+        var cj = await cres.json().catch(function(){ return null; });
+        if (!cres.ok || !cj || !cj.token) throw new Error((cj && cj.error) || "sign-in failed");
+        saveBrowse({ token: cj.token, wallet: wallet.address,
+                     exp: Math.floor(Date.parse(cj.expires_at) / 1000) });
+        renderWallet();
+        toast("Browse session active — standard routes are free for ~2 hours");
+      } catch (e){
+        toast("Browse sign-in failed" + (e && e.message ? ": " + e.message : ""));
+      }
+    }
+
+    async function payAndCall(filledPath, card, btn){
+      btn.disabled = true;
+      var oldLabel = btn.textContent;
+      btn.textContent = "Working…";
+      try {
+        var browse = loadBrowse();
+        var headers = { "Accept": "application/json" };
+        if (browse) headers["Authorization"] = "Bearer " + browse.token;
+        setStatus(card, browse ? "Calling " + filledPath + " with your browse session…"
+                               : "Asking the service for its price (expecting a 402)…");
+        var first = await fetch(filledPath, { headers: headers });
+        if (first.ok){
+          var d0 = await first.json().catch(function(){ return null; });
+          showJson(card, browse ? "✓ Called free with your browse session — HTTP 200."
+                                : "✓ HTTP 200 — no payment was needed for this call.", d0);
+          return;
+        }
+        if (first.status !== 402){
+          setStatus(card, "Unexpected reply: HTTP " + first.status + " — no payment was made.", true);
+          return;
+        }
+        var terms = null;
+        var hdr = first.headers.get("payment-required");
+        if (hdr){ try { terms = b64decodeJson(hdr); } catch (e){} }
+        if (!terms) terms = await first.json().catch(function(){ return null; });
+        if (!terms || !terms.accepts || !terms.accepts.length){
+          setStatus(card, "The 402 reply carried no payment terms — no payment was made.", true);
+          return;
+        }
+        var pick = card.querySelector("[data-assetpick]");
+        var acc = null;
+        if (pick && pick.value)
+          terms.accepts.forEach(function(a){ if (!acc && a.asset === pick.value) acc = a; });
+        if (!acc)
+          terms.accepts.forEach(function(a){ if (!acc && a.asset === "XRP") acc = a; });
+        if (!acc) acc = terms.accepts[0];
+
+        if (!wallet.address){
+          var det = await detectWallets();
+          if (!det.any){ showTerms(card, acc); return; }
+          setStatus(card, "Connect your wallet to pay " + fmtAmount(acc) + "…");
+          var addr = await connectWallet();
+          if (!addr){ setStatus(card, "Wallet not connected, so no payment was made.", true); return; }
+        }
+        if (wallet.networkBad){
+          setStatus(card, "Your wallet is not on XRPL mainnet — switch networks in the wallet and try again. No payment was made.", true);
+          return;
+        }
+        var invoiceId = acc.extra && acc.extra.invoiceId;
+        if (!invoiceId){
+          setStatus(card, "The 402 reply did not include an invoiceId, so a payable payment cannot be built. No payment was made.", true);
+          return;
+        }
+        setStatus(card, "Preparing your payment — fetching your account sequence and the network fee…");
+        var net = await getNetState(wallet.address);
+        var tx = await buildPaymentTx(acc, wallet.address, net, invoiceId);
+        setStatus(card, "Check your wallet: sign a payment of " + fmtAmount(acc) +
+          " (plus the " + net.feeDrops + "-drop network fee). Nothing is submitted unless the service verifies it…");
+        var blob;
+        try { blob = await signTx(tx); }
+        catch (signErr){
+          setStatus(card, /reject/i.test((signErr && signErr.message) || "")
+            ? "Signature rejected in the wallet — no payment was made."
+            : "Signing failed in the wallet (" + ((signErr && signErr.message) || "error") + ") — no payment was made.", true);
+          return;
+        }
+        if (!blob){
+          setStatus(card, "The wallet did not return a signed transaction — nothing was sent.", true);
+          return;
+        }
+        var vfy = await verifySignedBlob(blob, acc, wallet.address, invoiceId);
+        if (!vfy.ok){
+          setStatus(card, "The signed transaction doesn't match the quote (" + vfy.reason + ") — not sending it. No payment was made.", true);
+          return;
+        }
+        var encoded = b64encodeJson(buildEnvelope(terms, acc, blob, invoiceId));
+        setStatus(card, "Signed. Sending the payment and fetching your result…");
+        var second = await fetch(filledPath, { headers: {
+          "Accept": "application/json", "PAYMENT-SIGNATURE": encoded } });
+        if (second.status === 402){
+          var eb = await second.json().catch(function(){ return null; });
+          var reason = (eb && eb.error) || "payment not accepted";
+          setStatus(card, "The payment wasn't accepted (" + reason + "). If it failed verification, the signed transaction was never submitted and no funds moved. Check your " +
+            (acc.asset === "XRP" ? "XRP balance" : symbolOf(acc.asset) + " balance and trust line") + " and try again.", true);
+          return;
+        }
+        if (second.status === 409){
+          setStatus(card, "Settlement status is unknown — the facilitator may already have submitted your payment. Check your wallet on an explorer before retrying, so you don't pay twice.", true);
+          return;
+        }
+        var data = await second.json().catch(function(){ return null; });
+        if (!second.ok){
+          setStatus(card, "Payment sent, but the service answered HTTP " + second.status + ".", true);
+          return;
+        }
+        var settleHtml = "✓ Paid " + esc(fmtAmount(acc)) + " — HTTP 200.";
+        var respHeader = second.headers.get("payment-response");
+        if (respHeader){
+          try {
+            var settle = b64decodeJson(respHeader);
+            if (settle && settle.transaction){
+              settleHtml += ' Settlement: <a href="' + EXPLORER_TX + esc(settle.transaction) +
+                '" target="_blank" rel="noopener">' + esc(settle.transaction.slice(0, 16)) + "… ↗</a>";
+            }
+          } catch (ignore){}
+        }
+        showJson(card, settleHtml, data);
+        refreshBalance();
+      } catch (err){
+        setStatus(card, "Something went wrong (" + (err && err.message ? err.message : "network error") +
+          "). If no signature was confirmed in your wallet, no payment was made.", true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldLabel;
+      }
+    }
+
+    document.getElementById("connectBtn").addEventListener("click", connectWallet);
+    document.getElementById("disconnectBtn").addEventListener("click", function(){
+      wallet.kind = null; wallet.address = null; wallet.publicKey = null;
+      wallet.xrp = null; wallet.networkBad = false;
+      renderWallet();
+      toast("Wallet forgotten on this page (your wallet app is untouched)");
+    });
+    document.getElementById("browseBtn").addEventListener("click", browseSignIn);
+    document.getElementById("grid").addEventListener("click", function(ev){
+      var payBtn = ev.target.closest("[data-pay]");
+      var confirmBtn = ev.target.closest("[data-confirm]");
+      if (!payBtn && !confirmBtn) return;
+      var btn = payBtn || confirmBtn;
+      var card = btn.closest(".card");
+      var path = btn.getAttribute(payBtn ? "data-pay" : "data-confirm");
+      if (confirmBtn){
+        var qs = [], missing = false;
+        card.querySelectorAll("[data-param]").forEach(function(inp){
+          var v = inp.value.trim();
+          if (inp.getAttribute("data-required") === "1" && !v) missing = true;
+          if (v) qs.push(encodeURIComponent(inp.getAttribute("data-param")) + "=" + encodeURIComponent(v));
+        });
+        if (missing){ setStatus(card, "Fill in every required parameter above first.", true); return; }
+        payAndCall(qs.length ? path + "?" + qs.join("&") : path, card, confirmBtn);
+        return;
+      }
+      var form = card.querySelector(".payform");
+      if (form){ form.hidden = !form.hidden; return; }
+      payAndCall(path, card, payBtn);
+    });
+    renderWallet();
+  }
+
+  /* Exposed for offline construction checks (no DOM needed). */
+  var root = typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : this);
+  root.__xrplPay = {
+    buildPaymentTx: buildPaymentTx, buildEnvelope: buildEnvelope,
+    utf8Hex: utf8Hex, sha256HexUpper: sha256HexUpper,
+    extractSignedBlob: extractSignedBlob, verifySignedBlob: verifySignedBlob,
+    symbolOf: symbolOf, fmtAmount: fmtAmount, findSignedBlob: findSignedBlob
+  };
+})();
+</script>
 </body>
 </html>
 """
@@ -1172,6 +1945,17 @@ def _catalog_page():
         .replace("__RLUSD_STEP__", " (or RLUSD)" if INCLUDE_RLUSD else "")
         .replace("__RLUSD_FACT__", " &middot; RLUSD" if INCLUDE_RLUSD else "")
         .replace("__RLUSD_PANEL__", rlusd_panel)
+        .replace("__USDC_LEDE__", " or <strong>USDC</strong>" if INCLUDE_USDC else "")
+        .replace("__USDC_STEP__", " (or USDC)" if INCLUDE_USDC else "")
+        .replace("__USDC_FACT__", " &middot; USDC" if INCLUDE_USDC else "")
+        .replace("__USDC_PANEL__", usdc_panel)
+        .replace("__ASSET_META__",
+                 (" or RLUSD" if INCLUDE_RLUSD else "") + (" or USDC" if INCLUDE_USDC else ""))
+        .replace("__PAY_SUB__", esc(pay_sub))
+        .replace("__RPC_URL_JSON__", _json.dumps(RPC_URL.rstrip("/")))
+        .replace("__RPC_FALLBACK_JSON__",
+                 _json.dumps("https://s1.ripple.com:51234" if IS_MAINNET else ""))
+        .replace("__NETWORK_ID__", str(int(NETWORK.split(":")[1])))
         .replace("__STD_XRP__", (std_xrp[0] + "–" + std_xrp[-1]) if len(std_xrp) > 1 else (std_xrp[0] if std_xrp else ""))
         .replace("__PREM_XRP__", _xrp_str(premium[0]["drops"]) if premium else "")
         .replace("__N_PREMIUM__", str(len(premium)))
@@ -1212,6 +1996,22 @@ def _iso(ts):
     return _datetime.fromtimestamp(ts, _tz.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _asset_names():
+    """Assets this server accepts, in display order (mirrors the accepts
+    the payment middleware is configured with)."""
+    return (["XRP"] + (["RLUSD"] if INCLUDE_RLUSD else [])
+            + (["USDC"] if INCLUDE_USDC else []))
+
+
+def _assets_phrase(sep_and=" and ", slash=False):
+    names = _asset_names()
+    if slash:
+        return "/".join(names)
+    if len(names) == 1:
+        return names[0]
+    return ", ".join(names[:-1]) + sep_and + names[-1]
+
+
 @app.get("/skill.md", response_class=PlainTextResponse)
 async def skill_md():
     base = PUBLIC_BASE_URL.rstrip("/")
@@ -1221,19 +2021,26 @@ async def skill_md():
         ", ".join(f"`{e['path']}`" for e in es[:3])
         for g, es in groups)
     browse_lines = "\n".join(f"- `{p}`" for p in BROWSE_PATHS)
+    _iou_parts = (([f"RLUSD (issuer `{RLUSD_ISSUER}`)"] if INCLUDE_RLUSD else [])
+                  + ([f"USDC (issuer `{USDC_ISSUER}`)"] if INCLUDE_USDC else []))
+    _also_line = ("Every call is priced in XRP drops; every route also accepts "
+                  + " and ".join(_iou_parts) + ".") if _iou_parts else \
+                 "Every call is priced in XRP drops."
+    _assets_line = ("XRP (native)" + (", RLUSD" if INCLUDE_RLUSD else "")
+                    + (", USDC" if INCLUDE_USDC else ""))
     body = f"""---
 name: manteclaw-x402-xrpl
-description: Pay-per-call data APIs settled in XRP (and RLUSD) on the XRP Ledger via x402 — {len(REGISTRY)} endpoints covering XRPL network/ledger/account data, order books, AMM pools, NFTs, payment paths, and EVM token / DEX market data. No API key, no subscription; pay per call, or sign in once with your XRPL wallet to browse the standard tier free for ~2 hours.
+description: Pay-per-call data APIs settled in {_assets_phrase()} on the XRP Ledger via x402 — {len(REGISTRY)} endpoints covering XRPL network/ledger/account data, order books, AMM pools, NFTs, payment paths, and EVM token / DEX market data. No API key, no subscription; pay per call, or sign in once with your XRPL wallet to browse the standard tier free for ~2 hours.
 ---
 
 # Manteclaw x402 — XRPL
 
-{len(REGISTRY)} pay-per-call endpoints settled on the XRP Ledger (network `xrpl:0`) via the x402 protocol and the t54 facilitator. Every call is priced in XRP drops; every route also accepts RLUSD (issuer `{RLUSD_ISSUER}`).
+{len(REGISTRY)} pay-per-call endpoints settled on the XRP Ledger (network `xrpl:0`) via the x402 protocol and the t54 facilitator. {_also_line}
 
 - Base URL: {base}
 - Pay to: `{PAY_TO}`
 - Network: `xrpl:0` (XRPL mainnet)
-- Assets: XRP (native) and RLUSD
+- Assets: {_assets_line}
 
 ## How payment works
 
@@ -1275,7 +2082,7 @@ Full machine-readable catalog with per-endpoint prices, accepts, output schemas 
 
 - Base: https://manteclaw-x402.fly.dev (pay in USDC and other Base stablecoins)
 - Solana: https://manteclaw-x402-solana.fly.dev
-- Cardano: https://manteclaw-x402-cardano.fly.dev (pay in ADA or USDM)
+- Cardano: https://manteclaw-x402-cardano.fly.dev (pay in ADA, USDM or USDCx)
 """
     return PlainTextResponse(body, media_type="text/markdown")
 
@@ -1289,7 +2096,7 @@ async def agent_card():
         skills.append({
             "id": f"manteclaw-xrpl-{slug}",
             "name": f"{g} (XRPL x402)",
-            "description": f"{len(es)} pay-per-call {g} endpoints settled in XRP/RLUSD on the XRP Ledger via x402.",
+            "description": f"{len(es)} pay-per-call {g} endpoints settled in {_assets_phrase(slash=True)} on the XRP Ledger via x402.",
             "tags": ["x402", "xrpl", "xrpl:0", slug],
             "examples": [e["path"] for e in es[:3]],
             "inputModes": ["application/json"],
@@ -1299,8 +2106,8 @@ async def agent_card():
         "protocolVersion": "0.2.6",
         "id": "manteclaw-x402-xrpl",
         "name": "Manteclaw",
-        "description": f"Pay-per-call data APIs settled in XRP and RLUSD on the XRP Ledger via x402: {len(REGISTRY)} endpoints — XRPL network, ledger, account, order-book, AMM, NFT and payment-path data, plus EVM token and DEX market data. No API key; pay per call, or sign in with an XRPL wallet to browse the standard tier free for ~2 hours.",
-        "summary": f"{len(REGISTRY)} x402 endpoints on XRPL (xrpl:0), priced per call in XRP/RLUSD.",
+        "description": f"Pay-per-call data APIs settled in {_assets_phrase()} on the XRP Ledger via x402: {len(REGISTRY)} endpoints — XRPL network, ledger, account, order-book, AMM, NFT and payment-path data, plus EVM token and DEX market data. No API key; pay per call, or sign in with an XRPL wallet to browse the standard tier free for ~2 hours.",
+        "summary": f"{len(REGISTRY)} x402 endpoints on XRPL (xrpl:0), priced per call in {_assets_phrase(slash=True)}.",
         "category": "data-api",
         "tags": ["x402", "xrpl", "payments", "market-data", "ledger-data"],
         "url": base,
@@ -1318,7 +2125,7 @@ async def agent_card():
         "securitySchemes": {
             "x402PaymentSignature": {
                 "type": "apiKey", "in": "header", "name": "PAYMENT-SIGNATURE",
-                "description": "x402 v2 payment payload (scheme exact, network xrpl:0, assets XRP and RLUSD, facilitator t54). Returned in every 402 response; see /.well-known/x402 for accepts per route. Browse-tier routes can instead be read free with a SIWX session token (see /skill.md).",
+                "description": f"x402 v2 payment payload (scheme exact, network xrpl:0, assets {_assets_phrase()}, facilitator t54). Returned in every 402 response; see /.well-known/x402 for accepts per route. Browse-tier routes can instead be read free with a SIWX session token (see /skill.md).",
             }
         },
         "security": [{"x402PaymentSignature": []}],
@@ -1335,17 +2142,17 @@ async def mcp_descriptor():
         "version": 1,
         "name": "manteclaw-x402-xrpl",
         "displayName": "Manteclaw x402 — XRPL",
-        "description": f"Pay-per-call data APIs settled in XRP and RLUSD on the XRP Ledger via x402 ({len(REGISTRY)} endpoints). Browse the catalog/manifest first; free tools live on MCP Lite and never overlap the paid endpoints.",
+        "description": f"Pay-per-call data APIs settled in {_assets_phrase()} on the XRP Ledger via x402 ({len(REGISTRY)} endpoints). Browse the catalog/manifest first; free tools live on MCP Lite and never overlap the paid endpoints.",
         "homepage": base,
         "documentationUrl": base + "/skill.md",
         "serverCardUrl": base + "/.well-known/agent.json",
-        "instructions": "Start with the free discovery files: GET /.well-known/x402 (full catalog with prices, accepts, output schemas and examples), /skill.md (payment + browse-free sign-in guide), and /.well-known/agent.json. Paid endpoints answer 402 with payment instructions — pay per call in XRP or RLUSD on xrpl:0. A wallet sign-in (GET /x402/nonce, POST /x402/connect) waives fees on browse-tier routes for ~2 hours only. Free MCP tools are on MCP Lite (https://manteclaw-mcp-lite.fly.dev/mcp) and never overlap the paid endpoints.",
+        "instructions": f"Start with the free discovery files: GET /.well-known/x402 (full catalog with prices, accepts, output schemas and examples), /skill.md (payment + browse-free sign-in guide), and /.well-known/agent.json. Paid endpoints answer 402 with payment instructions — pay per call in {_assets_phrase(sep_and=' or ')} on xrpl:0. A wallet sign-in (GET /x402/nonce, POST /x402/connect) waives fees on browse-tier routes for ~2 hours only. Free MCP tools are on MCP Lite (https://manteclaw-mcp-lite.fly.dev/mcp) and never overlap the paid endpoints.",
         "publisher": {"name": "Manteclaw", "url": base},
         "endpoint": "https://manteclaw-mcp-lite.fly.dev/mcp",
         "mcpServers": {"manteclaw-mcp-lite": {"url": "https://manteclaw-mcp-lite.fly.dev/mcp",
                                               "transport": "streamableHttp"}},
         "service": {"name": "Manteclaw x402 — XRPL",
-                    "description": f"{len(REGISTRY)} pay-per-call endpoints settled on XRPL via x402 (XRP + RLUSD, payee {PAY_TO}).",
+                    "description": f"{len(REGISTRY)} pay-per-call endpoints settled on XRPL via x402 ({' + '.join(_asset_names())}, payee {PAY_TO}).",
                     "gatewayUrl": base},
         "streamableHttp": {"endpoint": "https://manteclaw-mcp-lite.fly.dev/mcp"},
         "transport": "streamableHttp",

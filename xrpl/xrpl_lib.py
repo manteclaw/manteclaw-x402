@@ -12,6 +12,8 @@ Config is env-driven (see .env.example):
   XRPL_RPC_URL          JSON-RPC endpoint for the fresh /xrpl/* handlers
   XRPL_INCLUDE_RLUSD    1 = add an RLUSD accepts option on every route
                         (mainnet only; needs the payTo trust line first)
+  XRPL_INCLUDE_USDC     1 = add a Circle USDC accepts option on every route
+                        (mainnet only; needs the payTo trust line first)
   PORT                  listen port (Fly sets it; default 8080)
 
 The DexScreener handlers below are ported verbatim from server-v5.py
@@ -44,10 +46,16 @@ RPC_URL = os.environ.get(
     else "https://s.altnet.rippletest.net:51234/",
 )
 INCLUDE_RLUSD = os.environ.get("XRPL_INCLUDE_RLUSD", "0") == "1"
+INCLUDE_USDC = os.environ.get("XRPL_INCLUDE_USDC", "0") == "1"
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "https://manteclaw-x402-xrpl.fly.dev")
 
 RLUSD_HEX = "524C555344000000000000000000000000000000"
 RLUSD_ISSUER = "rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De"  # official RLUSD issuer, mainnet
+
+USDC_HEX = "5553444300000000000000000000000000000000"
+USDC_ISSUER = "rGm7WCVp9gb4jZHWTEtGUr4dd74z2XuWhE"  # Circle native USDC issuer, mainnet
+# USDC amounts reuse each route's "rlusd" registry field: that field is the
+# route's USD price, and USDC is a $1 stablecoin exactly like RLUSD.
 
 DEXSCREENER = "https://api.dexscreener.com"
 LLAMA = "https://api.llama.fi"
