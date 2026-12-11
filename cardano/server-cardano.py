@@ -677,6 +677,7 @@ _GROUP_LABELS = {
     "gas": "Chain Status", "block": "Chain Status", "solana": "Chain Status",
     "analytics": "Deep Analytics", "util": "Utilities",
     "premium": "Premium Reports",
+    "btc": "BTC", "eth": "ETH", "sol": "SOL", "xrp": "XRP",
 }
 _GROUP_ORDER = ["Service", "Cardano Chain", "ADA Market", "Market Data",
                 "Coin Data", "Exchanges", "DeFi", "DEX Data", "Chain Status",
