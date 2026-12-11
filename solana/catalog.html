@@ -271,6 +271,13 @@
     .search{flex:1 1 100%}
   }
 </style>
+<style>
+.assetpick{appearance:none;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);
+  font:inherit;font-size:.8rem;font-weight:600;border-radius:9px;padding:8px 8px;min-height:2.25rem;flex:none;max-width:7.5rem}
+.termsbtn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--ink);
+  font:inherit;font-size:.83rem;font-weight:600;border-radius:9px;padding:9px 12px;min-height:2.25rem;cursor:pointer;flex:none}
+.termsbtn:hover{background:var(--surface-2)}
+</style>
 </head>
 <body>
 
@@ -293,8 +300,10 @@
     <div class="walletbar" id="walletBar">
       <div class="winfo">
         <strong id="walletTitle">Pay for calls right from this page</strong>
-        <span id="walletStatus">This service settles on Solana in <b>USDC, EURC, USDT, PYUSD, USDe and frxUSD</b>. Call any endpoint from an x402 client with a Solana wallet — or click an endpoint's <b>Pay &amp; Call</b> button to see its live 402 payment terms (every accepted asset, amount and payTo). The facilitator covers the Solana network fee.</span>
+        <span id="walletStatus">Connect a Solana wallet — Phantom, Solflare, Backpack, or any wallet your browser offers — and every endpoint below gets a working <b>Pay &amp; Call</b> button. You pay on Solana in USDC, EURC, USDT, PYUSD, USDe or frxUSD; the facilitator covers the network fee, so you need no SOL for gas.</span>
       </div>
+      <button class="btn btn-primary" id="connectBtn" type="button">Connect Wallet</button>
+      <button class="btn btn-ghost" id="disconnectBtn" type="button" hidden>Disconnect</button>
     </div>
     <div class="stats" role="list" aria-label="Service at a glance">
       <div class="stat" role="listitem"><b>210</b><span>endpoints, all live</span></div>
@@ -461,6 +470,19 @@ const data = await res.json();
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.4/lib/index.iife.min.js"></script>
+<script>
+window.__web3Ready = (function(){
+  if (window.solanaWeb3) return Promise.resolve(true);
+  return new Promise(function(resolve){
+    var s = document.createElement("script");
+    s.src = "https://unpkg.com/@solana/web3.js@1.98.4/lib/index.iife.min.js";
+    s.onload = function(){ resolve(!!window.solanaWeb3); };
+    s.onerror = function(){ resolve(false); };
+    document.head.appendChild(s);
+  });
+})();
+</script>
 
 <script>
 var BASE = "https://manteclaw-x402-solana.fly.dev";
@@ -3493,6 +3515,18 @@ var MINT_INFO = {
   "GzX1ireZDU865FiMaKrdVB1H6AE8LAqWYCg6chrMrfBw": { symbol: "frxUSD", decimals: 9 }
 };
 var ASSETS = null; /* built from /health: [{symbol, rate, decimals}] */
+var USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+var TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+function mintForSymbol(sym){
+  for (var m in MINT_INFO){ if (MINT_INFO[m].symbol === sym) return m; }
+  return null;
+}
+function assetOptions(){
+  var list = ASSETS && ASSETS.length ? ASSETS : [{ symbol: "USDC", mint: USDC_MINT }];
+  return list.filter(function(a){ return a.mint; }).map(function(a){
+    return '<option value="' + a.mint + '"' + (a.symbol === "USDC" ? " selected" : "") + ">" + a.symbol + "</option>";
+  }).join("");
+}
 function convAmount(usd, rate, dec){
   return Math.ceil((usd / rate) * Math.pow(10, dec) / 1000) * 1000 / Math.pow(10, dec);
 }
@@ -3512,16 +3546,21 @@ function fmtAccepts(e){
   return "<b>Pay in:</b> " + parts.join(" · ") + " — converted at live rates.";
 }
 fetch(BASE + "/health").then(function(r){ return r.json(); }).then(function(h){
-  var list = [{ symbol: "USDC", rate: 1, decimals: 6 }];
-  if (h.eurc_accepted && h.eurc_usd_rate) list.push({ symbol: "EURC", rate: h.eurc_usd_rate, decimals: 6 });
+  var list = [{ symbol: "USDC", rate: 1, decimals: 6, mint: USDC_MINT }];
+  if (h.eurc_accepted && h.eurc_usd_rate) list.push({ symbol: "EURC", rate: h.eurc_usd_rate, decimals: 6, mint: mintForSymbol("EURC") });
   ["USDT", "PYUSD", "AUSD", "USDe", "frxUSD"].forEach(function(sym){
     if (h.stable_accepted && h.stable_accepted[sym] && h.stable_usd_rates && h.stable_usd_rates[sym]){
       var dec = 6;
       for (var m in MINT_INFO){ if (MINT_INFO[m].symbol === sym) dec = MINT_INFO[m].decimals; }
-      list.push({ symbol: sym, rate: h.stable_usd_rates[sym], decimals: dec });
+      list.push({ symbol: sym, rate: h.stable_usd_rates[sym], decimals: dec, mint: mintForSymbol(sym) });
     }
   });
   ASSETS = list;
+  document.querySelectorAll("[data-assetpick]").forEach(function(sel){
+    var cur = sel.value;
+    sel.innerHTML = assetOptions();
+    if (cur && sel.querySelector('option[value="' + cur + '"]')) sel.value = cur;
+  });
   document.querySelectorAll("[data-accepts]").forEach(function(div){
     var e = ENDPOINTS.filter(function(x){ return x.path === div.getAttribute("data-accepts"); })[0];
     if (e) div.innerHTML = fmtAccepts(e);
@@ -3646,8 +3685,10 @@ function render(){
       '<div class="accepts" data-accepts="' + esc(e.path) + '">' + fmtAccepts(e) + "</div>" +
       '<div class="cardfoot"><div class="meta"><span class="tag">' + e.group + "</span>" +
       (e.params ? '<span class="param">takes parameters</span>' : "") + "</div>" +
+      (e.priceNum === 0 ? "" : '<select class="assetpick" data-assetpick="' + esc(e.path) + '" aria-label="Pay with">' + assetOptions() + "</select>") +
       '<button type="button" class="paybtn' + (e.priceNum === 0 ? " free-btn" : "") + '" data-pay="' + esc(e.path) + '">' +
-      (e.priceNum === 0 ? "Call — Free" : "Pay &amp; Call") + "</button></div>" +
+      (e.priceNum === 0 ? "Call — Free" : "Pay &amp; Call") + "</button>" +
+      (e.priceNum === 0 || e.params ? "" : '<button type="button" class="termsbtn" data-terms="' + esc(e.path) + '">Terms</button>') + "</div>" +
       form +
       '<div class="payresult" hidden></div></article>';
   }).join("");
@@ -3664,17 +3705,410 @@ document.getElementById("priceFilter").addEventListener("change", function(ev){ 
 document.getElementById("sortBy").addEventListener("change", function(ev){ state.sort = ev.target.value; render(); });
 render();
 
-/* Pay & Call: show the live 402 payment terms (or the free JSON). */
+/* ---------- Toast ---------- */
+var toastTimer = null;
+function toast(msg){
+  var t = document.getElementById("toast");
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add("show");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 3400);
+}
+
+/* ---------- Result panel (mirrors the Base catalog) ---------- */
+var NL = String.fromCharCode(10);
+function setStatus(card, text, isErr){
+  var box = card.querySelector(".payresult");
+  box.hidden = false;
+  box.dataset.json = "";
+  box.innerHTML = '<div class="pstatus' + (isErr ? " err" : "") + '">' + esc(text) + "</div>";
+}
+function showJson(card, statusHtml, data){
+  var box = card.querySelector(".payresult");
+  var text = typeof data === "string" ? data : JSON.stringify(data, null, 2);
+  if (text === undefined || text === null) text = "";
+  if (text.length > 6000) text = text.slice(0, 6000) + NL + "… (truncated for display)";
+  box.dataset.json = esc(text);
+  box.hidden = false;
+  box.innerHTML = '<div class="pstatus">' + statusHtml + "</div><pre>" + esc(text) + "</pre>";
+}
+function shortAddr(a){ return a.slice(0, 6) + "…" + a.slice(-4); }
+function fmtUsdc(v){
+  if (v === null || v === undefined || isNaN(v)) return "—";
+  return (v < 1 && v > 0 ? v.toFixed(4) : v.toFixed(2)) + " USDC";
+}
+function errMsg(err){ return err && err.message ? err.message : String(err); }
+function isUserRejection(err){
+  if (!err) return false;
+  if (err.code === 4001) return true;
+  return /reject|denied|cancel/i.test(String(err.message || err));
+}
+
+/* ---------- Browse-free session (SIWX, Workstream E) ----------
+   One signMessage at connect time trades for a ~2h session token
+   (POST /x402/connect); the token rides on catalog fetches as the
+   x-browse-session header and makes browse-tier calls free. It is
+   stored in localStorage so it survives reloads until it expires. */
+var SESSION_KEY = "manteclaw-browse-session";
+function browseSessionToken(){
+  try {
+    var raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    var s = JSON.parse(raw);
+    if (s && s.token && Number(s.expiresAt) > Math.floor(Date.now() / 1000) + 5) return s.token;
+  } catch (e){}
+  return null;
+}
+function clearBrowseSession(){
+  try { localStorage.removeItem(SESSION_KEY); } catch (e){}
+}
+function sessionHeaders(){
+  var h = { "Accept": "application/json" };
+  var t = browseSessionToken();
+  if (t) h["x-browse-session"] = t;
+  return h;
+}
+async function establishBrowseSession(){
+  if (!wallet.provider || !wallet.address) return;
+  if (browseSessionToken()) return;
+  try {
+    var res = await fetch(BASE + "/x402/nonce?address=" + encodeURIComponent(wallet.address));
+    if (!res.ok) return;
+    var doc = await res.json();
+    if (!doc || !doc.message) return;
+    var sigRes = await wallet.provider.signMessage(new TextEncoder().encode(doc.message));
+    var sig = sigRes && sigRes.signature ? sigRes.signature : sigRes;
+    if (!sig) return;
+    var res2 = await fetch(BASE + "/x402/connect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address: wallet.address, message: doc.message, signature: b64encodeBytes(new Uint8Array(sig)) })
+    });
+    if (!res2.ok) return;
+    var out = await res2.json();
+    if (out && out.token){
+      try { localStorage.setItem(SESSION_KEY, JSON.stringify({ token: out.token, expiresAt: out.expiresAt })); } catch (e){}
+      renderWallet();
+    }
+  } catch (e){ /* browse session is a bonus; payment still works without it */ }
+}
+
+/* ---------- Wallet ---------- */
+var wallet = { provider: null, address: null, usdc: null };
+function solProvider(){
+  if (window.phantom && window.phantom.solana && window.phantom.solana.signTransaction) return window.phantom.solana;
+  if (window.solana && window.solana.signTransaction) return window.solana;
+  if (window.solflare && window.solflare.signTransaction) return window.solflare;
+  if (window.backpack && window.backpack.signTransaction) return window.backpack;
+  return null;
+}
+function renderWallet(){
+  var title = document.getElementById("walletTitle");
+  var status = document.getElementById("walletStatus");
+  var connect = document.getElementById("connectBtn");
+  var disconnect = document.getElementById("disconnectBtn");
+  if (!title || !status || !connect || !disconnect) return;
+  if (wallet.address){
+    title.textContent = "Wallet connected";
+    var note = "";
+    if (wallet.usdc === 0){
+      note = " You need a small amount of USDC — or EURC, USDT, PYUSD, USDe or frxUSD — on Solana to make paid calls: a few cents covers many calls, since each one is $0.01–$0.25.";
+    } else if (wallet.usdc !== null && wallet.usdc < 0.02){
+      note = " That covers the cheapest calls (from $0.01 each).";
+    }
+    var sess = browseSessionToken()
+      ? "<br>Browse session active — browse-tier calls are free until it expires."
+      : "";
+    status.innerHTML = "<b>" + esc(wallet.address) + "</b><br>Balance: <b>" +
+      (wallet.usdc === null ? "reading…" : fmtUsdc(wallet.usdc)) + "</b> on Solana." +
+      " The facilitator pays the network fee, so no SOL is spent on gas." + esc(note) + sess;
+    connect.hidden = true;
+    disconnect.hidden = false;
+  } else {
+    title.textContent = "Pay for calls right from this page";
+    status.innerHTML = "Connect a Solana wallet — Phantom, Solflare, Backpack, or any wallet your browser offers — and every endpoint below gets a working <b>Pay &amp; Call</b> button. You pay on Solana in USDC, EURC, USDT, PYUSD, USDe or frxUSD; the facilitator covers the network fee, so you need no SOL for gas.";
+    connect.hidden = false;
+    disconnect.hidden = true;
+  }
+}
+function noWalletNote(){
+  var status = document.getElementById("walletStatus");
+  document.getElementById("walletTitle").textContent = "No wallet found in this browser";
+  status.innerHTML = "No Solana wallet is injected here. Install <b>Phantom</b>, <b>Solflare</b> or <b>Backpack</b>, fund it with a little USDC (or another accepted asset) on Solana, and reload — or keep browsing the catalog and call the endpoints from your own code.";
+  toast("No Solana wallet detected in this browser");
+}
+async function refreshUsdcBalance(){
+  if (!wallet.address) return;
+  try {
+    var ok = await window.__web3Ready;
+    var w3 = window.solanaWeb3;
+    if (!ok || !w3){ wallet.usdc = null; renderWallet(); return; }
+    var connection = new w3.Connection(SOLANA_RPC_URL, "finalized");
+    var owner = new w3.PublicKey(wallet.address);
+    var ata = ataAddress(w3, owner, new w3.PublicKey(USDC_MINT), new w3.PublicKey(TOKEN_PROGRAM_ID));
+    var info = await connection.getAccountInfo(ata);
+    if (!info){ wallet.usdc = 0; }
+    else {
+      var bal = await connection.getTokenAccountBalance(ata);
+      wallet.usdc = bal && bal.value ? Number(bal.value.uiAmountString) : 0;
+    }
+  } catch (e){ wallet.usdc = null; }
+  renderWallet();
+}
+async function connectWallet(){
+  var provider = solProvider();
+  if (!provider){ noWalletNote(); return null; }
+  try {
+    var resp = await provider.connect();
+    var pk = (resp && resp.publicKey) || provider.publicKey;
+    if (!pk) return null;
+    wallet.provider = provider;
+    wallet.address = pk.toString();
+    wallet.usdc = null;
+    renderWallet();
+    refreshUsdcBalance();
+    toast("Wallet connected: " + shortAddr(wallet.address));
+    establishBrowseSession();
+    return wallet.address;
+  } catch (e){
+    toast(isUserRejection(e) ? "Connection rejected in the wallet" : "Could not connect the wallet");
+    return null;
+  }
+}
+document.getElementById("connectBtn").addEventListener("click", connectWallet);
+document.getElementById("disconnectBtn").addEventListener("click", function(){
+  try { if (wallet.provider && wallet.provider.disconnect) wallet.provider.disconnect(); } catch (e){}
+  wallet.provider = null; wallet.address = null; wallet.usdc = null;
+  clearBrowseSession();
+  renderWallet();
+  toast("Wallet forgotten on this page (your wallet app is untouched)");
+});
+
+/*__PAYMENT_CORE_BEGIN__*/
+/* Build the x402 v2 PAYMENT-SIGNATURE payload for a Solana (SVM) exact
+   accept, mirroring the Python x402 SDK's ExactSvmScheme construction:
+   instructions are [SetComputeUnitLimit 20000, SetComputeUnitPrice
+   1 microlamport, TransferChecked(amount, decimals), Memo(random hex
+   nonce, or extra.memo when the seller sets one)]; the message fee
+   payer is the facilitator signer from extra.feePayer; the buyer signs
+   as transfer authority (signature slot 1 — slot 0 stays the
+   facilitator's placeholder, filled in when it settles). The payload
+   JSON is {x402Version, payload:{transaction}, accepted, resource?,
+   extensions?} base64-encoded — the exact shape the proven SDK client
+   sends. */
+var SOLANA_RPC_URL = "https://api.mainnet-beta.solana.com";
+var MEMO_PROGRAM_ID = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+var ATA_PROGRAM_ID = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+function b64encodeBytes(bytes){
+  var bin = "";
+  var CH = 0x8000;
+  for (var i = 0; i < bytes.length; i += CH){
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  }
+  return btoa(bin);
+}
+function b64encodeJson(obj){
+  return b64encodeBytes(new TextEncoder().encode(JSON.stringify(obj)));
+}
+function ataAddress(w3, owner, mint, tokenProgram){
+  return w3.PublicKey.findProgramAddressSync(
+    [owner.toBuffer(), tokenProgram.toBuffer(), mint.toBuffer()],
+    new w3.PublicKey(ATA_PROGRAM_ID))[0];
+}
+async function buildSolanaPayment(w3, provider, payerAddress, accept){
+  var connection = new w3.Connection(SOLANA_RPC_URL, "finalized");
+  var mint = new w3.PublicKey(accept.asset);
+  var payer = new w3.PublicKey(payerAddress);
+  var payTo = new w3.PublicKey(accept.payTo);
+  var feePayerStr = (accept.extra || {}).feePayer;
+  if (!feePayerStr) throw new Error("The 402 terms carry no facilitator feePayer");
+  var feePayer = new w3.PublicKey(feePayerStr);
+  var mintInfo = await connection.getAccountInfo(mint);
+  if (!mintInfo) throw new Error("Token mint not found: " + accept.asset);
+  var tokenProgram = mintInfo.owner;
+  var decimals = mintInfo.data[44];
+  var sourceAta = ataAddress(w3, payer, mint, tokenProgram);
+  var destAta = ataAddress(w3, payTo, mint, tokenProgram);
+  var transferData = new Uint8Array(10);
+  transferData[0] = 12;
+  new DataView(transferData.buffer).setBigUint64(1, BigInt(accept.amount), true);
+  transferData[9] = decimals;
+  var transferIx = new w3.TransactionInstruction({
+    programId: tokenProgram,
+    keys: [
+      { pubkey: sourceAta, isSigner: false, isWritable: true },
+      { pubkey: mint, isSigner: false, isWritable: false },
+      { pubkey: destAta, isSigner: false, isWritable: true },
+      { pubkey: payer, isSigner: true, isWritable: false }
+    ],
+    data: transferData
+  });
+  var memoData;
+  if (accept.extra && typeof accept.extra.memo === "string" && accept.extra.memo){
+    memoData = new TextEncoder().encode(accept.extra.memo);
+    if (memoData.length > 256) throw new Error("extra.memo exceeds 256 bytes");
+  } else {
+    var rnd = new Uint8Array(16);
+    crypto.getRandomValues(rnd);
+    var hex = "";
+    for (var i = 0; i < rnd.length; i++) hex += rnd[i].toString(16).padStart(2, "0");
+    memoData = new TextEncoder().encode(hex);
+  }
+  var memoIx = new w3.TransactionInstruction({
+    programId: new w3.PublicKey(MEMO_PROGRAM_ID), keys: [], data: memoData
+  });
+  var blockhash = (await connection.getLatestBlockhash()).blockhash;
+  var message = new w3.TransactionMessage({
+    payerKey: feePayer,
+    recentBlockhash: blockhash,
+    instructions: [
+      w3.ComputeBudgetProgram.setComputeUnitLimit({ units: 20000 }),
+      w3.ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 }),
+      transferIx,
+      memoIx
+    ]
+  }).compileToV0Message();
+  var tx = new w3.VersionedTransaction(message);
+  if (!provider || !provider.signTransaction) throw new Error("This wallet cannot sign transactions for in-page payment");
+  var signed = await provider.signTransaction(tx);
+  var serialized = signed.serialize({ requireAllSignatures: false, verifySignatures: false });
+  return b64encodeBytes(serialized);
+}
+async function buildPaymentHeader(w3, provider, payerAddress, terms, accept){
+  var txB64 = await buildSolanaPayment(w3, provider, payerAddress, accept);
+  var payload = { x402Version: 2, payload: { transaction: txB64 }, accepted: accept };
+  if (terms && terms.resource) payload.resource = terms.resource;
+  if (terms && terms.extensions && Object.keys(terms.extensions).length) payload.extensions = terms.extensions;
+  return b64encodeJson(payload);
+}
+/*__PAYMENT_CORE_END__*/
+
+/* ---------- Pay & Call ---------- */
+function pickAccept(card, terms){
+  var accepts = (terms && terms.accepts) || [];
+  var sol = accepts.filter(function(a){
+    return a && a.scheme === "exact" && String(a.network || "").indexOf("solana:") === 0;
+  });
+  if (!sol.length) return null;
+  var pick = card.querySelector("[data-assetpick]");
+  var mint = pick && pick.value ? pick.value : USDC_MINT;
+  var chosen = null;
+  sol.forEach(function(a){ if (!chosen && a.asset === mint && !(a.extra && a.extra.introOffer)) chosen = a; });
+  if (!chosen) sol.forEach(function(a){ if (!chosen && a.asset === USDC_MINT && !(a.extra && a.extra.introOffer)) chosen = a; });
+  return chosen || sol[0];
+}
+
+async function payAndCall(e, filledPath, card, btn){
+  var url = BASE + filledPath;
+  btn.disabled = true;
+  var oldLabel = btn.textContent;
+  btn.textContent = "Working…";
+  try {
+    if (e.priceNum === 0){
+      setStatus(card, "Calling " + filledPath + " — free, no payment…");
+      var freeRes = await fetch(url, { headers: sessionHeaders() });
+      var freeData = await freeRes.json().catch(function(){ return null; });
+      if (!freeRes.ok) throw new Error("Service answered HTTP " + freeRes.status);
+      showJson(card, "✓ Called for free — HTTP 200.", freeData);
+      return;
+    }
+
+    if (!wallet.address){
+      setStatus(card, "Connect your wallet first — scroll up, or approve the connection here…");
+      var addr = await connectWallet();
+      if (!addr){ setStatus(card, "Wallet not connected, so no payment was made. Connect a Solana wallet funded on Solana and try again.", true); return; }
+    }
+
+    setStatus(card, "Asking the service for its price (expecting a 402)…");
+    var first = await fetch(url, { headers: sessionHeaders() });
+    if (first.ok){
+      var d0 = await first.json().catch(function(){ return null; });
+      showJson(card, browseSessionToken()
+        ? "✓ HTTP 200 — your browse session covered this call, no payment was made."
+        : "✓ HTTP 200 — no payment was needed for this call.", d0);
+      return;
+    }
+    if (first.status !== 402){
+      setStatus(card, "Unexpected reply: HTTP " + first.status + " — no payment was made.", true);
+      return;
+    }
+    var header = first.headers.get("payment-required");
+    if (!header){ setStatus(card, "The 402 reply carried no payment terms — no payment was made.", true); return; }
+    var terms = JSON.parse(atob(header.replace(/[^A-Za-z0-9+/=]/g, "")));
+    var acc = pickAccept(card, terms);
+    if (!acc){ setStatus(card, "The 402 reply listed no Solana payment method — no payment was made.", true); return; }
+    var meta = MINT_INFO[acc.asset] || { symbol: "token", decimals: 6 };
+    var amountHuman = Number(acc.amount) / Math.pow(10, meta.decimals);
+
+    var web3ok = await window.__web3Ready;
+    var w3 = window.solanaWeb3;
+    if (!web3ok || !w3){
+      setStatus(card, "The Solana web3 library failed to load — check your connection and reload the page. No payment was made.", true);
+      return;
+    }
+
+    setStatus(card, "Check your wallet: approve a " + fmtAmt(amountHuman) + " " + meta.symbol + " payment. The facilitator pays the network fee — no SOL is spent on gas…");
+    var encoded;
+    try {
+      encoded = await buildPaymentHeader(w3, wallet.provider, wallet.address, terms, acc);
+    } catch (signErr){
+      setStatus(card, isUserRejection(signErr)
+        ? "Payment rejected in the wallet — no payment was made."
+        : "Signing failed in the wallet (" + errMsg(signErr) + ") — no payment was made.", true);
+      return;
+    }
+
+    setStatus(card, "Signed. Sending the payment and fetching your result…");
+    var payHeaders = sessionHeaders();
+    payHeaders["PAYMENT-SIGNATURE"] = encoded;
+    payHeaders["X-PAYMENT"] = encoded;
+    var second = await fetch(url, { headers: payHeaders });
+    if (second.status === 402){
+      setStatus(card, "The payment wasn't accepted. The usual cause: this wallet holds less than " +
+        fmtAmt(amountHuman) + " " + meta.symbol + " on Solana" +
+        (meta.symbol === "USDC" && wallet.usdc !== null ? " — your USDC balance is " + fmtUsdc(wallet.usdc) : "") +
+        " — top it up and retry.", true);
+      refreshUsdcBalance();
+      return;
+    }
+    var data = await second.json().catch(function(){ return null; });
+    if (!second.ok){
+      setStatus(card, "Payment sent, but the service answered HTTP " + second.status + ".", true);
+      return;
+    }
+    var settleHtml = "✓ Paid " + fmtAmt(amountHuman) + " " + meta.symbol + " — HTTP 200.";
+    var respHeader = second.headers.get("payment-response") || second.headers.get("x-payment-response");
+    if (respHeader){
+      try {
+        var settle = JSON.parse(atob(respHeader.replace(/[^A-Za-z0-9+/=]/g, "")));
+        if (settle && settle.transaction){
+          settleHtml += ' Settlement: <a href="https://solscan.io/tx/' + esc(settle.transaction) +
+            '" target="_blank" rel="noopener">' + esc(shortAddr(settle.transaction)) + "… ↗</a>";
+        }
+      } catch (ignore){}
+    }
+    showJson(card, settleHtml, data);
+    refreshUsdcBalance();
+  } catch (err){
+    setStatus(card, "Something went wrong before any result came back (" + errMsg(err) + "). If no signature was confirmed, no payment was made.", true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+  }
+}
+
+/* Payment terms: the live 402 terms for a card, as a secondary view. */
 function decodePaymentRequired(res){
   var h = res.headers.get("payment-required");
   if (!h) return null;
-  try { return JSON.parse(atob(h)); } catch (e) { return null; }
+  try { return JSON.parse(atob(h.replace(/[^A-Za-z0-9+/=]/g, ""))); } catch (e) { return null; }
 }
 function showTerms(card, url){
   var box = card.querySelector(".payresult");
   box.hidden = false;
   box.innerHTML = '<p class="pstatus">Contacting the service…</p>';
-  fetch(url).then(function(res){
+  fetch(url, { headers: sessionHeaders() }).then(function(res){
     if (res.status === 200){
       return res.text().then(function(t){
         box.innerHTML = '<p class="pstatus">200 OK — free endpoint:</p><pre>' + esc(t.slice(0, 600)) + "</pre>";
@@ -3688,8 +4122,8 @@ function showTerms(card, url){
         return info.symbol + " — " + human + " " + info.symbol + " (amount " + a.amount + ", asset " + a.asset.slice(0, 4) + "…" + a.asset.slice(-4) + ", payTo " + a.payTo.slice(0, 4) + "…" + a.payTo.slice(-4) + ")";
       });
       box.innerHTML = '<p class="pstatus">402 Payment Required — live terms. Pay in any of:</p><pre>' +
-        esc(lines.join("\n")) + "</pre>" +
-        '<p class="pstatus">Pay with any x402 SVM client to get the data.</p>';
+        esc(lines.join(NL)) + "</pre>" +
+        '<p class="pstatus">Use Pay &amp; Call with a connected wallet, or pay from any x402 SVM client.</p>';
     } else {
       box.innerHTML = '<p class="pstatus">HTTP ' + res.status + " — no payment terms returned.</p>";
     }
@@ -3697,30 +4131,42 @@ function showTerms(card, url){
     box.innerHTML = '<p class="pstatus err">Request failed: ' + esc(String(err)) + "</p>";
   });
 }
+
 document.getElementById("grid").addEventListener("click", function(ev){
   var card = ev.target.closest(".card");
   if (!card) return;
+  var termsBtn = ev.target.closest("[data-terms]");
+  if (termsBtn){
+    showTerms(card, BASE + termsBtn.getAttribute("data-terms"));
+    return;
+  }
   var confirmBtn = ev.target.closest("[data-confirm]");
   if (confirmBtn){
     var path = confirmBtn.getAttribute("data-confirm");
+    var e1 = ENDPOINTS.filter(function(x){ return x.path === path; })[0];
+    if (!e1) return;
     var ok = true;
+    var filled = path;
     card.querySelectorAll("[data-param]").forEach(function(inp){
       var v = inp.value.trim();
       if (!v) ok = false;
-      path = path.replace("{" + inp.getAttribute("data-param") + "}", encodeURIComponent(v));
+      filled = filled.replace("{" + inp.getAttribute("data-param") + "}", encodeURIComponent(v));
     });
     if (!ok){ alert("Fill in every parameter first."); return; }
-    showTerms(card, BASE + path);
+    payAndCall(e1, filled, card, confirmBtn);
     return;
   }
   var payBtn = ev.target.closest("[data-pay]");
   if (payBtn){
     var p = payBtn.getAttribute("data-pay");
+    var e2 = ENDPOINTS.filter(function(x){ return x.path === p; })[0];
+    if (!e2) return;
     var form = card.querySelector(".payform");
     if (form){ form.hidden = !form.hidden; return; }
-    showTerms(card, BASE + p);
+    payAndCall(e2, p, card, payBtn);
   }
 });
+renderWallet();
 
 /* Code tabs */
 document.querySelectorAll(".codebox .tab").forEach(function(tab){
