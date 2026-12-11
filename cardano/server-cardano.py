@@ -2,7 +2,7 @@
 Manteclaw x402 service — Cardano settlement variant (app entrypoint).
 
 ADA-native catalog (210 endpoints, fixed tiers 1.2 / 2 / 4 / 8 ADA)
-settled in ADA and USDM on Cardano mainnet via the Cardano
+settled in ADA, USDM and USDCx on Cardano mainnet via the Cardano
 Foundation's hosted x402 facilitator and the official x402 Python SDK.
 Shared config, helpers and the endpoint registry live in
 cardano_lib.py; the catalog lives in catalog_a.py / catalog_b.py /
@@ -19,10 +19,24 @@ from pydantic import BaseModel
 
 from cardano_lib import (REGISTRY, endpoint, http_client, _get_json,
                          NETWORK, IS_MAINNET, FACILITATOR_URL, INCLUDE_USDM,
-                         PUBLIC_BASE_URL, PAY_TO, USDM_ASSET,
+                         INCLUDE_USDCX,
+                         PUBLIC_BASE_URL, PAY_TO, USDM_ASSET, USDCX_ASSET,
                          fetch_ada_price_sync, refresh_ada_price,
-                         lovelace_for_ada, usdm_for_ada, ada_price_usd_sync,
+                         lovelace_for_ada, usdm_for_ada, usdcx_for_ada,
+                         ada_price_usd_sync,
                          tier_of)
+
+# Asset phrasing for the display/discovery surfaces (module docstring
+# aside): skill.md, the agent card, the MCP descriptor, the manifest
+# description and the catalog page. Built from the same kill-switches
+# as the payment accepts, so the text can never advertise an asset
+# the routes do not accept.
+_ASSET_NAMES = (["ADA"] + (["USDM"] if INCLUDE_USDM else [])
+                + (["USDCx"] if INCLUDE_USDCX else []))
+_ASSETS_OR = " or ".join(_ASSET_NAMES) if len(_ASSET_NAMES) < 3 \
+    else ", ".join(_ASSET_NAMES[:-1]) + " or " + _ASSET_NAMES[-1]
+_ASSETS_SLASH = "/".join(_ASSET_NAMES)
+_ASSETS_TAGS = [n.lower() for n in _ASSET_NAMES]
 
 # Fetch a live ADA/USD rate at boot so the derived USDM accepts start
 # from a real rate, not the emergency seed. ADA amounts are fixed in
@@ -41,13 +55,14 @@ async def service_status():
     return {"status": "online", "service": "manteclaw-x402-cardano",
             "network": NETWORK, "pay_to": PAY_TO,
             "endpoints": len(REGISTRY),
-            "assets": ["ADA"] + (["USDM"] if INCLUDE_USDM else []),
+            "assets": ["ADA"] + (["USDM"] if INCLUDE_USDM else []) + (["USDCx"] if INCLUDE_USDCX else []),
             "facilitator": FACILITATOR_URL,
             "ada_usd": ada_price_usd_sync()}
 
 
 @endpoint('/tools', 'Endpoint List',
-          'Full list of paid endpoints on this service with ADA, lovelace and USDM prices.',
+          'Full list of paid endpoints on this service with prices in '
+          'every accepted asset (' + ", ".join(_ASSET_NAMES) + ').',
           1.2)
 async def tools_list():
     rate = ada_price_usd_sync()
@@ -55,6 +70,7 @@ async def tools_list():
                        "price_ada": e["ada"],
                        "price_lovelace": lovelace_for_ada(e["ada"]),
                        "price_usdm": usdm_for_ada(e["ada"]) if INCLUDE_USDM else None,
+                       "price_usdcx": usdcx_for_ada(e["ada"]) if INCLUDE_USDCX else None,
                        "price_usd_approx": round(e["ada"] * rate, 4)}
                       for e in REGISTRY],
             "network": NETWORK, "pay_to": PAY_TO,
@@ -201,6 +217,13 @@ for _e in REGISTRY:
                               amount=usdm_for_ada(_e["ada"]), extra={}),
             network=NETWORK, pay_to=PAY_TO, max_timeout_seconds=600,
             extra=dict(_OPTION_EXTRA)))
+    if INCLUDE_USDCX:
+        _accepts.append(PaymentOption(
+            scheme="exact",
+            price=AssetAmount(asset=USDCX_ASSET,
+                              amount=usdcx_for_ada(_e["ada"]), extra={}),
+            network=NETWORK, pay_to=PAY_TO, max_timeout_seconds=600,
+            extra=dict(_OPTION_EXTRA)))
     _routes[f"GET {_e['path']}"] = RouteConfig(
         accepts=_accepts, description=_e["description"],
         mime_type="application/json",
@@ -344,7 +367,7 @@ def _skill_md_text():
         "name: manteclaw-x402-cardano",
         "description: Manteclaw's premium pay-per-call data APIs on "
         "Cardano — 210 endpoints (Cardano chain, stake pools, assets, "
-        "governance, ADA markets, DeFi, DEX) settled in ADA or USDM "
+        "governance, ADA markets, DeFi, DEX) settled in " + _ASSETS_OR + " "
         "via x402 v2 through the Cardano Foundation facilitator. No "
         "account, no API key; pay per call, or sign in once (CIP-30) "
         "to browse the lowest tier free for ~2 hours.",
@@ -362,8 +385,12 @@ def _skill_md_text():
         "",
         f"- payTo: `{PAY_TO}`",
         f"- Assets: **ADA** at fixed tiers ({tiers}) — amounts are "
-        "fixed in lovelace and never float with the exchange rate; "
-        "**USDM** derived from the ADA tier at the live ADA/USD rate.",
+        "fixed in lovelace and never float with the exchange rate"
+        + (("; " + " and ".join(
+            f"**{n}**" for n in _ASSET_NAMES[1:])
+            + " derived from the ADA tier at the live ADA/USD rate")
+           if len(_ASSET_NAMES) > 1 else "")
+        + ".",
         "- Flow: `GET` an endpoint → `402` with a `PAYMENT-REQUIRED` "
         "header (base64 JSON: accepts + Bazaar output schema/example) "
         "→ build and sign the Cardano transaction → resend with the "
@@ -464,14 +491,15 @@ async def agent_card():
         "id": "manteclaw-x402-cardano",
         "name": "Manteclaw",
         "description": (f"{len(REGISTRY)} premium pay-per-call data "
-                        "APIs settled in ADA and USDM on Cardano "
+                        "APIs settled in " + _ASSETS_OR + " on Cardano "
                         "mainnet via x402 v2: Cardano chain, stake-pool, "
                         "asset and governance data, ADA markets, "
                         "Cardano DeFi, DEX data and composite premium "
                         "reports. Fixed ADA tiers 1.2 / 2 / 4 / 8."),
-        "summary": "Pay-per-call Cardano data APIs via x402 — ADA/USDM, no account.",
+        "summary": "Pay-per-call Cardano data APIs via x402 — "
+                   + _ASSETS_SLASH + ", no account.",
         "category": "data",
-        "tags": ["x402", "cardano", "ada", "usdm", "pay-per-call",
+        "tags": ["x402", "cardano"] + _ASSETS_TAGS + ["pay-per-call",
                  "koios", "defi", "dex"],
         "url": PUBLIC_BASE_URL,
         "preferredTransport": "https",
@@ -497,7 +525,7 @@ async def agent_card():
                 "name": "PAYMENT-SIGNATURE",
                 "description": ("x402 v2 payment payload: a signed "
                                 "Cardano transaction (base64 CBOR) "
-                                "settling the route's ADA or USDM "
+                                "settling the route's " + _ASSETS_OR + " "
                                 "accept via the Cardano Foundation "
                                 "facilitator."),
             }
@@ -516,7 +544,7 @@ async def mcp_descriptor():
         "name": "manteclaw-x402-cardano",
         "displayName": "Manteclaw x402 — Cardano",
         "description": (f"{len(REGISTRY)} premium pay-per-call data "
-                        "APIs settled in ADA and USDM on Cardano "
+                        "APIs settled in " + _ASSETS_OR + " on Cardano "
                         "mainnet via x402 v2. The paid endpoints are "
                         "REST on this server; the MCP endpoint below "
                         "is the free MCP Lite server (its tools never "
@@ -550,8 +578,8 @@ async def mcp_descriptor():
             "name": "Manteclaw x402 — Cardano",
             "description": ("Premium pay-per-call Cardano data APIs "
                             "(chain, pools, assets, governance, ADA "
-                            "markets, DeFi, DEX) settled in ADA/USDM "
-                            "via x402 v2."),
+                            "markets, DeFi, DEX) settled in "
+                            + _ASSETS_SLASH + " via x402 v2."),
             "gatewayUrl": PUBLIC_BASE_URL,
         },
         "streamableHttp": {"endpoint": MCP_LITE_URL,
@@ -596,6 +624,15 @@ def _catalog():
                             "extra": {"assetTransferMethod": "default",
                                       "name": "USDM",
                                       "confirmationPolicy": {"l1Confirmations": 1}}})
+        if INCLUDE_USDCX:
+            accepts.append({"scheme": "exact", "network": NETWORK,
+                            "asset": USDCX_ASSET,
+                            "amount": usdcx_for_ada(e["ada"]),
+                            "payTo": PAY_TO,
+                            "maxTimeoutSeconds": 600,
+                            "extra": {"assetTransferMethod": "default",
+                                      "name": "USDCx",
+                                      "confirmationPolicy": {"l1Confirmations": 1}}})
         resource = {
             "url": PUBLIC_BASE_URL + e["path"],
             "name": e["name"],
@@ -611,7 +648,7 @@ def _catalog():
         resources.append(resource)
     return {
         "name": "Manteclaw Agent Services (Cardano)",
-        "description": "Premium pay-per-call data APIs settled in ADA and USDM on Cardano via x402: Cardano chain, stake-pool, asset and governance data (Koios), ADA markets, Cardano DeFi, DEX data and composite premium reports. Prices are fixed in ADA (1.2 / 2 / 4 / 8 ADA tiers).",
+        "description": "Premium pay-per-call data APIs settled in " + _ASSETS_OR + " on Cardano via x402: Cardano chain, stake-pool, asset and governance data (Koios), ADA markets, Cardano DeFi, DEX data and composite premium reports. Prices are fixed in ADA (1.2 / 2 / 4 / 8 ADA tiers).",
         "version": "1.0.0",
         "wallet": PAY_TO,
         "network": NETWORK,
@@ -706,6 +743,12 @@ def _usdm_str(e):
     return s or "0"
 
 
+def _usdcx_str(e):
+    units = int(usdcx_for_ada(e["ada"]))
+    s = f"{units / 1_000_000:.6f}".rstrip("0").rstrip(".")
+    return s or "0"
+
+
 def _catalog_page():
     global _CATALOG_PAGE_CACHE
     if _CATALOG_PAGE_CACHE is not None:
@@ -726,6 +769,63 @@ def _catalog_page():
     for e in REGISTRY:
         tiers.setdefault(tier_of(e["ada"]), []).append(e)
 
+    def _chips(e):
+        chips = (f'<span class="price">{_ada_str(e["ada"])} ADA</span>'
+                 f'<span class="price alt">≈ ${_usd_approx(e["ada"]):.2f}</span>')
+        if INCLUDE_USDM:
+            chips += f'<span class="price alt">{_usdm_str(e)} USDM</span>'
+        if INCLUDE_USDCX:
+            chips += f'<span class="price alt">{_usdcx_str(e)} USDCx</span>'
+        return chips
+
+    def _controls(e):
+        """Pay & Call controls for one card: an asset picker (when more
+        than one asset is enabled), the pay button, a parameter form
+        for endpoints whose handlers take required query params, and
+        the result panel the module script at the bottom of the page
+        drives. The picker values are the 402 accept `asset` strings;
+        the script matches the chosen one against the LIVE 402 at
+        click time, so kill-switch changes need no page change."""
+        assets = [("lovelace", "ADA")]
+        if INCLUDE_USDM:
+            assets.append((USDM_ASSET, "USDM"))
+        if INCLUDE_USDCX:
+            assets.append((USDCX_ASSET, "USDCx"))
+        picker = ""
+        if len(assets) > 1:
+            opts = "".join(
+                f'<option value="{esc(a, quote=True)}">{esc(label)}</option>'
+                for a, label in assets)
+            picker = (f'<label class="assetpick">Pay with '
+                      f'<select data-assetpick aria-label="Payment asset">'
+                      f'{opts}</select></label>')
+        label = f'Pay {_ada_str(e["ada"])} ADA &amp; Call'
+        required = [pname for pname, param
+                    in _inspect.signature(e["handler"]).parameters.items()
+                    if param.default is _inspect.Parameter.empty]
+        form = ""
+        if required:
+            example = ((_OUTPUT_SCHEMAS.get(e["path"]) or {})
+                       .get("input_example") or {})
+            fields = ""
+            for pname in required:
+                prefill = example.get(pname)
+                value = (f' value="{esc(str(prefill), quote=True)}"'
+                         if prefill is not None else "")
+                fields += (
+                    f'<label>{esc(pname)} '
+                    f'<input type="text" data-param="{esc(pname, quote=True)}" '
+                    f'placeholder="{esc(pname, quote=True)}"{value} '
+                    f'autocomplete="off" spellcheck="false" /></label>')
+            form = (f'<div class="payform" hidden>{fields}'
+                    f'<button type="button" class="paybtn" '
+                    f'data-confirm="{esc(e["path"], quote=True)}">{label}</button></div>')
+        return (picker
+                + f'<button type="button" class="paybtn" '
+                  f'data-pay="{esc(e["path"], quote=True)}">{label}</button>'
+                + form
+                + '<div class="payresult" hidden></div>')
+
     # --- endpoint cards (server-rendered, in group order) ---
     cards = []
     for g in ordered_groups:
@@ -736,17 +836,16 @@ def _catalog_page():
             cards.append(
                 f'<article class="card premium" '
                 f'data-group="{esc(g, quote=True)}" '
+                f'data-path="{esc(e["path"], quote=True)}" '
                 f'data-lovelace="{lovelace_for_ada(e["ada"])}" '
                 f'data-tier="{tier}" data-search="{search_text}">'
                 f'<div class="card-top"><h3>{esc(e["name"])}</h3>'
                 f'<span class="tag-premium">{tier} · Premium</span></div>'
                 f'<p class="path mono">{esc(base + e["path"])}</p>'
                 f'<p class="desc">{esc(e["description"])}</p>'
-                f'<p class="prices"><span class="price">{_ada_str(e["ada"])} ADA</span>'
-                f'<span class="price alt">≈ ${_usd_approx(e["ada"]):.2f}</span>'
-                + (f'<span class="price alt">{_usdm_str(e)} USDM</span>'
-                   if INCLUDE_USDM else "")
-                + "</p></article>"
+                f'<p class="prices">{_chips(e)}</p>'
+                + _controls(e)
+                + "</article>"
             )
 
     pills = ['<button type="button" class="pill active" data-pill="all">All categories</button>']
@@ -771,11 +870,7 @@ def _catalog_page():
             first_calls += (
                 f'<div class="pick"><p class="path mono">{esc(base + e["path"])}</p>'
                 f'<p><strong>{esc(e["name"])}</strong> — {esc(e["description"])}</p>'
-                f'<p class="prices"><span class="price">{_ada_str(e["ada"])} ADA</span>'
-                f'<span class="price alt">≈ ${_usd_approx(e["ada"]):.2f}</span>'
-                + (f'<span class="price alt">{_usdm_str(e)} USDM</span>'
-                   if INCLUDE_USDM else "")
-                + "</p></div>"
+                f'<p class="prices">{_chips(e)}</p></div>'
             )
 
     # A real 402 for /cardano/tip, built from the live registry entry.
@@ -795,6 +890,13 @@ def _catalog_page():
                 + '", "asset": "' + USDM_ASSET + '",\n     "payTo": "' + PAY_TO
                 + '", "maxTimeoutSeconds": 600, "extra": {"name": "USDM"}}'
             )
+        if INCLUDE_USDCX:
+            accepts.append(
+                '    {"scheme": "exact", "network": "' + NETWORK + '", "amount": "'
+                + usdcx_for_ada(tip["ada"])
+                + '", "asset": "' + USDCX_ASSET + '",\n     "payTo": "' + PAY_TO
+                + '", "maxTimeoutSeconds": 600, "extra": {"name": "USDCx"}}'
+            )
     example_402 = (
         '{\n  "x402Version": 2,\n  "resource": {"url": "manteclaw-x402-cardano:/cardano/tip",\n'
         '    "description": "Latest Cardano chain tip from Koios: epoch, block height, absolute slot, hash, block time.",\n'
@@ -813,15 +915,46 @@ def _catalog_page():
             '<p class="mono small">Asset ' + esc(USDM_ASSET) + "</p></div>"
         )
 
+    usdcx_panel = ""
+    if INCLUDE_USDCX:
+        usdcx_panel = (
+            '<div class="panel"><h3>USDCx</h3>'
+            "<p>Circle's USDC bridged to Cardano through xReserve, backed 1:1 "
+            "by USDC. Every endpoint also quotes a USDCx amount, derived from "
+            "the ADA tier at the live ADA/USD rate — the 1.2 ADA tier runs ≈ "
+            + _usdcx_str(by_path["/status"]) + " USDCx.</p>"
+            '<p class="mono small">Asset ' + esc(USDCX_ASSET) + "</p></div>"
+        )
+
+    # Accepted-asset phrasing for the template, driven by the same
+    # kill-switches as the payment accepts themselves.
+    _asset_names = ["ADA"] + (["USDM"] if INCLUDE_USDM else []) \
+        + (["USDCx"] if INCLUDE_USDCX else [])
+    if len(_asset_names) == 1:
+        assets_plain = "ADA"
+        assets_lede = ""
+        assets_step = "an ADA"
+    elif len(_asset_names) == 2:
+        assets_plain = "ADA or " + _asset_names[1]
+        assets_lede = " or <strong>" + _asset_names[1] + "</strong>"
+        assets_step = "an ADA or " + _asset_names[1]
+    else:
+        assets_plain = "ADA, USDM or USDCx"
+        assets_lede = ", <strong>USDM</strong> or <strong>USDCx</strong>"
+        assets_step = "an ADA, USDM or USDCx"
+    assets_fact = "".join(" &middot; " + n for n in _asset_names[1:])
+    asset_count_word = {1: "One asset", 2: "Two assets",
+                        3: "Three assets"}[len(_asset_names)]
+
     page = """<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="description" content="Manteclaw x402 Cardano Catalog — __TOTAL__ premium pay-per-call endpoints on Cardano: chain data, stake pools, native assets, governance and market data. Pay per call in ADA or USDM via x402. No API key, no subscription." />
+<meta name="description" content="Manteclaw x402 Cardano Catalog — __TOTAL__ premium pay-per-call endpoints on Cardano: chain data, stake pools, native assets, governance and market data. Pay per call in __ASSETS_PLAIN__ via x402. No API key, no subscription." />
 <meta property="og:title" content="Manteclaw x402 Cardano Catalog" />
-<meta property="og:description" content="__TOTAL__ live x402 endpoints on Cardano (cardano:mainnet), priced per call in ADA or USDM." />
+<meta property="og:description" content="__TOTAL__ live x402 endpoints on Cardano (cardano:mainnet), priced per call in __ASSETS_PLAIN__." />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Manteclaw" />
 <link rel="icon" href="data:," />
@@ -881,6 +1014,38 @@ def _catalog_page():
     padding:10px 18px;display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-size:.95rem}
   .btn-primary{background:var(--accent);color:var(--on-accent)}
   .btn-primary:hover{background:var(--accent-hover);color:var(--on-accent)}
+  .btn-ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35)}
+  .btn-ghost:hover{background:rgba(255,255,255,.12);color:#fff}
+  .walletbar{margin-top:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.22);
+    border-radius:12px;padding:14px 18px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+  .walletbar .winfo{flex:1 1 320px;display:flex;flex-direction:column;gap:2px;min-width:0}
+  .walletbar .winfo strong{font-size:.98rem}
+  .walletbar .winfo span{font-size:.88rem;color:var(--navy-muted)}
+  .walletbar .winfo span b{color:#fff}
+  .walletbar select{background:var(--navy-2);color:#fff;border:1px solid rgba(255,255,255,.35);max-width:220px}
+  .paybtn{appearance:none;border:0;cursor:pointer;background:var(--accent);color:var(--on-accent);font:inherit;
+    font-weight:700;font-size:.92rem;border-radius:10px;padding:10px 16px;align-self:flex-start}
+  .paybtn:hover{background:var(--accent-hover)}
+  .paybtn[disabled]{opacity:.55;cursor:wait}
+  .assetpick{font-size:.88rem;color:var(--muted);display:flex;align-items:center;gap:8px}
+  .assetpick select{padding:7px 10px;min-height:2.1rem;font-size:.88rem}
+  .payform{border-top:1px dashed var(--line);padding-top:10px;display:flex;flex-direction:column;gap:9px}
+  .payform label{font-size:.82rem;font-weight:600;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+  .payform input{background:var(--surface);border:1px solid var(--line);border-radius:9px;color:var(--ink);
+    font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:.85rem;padding:9px 11px;width:100%}
+  .payform input:focus{outline:2px solid var(--accent);outline-offset:1px}
+  .payresult{border-top:1px dashed var(--line);padding-top:10px}
+  .payresult .pstatus{font-size:.88rem;font-weight:600;margin:0 0 8px;overflow-wrap:anywhere}
+  .payresult .pstatus.err{color:#B3261E}
+  .payresult .pstatus.warn{color:#8A6D1F}
+  @media (prefers-color-scheme: dark){
+    .payresult .pstatus.err{color:#FF8A80}
+    .payresult .pstatus.warn{color:#E3B93E}
+  }
+  .payresult .pstatus a{font-family:"JetBrains Mono",monospace;font-size:.78rem}
+  .payresult pre{background:var(--code-bg);color:var(--code-ink);border-radius:9px;padding:12px 14px;margin:0;
+    font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:.76rem;line-height:1.5;overflow-x:auto;
+    max-height:340px;overflow-y:auto}
   .payto{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.22);border-radius:12px;
     padding:14px 18px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
   .payto .k{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--navy-muted)}
@@ -957,6 +1122,10 @@ def _catalog_page():
     .baseurl .btn{justify-content:center;min-height:44px}
     .payto{flex-direction:column;align-items:stretch;gap:10px}
     .payto .btn{justify-content:center;min-height:44px}
+    .walletbar{flex-direction:column;align-items:stretch}
+    .walletbar .btn,.walletbar select{justify-content:center;min-height:44px;max-width:none}
+    .paybtn{min-height:44px;width:100%;text-align:center}
+    .assetpick select{min-height:44px;flex:1}
     .hero-top a{padding:11px 14px}
     pre.code{white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:visible;font-size:.78rem;padding:14px}
     .controls .line1{gap:8px}
@@ -984,7 +1153,7 @@ def _catalog_page():
     </div>
     <h1>Cardano data, pay per call.</h1>
     <p class="lede">__TOTAL__ premium pay-per-call APIs on <strong>Cardano</strong> — chain data,
-      stake pools, native assets, governance and market data. Every call is priced in <strong>ADA</strong>__USDM_LEDE__,
+      stake pools, native assets, governance and market data. Every call is priced in <strong>ADA</strong>__ASSETS_LEDE__,
       paid per request with the x402 protocol. <strong>No API key, no subscription.</strong></p>
     <div class="baseurl">
       <code class="mono" id="baseUrl">__BASE__</code>
@@ -994,6 +1163,15 @@ def _catalog_page():
       <span class="k">Payments to</span>
       <code class="mono">__PAYTO__</code>
       <button type="button" class="btn btn-primary" data-copy="__PAYTO__">Copy</button>
+    </div>
+    <div class="walletbar" id="walletBar">
+      <div class="winfo">
+        <strong id="walletTitle">Pay for calls right from this page</strong>
+        <span id="walletStatus">Connect a Cardano wallet — Eternl, Nami, Lace, Flint, or any CIP-30 wallet — and every endpoint below gets a working <b>Pay &amp; Call</b> button. You sign the payment transaction in your wallet; the Cardano Foundation facilitator broadcasts it, and the answer comes back right on the card.</span>
+      </div>
+      <select id="walletPick" aria-label="Choose which wallet to connect" hidden></select>
+      <button class="btn btn-primary" id="connectBtn" type="button">Connect Wallet</button>
+      <button class="btn btn-ghost" id="disconnectBtn" type="button" hidden>Disconnect</button>
     </div>
   </div>
 </header>
@@ -1009,7 +1187,7 @@ def _catalog_page():
       <div class="step"><span class="n">2</span><h3>Get a 402 with the price</h3>
         <p>The server answers <span class="mono">402 Payment Required</span> with the exact amount and the wallet to pay.</p></div>
       <div class="step"><span class="n">3</span><h3>Pay and retry</h3>
-        <p>Your x402 client signs an ADA__USDM_STEP__ payment, attaches it to the same request, and the data comes back — settled on Cardano.</p></div>
+        <p>Your x402 client signs __ASSETS_STEP__ payment, attaches it to the same request, and the data comes back — settled on Cardano.</p></div>
     </div>
     <pre class="code">__EXAMPLE402__</pre>
     <p class="sec-sub">A real 402 response from this server, for <span class="mono">GET /cardano/tip</span>.</p>
@@ -1017,13 +1195,14 @@ def _catalog_page():
 
   <section aria-labelledby="pay-h">
     <h2 id="pay-h">Ways to pay</h2>
-    <p class="sec-sub">Two assets, one wallet. Prices are quoted per call in both.</p>
+    <p class="sec-sub">__ASSET_COUNT__, one wallet. Prices are quoted per call in every asset.</p>
     <div class="pay-grid">
       <div class="panel"><h3>ADA</h3>
         <p>The native asset of Cardano. Prices are fixed in ADA at four tiers —
            T1 1.2 ADA, T2 2 ADA, T3 4 ADA, T4 8 ADA — and every tier clears the
            ~1 ADA min-UTxO on its own. Total route value __TOTAL_ADA__ ADA.</p></div>
       __USDM_PANEL__
+      __USDCX_PANEL__
     </div>
   </section>
 
@@ -1104,7 +1283,7 @@ def _catalog_page():
       <dl class="facts panel">
         <div><dt>Network</dt><dd>Cardano mainnet (__NETWORK__)</dd></div>
         <div><dt>Protocol</dt><dd>x402 v2 &middot; exact scheme</dd></div>
-        <div><dt>Currency</dt><dd>ADA__USDM_FACT__</dd></div>
+        <div><dt>Currency</dt><dd>ADA__ASSETS_FACT__</dd></div>
         <div><dt>Price range</dt><dd>1.2&ndash;8 ADA per call &middot; __TOTAL_ADA__ ADA total route value</dd></div>
         <div><dt>Payments to</dt><dd class="mono">__PAYTO__</dd></div>
       </dl>
@@ -1179,6 +1358,537 @@ def _catalog_page():
   });
 })();
 </script>
+<script type="module">
+/* =====================================================================
+   Pay & Call — Cardano catalog (CIP-30 in-browser x402 client)
+
+   Mirrors the Base catalog's flow (connect wallet -> per-card
+   Pay & Call -> paid response rendered on the card), with the payment
+   construction mirroring this service's proven buyer flow
+   (buyer_probe.py, Dec 10 2026 — three on-chain settlements):
+
+   - The signed transaction is built exactly the way the official
+     x402 Python SDK's Cardano signer builds it: the payment output
+     carries exactly the accepted amount (for a native-token accept,
+     the protocol min-UTxO in lovelace is attached on top and lands
+     with the merchant), the first selected funding UTxO is recorded
+     as the payload nonce, TTL is now + 540 slots (the facilitator
+     requires the TTL to be within the accept's 600-second window),
+     and change returns to the payer.
+   - The PAYMENT-SIGNATURE header is base64 JSON of
+     {x402Version: 2, accepted, payload: {transaction, nonce}}
+     (plus the 402's resource object when present) — the exact shape
+     the SDK client sends. `transaction` is the canonical padded
+     base64 of the fully signed transaction CBOR.
+
+   KNOWN FACILITATOR BEHAVIOUR (probe report, Dec 10 2026): the
+   Cardano Foundation facilitator has timed out its settle response
+   AFTER broadcasting the payment — the buyer then sees a 402 even
+   though the payment settled on-chain. So once a signed payment has
+   been submitted, a 402 or a timeout is reported as "may have
+   settled — do NOT pay again" with the transaction hash to check,
+   never as a plain failure that invites a retry.
+   ===================================================================== */
+
+const MESH_URL = "https://cdn.jsdelivr.net/npm/@meshsdk/core@2.0.1/+esm";
+const BASE_URL = location.origin;
+const NETWORK_ID = 1; // Cardano mainnet
+const EXPLORER_TX = "https://cardanoscan.io/transaction/";
+// Mainnet slot arithmetic: slot 4492800 began at unix 1596059091
+// (Shelley start); one slot per second since. Verified against the
+// Koios tip on Dec 11, 2026.
+const SLOT0 = 4492800, TIME0 = 1596059091;
+const TTL_SLOTS = 540;
+// Min-UTxO attached to a native-token payment output. The SDK signer
+// computes 1,180,940 lovelace for this service's token outputs
+// (112-byte output, 4310 lovelace/byte); the facilitator requires
+// the attached coin to be >= its own computed minimum. 1,250,000
+// clears every variant of that computation with margin.
+const TOKEN_MIN_ADA = 1250000;
+// Extra lovelace the input selection targets beyond the payment
+// itself: covers the network fee (~0.17-0.25 ADA) and the change
+// output's own min-UTxO (~1 ADA), with margin.
+const HEADROOM = 2000000;
+const PAID_FETCH_TIMEOUT_MS = 240000;
+// Mainnet protocol parameters (Koios, epoch 673, Dec 11 2026). Used
+// by the transaction builder for fee and min-UTxO estimation only;
+// the facilitator verifies against the live parameters.
+const PARAMS = {
+  epoch: 673, minFeeA: 44, minFeeB: 155381, maxBlockSize: 90112,
+  maxTxSize: 16384, maxBlockHeaderSize: 1100, keyDeposit: 2000000,
+  poolDeposit: 500000000, decentralisation: 0, minPoolCost: "170000000",
+  priceMem: 0.0577, priceStep: 0.0000721, maxTxExMem: "16500000",
+  maxTxExSteps: "10000000000", maxBlockExMem: "72000000",
+  maxBlockExSteps: "20000000000", maxValSize: 5000,
+  collateralPercent: 150, maxCollateralInputs: 3,
+  coinsPerUtxoSize: 4310, minFeeRefScriptCostPerByte: 15
+};
+// Display metadata for the stablecoin units this service accepts
+// (unit = policyId + assetNameHex, the Mesh/CIP-30 form). Anything
+// else falls back to decoding the asset name from the accept itself.
+const KNOWN_UNITS = {
+  "__USDM_UNIT__": { symbol: "USDM", decimals: 6 },
+  "__USDCX_UNIT__": { symbol: "USDCx", decimals: 6 }
+};
+
+const state = { wallet: null, walletId: null, address: null };
+let meshPromise = null, meshFailed = false;
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function toast(msg) {
+  const t = document.getElementById("toast");
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2400);
+}
+function shortHash(h) { return h && h.length > 20 ? h.slice(0, 10) + "…" + h.slice(-6) : h; }
+function currentSlot() { return SLOT0 + (Math.floor(Date.now() / 1000) - TIME0); }
+function fmtUnits(units, decimals) {
+  let s = String(units);
+  if (decimals === 0) return s;
+  while (s.length <= decimals) s = "0" + s;
+  const whole = s.slice(0, s.length - decimals);
+  let frac = s.slice(s.length - decimals).replace(/0+$/, "");
+  return frac ? whole + "." + frac : whole;
+}
+function decodeB64Json(b64) {
+  let s = String(b64).split(" ").join("").split(String.fromCharCode(10)).join("");
+  while (s.length % 4) s += "=";
+  return JSON.parse(atob(s));
+}
+function hexToB64(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function assetMeta(asset) {
+  if (asset === "lovelace") return { symbol: "ADA", decimals: 6, unit: "lovelace" };
+  const unit = asset.replace(".", "");
+  if (KNOWN_UNITS[unit]) return { symbol: KNOWN_UNITS[unit].symbol, decimals: KNOWN_UNITS[unit].decimals, unit };
+  // Fallback: read the asset name out of the unit (plain ASCII, or
+  // ASCII after a 4-byte CIP-67 label prefix).
+  const nameHex = asset.includes(".") ? asset.split(".")[1] : "";
+  const tryAscii = (hex) => {
+    let out = "";
+    for (let i = 0; i + 1 < hex.length; i += 2) {
+      const c = parseInt(hex.substr(i, 2), 16);
+      if (c < 32 || c > 126) return null;
+      out += String.fromCharCode(c);
+    }
+    return out || null;
+  };
+  const sym = tryAscii(nameHex) || (nameHex.length > 8 ? tryAscii(nameHex.slice(8)) : null);
+  return { symbol: sym || "token", decimals: 6, unit };
+}
+function amountText(acc) {
+  const m = assetMeta(acc.asset);
+  return fmtUnits(acc.amount, m.decimals) + " " + m.symbol;
+}
+
+/* ---------------- wallet connection (CIP-30 via Mesh) ---------------- */
+
+function detectWallets() {
+  const out = [];
+  if (!window.cardano) return out;
+  for (const key of Object.keys(window.cardano)) {
+    const w = window.cardano[key];
+    if (w && typeof w.enable === "function" && w.apiVersion && w.name)
+      out.push({ id: key, name: w.name });
+  }
+  return out;
+}
+function loadMesh() {
+  if (!meshPromise) {
+    meshPromise = import(MESH_URL).catch((e) => { meshFailed = true; throw e; });
+  }
+  return meshPromise;
+}
+const walletStatusEl = () => document.getElementById("walletStatus");
+function setWalletStatus(html) { const el = walletStatusEl(); if (el) el.innerHTML = html; }
+function renderWallet() {
+  const connectBtn = document.getElementById("connectBtn");
+  const disconnectBtn = document.getElementById("disconnectBtn");
+  const pick = document.getElementById("walletPick");
+  if (state.wallet) {
+    setWalletStatus("Connected: <b>" + esc(state.address) + "</b> (" + esc(state.walletId) +
+      "). The Pay &amp; Call buttons below will build and sign the payment in this wallet.");
+    connectBtn.hidden = true;
+    disconnectBtn.hidden = false;
+    if (pick) pick.hidden = true;
+  } else {
+    connectBtn.hidden = false;
+    disconnectBtn.hidden = true;
+    const installed = detectWallets();
+    if (pick) {
+      pick.innerHTML = installed.map((w) =>
+        '<option value="' + esc(w.id) + '">' + esc(w.name) + "</option>").join("");
+      pick.hidden = installed.length < 2;
+    }
+    if (!installed.length) {
+      setWalletStatus("No Cardano (CIP-30) wallet detected in this browser — the " +
+        "<b>Pay &amp; Call</b> buttons below will show each endpoint's payment terms instead. " +
+        "Install Eternl, Nami, Lace, Flint or another CIP-30 wallet to pay from this page.");
+    }
+  }
+}
+async function connectWallet() {
+  const installed = detectWallets();
+  if (!installed.length) { toast("No Cardano (CIP-30) wallet detected in this browser"); return null; }
+  const pick = document.getElementById("walletPick");
+  const id = (pick && !pick.hidden && pick.value) || installed[0].id;
+  try {
+    const Mesh = await loadMesh();
+    const w = await Mesh.BrowserWallet.enable(id);
+    const net = await w.getNetworkId();
+    if (net !== NETWORK_ID) {
+      setWalletStatus("That wallet is not on Cardano mainnet. Switch it to mainnet and connect again — nothing was signed or paid.");
+      return null;
+    }
+    state.wallet = w;
+    state.walletId = id;
+    state.address = await w.getChangeAddress();
+    renderWallet();
+    toast("Wallet connected: " + shortHash(state.address));
+    return w;
+  } catch (e) {
+    setWalletStatus("Could not connect the wallet" +
+      (e && e.message ? " (" + esc(String(e.message).slice(0, 140)) + ")" : "") +
+      ". Nothing was signed or paid.");
+    return null;
+  }
+}
+document.getElementById("connectBtn").addEventListener("click", connectWallet);
+document.getElementById("disconnectBtn").addEventListener("click", () => {
+  state.wallet = null; state.walletId = null; state.address = null;
+  renderWallet();
+  toast("Wallet forgotten on this page (your wallet app is untouched)");
+});
+renderWallet();
+
+/* ---------------- result panel (mirrors the Base catalog) ---------------- */
+
+function setStatus(card, text, kind) {
+  const box = card.querySelector(".payresult");
+  box.hidden = false;
+  box.innerHTML = '<p class="pstatus' + (kind ? " " + kind : "") + '">' + text + "</p>";
+}
+function showJson(card, statusHtml, data) {
+  const box = card.querySelector(".payresult");
+  let text = typeof data === "string" ? data : JSON.stringify(data, null, 2);
+  if (text && text.length > 6000) text = text.slice(0, 6000) + String.fromCharCode(10) + "… (truncated for display)";
+  box.hidden = false;
+  box.innerHTML = '<p class="pstatus">' + statusHtml + "</p><pre>" + esc(text || "") + "</pre>";
+}
+function explorerLink(txHash) {
+  return '<a href="' + EXPLORER_TX + esc(txHash) + '" target="_blank" rel="noopener">' +
+    esc(shortHash(txHash)) + " ↗</a>";
+}
+
+/* ---------------- payment construction ---------------- */
+
+// An IFetcher backed entirely by the connected wallet's UTxOs: the
+// builder never needs the network for a simple payment (protocol
+// parameters are supplied directly), and Koios serves no CORS
+// headers a browser could use anyway.
+function offlineFetcher(utxos) {
+  const offline = (what) => async () => { throw new Error("offline fetcher: " + what + " not available"); };
+  return {
+    network: "mainnet",
+    fetchUTxOs: async (hash, index) => utxos.filter((u) =>
+      u.input.txHash === hash && (index === undefined || u.input.outputIndex === index)),
+    fetchAddressUTxOs: async () => utxos.slice(),
+    fetchProtocolParameters: async () => PARAMS,
+    fetchCostModels: offline("cost models (script transactions only)"),
+    fetchAccountInfo: offline("account info"),
+    fetchAddressTxs: offline("address transactions"),
+    fetchAssetAddresses: offline("asset addresses"),
+    fetchAssetMetadata: offline("asset metadata"),
+    fetchBlockInfo: offline("block info"),
+    fetchCollectionAssets: offline("collection assets"),
+    fetchTxInfo: offline("transaction info"),
+    fetchGovernanceProposal: offline("governance proposals"),
+    get: offline("generic get")
+  };
+}
+function lovelaceOf(u) {
+  const a = u.output.amount.find((x) => x.unit === "lovelace");
+  return a ? BigInt(a.quantity) : 0n;
+}
+function assetOf(u, unit) {
+  const a = u.output.amount.find((x) => x.unit === unit);
+  return a ? BigInt(a.quantity) : 0n;
+}
+function refOf(u) { return u.input.txHash + "#" + u.input.outputIndex; }
+function cmpBig(a, b) { return a > b ? 1 : a < b ? -1 : 0; }
+
+// Mirror of the SDK signer's funding choice: the designated nonce
+// UTxO goes in first, then enough inputs to cover the payment, the
+// attached min-UTxO (token accepts), the fee and the change minimum.
+function selectInputs(utxos, acc) {
+  const isAda = acc.asset === "lovelace";
+  const amount = BigInt(acc.amount);
+  const unit = isAda ? null : assetMeta(acc.asset).unit;
+  const attach = isAda ? 0n : BigInt(TOKEN_MIN_ADA);
+  const target = (isAda ? amount : attach) + BigInt(HEADROOM);
+  const picked = [], seen = new Set();
+  let inAda = 0n, inTok = 0n;
+  const add = (u) => {
+    const r = refOf(u);
+    if (seen.has(r)) return;
+    seen.add(r); picked.push(u);
+    inAda += lovelaceOf(u);
+    if (unit) inTok += assetOf(u, unit);
+  };
+  const byAda = utxos.slice().sort((x, y) => cmpBig(lovelaceOf(y), lovelaceOf(x)));
+  if (!isAda) {
+    const carriers = byAda.filter((u) => assetOf(u, unit) > 0n)
+      .sort((x, y) => cmpBig(assetOf(y, unit), assetOf(x, unit)));
+    for (const u of carriers) { if (inTok >= amount) break; add(u); }
+    if (inTok < amount) {
+      const m = assetMeta(acc.asset);
+      throw new Error("This wallet holds less than " + amountText(acc) +
+        " — top it up and try again. No payment was made.");
+    }
+  }
+  for (const u of byAda) { if (inAda >= target) break; add(u); }
+  if (!picked.length)
+    throw new Error("This wallet has no spendable UTxOs. No payment was made.");
+  if (inAda < (isAda ? amount : attach) + 170000n)
+    throw new Error("This wallet does not hold enough ADA for this payment plus the " +
+      "network fee and the change minimum (about " +
+      fmtUnits((isAda ? amount : attach) + BigInt(HEADROOM), 6) +
+      " ADA in total). No payment was made.");
+  return { picked, nonce: refOf(picked[0]) };
+}
+
+async function buildAndSign(acc) {
+  const Mesh = await loadMesh();
+  const utxos = await state.wallet.getUtxos();
+  if (!utxos || !utxos.length)
+    throw new Error("This wallet returned no UTxOs. No payment was made.");
+  const { picked, nonce } = selectInputs(utxos, acc);
+  const builder = new Mesh.MeshTxBuilder({ fetcher: offlineFetcher(utxos), params: PARAMS });
+  for (const u of picked)
+    builder.txIn(u.input.txHash, u.input.outputIndex, u.output.amount, u.output.address);
+  const outAssets = [{ unit: "lovelace", quantity: String(acc.asset === "lovelace" ? acc.amount : TOKEN_MIN_ADA) }];
+  if (acc.asset !== "lovelace")
+    outAssets.push({ unit: assetMeta(acc.asset).unit, quantity: String(acc.amount) });
+  builder.txOut(acc.payTo, outAssets);
+  builder.changeAddress(state.address);
+  builder.invalidHereafter(currentSlot() + TTL_SLOTS);
+  const unsigned = await builder.complete();
+  let signed;
+  try {
+    signed = await state.wallet.signTx(unsigned);
+  } catch (e) {
+    throw new Error("SIGN_REJECTED");
+  }
+  return { signed, nonce, txHash: Mesh.resolveTxHash(signed) };
+}
+
+/* ---------------- terms display (no-wallet fallback) ---------------- */
+
+function showTerms(card, terms, note) {
+  const box = card.querySelector(".payresult");
+  const lines = (terms.accepts || []).map((a) => {
+    const m = assetMeta(a.asset);
+    let line = "<b>" + esc(amountText(a)) + '</b> to <span class="mono">' + esc(shortHash(a.payTo)) + "…</span>";
+    if (a.asset !== "lovelace")
+      line += " (plus " + fmtUnits(TOKEN_MIN_ADA, 6) + " ADA min-UTxO attached, which lands with the payment)";
+    return "<li>" + line + "</li>";
+  }).join("");
+  box.hidden = false;
+  box.innerHTML = '<p class="pstatus">' + esc(note) + "</p>" +
+    '<p class="pstatus">This endpoint answers 402 with these payment terms:</p>' +
+    "<ul>" + lines + "</ul>" +
+    '<p class="pstatus">Any x402 client can pay them; or connect a CIP-30 wallet above to pay from this page.</p>';
+}
+
+/* ---------------- the Pay & Call flow ---------------- */
+
+function settleInfo(res) {
+  const h = res.headers.get("payment-response") || res.headers.get("x-payment-response");
+  if (!h) return null;
+  try { return decodeB64Json(h); } catch (e) { return null; }
+}
+
+function pendingSettlement(card, txHash, why) {
+  setStatus(card, "Your signed payment was submitted to the facilitator, but it did not " +
+    "confirm settlement (" + why + "). This facilitator is known to time out <i>after</i> " +
+    "broadcasting a payment, so <b>this payment may already have settled on-chain — do NOT " +
+    "pay again</b>. Check the transaction first: " + explorerLink(txHash) +
+    ". If it confirmed, the payment went through.", "warn");
+}
+
+async function payAndCall(path, filledPath, card, btn) {
+  const url = BASE_URL + filledPath;
+  btn.disabled = true;
+  const oldLabel = btn.textContent;
+  btn.textContent = "Working…";
+  try {
+    setStatus(card, "Asking the service for its price (expecting a 402)…");
+    let first;
+    try {
+      first = await fetch(url, { headers: { "Accept": "application/json" } });
+    } catch (e) {
+      setStatus(card, "The service could not be reached — no payment was made.", "err");
+      return;
+    }
+    if (first.ok) {
+      const d0 = await first.json().catch(() => null);
+      showJson(card, "✓ HTTP 200 — no payment was needed for this call.", d0);
+      return;
+    }
+    if (first.status !== 402) {
+      setStatus(card, "Unexpected reply: HTTP " + first.status + " — no payment was made.", "err");
+      return;
+    }
+    const header = first.headers.get("payment-required");
+    if (!header) { setStatus(card, "The 402 reply carried no payment terms — no payment was made.", "err"); return; }
+    let terms;
+    try { terms = decodeB64Json(header); }
+    catch (e) { setStatus(card, "The 402 payment terms could not be decoded — no payment was made.", "err"); return; }
+    const accepts = terms.accepts || [];
+    if (!accepts.length) { setStatus(card, "The 402 reply listed no accepted payment method — no payment was made.", "err"); return; }
+
+    const pick = card.querySelector("[data-assetpick]");
+    let acc = null;
+    if (pick && pick.value) {
+      acc = accepts.find((a) => a.asset === pick.value) || null;
+      if (!acc) {
+        const m = assetMeta(pick.value);
+        setStatus(card, m.symbol + " is not among the payment options this endpoint is " +
+          "currently accepting — pick another asset. No payment was made.", "err");
+        return;
+      }
+    }
+    if (!acc) acc = accepts[0];
+
+    if (!state.wallet) {
+      if (!detectWallets().length || meshFailed) {
+        showTerms(card, terms, meshFailed
+          ? "The payment library could not be loaded, so in-page payment is unavailable right now."
+          : "No CIP-30 wallet is connected.");
+        return;
+      }
+      setStatus(card, "Connect your wallet first — approving the connection here…");
+      const w = await connectWallet();
+      if (!w) {
+        showTerms(card, terms, "Wallet not connected, so no payment was made.");
+        return;
+      }
+    }
+
+    const meta = assetMeta(acc.asset);
+    setStatus(card, "Check your wallet: sign a payment of " + amountText(acc) +
+      (acc.asset === "lovelace" ? "" :
+        " (plus " + fmtUnits(TOKEN_MIN_ADA, 6) + " ADA min-UTxO attached)") +
+      " to the service. The facilitator broadcasts it — you pay the network fee (about 0.2 ADA).");
+    let built;
+    try {
+      built = await buildAndSign(acc);
+    } catch (e) {
+      if (e && e.message === "SIGN_REJECTED")
+        setStatus(card, "Signature rejected in the wallet — no payment was made.", "err");
+      else
+        setStatus(card, "The payment could not be built: " +
+          esc(e && e.message ? String(e.message).slice(0, 220) : "unknown error") +
+          " — no payment was made.", "err");
+      return;
+    }
+
+    const payload = { x402Version: 2, accepted: acc,
+                      payload: { transaction: hexToB64(built.signed), nonce: built.nonce } };
+    if (terms.resource) payload.resource = terms.resource;
+    const encoded = btoa(JSON.stringify(payload));
+
+    setStatus(card, "Signed. Sending the payment and fetching your result — " +
+      "settlement can take a little while…");
+    let second;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), PAID_FETCH_TIMEOUT_MS);
+    try {
+      second = await fetch(url, {
+        headers: { "Accept": "application/json",
+                   "PAYMENT-SIGNATURE": encoded, "X-PAYMENT": encoded },
+        signal: ctrl.signal
+      });
+    } catch (e) {
+      // The signed payment was already handed to the facilitator by
+      // the time a timeout can happen: it may settle anyway.
+      pendingSettlement(card, built.txHash, "the request timed out");
+      return;
+    } finally {
+      clearTimeout(timer);
+    }
+    const settle = settleInfo(second);
+    if (second.status === 402) {
+      if (settle && settle.transaction) {
+        pendingSettlement(card, settle.transaction,
+          "the facilitator reported " + (settle.errorReason || "settlement not confirmed"));
+      } else if (settle && settle.success === false) {
+        setStatus(card, "The facilitator declined this payment before broadcasting it" +
+          (settle.errorReason ? " (" + esc(settle.errorReason) + ")" : "") +
+          ". No funds moved — you can safely try again.", "err");
+      } else {
+        pendingSettlement(card, built.txHash, "the service answered 402 after payment");
+      }
+      return;
+    }
+    const data = await second.json().catch(() => null);
+    if (!second.ok) {
+      pendingSettlement(card, built.txHash, "the service answered HTTP " + second.status + " after payment");
+      return;
+    }
+    let html = "✓ Paid " + amountText(acc) + " — HTTP 200.";
+    const tx = (settle && settle.transaction) || built.txHash;
+    if (tx) html += " Settlement: " + explorerLink(tx);
+    showJson(card, html, data);
+  } catch (err) {
+    setStatus(card, "Something went wrong (" +
+      esc(err && err.message ? err.message : "network error") +
+      "). If no signature was confirmed in your wallet, no payment was made.", "err");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+  }
+}
+
+document.getElementById("grid").addEventListener("click", (ev) => {
+  const payBtn = ev.target.closest("[data-pay]");
+  const confirmBtn = ev.target.closest("[data-confirm]");
+  if (!payBtn && !confirmBtn) return;
+  const btn = payBtn || confirmBtn;
+  const card = btn.closest(".card");
+  const path = btn.getAttribute(payBtn ? "data-pay" : "data-confirm");
+  if (confirmBtn) {
+    let filled = path, missing = false;
+    const qs = [];
+    card.querySelectorAll("[data-param]").forEach((input) => {
+      const v = input.value.trim();
+      if (!v) missing = true;
+      qs.push(encodeURIComponent(input.getAttribute("data-param")) + "=" + encodeURIComponent(v));
+    });
+    if (missing) {
+      setStatus(card, "Fill in every parameter above first — the endpoint needs a value in each field.", "err");
+      return;
+    }
+    filled = path + (qs.length ? "?" + qs.join("&") : "");
+    payAndCall(path, filled, card, confirmBtn);
+    return;
+  }
+  const form = card.querySelector(".payform");
+  if (form) { form.hidden = !form.hidden; return; }
+  payAndCall(path, path, card, payBtn);
+});
+</script>
 </body>
 </html>
 """
@@ -1188,10 +1898,15 @@ def _catalog_page():
         .replace("__BASE__", esc(base))
         .replace("__PAYTO__", esc(PAY_TO))
         .replace("__NETWORK__", esc(NETWORK))
-        .replace("__USDM_LEDE__", " or <strong>USDM</strong>" if INCLUDE_USDM else "")
-        .replace("__USDM_STEP__", " (or USDM)" if INCLUDE_USDM else "")
-        .replace("__USDM_FACT__", " &middot; USDM" if INCLUDE_USDM else "")
+        .replace("__ASSETS_PLAIN__", assets_plain)
+        .replace("__ASSETS_LEDE__", assets_lede)
+        .replace("__ASSETS_STEP__", assets_step)
+        .replace("__ASSETS_FACT__", assets_fact)
+        .replace("__ASSET_COUNT__", asset_count_word)
         .replace("__USDM_PANEL__", usdm_panel)
+        .replace("__USDCX_PANEL__", usdcx_panel)
+        .replace("__USDM_UNIT__", USDM_ASSET.replace(".", ""))
+        .replace("__USDCX_UNIT__", USDCX_ASSET.replace(".", ""))
         .replace("__TOTAL_ADA__", _ada_str(total_ada))
         .replace("__N_GROUPS__", str(len(ordered_groups)))
         .replace("__INSIDE__", inside)

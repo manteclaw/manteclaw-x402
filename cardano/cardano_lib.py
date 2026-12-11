@@ -12,6 +12,7 @@ Config is env-driven:
   CARDANO_FACILITATOR_URL  default: Cardano Foundation hosted facilitator
   CARDANO_PAY_TO           merchant bech32 address (default: wallet.json)
   CARDANO_INCLUDE_USDM     1 = add a USDM accepts option on every route
+  CARDANO_INCLUDE_USDCX    1 = add a USDCx accepts option on every route
   KOIOS_BASE_URL           default https://api.koios.rest/api/v1
   PUBLIC_BASE_URL          default https://manteclaw-x402-cardano.fly.dev
   PORT                     listen port (Fly sets it; default 8080)
@@ -32,6 +33,7 @@ FACILITATOR_URL = os.environ.get(
     else "https://x402.preprod.cardanofoundation.org",
 )
 INCLUDE_USDM = os.environ.get("CARDANO_INCLUDE_USDM", "1") == "1"
+INCLUDE_USDCX = os.environ.get("CARDANO_INCLUDE_USDCX", "1") == "1"
 PUBLIC_BASE_URL = os.environ.get(
     "PUBLIC_BASE_URL", "https://manteclaw-x402-cardano.fly.dev")
 KOIOS_BASE = os.environ.get("KOIOS_BASE_URL", "https://api.koios.rest/api/v1")
@@ -43,6 +45,14 @@ USDM_POLICY_ID = "c48cbb3d5e57ed56e276bc45f99ab39abe94e6cd7ac39fb402da47ad"
 USDM_ASSET_NAME_HEX = "0014df105553444d"
 USDM_ASSET = f"{USDM_POLICY_ID}.{USDM_ASSET_NAME_HEX}"
 USDM_DECIMALS = 6
+
+# USDCx (Circle xReserve) — USDC-backed 1:1, minted on Cardano via
+# Circle's xReserve framework (launched Feb 27, 2026). Policy id +
+# asset-name hex ("USDCx", no CIP-67 label prefix), 6 decimals.
+USDCX_POLICY_ID = "1f3aec8bfe7ea4fe14c5f121e2a92e301afe414147860d557cac7e34"
+USDCX_ASSET_NAME_HEX = "5553444378"
+USDCX_ASSET = f"{USDCX_POLICY_ID}.{USDCX_ASSET_NAME_HEX}"
+USDCX_DECIMALS = 6
 
 CG_BASE = "https://api.coingecko.com/api/v3"
 LLAMA_BASE = "https://api.llama.fi"
@@ -308,3 +318,12 @@ def usdm_for_ada(ada: float) -> str:
     USDM is a USD stablecoin, so this leg necessarily tracks the rate;
     the ADA leg never does."""
     return str(int(round(ada * ada_price_usd_sync() * (10 ** USDM_DECIMALS))))
+
+
+def usdcx_for_ada(ada: float) -> str:
+    """ADA price -> USDCx atomic amount string (6 decimals), DERIVED
+    from the ADA tier at the live ADA/USD rate exactly like
+    usdm_for_ada: round(ada × rate × 1e6). USDCx is a USD stablecoin
+    (USDC-backed 1:1), so this leg tracks the rate; the ADA leg never
+    does."""
+    return str(int(round(ada * ada_price_usd_sync() * (10 ** USDCX_DECIMALS))))

@@ -35,9 +35,13 @@ primary_region = "iad"
 # end-to-end and covers future outbound operations).
 # CARDANO_INCLUDE_USDM = "1": every route also accepts USDM (the
 # scheme's default stablecoin) at face value; set "0" to kill-switch.
+# CARDANO_INCLUDE_USDCX = "1" (added Dec 11, 2026): every route also
+# accepts USDCx (Circle xReserve, USDC-backed 1:1) at the same derived
+# amounts as USDM; set "0" to kill-switch.
 [env]
   CARDANO_NETWORK = "cardano:mainnet"
   CARDANO_FACILITATOR_URL = "https://x402.mainnet.cardanofoundation.org"
   CARDANO_PAY_TO = "addr1qy384tgja4s8fd63a27xwz8659w4m2pumpnjxt9apcctwzarm0t749upxqxxg9rg79679g4k8h728yty3mrqyq7p6tdsxar0eq"
   CARDANO_INCLUDE_USDM = "1"
+  CARDANO_INCLUDE_USDCX = "1"
   PUBLIC_BASE_URL = "https://manteclaw-x402-cardano.fly.dev"
