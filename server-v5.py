@@ -7169,6 +7169,7 @@ def _skill_md_text() -> str:
         "- Solana: https://manteclaw-x402-solana.fly.dev",
         "- XRPL: https://manteclaw-x402-xrpl.fly.dev",
         "- Cardano: https://manteclaw-x402-cardano.fly.dev",
+        "- Polygon: https://manteclaw-x402-polygon.fly.dev",
         "",
     ]
     return "\n".join(lines)
@@ -7611,6 +7612,7 @@ async def root():
             "https://manteclaw-x402-solana.fly.dev/catalog",
             "https://manteclaw-x402-xrpl.fly.dev/catalog",
             "https://manteclaw-x402-cardano.fly.dev/catalog",
+            "https://manteclaw-x402-polygon.fly.dev/catalog",
         ],
     }
 
