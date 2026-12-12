@@ -666,6 +666,8 @@ async def root():
                  "assets": ["USDC", "EURC", "USDT", "PYUSD", "USDe", "frxUSD"]},
                 {"chain": "Cardano", "catalog": "https://manteclaw-x402-cardano.fly.dev/catalog",
                  "assets": ["ADA", "USDM", "USDCx"]},
+                {"chain": "Polygon", "catalog": "https://manteclaw-x402-polygon.fly.dev/catalog",
+                 "assets": ["USDC"]},
             ]}
 
 
@@ -1195,6 +1197,9 @@ def _catalog_page():
       <div class="panel"><h3>Cardano</h3>
         <p>Pay-per-call APIs on Cardano. Pay in ADA, USDM or USDCx.</p>
         <p><a href="https://manteclaw-x402-cardano.fly.dev/catalog">View the Cardano catalog</a></p></div>
+      <div class="panel"><h3>Polygon</h3>
+        <p>Pay-per-call APIs on Polygon. Pay in USDC.</p>
+        <p><a href="https://manteclaw-x402-polygon.fly.dev/catalog">View the Polygon catalog</a></p></div>
     </div>
   </section>
 
@@ -2083,6 +2088,7 @@ Full machine-readable catalog with per-endpoint prices, accepts, output schemas 
 - Base: https://manteclaw-x402.fly.dev (pay in USDC and other Base stablecoins)
 - Solana: https://manteclaw-x402-solana.fly.dev
 - Cardano: https://manteclaw-x402-cardano.fly.dev (pay in ADA, USDM or USDCx)
+- Polygon: https://manteclaw-x402-polygon.fly.dev (pay in USDC)
 """
     return PlainTextResponse(body, media_type="text/markdown")
 
