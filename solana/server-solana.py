@@ -7128,7 +7128,7 @@ SERVICE_DESCRIPTION = (
 
 # Sister Manteclaw x402 catalogs on other chains (cross-linked from
 # the /catalog page and the root / response; this Solana catalog is
-# not listed — it links the OTHER three only).
+# not listed — it links the OTHER four only).
 SISTER_CATALOGS = [
     {
         "chain": "Base",
@@ -7149,6 +7149,12 @@ SISTER_CATALOGS = [
         "base_url": "https://manteclaw-x402-cardano.fly.dev",
         "payment_assets": ["ADA", "USDM"],
     },
+    {
+        "chain": "Polygon",
+        "catalog_url": "https://manteclaw-x402-polygon.fly.dev/catalog",
+        "base_url": "https://manteclaw-x402-polygon.fly.dev",
+        "payment_assets": ["USDC"],
+    },
 ]
 
 # The "More Manteclaw x402 catalogs" section for the /catalog page,
@@ -7160,7 +7166,7 @@ SISTER_CATALOGS = [
 _SISTER_CATALOGS_HTML = """
   <section aria-labelledby="sisters-h">
     <h2 id="sisters-h">More Manteclaw x402 catalogs</h2>
-    <p class="sec-sub">Manteclaw runs pay-per-call x402 catalogs on other chains too. This is the Solana catalog — the other three are:</p>
+    <p class="sec-sub">Manteclaw runs pay-per-call x402 catalogs on other chains too. This is the Solana catalog — the other four are:</p>
     <div class="share-grid">
       <div>
         <div class="panel">
@@ -7169,6 +7175,7 @@ _SISTER_CATALOGS_HTML = """
             <li><a href="https://manteclaw-x402.fly.dev/catalog" target="_blank" rel="noopener">Base catalog <span>Base — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</span></a></li>
             <li><a href="https://manteclaw-x402-xrpl.fly.dev/catalog" target="_blank" rel="noopener">XRPL catalog <span>XRP Ledger — pay in XRP or RLUSD</span></a></li>
             <li><a href="https://manteclaw-x402-cardano.fly.dev/catalog" target="_blank" rel="noopener">Cardano catalog <span>Cardano — pay in ADA or USDM</span></a></li>
+            <li><a href="https://manteclaw-x402-polygon.fly.dev/catalog" target="_blank" rel="noopener">Polygon catalog <span>Polygon — pay in USDC</span></a></li>
           </ul>
         </div>
       </div>
@@ -7523,6 +7530,8 @@ def _skill_md_document():
         "(manifest: https://manteclaw-x402-xrpl.fly.dev/.well-known/x402)",
         "- Cardano: https://manteclaw-x402-cardano.fly.dev "
         "(manifest: https://manteclaw-x402-cardano.fly.dev/.well-known/x402)",
+        "- Polygon: https://manteclaw-x402-polygon.fly.dev "
+        "(manifest: https://manteclaw-x402-polygon.fly.dev/.well-known/x402)",
         "",
         "## MCP",
         "",
