@@ -27,12 +27,16 @@ primary_region = "iad"
   size = "shared-cpu-1x"
   memory = "512mb"
 
-# MAINNET from day one: Polygon Labs' own hosted facilitator
-# (https://x402.polygon.technology) settles the x402 v2 "exact"
-# scheme on eip155:137 — verified live Dec 11, 2026 (GET /supported
-# -> x402Version 2, scheme "exact", network "eip155:137", 8 signers).
-# PayAI is the verify-time fallback (its /supported also lists v2
-# exact on eip155:137). Coinbase CDP joins automatically when
+# MAINNET from day one. FACILITATOR ORDER FLIPPED Dec 11, 2026
+# (Alex's direction): PayAI is the settlement PRIMARY — Polygon Labs'
+# own facilitator (https://x402.polygon.technology, /supported
+# verified live: x402Version 2, scheme "exact", network "eip155:137",
+# 8 signers) verifies fine but its settle signer was underfunded for
+# gas at launch (0.028 POL vs 0.074 POL tx cost; two proof attempts
+# failed identically, nothing broadcast). PayAI settled the same
+# payment end-to-end in a direct probe (tx 0x60106811…). Polygon
+# Labs is now the verify-time fallback; revisit the order if their
+# signer is funded. Coinbase CDP joins automatically when
 # CDP_API_KEY_ID / CDP_API_KEY_SECRET Fly secrets are set.
 # POLYGON_PAY_TO is the dedicated Polygon merchant wallet (public
 # address; its key lives only in ~/workspace/x402-polygon/wallet.json
@@ -43,7 +47,7 @@ primary_region = "iad"
 # nonces + session tokens so they verify on any machine.
 [env]
   POLYGON_NETWORK = "eip155:137"
-  POLYGON_FACILITATOR_URL = "https://x402.polygon.technology"
-  POLYGON_FACILITATOR_FALLBACK_URL = "https://facilitator.payai.network"
+  POLYGON_FACILITATOR_URL = "https://facilitator.payai.network"
+  POLYGON_FACILITATOR_FALLBACK_URL = "https://x402.polygon.technology"
   POLYGON_PAY_TO = "0x63ab663eCdbd46c5E645C5160c04C154bb71cCfd"
   PUBLIC_BASE_URL = "https://manteclaw-x402-polygon.fly.dev"

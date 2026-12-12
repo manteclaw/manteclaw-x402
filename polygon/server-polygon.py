@@ -298,8 +298,16 @@ class DualFacilitatorClient:
                                  signers=signers)
 
 
+def _fac_label(url: str) -> str:
+    if "payai" in url:
+        return "payai"
+    if "polygon.technology" in url:
+        return "polygon"
+    return "facilitator"
+
+
 _facilitator_clients = [
-    ("polygon", HTTPFacilitatorClient(
+    (_fac_label(FACILITATOR_URL), HTTPFacilitatorClient(
         FacilitatorConfig(url=FACILITATOR_URL, timeout=120.0))),
 ]
 
@@ -321,7 +329,7 @@ if _cdp_key_id and _cdp_key_secret:
               file=sys.stderr)
 
 _facilitator_clients.append(
-    ("payai", HTTPFacilitatorClient(
+    (_fac_label(FACILITATOR_FALLBACK_URL), HTTPFacilitatorClient(
         FacilitatorConfig(url=FACILITATOR_FALLBACK_URL, timeout=120.0))))
 
 print(f"[facilitator] active: "

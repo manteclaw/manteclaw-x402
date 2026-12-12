@@ -15,8 +15,10 @@ API is gone, Blockscout 403s from this network, bridges.llama.fi
 
 Config is env-driven:
   POLYGON_NETWORK          eip155:137 (default)
-  POLYGON_FACILITATOR_URL  default: Polygon Labs facilitator
-  POLYGON_FACILITATOR_FALLBACK_URL  default: PayAI facilitator
+  POLYGON_FACILITATOR_URL  default: PayAI facilitator (primary since
+                           the Dec 11, 2026 flip — Polygon Labs' settle
+                           signer was underfunded for gas at launch)
+  POLYGON_FACILITATOR_FALLBACK_URL  default: Polygon Labs facilitator
   POLYGON_PAY_TO           merchant address (default: dedicated
                            Polygon merchant wallet — public address
                            only; the key never leaves wallet.json)
@@ -36,9 +38,9 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 NETWORK = os.environ.get("POLYGON_NETWORK", "eip155:137")
 CHAIN_ID = 137
 FACILITATOR_URL = os.environ.get(
-    "POLYGON_FACILITATOR_URL", "https://x402.polygon.technology")
+    "POLYGON_FACILITATOR_URL", "https://facilitator.payai.network")
 FACILITATOR_FALLBACK_URL = os.environ.get(
-    "POLYGON_FACILITATOR_FALLBACK_URL", "https://facilitator.payai.network")
+    "POLYGON_FACILITATOR_FALLBACK_URL", "https://x402.polygon.technology")
 PUBLIC_BASE_URL = os.environ.get(
     "PUBLIC_BASE_URL", "https://manteclaw-x402-polygon.fly.dev")
 
