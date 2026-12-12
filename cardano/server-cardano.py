@@ -340,6 +340,7 @@ _SISTER_CATALOGS = [
     ("Base", "https://manteclaw-x402.fly.dev"),
     ("Solana", "https://manteclaw-x402-solana.fly.dev"),
     ("XRPL", "https://manteclaw-x402-xrpl.fly.dev"),
+    ("Polygon", "https://manteclaw-x402-polygon.fly.dev"),
 ]
 
 
@@ -702,6 +703,9 @@ async def root():
                 {"chain": "XRPL",
                  "catalog": "https://manteclaw-x402-xrpl.fly.dev/catalog",
                  "assets": ["XRP", "RLUSD"]},
+                {"chain": "Polygon",
+                 "catalog": "https://manteclaw-x402-polygon.fly.dev/catalog",
+                 "assets": ["USDC"]},
             ]}
 
 
@@ -1265,6 +1269,9 @@ def _catalog_page():
       <div class="panel"><h3>XRPL</h3>
         <p>Pay-per-call APIs on the XRP Ledger. Pay in XRP or RLUSD.</p>
         <p><a href="https://manteclaw-x402-xrpl.fly.dev/catalog">View the XRPL catalog</a></p></div>
+      <div class="panel"><h3>Polygon</h3>
+        <p>Pay-per-call APIs on Polygon. Pay in USDC.</p>
+        <p><a href="https://manteclaw-x402-polygon.fly.dev/catalog">View the Polygon catalog</a></p></div>
     </div>
   </section>
 
