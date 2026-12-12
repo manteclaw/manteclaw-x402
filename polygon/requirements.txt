@@ -1,0 +1,18 @@
+# x402 Polygon variant. The `x402` package is the official Python
+# SDK; 2.30.0 is the version whose EVM exact scheme
+# (x402.mechanisms.evm.exact) this server was built against
+# (Dec 11, 2026) — the same SDK version as the Cardano rail.
+x402[evm,extensions]==2.30.0
+# jsonschema is required by x402.extensions.bazaar (it ships in the
+# SDK's x402[extensions] extra): importing the bazaar discovery
+# extension module raises ImportError without it.
+jsonschema==4.26.0
+# cdp-sdk powers ONLY the optional Coinbase CDP facilitator client
+# (built when CDP_API_KEY_ID / CDP_API_KEY_SECRET are present in the
+# environment as Fly secrets). The server runs fine without CDP.
+cdp-sdk==1.53.0
+fastapi==0.115.14
+uvicorn==0.30.6
+httpx==0.28.1
+pydantic==2.14.4
+eth-account==0.13.7

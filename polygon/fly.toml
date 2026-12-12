@@ -1,0 +1,49 @@
+# Fly.io config for the x402 Polygon variant.
+# Region iad, shared-cpu-1x, 512MB always-on. 512MB matches the other
+# rails; the XRPL app OOM-killed at 256MB (exit 137, Dec 10, 2026) —
+# do not shrink.
+app = "manteclaw-x402-polygon"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[http_service.checks]]
+    name = "health"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+# MAINNET from day one: Polygon Labs' own hosted facilitator
+# (https://x402.polygon.technology) settles the x402 v2 "exact"
+# scheme on eip155:137 — verified live Dec 11, 2026 (GET /supported
+# -> x402Version 2, scheme "exact", network "eip155:137", 8 signers).
+# PayAI is the verify-time fallback (its /supported also lists v2
+# exact on eip155:137). Coinbase CDP joins automatically when
+# CDP_API_KEY_ID / CDP_API_KEY_SECRET Fly secrets are set.
+# POLYGON_PAY_TO is the dedicated Polygon merchant wallet (public
+# address; its key lives only in ~/workspace/x402-polygon/wallet.json
+# on the VM, chmod 600 — the server never reads it; receiving needs
+# no key).
+# SIWX_SESSION_SECRET is a Fly SECRET (fly secrets set), never an
+# [env] value and never a file: it signs the stateless SIWX browse
+# nonces + session tokens so they verify on any machine.
+[env]
+  POLYGON_NETWORK = "eip155:137"
+  POLYGON_FACILITATOR_URL = "https://x402.polygon.technology"
+  POLYGON_FACILITATOR_FALLBACK_URL = "https://facilitator.payai.network"
+  POLYGON_PAY_TO = "0x63ab663eCdbd46c5E645C5160c04C154bb71cCfd"
+  PUBLIC_BASE_URL = "https://manteclaw-x402-polygon.fly.dev"

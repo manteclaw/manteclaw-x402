@@ -1,0 +1,388 @@
+"""
+Manteclaw x402 service — Polygon settlement variant (shared library).
+
+Config, the endpoint registry, and upstream data helpers for the
+Polygon PoS rail. The catalog is Polygon-native: Bor chain data via
+public JSON-RPC, Heimdall checkpoint/milestone data, the official
+Polygon gas station and staking APIs, DeFiLlama (chain=Polygon),
+CoinGecko (POL / polygon ecosystem), DexScreener (chainId=polygon)
+and GeckoTerminal (polygon_pos). All sources are keyless/public and
+were live-verified on Dec 11, 2026 before handlers were built on
+them (see BUILD-REPORT.md for the probe table, including the sources
+that were rejected: polygon-rpc.com now 401s, Polygonscan's keyless
+API is gone, Blockscout 403s from this network, bridges.llama.fi
+503s).
+
+Config is env-driven:
+  POLYGON_NETWORK          eip155:137 (default)
+  POLYGON_FACILITATOR_URL  default: Polygon Labs facilitator
+  POLYGON_FACILITATOR_FALLBACK_URL  default: PayAI facilitator
+  POLYGON_PAY_TO           merchant address (default: dedicated
+                           Polygon merchant wallet — public address
+                           only; the key never leaves wallet.json)
+  POLYGON_RPC_URLS         comma-separated Bor RPC endpoints
+  PUBLIC_BASE_URL          default https://manteclaw-x402-polygon.fly.dev
+  PORT                     listen port (Fly sets it; default 8080)
+"""
+import asyncio
+import json
+import os
+import time
+
+import httpx
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+NETWORK = os.environ.get("POLYGON_NETWORK", "eip155:137")
+CHAIN_ID = 137
+FACILITATOR_URL = os.environ.get(
+    "POLYGON_FACILITATOR_URL", "https://x402.polygon.technology")
+FACILITATOR_FALLBACK_URL = os.environ.get(
+    "POLYGON_FACILITATOR_FALLBACK_URL", "https://facilitator.payai.network")
+PUBLIC_BASE_URL = os.environ.get(
+    "PUBLIC_BASE_URL", "https://manteclaw-x402-polygon.fly.dev")
+
+# Dedicated Polygon merchant wallet (Alex, Dec 11, 2026). Public
+# address only — receiving needs no key, and the key file
+# (~/workspace/x402-polygon/wallet.json, chmod 600) is never read by
+# the server, never staged to the repo, never printed.
+PAY_TO = os.environ.get(
+    "POLYGON_PAY_TO", "0x63ab663eCdbd46c5E645C5160c04C154bb71cCfd")
+
+# Native USDC on Polygon (Circle FiatToken). EIP-712 domain verified
+# on-chain Dec 11, 2026: name()="USD Coin", and the computed domain
+# separator for (USD Coin, "2", chainId 137, this address) matches
+# the contract's DOMAIN_SEPARATOR() exactly
+# (0xcaa2ce1a5703ccbe253a34eb3166df60a705c561b44b192061e28f2a985be2ca).
+USDC = "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"
+USDC_EIP712_NAME = "USD Coin"
+USDC_EIP712_VERSION = "2"
+USDC_DECIMALS = 6
+
+# Bor RPC endpoints (keyless, live-verified Dec 11, 2026):
+# publicnode serves the full method set incl. bor_* and feeHistory;
+# dRPC answers the same set and is the fallback. polygon-rpc.com is
+# NOT used: it now returns HTTP 401 without an API key.
+RPC_URLS = [u.strip() for u in os.environ.get(
+    "POLYGON_RPC_URLS",
+    "https://polygon-bor-rpc.publicnode.com,https://polygon.drpc.org",
+).split(",") if u.strip()]
+# Ethereum mainnet RPC — POL staking lives in the StakeManager
+# contract on Ethereum; read-only calls only.
+ETH_RPC_URL = os.environ.get(
+    "ETH_RPC_URL", "https://ethereum-rpc.publicnode.com")
+STAKE_MANAGER = "0x5e3Ef299fDDf15eAa0432E6e66473ace8c13D908"
+
+GAS_STATION_BASE = "https://gasstation.polygon.technology"
+HEIMDALL_BASE = "https://heimdall-api.polygon.technology"
+STAKING_API_BASE = "https://staking-api.polygon.technology"
+CG_BASE = "https://api.coingecko.com/api/v3"
+LLAMA_BASE = "https://api.llama.fi"
+YIELDS_BASE = "https://yields.llama.fi"
+STABLES_BASE = "https://stablecoins.llama.fi"
+DS_BASE = "https://api.dexscreener.com"
+GT_BASE = "https://api.geckoterminal.com/api/v2"
+
+# Well-known Polygon contracts (verified on-chain or by source docs).
+POL_NATIVE = "0x0000000000000000000000000000000000001010"  # POL system contract
+CHILD_CHAIN_MANAGER = "0xA6FA4fB5f76172d178d61B04b0ecd319C5d1C0aa"
+STATE_SENDER = "0x0000000000000000000000000000000000001001"
+AAVE_V3_POOL = "0x794a61358D6845594F94dc1DB02A252b5b4814aD"
+UNISWAP_V3_FACTORY = "0x1F98431c8aD98523631AE4a59f267346ea31F984"
+QUICKSWAP_V2_FACTORY = "0x5757371414417b8C6CAad45bAeF941aBc7d3Ab32"
+
+# Curated Polygon tokens for wallet scans / token composites.
+# Symbol/decimals are immutable on-chain metadata.
+CURATED_TOKENS = [
+    {"address": USDC, "symbol": "USDC", "decimals": 6, "name": "USD Coin (native)"},
+    {"address": "0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174", "symbol": "USDC.e", "decimals": 6, "name": "USD Coin (bridged)"},
+    {"address": "0xc2132D05D31c914a87C6611C10748AEb04B58e8F", "symbol": "USDT", "decimals": 6, "name": "Tether USD (PoS)"},
+    {"address": "0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063", "symbol": "DAI", "decimals": 18, "name": "Dai Stablecoin (PoS)"},
+    {"address": "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619", "symbol": "WETH", "decimals": 18, "name": "Wrapped Ether (PoS)"},
+    {"address": "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270", "symbol": "WPOL", "decimals": 18, "name": "Wrapped POL"},
+    {"address": "0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6", "symbol": "WBTC", "decimals": 8, "name": "Wrapped BTC (PoS)"},
+    {"address": "0xD6DF932A45C0f255f85145f286eA0b292B21C90B", "symbol": "AAVE", "decimals": 18, "name": "Aave (PoS)"},
+    {"address": "0x53E0bca35eC356BD5ddDFebbD1Fc0fD03FaBad39", "symbol": "LINK", "decimals": 18, "name": "ChainLink (PoS)"},
+    {"address": "0xb33EaAd8d922B1083446DC23f610c2567fB5180f", "symbol": "UNI", "decimals": 18, "name": "Uniswap (PoS)"},
+    {"address": "0x172370d5Cd63279eFa6d502fAb29171933a610AF", "symbol": "CRV", "decimals": 18, "name": "Curve DAO (PoS)"},
+]
+CURATED_BY_SYMBOL = {t["symbol"]: t for t in CURATED_TOKENS}
+
+# Explicit proxy + trust_env=False: this VM's NO_PROXY env contains
+# bracketed IPv6 entries that crash httpx's env parsing, and all VM
+# egress must go through the proxy. On Fly there are no proxy env
+# vars, so _proxy is None and the client connects directly.
+_proxy = (os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+          or os.environ.get("HTTP_PROXY") or os.environ.get("http_proxy"))
+# verify: this VM's egress proxy MITMs TLS with a CA in SSL_CERT_FILE;
+# httpx with trust_env=False would ignore it and fail verification.
+# On Fly the env var is unset and httpx's default bundle applies.
+_verify = os.environ.get("SSL_CERT_FILE") or True
+http_client = httpx.AsyncClient(timeout=25.0, proxy=_proxy, trust_env=False,
+                                verify=_verify,
+                                headers={"User-Agent": "manteclaw-x402-polygon/1.0"})
+_sync_client = httpx.Client(timeout=15.0, proxy=_proxy, trust_env=False,
+                            verify=_verify,
+                            headers={"User-Agent": "manteclaw-x402-polygon/1.0"})
+
+
+# ===== shared endpoint registry =====
+
+REGISTRY = []  # {path, name, description, price (USD float), category, handler}
+
+
+def endpoint(path, name, description, price, category):
+    """Register a paid endpoint. `price` is the USD price (float);
+    routes use the rail band $0.01-$0.25 — see BUILD-REPORT.md."""
+    def deco(fn):
+        REGISTRY.append({"path": path, "name": name,
+                         "description": description,
+                         "price": float(price), "category": category,
+                         "handler": fn})
+        return fn
+    return deco
+
+
+def usd_price_str(price) -> str:
+    return f"${float(price):.2f}"
+
+
+def atomic_for(price) -> str:
+    """USDC atomic amount (6 dp) for a USD price."""
+    return str(int(round(float(price) * 1_000_000)))
+
+
+# ===== generic JSON helpers =====
+
+async def _get_json(url, params=None):
+    """GET a public JSON API. Returns the parsed body, or an error dict."""
+    try:
+        r = await http_client.get(url, params=params)
+        if r.status_code != 200:
+            return {"error": f"upstream HTTP {r.status_code}", "url": url}
+        try:
+            return r.json()
+        except Exception:
+            return {"error": "upstream returned non-JSON", "url": url}
+    except Exception as exc:
+        return {"error": f"upstream request failed: {exc}", "url": url}
+
+
+def _first(data):
+    if isinstance(data, list):
+        return data[0] if data else {"error": "empty upstream response"}
+    return data
+
+
+def _cap_list(data, cap=100):
+    if isinstance(data, list):
+        return {"count": len(data), "items": data[:cap],
+                "truncated": len(data) > cap}
+    return data
+
+
+# Small in-memory TTL cache for heavy upstream payloads (DeFiLlama
+# /protocols and yields /pools are megabytes) and hot price reads.
+_CACHE = {}
+
+
+async def _cached(key, ttl, factory):
+    now = time.time()
+    hit = _CACHE.get(key)
+    if hit and now - hit[0] < ttl:
+        return hit[1]
+    value = await factory()
+    if isinstance(value, dict) and "error" in value and len(value) <= 3:
+        return value  # never cache errors
+    _CACHE[key] = (now, value)
+    return value
+
+
+# ===== Bor / Ethereum JSON-RPC =====
+
+async def _rpc_call(url, method, params):
+    r = await http_client.post(url, json={
+        "jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+    if r.status_code != 200:
+        raise RuntimeError(f"RPC HTTP {r.status_code}")
+    body = r.json()
+    if "error" in body and body["error"]:
+        raise RuntimeError(f"RPC error: {body['error']}")
+    return body.get("result")
+
+
+async def _rpc(method, params=None, urls=None):
+    """JSON-RPC against the Bor endpoints (or `urls` when given):
+    first success wins, each endpoint retried once — publicnode is
+    solid but drops the odd connection under rapid successive calls
+    (observed Dec 11, 2026). Returns the result, or an error dict."""
+    last = None
+    for url in (urls or RPC_URLS):
+        for _attempt in range(2):
+            try:
+                return await _rpc_call(url, method, params or [])
+            except Exception as exc:
+                last = exc
+    return {"error": f"RPC {method} failed on all endpoints: {last}"}
+
+
+async def _eth_rpc(method, params=None):
+    return await _rpc(method, params, urls=[ETH_RPC_URL])
+
+
+# ===== minimal ABI helpers (eth_call reads) =====
+
+from eth_utils import keccak as _keccak  # noqa: E402
+
+
+def _sel(sig: str) -> str:
+    return "0x" + _keccak(text=sig).hex()[:8]
+
+
+def _enc_addr(addr: str) -> str:
+    return addr.lower().replace("0x", "").rjust(64, "0")
+
+
+def _enc_uint(n: int) -> str:
+    return format(int(n), "064x")
+
+
+def _dec_uint(raw) -> int:
+    if not raw or raw == "0x":
+        return 0
+    return int(raw, 16)
+
+
+def _dec_bool(raw) -> bool:
+    return _dec_uint(raw) != 0
+
+
+def _dec_addr(raw) -> str:
+    if not raw or len(raw) < 42:
+        return "0x0000000000000000000000000000000000000000"
+    return "0x" + raw[-40:]
+
+
+def _dec_str(raw) -> str:
+    if not raw or raw == "0x":
+        return ""
+    b = bytes.fromhex(raw[2:])
+    if len(b) >= 64:
+        ln = int.from_bytes(b[32:64], "big")
+        try:
+            return b[64:64 + ln].decode("utf-8", "replace")
+        except Exception:
+            return ""
+    # bytes32-style string
+    return b.rstrip(b"\x00").decode("utf-8", "replace")
+
+
+async def _eth_call(to, data, urls=None):
+    return await _rpc("eth_call", [{"to": to, "data": data}, "latest"],
+                      urls=urls)
+
+
+async def _erc20_str(token, sig):
+    raw = await _eth_call(token, _sel(sig))
+    if isinstance(raw, dict):
+        return raw
+    return _dec_str(raw)
+
+
+async def _erc20_uint(token, sig, args=""):
+    raw = await _eth_call(token, _sel(sig) + args)
+    if isinstance(raw, dict):
+        return raw
+    return _dec_uint(raw)
+
+
+async def _token_meta(token):
+    """name/symbol/decimals/totalSupply for an ERC20 on Polygon."""
+    name = await _erc20_str(token, "name()")
+    if isinstance(name, dict):
+        return name
+    symbol = await _erc20_str(token, "symbol()")
+    decimals = await _erc20_uint(token, "decimals()")
+    supply = await _erc20_uint(token, "totalSupply()")
+    return {"address": token, "name": name, "symbol": symbol,
+            "decimals": decimals,
+            "total_supply_raw": str(supply),
+            "total_supply": supply / (10 ** decimals) if decimals else supply}
+
+
+def _checksum(addr: str) -> str:
+    """EIP-55 checksum casing (display only)."""
+    from eth_utils import to_checksum_address
+    try:
+        return to_checksum_address(addr)
+    except Exception:
+        return addr
+
+
+def _wei_to_pol(wei) -> float:
+    return int(wei) / 1e18 if wei is not None else 0.0
+
+
+def _hex_int(v):
+    if isinstance(v, str) and v.startswith("0x"):
+        return int(v, 16)
+    return v
+
+
+# ===== POL price (CoinGecko, cached) =====
+
+async def _pol_price_usd():
+    """Live POL/USD from CoinGecko simple/price, 60 s cache."""
+    async def _fetch():
+        data = await _get_json(
+            CG_BASE + "/simple/price",
+            params={"ids": "polygon-ecosystem-token",
+                    "vs_currencies": "usd", "include_24hr_change": "true"})
+        row = data.get("polygon-ecosystem-token") if isinstance(data, dict) else None
+        if not row or "usd" not in row:
+            return {"error": "POL price unavailable", "source": "coingecko"}
+        return {"usd": row["usd"],
+                "usd_24h_change": row.get("usd_24h_change")}
+    return await _cached("pol_price", 60, _fetch)
+
+
+def _trim_block(block, full=False):
+    if not isinstance(block, dict):
+        return block
+    out = {
+        "number": _hex_int(block.get("number")),
+        "hash": block.get("hash"),
+        "parent_hash": block.get("parentHash"),
+        "timestamp": _hex_int(block.get("timestamp")),
+        "miner": block.get("miner"),
+        "gas_used": _hex_int(block.get("gasUsed")),
+        "gas_limit": _hex_int(block.get("gasLimit")),
+        "base_fee_per_gas": _hex_int(block.get("baseFeePerGas")),
+        "tx_count": len(block.get("transactions") or []),
+        "size": _hex_int(block.get("size")),
+    }
+    if full:
+        out["transactions"] = block.get("transactions")
+    return out
+
+
+def _trim_tx(tx):
+    if not isinstance(tx, dict):
+        return tx
+    return {
+        "hash": tx.get("hash"),
+        "block_number": _hex_int(tx.get("blockNumber")),
+        "tx_index": _hex_int(tx.get("transactionIndex")),
+        "from": tx.get("from"),
+        "to": tx.get("to"),
+        "value_wei": str(_hex_int(tx.get("value")) or 0),
+        "value_pol": _wei_to_pol(_hex_int(tx.get("value")) or 0),
+        "gas": _hex_int(tx.get("gas")),
+        "gas_price": _hex_int(tx.get("gasPrice")),
+        "max_fee_per_gas": _hex_int(tx.get("maxFeePerGas")),
+        "max_priority_fee_per_gas": _hex_int(tx.get("maxPriorityFeePerGas")),
+        "nonce": _hex_int(tx.get("nonce")),
+        "type": _hex_int(tx.get("type")),
+        "chain_id": _hex_int(tx.get("chainId")),
+        "input_selector": (tx.get("input") or "0x")[:10],
+    }

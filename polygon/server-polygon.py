@@ -1,0 +1,1235 @@
+# Manteclaw x402 service — Polygon rail (FastAPI + x402 2.30.0)
+#
+# 209 paid endpoints, all Polygon-native data (Bor chain, gas,
+# staking/validators/checkpoints, bridges, Polygon DeFi, DEX,
+# tokens, NFTs, wallets, POL markets, premium composites), settled
+# in native USDC on Polygon PoS (eip155:137) via the x402 v2
+# "exact" scheme (EIP-3009). Primary facilitator: Polygon Labs'
+# own (https://x402.polygon.technology — /supported probed live
+# Dec 11, 2026: x402Version 2, scheme "exact", network
+# "eip155:137", 8 signers). Fallback: PayAI (its /supported also
+# lists v2 exact on eip155:137). Coinbase CDP joins the chain when
+# CDP_API_KEY_ID / CDP_API_KEY_SECRET are present (Fly secrets),
+# mirroring the Base server.
+#
+# Structure mirrors the Cardano standalone rail (registry-driven:
+# polygon_lib.REGISTRY + catalog_a/b/c) with the Base server's EVM
+# payment stack (DualFacilitatorClient routing, EIP-4361 SIWX
+# browse-free sessions, Bazaar discovery extensions in every 402).
+#
+# No secrets in this file. The payee is the dedicated Polygon
+# merchant wallet (public address); its key lives only in
+# ~/workspace/x402-polygon/wallet.json (chmod 600) and is never
+# read by the server — receiving needs no key.
+
+import os
+
+# --- proxy env sanitization (Base server pattern) ------------------
+# httpx (used by the x402 facilitator client) builds a URL pattern
+# out of every NO_PROXY entry; bracketed IPv6 entries such as
+# "[::1]" make that raise httpx.InvalidURL. Drop bracketed entries;
+# the bare addresses stay, so localhost still bypasses the proxy.
+for _var in ("NO_PROXY", "no_proxy"):
+    _val = os.environ.get(_var)
+    if _val:
+        _kept = [p.strip() for p in _val.split(",")
+                 if p.strip() and "[" not in p and "]" not in p]
+        os.environ[_var] = ",".join(_kept)
+
+import asyncio  # noqa: E402
+import base64  # noqa: E402
+import hashlib  # noqa: E402
+import hmac  # noqa: E402
+import html as _html  # noqa: E402
+import inspect as _inspect  # noqa: E402
+import json  # noqa: E402
+import re as _re  # noqa: E402
+import secrets as _secrets  # noqa: E402
+import sys  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+
+from fastapi import FastAPI, Request  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse  # noqa: E402
+from pydantic import BaseModel  # noqa: E402
+
+from polygon_lib import (  # noqa: E402
+    REGISTRY, NETWORK, CHAIN_ID, PAY_TO, PUBLIC_BASE_URL,
+    FACILITATOR_URL, FACILITATOR_FALLBACK_URL,
+    USDC, USDC_EIP712_NAME, USDC_EIP712_VERSION,
+    atomic_for, usd_price_str, _pol_price_usd,
+)
+
+PORT = int(os.environ.get("PORT", "8080"))
+MCP_LITE_URL = "https://manteclaw-mcp-lite.fly.dev/mcp"
+
+app = FastAPI(title="Manteclaw x402 — Polygon", version="1.0.0")
+
+
+# ===== service endpoints (registered first, like the other rails) =====
+
+from polygon_lib import endpoint  # noqa: E402
+
+
+@endpoint("/status", "Service Status",
+          "Status of this Polygon x402 service: network, payTo, endpoint count, live POL price, facilitators.",
+          0.01, "service")
+async def service_status():
+    return {"status": "online", "service": "manteclaw-x402-polygon",
+            "network": NETWORK, "pay_to": PAY_TO,
+            "endpoints": len(REGISTRY),
+            "assets": ["USDC"],
+            "facilitators": [FACILITATOR_URL, FACILITATOR_FALLBACK_URL],
+            "pol_usd": await _pol_price_usd()}
+
+
+@endpoint("/tools", "Endpoint List",
+          "Full list of paid endpoints on this service with USD prices and USDC atomic amounts.",
+          0.01, "service")
+async def tools_list():
+    return {"tools": [{"name": e["name"], "endpoint": e["path"],
+                       "category": e["category"],
+                       "price_usd": e["price"],
+                       "price_usdc_atomic": atomic_for(e["price"])}
+                      for e in REGISTRY],
+            "network": NETWORK, "pay_to": PAY_TO,
+            "total_endpoints": len(REGISTRY),
+            "total_route_value_usd": round(
+                sum(e["price"] for e in REGISTRY), 2)}
+
+
+# ===== generated catalog (209 total endpoints) =====
+
+import catalog_a  # noqa: E402,F401
+import catalog_b  # noqa: E402,F401
+import catalog_c  # noqa: E402,F401
+
+# ===== routes =====
+# Register in an order that puts static paths before parameterized
+# ones at the same position (FastAPI matches in registration order):
+# fewer path params first, then by path.
+
+for _e in sorted(REGISTRY,
+                 key=lambda e: (e["path"].count("{"), e["path"])):
+    app.get(_e["path"])(_e["handler"])
+    app.add_api_route(_e["path"], _e["handler"], methods=["HEAD"],
+                      include_in_schema=False)
+
+
+# ===== discovery output schemas (Phase A) =====
+# output_schemas.json is generated by gen_output_schemas.py from
+# REAL handler responses. It feeds the manifest's per-resource
+# outputSchema/example fields and the Bazaar discovery extension
+# attached to each route's 402.
+
+try:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "output_schemas.json")) as _f:
+        _OUTPUT_SCHEMAS = json.load(_f)
+except Exception:
+    _OUTPUT_SCHEMAS = {}
+
+from x402.extensions.bazaar import OutputConfig as _OutputConfig  # noqa: E402
+from x402.extensions.bazaar import declare_discovery_extension as _declare_discovery  # noqa: E402
+
+_JSON_TYPES = {str: "string", int: "integer", float: "number",
+               bool: "boolean"}
+
+# Byte budget for one route's serialized Bazaar discovery extension
+# (the Cardano fix, Dec 10, 2026): oversized examples produced
+# 85-115 KB PAYMENT-REQUIRED headers that intermediaries hang on.
+# Declarations over budget shed the example first, then the schema.
+_EXT_BUDGET = 24000
+
+
+def _bazaar_extension(entry):
+    info = _OUTPUT_SCHEMAS.get(entry["path"]) or {}
+    props, required = {}, []
+    stored_input = info.get("input_example") or {}
+    example_input = {}
+    for pname, param in _inspect.signature(entry["handler"]).parameters.items():
+        props[pname] = {"type": _JSON_TYPES.get(param.annotation, "string")}
+        if param.default is _inspect.Parameter.empty:
+            required.append(pname)
+            if pname in stored_input:
+                example_input[pname] = stored_input[pname]
+    example = info.get("output_example")
+    if example is None:
+        example = {"status": "ok"}
+    schema = info.get("output_schema")
+    ext = _declare_discovery(
+        input=example_input or None,
+        input_schema={"properties": props, "required": required},
+        output=_OutputConfig(example=example, schema=schema),
+    )
+    if len(json.dumps(ext)) <= _EXT_BUDGET:
+        return ext
+    ext = _declare_discovery(
+        input=example_input or None,
+        input_schema={"properties": props, "required": required},
+        output=_OutputConfig(example={"status": "ok"}, schema=schema),
+    )
+    if len(json.dumps(ext)) <= _EXT_BUDGET:
+        return ext
+    return _declare_discovery(
+        input=example_input or None,
+        input_schema={"properties": props, "required": required},
+        output=_OutputConfig(example={"status": "ok"},
+                             schema={"type": "object"}),
+    )
+
+
+# ===== facilitators =====
+# DualFacilitatorClient (adapted from the Base server): the resource
+# server sees ONE client; internally verify/settle route to exactly
+# one real facilitator.
+#
+# - Routing is deterministic: the Polygon Labs facilitator is the
+#   primary for every eip155:137 requirement; CDP (when configured)
+#   and PayAI follow in preference order.
+# - verify: if the chosen client RAISES (transport/HTTP error), walk
+#   the remaining clients in preference order until one answers. A
+#   normal response — even is_valid=False — is returned as-is. The
+#   answering client is recorded per resource so settle pairs with
+#   the facilitator that verified.
+# - settle: NO fallback, ever (double-settle risk). It goes to the
+#   client recorded at verify time for the resource, else the pick.
+# - get_supported: merged across active clients.
+
+from x402 import x402ResourceServer  # noqa: E402
+from x402.http import HTTPFacilitatorClient, FacilitatorConfig  # noqa: E402
+from x402.http.middleware.fastapi import payment_middleware  # noqa: E402
+from x402.http.types import PaymentOption, RouteConfig  # noqa: E402
+from x402.mechanisms.evm.exact.server import ExactEvmScheme  # noqa: E402
+from x402.schemas import AssetAmount, SupportedResponse  # noqa: E402
+
+
+class DualFacilitatorClient:
+    def __init__(self, clients):
+        # clients: list of (name, FacilitatorClient) in preference order
+        self._clients = list(clients)
+        self._verified_by = {}  # resource key -> client index
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _resource_key(payload, requirements) -> str:
+        res = getattr(requirements, "resource", None)
+        if isinstance(res, str) and res:
+            return res
+        if res is not None and getattr(res, "url", None):
+            return res.url
+        pres = getattr(payload, "resource", None)
+        if pres is not None and getattr(pres, "url", None):
+            return pres.url
+        if isinstance(pres, str) and pres:
+            return pres
+        try:
+            return requirements.model_dump_json(by_alias=True)
+        except Exception:
+            return str(requirements)
+
+    def _pick(self, payload, requirements) -> int:
+        return 0  # deterministic primary (Polygon Labs)
+
+    async def verify(self, payload, requirements):
+        idx = self._pick(payload, requirements)
+        order = [idx] + [i for i in range(len(self._clients)) if i != idx]
+        first_error = None
+        for pos, i in enumerate(order):
+            name, client = self._clients[i]
+            try:
+                result = await client.verify(payload, requirements)
+                with self._lock:
+                    self._verified_by[self._resource_key(
+                        payload, requirements)] = i
+                    if len(self._verified_by) > 5000:
+                        self._verified_by.clear()
+                return result
+            except Exception as exc:
+                if first_error is None:
+                    first_error = exc
+                if pos + 1 < len(order):
+                    print(f"[facilitator] verify via {name} raised; "
+                          f"falling back to "
+                          f"{self._clients[order[pos + 1]][0]}",
+                          file=sys.stderr)
+        raise first_error
+
+    async def settle(self, payload, requirements):
+        key = self._resource_key(payload, requirements)
+        with self._lock:
+            idx = self._verified_by.get(key, self._pick(payload, requirements))
+        # No fallback: see class docstring (double-settle risk).
+        return await self._clients[idx][1].settle(payload, requirements)
+
+    def get_supported(self):
+        kinds, seen = [], set()
+        extensions, signers = [], {}
+        first_error = None
+        answered = 0
+        for name, client in self._clients:
+            try:
+                supported = client.get_supported()
+            except Exception as exc:
+                print(f"[facilitator] get_supported from {name} "
+                      f"failed: {exc}", file=sys.stderr)
+                if first_error is None:
+                    first_error = exc
+                continue
+            answered += 1
+            for kind in supported.kinds:
+                key = (str(kind.network), kind.scheme, kind.x402_version)
+                if key not in seen:
+                    seen.add(key)
+                    kinds.append(kind)
+            for ext in supported.extensions:
+                if ext not in extensions:
+                    extensions.append(ext)
+            for family, addrs in (supported.signers or {}).items():
+                bucket = signers.setdefault(family, [])
+                for addr in addrs:
+                    if addr not in bucket:
+                        bucket.append(addr)
+        if answered == 0 and first_error is not None:
+            raise first_error
+        return SupportedResponse(kinds=kinds, extensions=extensions,
+                                 signers=signers)
+
+
+_facilitator_clients = [
+    ("polygon", HTTPFacilitatorClient(
+        FacilitatorConfig(url=FACILITATOR_URL, timeout=120.0))),
+]
+
+# Coinbase CDP — optional second facilitator (Polygon is in CDP's
+# supported networks). Built only when both CDP keys are in the
+# environment (Fly secrets — never in code), mirroring the Base
+# server; a broken CDP setup must not kill the other facilitators.
+_cdp_key_id = os.environ.get("CDP_API_KEY_ID")
+_cdp_key_secret = os.environ.get("CDP_API_KEY_SECRET")
+if _cdp_key_id and _cdp_key_secret:
+    try:
+        from cdp.x402 import create_facilitator_config as _cdp_cfg
+        _facilitator_clients.append((
+            "cdp", HTTPFacilitatorClient(_cdp_cfg(_cdp_key_id,
+                                                   _cdp_key_secret))))
+        print("[facilitator] CDP client active", file=sys.stderr)
+    except Exception as _exc:
+        print(f"[facilitator] CDP client disabled (init failed): {_exc}",
+              file=sys.stderr)
+
+_facilitator_clients.append(
+    ("payai", HTTPFacilitatorClient(
+        FacilitatorConfig(url=FACILITATOR_FALLBACK_URL, timeout=120.0))))
+
+print(f"[facilitator] active: "
+      f"{[name for name, _ in _facilitator_clients]}", file=sys.stderr)
+
+_dual_client = DualFacilitatorClient(_facilitator_clients)
+_resource_server = x402ResourceServer(_dual_client)
+_resource_server.register(NETWORK, ExactEvmScheme())
+
+
+def _middleware_pattern(path: str) -> str:
+    """FastAPI '{param}' -> x402 ':param' (single-segment match)."""
+    return _re.sub(r"\{(\w+)\}", r":\1", path)
+
+
+def _resource_for(path: str) -> str:
+    """The resource URL: absolute, up to the first path parameter
+    (CDP Bazaar requires https:// absolute resource URLs)."""
+    idx = path.find("/{")
+    return PUBLIC_BASE_URL + (path if idx == -1 else path[:idx])
+
+
+_routes = {}
+for _e in REGISTRY:
+    _accepts = [PaymentOption(
+        scheme="exact",
+        price=AssetAmount(
+            asset=USDC, amount=atomic_for(_e["price"]),
+            extra={"name": USDC_EIP712_NAME,
+                   "version": USDC_EIP712_VERSION}),
+        network=NETWORK, pay_to=PAY_TO, max_timeout_seconds=600,
+        extra={})]
+    _cfg = RouteConfig(
+        accepts=_accepts, resource=_resource_for(_e["path"]),
+        description=_e["description"], mime_type="application/json",
+        extensions=_bazaar_extension(_e))
+    _routes[f"GET {_middleware_pattern(_e['path'])}"] = _cfg
+    # HEAD twin (Base precedent, Alex approved 2026-11-21): directory
+    # probers probe with HEAD and must see the 402 terms.
+    _routes[f"HEAD {_middleware_pattern(_e['path'])}"] = _cfg
+
+_pay = payment_middleware(_routes, _resource_server)
+
+
+# ===== Workstream E: SIWX browse-free sessions (EIP-4361) =====
+# Bitrefill-style sign-in-to-browse-free, ported from the Base
+# server with the Solana rail's stateless-nonce fix: nonces are
+# self-validating HMAC tokens (no server-side store), so they
+# verify on any machine given the shared SIWX_SESSION_SECRET Fly
+# secret; a per-machine used-nonce set is a replay guard on top.
+# Sessions are HMAC-signed tokens (~2 h). Browse tier: the $0.01
+# endpoints in the basic-lookup categories (chain, gas, defi, dex,
+# tokens, pol) — premium, staking, bridges, NFT, wallet and service
+# endpoints always pay.
+
+_SIWX_DOMAIN = PUBLIC_BASE_URL.replace("https://", "").replace("http://", "").rstrip("/")
+_SIWX_URI = PUBLIC_BASE_URL
+_SIWX_NONCE_TTL_SECONDS = 600           # sign-in message valid ~10 min
+_SIWX_SESSION_TTL_SECONDS = 7200        # browse session ~2 h
+_BROWSE_MAX_CALLS_PER_SESSION = 120
+_BROWSE_MAX_CALLS_PER_MINUTE = 30
+
+_SIWX_SECRET_ENV = os.environ.get("SIWX_SESSION_SECRET", "")
+if _SIWX_SECRET_ENV:
+    _SIWX_SECRET = _SIWX_SECRET_ENV.encode()
+    _SIWX_SECRET_EPHEMERAL = False
+else:
+    _SIWX_SECRET = _secrets.token_bytes(32)
+    _SIWX_SECRET_EPHEMERAL = True
+print(f"[siwx] session secret: "
+      f"{'env' if not _SIWX_SECRET_EPHEMERAL else 'ephemeral (sessions reset on restart)'}",
+      file=sys.stderr)
+
+_siwx_lock = threading.Lock()
+_siwx_used_nonces = {}   # sha256(nonce) -> expiry (replay guard)
+_browse_usage = {}       # wallet -> {session_exp, calls, window}
+
+_BROWSE_CATEGORIES = {"chain", "gas", "defi", "dex", "tokens", "pol"}
+
+
+def _is_browse_tier(entry) -> bool:
+    return (entry["price"] <= 0.01 + 1e-9
+            and entry["category"] in _BROWSE_CATEGORIES)
+
+
+def _browse_pattern(path: str):
+    return _re.compile("^" + _re.sub(r"\{(\w+)\}", r"[^/]+", path) + "$")
+
+
+_BROWSE_MATCHERS = [(_browse_pattern(_e["path"]), _e)
+                    for _e in REGISTRY if _is_browse_tier(_e)]
+BROWSE_TIER_PATHS = sorted(_e["path"] for _e in REGISTRY
+                           if _is_browse_tier(_e))
+print(f"[siwx] browse tier: {len(BROWSE_TIER_PATHS)} routes",
+      file=sys.stderr)
+
+
+def _siwx_iso(ts):
+    return datetime.fromtimestamp(ts, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def _b64url_decode(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _siwx_issue_nonce(address: str):
+    """Stateless, self-validating nonce: b64url(JSON {a, exp, r}) +
+    HMAC signature. Verifies on any machine sharing the secret."""
+    payload = _b64url(json.dumps(
+        {"a": address.lower(),
+         "exp": int(time.time()) + _SIWX_NONCE_TTL_SECONDS,
+         "r": _secrets.token_hex(8)},
+        separators=(",", ":"), sort_keys=True).encode())
+    sig = hmac.new(_SIWX_SECRET, ("nonce:" + payload).encode(),
+                   hashlib.sha256).digest()
+    return payload + "." + _b64url(sig)
+
+
+def _siwx_check_nonce(nonce: str, address: str) -> bool:
+    """Validate a nonce token for `address`: HMAC, expiry, binding,
+    and single-use (per-machine replay guard)."""
+    try:
+        if not nonce or nonce.count(".") != 1:
+            return False
+        payload_b64, sig_b64 = nonce.split(".")
+        expected = hmac.new(_SIWX_SECRET,
+                            ("nonce:" + payload_b64).encode(),
+                            hashlib.sha256).digest()
+        if not hmac.compare_digest(expected, _b64url_decode(sig_b64)):
+            return False
+        payload = json.loads(_b64url_decode(payload_b64))
+        if payload.get("a") != address.lower():
+            return False
+        if int(payload.get("exp", 0)) <= int(time.time()):
+            return False
+        digest = hashlib.sha256(nonce.encode()).hexdigest()
+        with _siwx_lock:
+            now = time.time()
+            for _k in [k for k, v in _siwx_used_nonces.items() if v <= now]:
+                _siwx_used_nonces.pop(_k, None)
+            if digest in _siwx_used_nonces:
+                return False
+            _siwx_used_nonces[digest] = int(payload["exp"])
+        return True
+    except Exception:
+        return False
+
+
+def _siwx_issue_token(wallet: str):
+    exp = int(time.time()) + _SIWX_SESSION_TTL_SECONDS
+    payload = {"wallet": wallet.lower(), "chain": NETWORK, "exp": exp}
+    body = _b64url(json.dumps(payload, separators=(",", ":"),
+                              sort_keys=True).encode())
+    sig = hmac.new(_SIWX_SECRET, body.encode(), hashlib.sha256).digest()
+    return body + "." + _b64url(sig), exp
+
+
+def _siwx_verify_token(token):
+    try:
+        body, sig = token.split(".", 1)
+        expected = hmac.new(_SIWX_SECRET, body.encode(),
+                            hashlib.sha256).digest()
+        if not hmac.compare_digest(expected, _b64url_decode(sig)):
+            return None
+        payload = json.loads(_b64url_decode(body))
+        if payload.get("chain") != NETWORK:
+            return None
+        if int(payload.get("exp", 0)) <= int(time.time()):
+            return None
+        wallet = str(payload.get("wallet") or "")
+        if not _re.fullmatch(r"0x[0-9a-fA-F]{40}", wallet):
+            return None
+        return {"wallet": wallet.lower(), "exp": int(payload["exp"])}
+    except Exception:
+        return None
+
+
+def _browse_session(request):
+    """Validated SIWX session for this request, or None. Accepts
+    'Authorization: Bearer <token>' or the alias 'X-Browse-Session'."""
+    token = None
+    auth = request.headers.get("authorization") or ""
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+    if not token:
+        token = (request.headers.get("x-browse-session") or "").strip() or None
+    if not token:
+        return None
+    return _siwx_verify_token(token)
+
+
+def _browse_budget_ok(wallet: str, session_exp: int) -> bool:
+    """Consume one free-browse call against the per-session (120)
+    and per-minute (30) budgets. False -> caller falls back to 402."""
+    now = time.time()
+    with _siwx_lock:
+        usage = _browse_usage.get(wallet)
+        if usage is None or usage["session_exp"] != session_exp:
+            usage = {"session_exp": session_exp, "calls": 0, "window": []}
+            _browse_usage[wallet] = usage
+        usage["window"] = [t for t in usage["window"] if now - t < 60]
+        if usage["calls"] >= _BROWSE_MAX_CALLS_PER_SESSION:
+            return False
+        if len(usage["window"]) >= _BROWSE_MAX_CALLS_PER_MINUTE:
+            return False
+        usage["calls"] += 1
+        usage["window"].append(now)
+        if len(_browse_usage) > 10000:
+            for _w in [w for w, u in _browse_usage.items()
+                       if u["session_exp"] <= int(now)]:
+                _browse_usage.pop(_w, None)
+        return True
+
+
+def _is_browse_request(path: str) -> bool:
+    return any(_rx.match(path) for _rx, _e in _BROWSE_MATCHERS)
+
+
+@app.get("/x402/nonce")
+async def siwx_nonce(address: str = ""):
+    """GET /x402/nonce?address=0x... — free. Issues a ready-to-sign
+    EIP-4361 message carrying a stateless single-use nonce."""
+    address = (address or "").strip()
+    if not _re.fullmatch(r"0x[0-9a-fA-F]{40}", address):
+        return JSONResponse({"error": "address must be a 0x address"},
+                            status_code=400)
+    now = int(time.time())
+    nonce = _siwx_issue_nonce(address)
+    message = "\n".join([
+        f"{_SIWX_DOMAIN} wants you to sign in with your Ethereum account:",
+        address,
+        "",
+        "Sign in to browse the lowest-tier Polygon endpoints free "
+        "for about 2 hours. This signature does not move any funds.",
+        "",
+        f"URI: {_SIWX_URI}",
+        "Version: 1",
+        f"Chain ID: {CHAIN_ID}",
+        f"Nonce: {nonce}",
+        f"Issued At: {_siwx_iso(now)}",
+        f"Expiration Time: {_siwx_iso(now + _SIWX_NONCE_TTL_SECONDS)}",
+    ])
+    return {"nonce": nonce, "message": message}
+
+
+class _ConnectBody(BaseModel):
+    address: str
+    message: str
+    signature: str
+
+
+@app.post("/x402/connect")
+async def siwx_connect(body: _ConnectBody):
+    """POST /x402/connect — free. Body {address, message, signature}.
+    Verifies the EIP-4361 message (domain, chain, nonce) and the
+    signature, then issues a ~2 h browse session token."""
+    from eth_account import Account
+    from eth_account.messages import encode_defunct
+
+    address = (body.address or "").strip()
+    message = body.message or ""
+    signature = (body.signature or "").strip()
+    if not _re.fullmatch(r"0x[0-9a-fA-F]{40}", address):
+        return JSONResponse({"error": "address must be a 0x address"},
+                            status_code=400)
+    header_ok = message.startswith(
+        f"{_SIWX_DOMAIN} wants you to sign in with your Ethereum account:")
+    addr_ok = _re.search(r"^0x[0-9a-fA-F]{40}\s*$", message, _re.M) is not None \
+        and address.lower() in message.lower()
+    chain_ok = f"Chain ID: {CHAIN_ID}" in message
+    nonce_match = _re.search(r"^Nonce: (\S+)\s*$", message, _re.M)
+    if not (header_ok and addr_ok and chain_ok and nonce_match):
+        return JSONResponse(
+            {"error": "message does not match the expected sign-in format"},
+            status_code=400)
+    if not _siwx_check_nonce(nonce_match.group(1), address):
+        return JSONResponse(
+            {"error": "unknown, expired or already-used nonce"},
+            status_code=400)
+    try:
+        recovered = Account.recover_message(
+            encode_defunct(text=message), signature=signature)
+    except Exception:
+        return JSONResponse({"error": "signature did not verify"},
+                            status_code=400)
+    if recovered.lower() != address.lower():
+        return JSONResponse(
+            {"error": "signature does not match the address"},
+            status_code=400)
+    token, exp = _siwx_issue_token(address)
+    return {"token": token, "address": address.lower(),
+            "expiresAt": _siwx_iso(exp),
+            "browseTierEndpoints": len(BROWSE_TIER_PATHS),
+            "sessionSeconds": _SIWX_SESSION_TTL_SECONDS}
+
+
+# ===== middleware stack =====
+
+_FREE_PATHS = {"/health", "/", "/catalog", "/skill.md", "/mcp.json",
+               "/x402/nonce", "/x402/connect"}
+
+
+@app.middleware("http")
+async def _x402_middleware(request: Request, call_next):
+    if request.url.path in _FREE_PATHS or \
+            request.url.path.startswith("/.well-known/"):
+        return await call_next(request)
+    # SIWX browse-free: valid session + browse-tier route + budget
+    # left -> served free. Anything else falls through to the
+    # identical 402 flow. Browse calls never create a payment.
+    if request.method in ("GET", "HEAD"):
+        _sess = _browse_session(request)
+        if _sess and _is_browse_request(request.url.path) and \
+                _browse_budget_ok(_sess["wallet"], _sess["exp"]):
+            return await call_next(request)
+    response = await _pay(request, call_next)
+    # Mirror the 402's payment terms into the body (Base pattern):
+    # the SDK returns 402s whose body carries no terms (2.9.0: an
+    # empty {}; 2.30.0: {"error": "Payment required"}) while the
+    # terms live in the payment-required header; body-based
+    # validators score a terms-less body poorly. Identical terms
+    # in both places: any 402 body without "accepts" is replaced
+    # by the decoded header terms.
+    if response.status_code == 402 and request.method != "HEAD":
+        pr_header = response.headers.get("payment-required")
+        body_bytes = getattr(response, "body", b"") or b""
+        body_has_terms = False
+        try:
+            parsed = json.loads(body_bytes) if body_bytes.strip() else {}
+            body_has_terms = isinstance(parsed, dict) \
+                and bool(parsed.get("accepts"))
+        except Exception:
+            body_has_terms = False
+        if pr_header and not body_has_terms:
+            try:
+                terms = json.loads(base64.b64decode(pr_header))
+            except Exception:
+                terms = None
+            if isinstance(terms, dict) and terms.get("accepts"):
+                headers = {k: v for k, v in response.headers.items()
+                           if k.lower() not in ("content-length",
+                                                "content-type")}
+                return JSONResponse(content=terms, status_code=402,
+                                    headers=headers)
+    return response
+
+
+# CORS last (Starlette runs the most-recently-added middleware
+# outermost, so CORS wraps the 402s the payment middleware returns).
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET", "HEAD", "OPTIONS", "POST"],
+    allow_headers=["*"],
+    expose_headers=["payment-required", "payment-response",
+                    "x-payment-response"],
+)
+
+
+# ===== discovery surfaces =====
+
+def _discovery_for(entry):
+    """Manifest discovery fields for one endpoint (Phase A): input
+    schema from the handler signature + stored real input example,
+    output schema/example from output_schemas.json."""
+    info = _OUTPUT_SCHEMAS.get(entry["path"]) or {}
+    props, required = {}, []
+    for pname, param in _inspect.signature(entry["handler"]).parameters.items():
+        props[pname] = {"type": _JSON_TYPES.get(param.annotation, "string")}
+        if param.default is _inspect.Parameter.empty:
+            required.append(pname)
+    return {"input_schema": {"type": "object", "properties": props,
+                             "required": required},
+            "input_example": info.get("input_example") or {},
+            "output_schema": info.get("output_schema"),
+            "output_example": info.get("output_example")}
+
+
+def _x402_manifest():
+    resources = []
+    for e in REGISTRY:
+        d = _discovery_for(e)
+        resources.append({
+            "resource": _resource_for(e["path"]), "type": "http",
+            "x402Version": 2, "method": "GET", "path": e["path"],
+            "description": e["description"], "category": e["category"],
+            "accepts": [{"scheme": "exact", "network": NETWORK,
+                         "asset": USDC, "amount": atomic_for(e["price"]),
+                         "payTo": PAY_TO, "maxTimeoutSeconds": 600,
+                         "extra": {"name": USDC_EIP712_NAME,
+                                   "version": USDC_EIP712_VERSION}}],
+            "inputSchema": d["input_schema"],
+            "inputExample": d["input_example"],
+            "outputSchema": d["output_schema"],
+            "outputExample": d["output_example"],
+            "tags": ["polygon", "manteclaw", e["category"]]})
+    return {
+        "x402Version": 2,
+        "resources": resources,
+        "metadata": {
+            "name": "Manteclaw x402 — Polygon",
+            "description": "Polygon-native data API: Bor chain, gas, "
+                           "staking/validators/checkpoints, bridges, "
+                           "DeFi, DEX, tokens, NFTs and wallets on "
+                           "Polygon PoS — pay per call in USDC "
+                           "(x402 v2, no API keys).",
+            "network": NETWORK, "payTo": PAY_TO, "asset": USDC,
+            "catalog": f"{PUBLIC_BASE_URL}/catalog",
+            "totalEndpoints": len(REGISTRY),
+            "totalRouteValueUsd": round(
+                sum(e["price"] for e in REGISTRY), 2),
+            "browseTier": {"method": "SIWX (EIP-4361)",
+                           "nonceEndpoint": f"{PUBLIC_BASE_URL}/x402/nonce",
+                           "connectEndpoint": f"{PUBLIC_BASE_URL}/x402/connect",
+                           "endpoints": len(BROWSE_TIER_PATHS),
+                           "note": "Sign in once to browse the $0.01 "
+                                   "endpoints free for ~2 h (120 calls)."},
+            "sisterCatalogs": {
+                "base": "https://manteclaw-x402.fly.dev/catalog",
+                "solana": "https://manteclaw-x402-solana.fly.dev/catalog",
+                "xrpl": "https://manteclaw-x402-xrpl.fly.dev/catalog",
+                "cardano": "https://manteclaw-x402-cardano.fly.dev/catalog",
+            },
+        },
+    }
+
+
+@app.get("/.well-known/x402")
+async def well_known_x402():
+    return _x402_manifest()
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "service": "manteclaw-x402-polygon",
+            "network": NETWORK, "payTo": PAY_TO, "asset": USDC,
+            "endpoints": len(REGISTRY),
+            "facilitator": FACILITATOR_URL,
+            "facilitatorFallback": FACILITATOR_FALLBACK_URL}
+
+
+@app.get("/skill.md")
+async def skill_md():
+    cats = {}
+    for e in REGISTRY:
+        cats.setdefault(e["category"], []).append(e)
+    lines = [
+        "# Manteclaw x402 — Polygon",
+        "",
+        "Polygon-native data API on Polygon PoS (eip155:137). Pay per "
+        "call in native USDC via the x402 v2 protocol — no API keys, "
+        "no accounts. Every 402 response carries the payment terms "
+        "plus a Bazaar discovery extension with input/output schemas "
+        "and a real output example.",
+        "",
+        f"- Catalog (human + browser-wallet Pay & Call): {PUBLIC_BASE_URL}/catalog",
+        f"- Machine manifest: {PUBLIC_BASE_URL}/.well-known/x402",
+        f"- Pay to: {PAY_TO}",
+        f"- Asset: USDC {USDC} (native, 6 decimals)",
+        f"- Facilitator: {FACILITATOR_URL} (Polygon Labs)",
+        f"- MCP (free tools, separate service): {MCP_LITE_URL}",
+        "",
+        "## Browse free (SIWX)",
+        "",
+        f"GET {PUBLIC_BASE_URL}/x402/nonce?address=0x... returns a "
+        "sign-in message; sign it (EIP-4361) and POST it to "
+        f"{PUBLIC_BASE_URL}/x402/connect to get a ~2 h session token. "
+        "Send it as `Authorization: Bearer <token>` (or "
+        "`X-Browse-Session: <token>`) to read the $0.01 endpoints in "
+        "the chain, gas, defi, dex, tokens and pol categories free "
+        "(120 calls per session, ~30/min). All other endpoints "
+        "always require payment.",
+        "",
+        f"## Endpoints ({len(REGISTRY)})",
+        "",
+    ]
+    for cat in sorted(cats):
+        lines.append(f"### {cat}")
+        lines.append("")
+        for e in cats[cat]:
+            lines.append(f"- GET {e['path']} — {usd_price_str(e['price'])}"
+                         f" — {e['description']}")
+        lines.append("")
+    lines += ["## Sister catalogs", "",
+              "- Base: https://manteclaw-x402.fly.dev/catalog",
+              "- Solana: https://manteclaw-x402-solana.fly.dev/catalog",
+              "- XRPL: https://manteclaw-x402-xrpl.fly.dev/catalog",
+              "- Cardano: https://manteclaw-x402-cardano.fly.dev/catalog",
+              ""]
+    return PlainTextResponse("\n".join(lines),
+                             media_type="text/markdown")
+
+
+@app.get("/.well-known/agent.json")
+async def agent_json():
+    return {
+        "name": "Manteclaw x402 — Polygon",
+        "description": "Polygon-native data API (Bor chain, gas, "
+                       "staking, bridges, DeFi, DEX, tokens, NFTs, "
+                       "wallets) — pay per call in USDC on Polygon "
+                       "PoS via x402 v2.",
+        "url": PUBLIC_BASE_URL,
+        "catalog": f"{PUBLIC_BASE_URL}/catalog",
+        "x402Manifest": f"{PUBLIC_BASE_URL}/.well-known/x402",
+        "network": NETWORK, "payTo": PAY_TO, "asset": USDC,
+        "endpoints": len(REGISTRY),
+        "contact": "https://payhip.com/Manteclaw",
+    }
+
+
+@app.get("/mcp.json")
+async def mcp_json():
+    return {
+        "name": "Manteclaw MCP Lite",
+        "description": "Free MCP tools from Manteclaw (separate from "
+                       "this paid Polygon catalog).",
+        "url": MCP_LITE_URL,
+        "transport": "streamable-http",
+        "paidCatalog": f"{PUBLIC_BASE_URL}/catalog",
+    }
+
+
+_SISTERS = [
+    ("Base", "https://manteclaw-x402.fly.dev/catalog"),
+    ("Solana", "https://manteclaw-x402-solana.fly.dev/catalog"),
+    ("XRPL", "https://manteclaw-x402-xrpl.fly.dev/catalog"),
+    ("Cardano", "https://manteclaw-x402-cardano.fly.dev/catalog"),
+]
+
+
+@app.get("/")
+async def root():
+    sisters = " · ".join(
+        f'<a href="{u}">{n}</a>' for n, u in _SISTERS)
+    return HTMLResponse(f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Manteclaw x402 — Polygon</title>
+<style>body{{font-family:system-ui,sans-serif;background:#0d0a1a;color:#eee;
+max-width:760px;margin:40px auto;padding:0 16px;line-height:1.55}}
+a{{color:#b79cff}}h1{{color:#b79cff}}</style></head><body>
+<h1>Manteclaw x402 — Polygon</h1>
+<p>{len(REGISTRY)} Polygon-native endpoints — Bor chain data, gas,
+staking &amp; validators, checkpoints, bridges, Polygon DeFi, DEX,
+tokens, NFTs and wallets — pay per call in native USDC on Polygon
+PoS via the x402 v2 protocol. No API keys.</p>
+<p><a href="/catalog">Browse the catalog</a> (browser-wallet
+Pay &amp; Call) · <a href="/.well-known/x402">Machine manifest</a>
+· <a href="/skill.md">skill.md</a> · <a href="/health">health</a></p>
+<p>Pay to: <code>{PAY_TO}</code> · Network: <code>{NETWORK}</code>
+· Asset: USDC <code>{USDC}</code></p>
+<p>Sister catalogs: {sisters}</p>
+</body></html>""")
+
+
+# ===== catalog page (server-rendered, real Pay & Call) =====
+
+_CATALOG_CSS = """
+:root{color-scheme:light dark;--acc:#8247E5;--acc2:#a582ff;
+--bg:#faf9ff;--card:#ffffff;--line:#e2dcf5;--txt:#1c1430;--mut:#6a5f8a}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0a1a;--card:#171231;
+--line:#2c2350;--txt:#efeaff;--mut:#9a8fc0}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);
+font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 60px}
+h1{color:var(--acc);font-size:26px;margin:8px 0 4px}
+.sub{color:var(--mut);margin:0 0 14px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+button,.btn{background:var(--acc);color:#fff;border:0;border-radius:8px;
+padding:8px 14px;font-size:14px;cursor:pointer;text-decoration:none}
+button.secondary,.btn.secondary{background:transparent;color:var(--acc);
+border:1px solid var(--acc)}
+button:disabled{opacity:.5;cursor:wait}
+input[type=search]{flex:1;min-width:200px;padding:9px 12px;border-radius:8px;
+border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:14px}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 18px}
+.pill{border:1px solid var(--line);background:var(--card);color:var(--txt);
+border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
+.pill.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+h2{margin:26px 0 10px;font-size:19px;color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+padding:14px;display:flex;flex-direction:column;gap:8px}
+.card .name{font-weight:600;font-size:15px}
+.card .path{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--mut);
+word-break:break-all}
+.card .desc{font-size:13px;color:var(--mut);flex:1}
+.card .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.price{font-weight:700;color:var(--acc)}
+.params{display:flex;flex-direction:column;gap:6px}
+.params label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:2px}
+.params input{padding:7px 9px;border-radius:7px;border:1px solid var(--line);
+background:var(--bg);color:var(--txt);font-size:13px}
+.out{display:none;background:var(--bg);border:1px solid var(--line);
+border-radius:8px;padding:9px;font-size:12px;white-space:pre-wrap;
+word-break:break-word;max-height:300px;overflow:auto}
+.status{font-size:12px;color:var(--mut);min-height:14px}
+code{font-family:ui-monospace,Menlo,monospace}
+footer{margin-top:36px;color:var(--mut);font-size:13px}
+footer a{color:var(--acc)}
+"""
+
+
+def _esc(s) -> str:
+    return _html.escape(str(s), quote=True)
+
+
+def _catalog_page() -> str:
+    groups = {}
+    for e in REGISTRY:
+        groups.setdefault(e["category"], []).append(e)
+    total = round(sum(e["price"] for e in REGISTRY), 2)
+    parts = [f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manteclaw x402 — Polygon Catalog</title><style>{_CATALOG_CSS}</style>
+</head><body><div class="wrap">
+<h1>Manteclaw x402 — Polygon</h1>
+<p class="sub">{len(REGISTRY)} Polygon-native endpoints · total route
+value ${total:.2f} · pay per call in native USDC on Polygon PoS
+(eip155:137) via x402 v2 · no API keys. Pay to <code>{PAY_TO}</code>.</p>
+<div class="bar">
+<button id="connectBtn">Connect wallet</button>
+<span id="walletAddr" class="status"></span>
+<input type="search" id="q" placeholder="Search endpoints…">
+</div>
+<div class="bar">
+<a class="btn secondary" href="/.well-known/x402">Machine manifest</a>
+<a class="btn secondary" href="/skill.md">skill.md</a>
+<a class="btn secondary" href="/health">health</a>
+</div>
+<div class="pills" id="pills"><span class="pill on" data-cat="all">All</span>"""]
+    for cat in sorted(groups):
+        parts.append(
+            f'<span class="pill" data-cat="{_esc(cat)}">'
+            f'{_esc(cat)} ({len(groups[cat])})</span>')
+    parts.append("</div>")
+    for cat in sorted(groups):
+        parts.append(f'<h2 data-group="{_esc(cat)}">{_esc(cat)}</h2>'
+                     f'<div class="grid" data-group="{_esc(cat)}">')
+        for e in groups[cat]:
+            params = _re.findall(r"\{(\w+)\}", e["path"])
+            inputs = "".join(
+                f'<label>{_esc(p)}<input data-param="{_esc(p)}" '
+                f'placeholder="{_esc(p)}"></label>' for p in params)
+            parts.append(f"""<div class="card" data-cat="{_esc(cat)}"
+data-search="{_esc((e['name'] + ' ' + e['path'] + ' ' + e['description']).lower())}">
+<div class="name">{_esc(e['name'])}</div>
+<div class="path">GET {_esc(e['path'])}</div>
+<div class="desc">{_esc(e['description'])}</div>
+{f'<div class="params">{inputs}</div>' if inputs else ''}
+<div class="row"><span class="price">${e['price']:.2f} USDC</span>
+<button class="pay" data-path="{_esc(e['path'])}">Pay &amp; Call</button></div>
+<div class="status"></div><div class="out"></div></div>""")
+        parts.append("</div>")
+    sisters = " · ".join(
+        f'<a href="{u}">{n}</a>' for n, u in _SISTERS)
+    parts.append(f"""<footer>Sister catalogs: {sisters}<br>
+Machine manifest: <a href="/.well-known/x402">/.well-known/x402</a> ·
+Free SIWX browse tier: sign in at <code>/x402/connect</code> to read
+the $0.01 basic endpoints free for ~2 h.</footer>
+</div>
+<script>{_CATALOG_JS}</script>
+</body></html>""")
+    return "".join(parts)
+
+
+_CATALOG_JS = r"""
+const USDC = "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359";
+const CHAIN_ID = 137;
+let account = null;
+
+function b64url(buf) {
+  let s = "";
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function b64urlJson(obj) {
+  return b64url(new TextEncoder().encode(JSON.stringify(obj)));
+}
+function hexToBytes(hex) {
+  const h = hex.startsWith("0x") ? hex.slice(2) : hex;
+  const out = new Uint8Array(h.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(h.substr(i * 2, 2), 16);
+  return out;
+}
+function bytesToHex(bytes) {
+  return "0x" + Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function randomBytes(n) {
+  const b = new Uint8Array(n);
+  crypto.getRandomValues(b);
+  return b;
+}
+function decodePaymentRequired(resp) {
+  const h = resp.headers.get("payment-required");
+  if (!h) return null;
+  try {
+    const bin = atob(h.replace(/-/g, "+").replace(/_/g, "/"));
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch (e) { return null; }
+}
+
+async function ensurePolygon() {
+  const current = await ethereum.request({ method: "eth_chainId" });
+  if (parseInt(current, 16) === CHAIN_ID) return;
+  try {
+    await ethereum.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: "0x89" }],
+    });
+  } catch (e) {
+    if (e && e.code === 4902) {
+      await ethereum.request({
+        method: "wallet_addEthereumChain",
+        params: [{
+          chainId: "0x89", chainName: "Polygon Mainnet",
+          nativeCurrency: { name: "POL", symbol: "POL", decimals: 18 },
+          rpcUrls: ["https://polygon-bor-rpc.publicnode.com"],
+          blockExplorerUrls: ["https://polygonscan.com"],
+        }],
+      });
+    } else { throw e; }
+  }
+}
+
+document.getElementById("connectBtn").addEventListener("click", async () => {
+  const label = document.getElementById("walletAddr");
+  if (!window.ethereum) {
+    label.textContent = "No browser wallet found (MetaMask, Rabby, …).";
+    return;
+  }
+  try {
+    const accs = await ethereum.request({ method: "eth_requestAccounts" });
+    account = accs[0];
+    await ensurePolygon();
+    label.textContent = "Connected: " + account;
+  } catch (e) {
+    label.textContent = "Connect failed: " + (e.message || e);
+  }
+});
+
+async function signAuthorization(accept, resourceUrl) {
+  const now = Math.floor(Date.now() / 1000);
+  const validAfter = now - 60;
+  const validBefore = now + (accept.maxTimeoutSeconds || 600);
+  const nonce = bytesToHex(randomBytes(32));
+  const typedData = {
+    types: {
+      EIP712Domain: [
+        { name: "name", type: "string" },
+        { name: "version", type: "string" },
+        { name: "chainId", type: "uint256" },
+        { name: "verifyingContract", type: "address" },
+      ],
+      TransferWithAuthorization: [
+        { name: "from", type: "address" },
+        { name: "to", type: "address" },
+        { name: "value", type: "uint256" },
+        { name: "validAfter", type: "uint256" },
+        { name: "validBefore", type: "uint256" },
+        { name: "nonce", type: "bytes32" },
+      ],
+    },
+    primaryType: "TransferWithAuthorization",
+    domain: {
+      name: (accept.extra && accept.extra.name) || "USD Coin",
+      version: (accept.extra && accept.extra.version) || "2",
+      chainId: CHAIN_ID,
+      verifyingContract: accept.asset,
+    },
+    message: {
+      from: account, to: accept.payTo, value: accept.amount,
+      validAfter: String(validAfter), validBefore: String(validBefore),
+      nonce: nonce,
+    },
+  };
+  const signature = await ethereum.request({
+    method: "eth_signTypedData_v4",
+    params: [account, JSON.stringify(typedData)],
+  });
+  return {
+    x402Version: 2,
+    resource: { url: resourceUrl, description: "", mimeType: "application/json" },
+    accepted: accept,
+    payload: {
+      signature: signature,
+      authorization: {
+        from: account, to: accept.payTo, value: accept.amount,
+        validAfter: String(validAfter), validBefore: String(validBefore),
+        nonce: nonce,
+      },
+    },
+  };
+}
+
+document.querySelectorAll("button.pay").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    const card = btn.closest(".card");
+    const status = card.querySelector(".status");
+    const out = card.querySelector(".out");
+    out.style.display = "none"; out.textContent = "";
+    if (!window.ethereum) {
+      status.textContent = "No browser wallet found.";
+      return;
+    }
+    if (!account) {
+      status.textContent = "Connect your wallet first.";
+      return;
+    }
+    let path = btn.dataset.path;
+    let missing = false;
+    card.querySelectorAll("input[data-param]").forEach(inp => {
+      const v = inp.value.trim();
+      if (!v) missing = true;
+      path = path.replace("{" + inp.dataset.param + "}", encodeURIComponent(v));
+    });
+    if (missing) { status.textContent = "Fill in every parameter first."; return; }
+    btn.disabled = true;
+    try {
+      await ensurePolygon();
+      status.textContent = "Fetching payment terms…";
+      const first = await fetch(path, { method: "GET" });
+      if (first.status === 200) {
+        out.textContent = JSON.stringify(await first.json(), null, 2);
+        out.style.display = "block";
+        status.textContent = "Served free (browse session or free route).";
+        return;
+      }
+      if (first.status !== 402) {
+        status.textContent = "Unexpected status " + first.status;
+        return;
+      }
+      const terms = decodePaymentRequired(first);
+      const accept = terms && (terms.accepts || []).find(
+        a => a.network === "eip155:137" && a.scheme === "exact");
+      if (!accept) { status.textContent = "No Polygon accept in the 402 terms."; return; }
+      status.textContent = "Sign the USDC authorization in your wallet…";
+      const payment = await signAuthorization(accept, new URL(path, location.origin).href);
+      const header = b64urlJson(payment);
+      status.textContent = "Paying…";
+      const paid = await fetch(path, {
+        method: "GET",
+        headers: { "PAYMENT-SIGNATURE": header, "X-PAYMENT": header },
+      });
+      const body = await paid.json().catch(() => null);
+      if (paid.status === 200 && body) {
+        out.textContent = JSON.stringify(body, null, 2);
+        out.style.display = "block";
+        let note = "Paid and settled.";
+        const pr = paid.headers.get("payment-response");
+        if (pr) {
+          try {
+            const bin = atob(pr.replace(/-/g, "+").replace(/_/g, "/"));
+            const st = JSON.parse(new TextDecoder().decode(
+              Uint8Array.from(bin, c => c.charCodeAt(0))));
+            if (st.transaction) {
+              note += " Tx: https://polygonscan.com/tx/" + st.transaction;
+            }
+          } catch (e) {}
+        }
+        status.textContent = note;
+      } else {
+        status.textContent = "Payment failed (HTTP " + paid.status + ")" +
+          (body ? ": " + JSON.stringify(body).slice(0, 300) : "");
+      }
+    } catch (e) {
+      status.textContent = "Error: " + (e.message || e);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+});
+
+const q = document.getElementById("q");
+q.addEventListener("input", () => {
+  const needle = q.value.trim().toLowerCase();
+  document.querySelectorAll(".card").forEach(c => {
+    c.style.display = !needle || c.dataset.search.includes(needle) ? "" : "none";
+  });
+});
+document.getElementById("pills").addEventListener("click", ev => {
+  const pill = ev.target.closest(".pill");
+  if (!pill) return;
+  document.querySelectorAll(".pill").forEach(p => p.classList.remove("on"));
+  pill.classList.add("on");
+  const cat = pill.dataset.cat;
+  document.querySelectorAll("[data-group]").forEach(g => {
+    g.style.display = (cat === "all" || g.dataset.group === cat) ? "" : "none";
+  });
+  document.querySelectorAll(".card").forEach(c => {
+    if (cat === "all" || c.dataset.cat === cat) {
+      if (c.style.display === "none" && !q.value.trim()) c.style.display = "";
+    } else { c.style.display = "none"; }
+  });
+});
+"""
+
+
+@app.get("/catalog")
+async def catalog():
+    return HTMLResponse(_catalog_page())
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=PORT)
