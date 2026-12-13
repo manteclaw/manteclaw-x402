@@ -7354,6 +7354,10 @@ async def well_known_x402_json():
 app.add_api_route("/skill.md", skill_md, methods=["GET"], include_in_schema=False)
 app.add_api_route("/.well-known/agent.json", agent_card, methods=["GET"],
                   include_in_schema=False)
+# A2A v1.0 well-known path (Global A2A Registry, Dec 12, 2026): same card
+# as agent.json, served at the v1.0 name so v1.0 discovery finds it.
+app.add_api_route("/.well-known/agent-card.json", agent_card, methods=["GET"],
+                  include_in_schema=False)
 app.add_api_route("/mcp.json", mcp_descriptor, methods=["GET"], include_in_schema=False)
 app.add_api_route("/x402/nonce", siwx_nonce, methods=["GET"], include_in_schema=False)
 app.add_api_route("/x402/connect", siwx_connect, methods=["POST"], include_in_schema=False)
