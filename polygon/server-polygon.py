@@ -844,6 +844,13 @@ async def agent_json():
     }
 
 
+@app.get("/.well-known/brick-blue.json")
+async def brick_blue_json():
+    # Brick.blue hub ownership proof for this domain (claimed Dec 12, 2026).
+    # Public key only — the matching private key never leaves our VM.
+    return {"key": "9RJ8D8HJv1ycKEynLuCGBivseVXKvNxYmBRzWZMuWJkC"}
+
+
 @app.get("/mcp.json")
 async def mcp_json():
     return {
