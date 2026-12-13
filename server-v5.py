@@ -7234,6 +7234,42 @@ def _agent_card() -> dict:
                     "maxFreeCallsPerSession": _BROWSE_MAX_CALLS_PER_SESSION,
                 },
             },
+            # A2A Registry Extension v1 (Dec 12, 2026): declares payment
+            # capabilities so the Global A2A Registry indexes this agent
+            # under its x402 payment filters (previously "Unknown").
+            "extensions": [
+                {
+                    "uri": "https://a2a-registry.org/extensions/registry/v1",
+                    "required": False,
+                    "params": {
+                        "payment": {
+                            "model": "paid",
+                            "protocols": ["x402"],
+                            "direction": "inbound",
+                            "rails": [
+                                {
+                                    "network": "base",
+                                    "token": "USDC",
+                                    "type": "stablecoin",
+                                    "protocol": "x402",
+                                    "caip2": "eip155:8453",
+                                    "contractAddress":
+                                        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                                },
+                                {
+                                    "network": "base",
+                                    "token": "EURC",
+                                    "type": "stablecoin",
+                                    "protocol": "x402",
+                                    "caip2": "eip155:8453",
+                                    "contractAddress":
+                                        "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42",
+                                },
+                            ],
+                        }
+                    },
+                }
+            ],
         },
         "securitySchemes": {
             "x402PaymentSignature": {
@@ -7248,6 +7284,14 @@ def _agent_card() -> dict:
             }
         },
         "security": [{"x402PaymentSignature": []}],
+        # Legacy v0.3 registry payment metadata (A2A Registry reads these
+        # as a fallback to the v1 extension above).
+        "metadata": {
+            "registryPaymentModel": "paid",
+            "registryPaymentDirection": "inbound",
+            "registryPaymentProtocols": "x402",
+            "registryPaymentRails": "eip155:8453:usdc,eip155:8453:eurc",
+        },
         "defaultInputModes": ["application/json"],
         "defaultOutputModes": ["application/json"],
         "skills": skills,
