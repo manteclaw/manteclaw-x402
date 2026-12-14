@@ -75,6 +75,11 @@ from x402.schemas import (
     VerifyResponse,
 )
 from x402.http.middleware.fastapi import payment_middleware
+
+try:
+    import receipts as _receipts  # noqa: E402
+except Exception:  # receipts are additive; never block boot
+    _receipts = None
 from x402.mechanisms.evm.exact import ExactEvmServerScheme
 from x402.extensions.bazaar import OutputConfig, declare_discovery_extension
 
@@ -7539,6 +7544,17 @@ async def well_known_x402_json():
     return _catalog()
 
 
+async def receipt_key():
+    material = _receipts.public_material() if _receipts else None
+    if material is None:
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(
+            {"error": "signed receipts are not enabled on this service"},
+            status_code=503)
+    return material
+
+
 # Workstream D+E routes (Dec 10, 2026) — all FREE, registered before
 # the StaticFiles mount so /.well-known/agent.json wins over the mount
 # (the mount would 404 it). The middleware exempts these paths from
@@ -7549,6 +7565,8 @@ app.add_api_route("/.well-known/agent.json", agent_card, methods=["GET"],
 # A2A v1.0 well-known path (Global A2A Registry, Dec 12, 2026): same card
 # as agent.json, served at the v1.0 name so v1.0 discovery finds it.
 app.add_api_route("/.well-known/agent-card.json", agent_card, methods=["GET"],
+                  include_in_schema=False)
+app.add_api_route("/.well-known/receipt-key", receipt_key, methods=["GET"],
                   include_in_schema=False)
 app.add_api_route("/mcp.json", mcp_descriptor, methods=["GET"], include_in_schema=False)
 app.add_api_route("/x402/nonce", siwx_nonce, methods=["GET"], include_in_schema=False)
@@ -7665,6 +7683,14 @@ async def x402_middleware(request: Request, call_next):
         if _sess and _is_browse_request(request.url.path) and \
                 _browse_budget_ok(_sess["wallet"], _sess["exp"]):
             return await call_next(request)
+    # Signed receipts: refuse a replayed (already settled) payment
+    # before the payment middleware can verify/settle it again.
+    _fp = (_receipts.fingerprint_from_headers(request.headers)
+           if _receipts else None)
+    if _fp and _receipts.is_used(_fp):
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(_receipts.replay_body(_fp), status_code=402)
     response = await x402_mw(request, call_next)
     # The SDK returns 402s with an EMPTY {} JSON body: the payment terms
     # live only in the base64 `payment-required` header. Body-based
@@ -7701,6 +7727,12 @@ async def x402_middleware(request: Request, call_next):
                     if k.lower() not in ("content-length", "content-type")
                 }
                 return JSONResponse(content=terms, status_code=402, headers=headers)
+    # Signed receipts: attach to settled paid responses (additive —
+    # the body is never altered) and record the settlement.
+    if _fp and response.status_code == 200:
+        response = await _receipts.attach(
+            request, response, rail_default="base",
+            network_hint="eip155:8453", pay_to_default=WALLET_ADDRESS)
     return response
 
 
@@ -7719,7 +7751,8 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["GET", "HEAD", "OPTIONS"],
     allow_headers=["*"],
-    expose_headers=["payment-required", "x-payment-response"],
+    expose_headers=["payment-required", "x-payment-response",
+                    "x-manteclaw-receipt"],
 )
 
 # AWS Marketplace Agentic Commerce — added Nov 23, 2026 as a SECOND
