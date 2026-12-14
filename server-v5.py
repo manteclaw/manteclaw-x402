@@ -6869,10 +6869,22 @@ else:
 print(f"[siwx] session secret: {'env' if not _SIWX_SECRET_EPHEMERAL else 'ephemeral (sessions reset on restart)'}",
       file=sys.stderr)
 
-# Issued SIWE nonces: nonce -> {"address": lower, "exp": ts}. In-memory
-# with pruning on every issue/consume (replay protection: a nonce is
-# consumed by the first connect attempt that matches it).
-_siwx_nonces = {}
+# SIWE nonces are STATELESS (Dec 13, 2026): a nonce is a self-validating
+# hex blob — address(20) || expiry(4) || random(12) || HMAC-SHA256(32),
+# keyed by _SIWX_SECRET — so ANY app machine can validate a nonce issued
+# by any other. The previous design kept issued nonces in a per-process
+# dict, which broke sign-in on the 2-machine Base app: a nonce issued by
+# machine A was "unknown" to machine B (~50% connect failures). Like the
+# session tokens, this relies on SIWX_SESSION_SECRET being set (shared);
+# with an ephemeral secret, nonces validate only on the issuing process.
+# Replay protection: stateless validation cannot be strictly one-shot
+# across machines without shared state, so _siwx_consumed is kept as a
+# BEST-EFFORT per-process guard (nonce -> exp, pruned on use): a replay
+# against the same machine is rejected, a replay against another machine
+# inside the ~10 min TTL is not. Accepted tradeoff — the nonce only
+# gates a free browse-tier session, and the signed message + short TTL
+# bound the exposure.
+_siwx_consumed = {}
 _siwx_lock = threading.Lock()
 
 # Per-wallet free-browse usage: wallet -> {"session_exp": int,
@@ -6884,8 +6896,50 @@ _browse_usage = {}
 
 def _siwx_prune_nonces(now=None):
     now = time.time() if now is None else now
-    for _n in [n for n, v in _siwx_nonces.items() if v["exp"] <= now]:
-        _siwx_nonces.pop(_n, None)
+    for _n in [n for n, exp in _siwx_consumed.items() if exp <= now]:
+        _siwx_consumed.pop(_n, None)
+
+
+_SIWX_NONCE_MAC_DOMAIN = b"manteclaw-siwx-nonce-v1"
+
+
+def _siwx_make_nonce(address: str, now=None) -> str:
+    """Self-validating SIWE nonce for `address` (see the _siwx_consumed
+    note above): hex of address(20) || expiry(4, big-endian unix
+    seconds) || random(12) || HMAC-SHA256 over the payload, keyed by
+    _SIWX_SECRET."""
+    now = time.time() if now is None else now
+    exp = int(now) + _SIWX_NONCE_TTL_SECONDS
+    payload = (bytes.fromhex(address.lower().removeprefix("0x"))
+               + exp.to_bytes(4, "big")
+               + _secrets.token_bytes(12))
+    mac = hmac.new(_SIWX_SECRET, _SIWX_NONCE_MAC_DOMAIN + payload,
+                   hashlib.sha256).digest()
+    return (payload + mac).hex()
+
+
+def _siwx_validate_nonce(nonce: str, address: str, now=None):
+    """Expiry (unix ts) if `nonce` is authentic, unexpired and bound to
+    `address` — else None. Stateless: needs only _SIWX_SECRET, never
+    the local consumed set."""
+    now = time.time() if now is None else now
+    try:
+        raw = bytes.fromhex(nonce)
+        if len(raw) != 68:  # 36-byte payload + 32-byte HMAC
+            return None
+        payload, mac = raw[:36], raw[36:]
+        expected = hmac.new(_SIWX_SECRET, _SIWX_NONCE_MAC_DOMAIN + payload,
+                            hashlib.sha256).digest()
+        if not hmac.compare_digest(expected, mac):
+            return None
+        if payload[:20].hex() != address.lower().removeprefix("0x"):
+            return None
+        exp = int.from_bytes(payload[20:24], "big")
+        if exp <= int(now):
+            return None
+        return exp
+    except Exception:
+        return None
 
 
 def _siwx_iso(ts):
@@ -7033,8 +7087,8 @@ def _is_browse_request(path: str) -> bool:
 
 async def siwx_nonce(request: Request):
     """GET /x402/nonce?address=0x... — free. Issues a ready-to-sign
-    EIP-4361 message; the nonce is stored server-side for replay
-    protection and expires in ~10 minutes."""
+    EIP-4361 message carrying a stateless HMAC-signed nonce (validates
+    on any app machine) that expires in ~10 minutes."""
     from fastapi.responses import JSONResponse
 
     address = (request.query_params.get("address") or "").strip()
@@ -7044,11 +7098,9 @@ async def siwx_nonce(request: Request):
             status_code=400)
     address = _checksum(address)
     now = time.time()
-    nonce = _secrets.token_hex(12)
+    nonce = _siwx_make_nonce(address, now)
     with _siwx_lock:
         _siwx_prune_nonces(now)
-        _siwx_nonces[nonce] = {
-            "address": address.lower(), "exp": now + _SIWX_NONCE_TTL_SECONDS}
     message = "\n".join([
         f"{_SIWX_DOMAIN} wants you to sign in with your Ethereum account:",
         address,
@@ -7069,8 +7121,9 @@ async def siwx_nonce(request: Request):
 
 async def siwx_connect(request: Request):
     """POST /x402/connect — free. Body {address, message, signature}.
-    Verifies the SIWE message against an outstanding nonce and the
-    signature against the address; returns a ~2h browse-session token."""
+    Verifies the SIWE message's stateless nonce (HMAC + expiry +
+    address binding) and the signature against the address; returns a
+    ~2h browse-session token."""
     from fastapi.responses import JSONResponse
     from eth_account import Account
     from eth_account.messages import encode_defunct
@@ -7102,14 +7155,17 @@ async def siwx_connect(request: Request):
             status_code=400)
     nonce = nonce_match.group(1)
     now = time.time()
+    nonce_exp = _siwx_validate_nonce(nonce, address, now)
     with _siwx_lock:
         _siwx_prune_nonces(now)
-        issued = _siwx_nonces.get(nonce)
-        if issued is not None and issued["address"] == address.lower():
-            _siwx_nonces.pop(nonce, None)  # one-shot: consume on attempt
+        if nonce_exp is not None and nonce not in _siwx_consumed:
+            # Best-effort one-shot: consume on attempt (this process
+            # only; a cross-machine replay inside the TTL is not
+            # prevented — see the _siwx_consumed note above).
+            _siwx_consumed[nonce] = nonce_exp
         else:
-            issued = None
-    if issued is None:
+            nonce_exp = None
+    if nonce_exp is None:
         return JSONResponse(
             {"error": "unknown, expired or already-used nonce"}, status_code=400)
     try:
