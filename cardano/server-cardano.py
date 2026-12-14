@@ -183,6 +183,12 @@ from x402 import x402ResourceServer  # noqa: E402
 from x402.http import HTTPFacilitatorClient, FacilitatorConfig  # noqa: E402
 from x402.http.facilitator_client_base import FacilitatorResponseError  # noqa: E402
 from x402.http.middleware.fastapi import payment_middleware  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+
+try:
+    import receipts as _receipts  # noqa: E402
+except Exception:  # receipts are additive; never block boot
+    _receipts = None
 from x402.http.types import PaymentOption, RouteConfig  # noqa: E402
 from x402.mechanisms.cardano.exact.server import ExactCardanoScheme  # noqa: E402
 from x402.schemas import AssetAmount, SettleResponse  # noqa: E402
@@ -441,7 +447,33 @@ _pay = payment_middleware(_routes, _resource_server)
 
 @app.middleware("http")
 async def _x402_middleware(request, call_next):
-    return await _pay(request, call_next)
+    # Signed receipts: refuse a replayed (already settled) payment
+    # before the payment middleware can verify/settle it again.
+    _fp = (_receipts.fingerprint_from_headers(request.headers)
+           if _receipts else None)
+    if _fp and _receipts.is_used(_fp):
+        return JSONResponse(_receipts.replay_body(_fp), status_code=402)
+    response = await _pay(request, call_next)
+    # Signed receipts: attach to settled paid responses (additive —
+    # the body is never altered) and record the settlement.
+    if _fp and response.status_code == 200:
+        response = await _receipts.attach(
+            request, response, rail_default="cardano",
+            network_hint=NETWORK, pay_to_default=PAY_TO)
+    return response
+
+
+# CORS: registered after the payment middleware so it is OUTER in
+# Starlette's stack and wraps the 402s too — exposes the receipt
+# header to browser buyers, mirroring the other rails.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET", "HEAD", "OPTIONS", "POST"],
+    allow_headers=["*"],
+    expose_headers=["payment-required", "payment-response",
+                    "x-payment-response", "x-manteclaw-receipt"],
+)
 
 
 # ===== Workstream E: SIWX browse-free sessions (siwx.py) =====
@@ -862,12 +894,30 @@ def _catalog():
         "network": NETWORK,
         "x402Version": 2,
         "resources": resources,
+        "receipts": {
+            "header": "X-MANTECLAW-RECEIPT",
+            "verification": PUBLIC_BASE_URL + "/.well-known/receipt-key",
+            "note": "Every paid call returns a signed receipt "
+                    "binding its settlement hash, the response "
+                    "digest and a unique call ID. Re-presenting "
+                    "a settled payment is refused (replay "
+                    "protection)."},
     }
 
 
 @app.get("/.well-known/x402")
 async def well_known_x402():
     return _catalog()
+
+
+@app.get("/.well-known/receipt-key")
+async def receipt_key():
+    material = _receipts.public_material() if _receipts else None
+    if material is None:
+        return JSONResponse(
+            {"error": "signed receipts are not enabled on this service"},
+            status_code=503)
+    return material
 
 
 @app.get("/.well-known/x402.json")
@@ -1508,6 +1558,7 @@ def _catalog_page():
 <footer>
   <div class="wrap">
     <span><strong>Manteclaw</strong> &middot; x402 services on Base, Solana, XRPL and Cardano</span>
+    <span>Signed receipts: every paid call returns an <code>X-MANTECLAW-RECEIPT</code> header binding its settlement hash and response digest — verify it with the public key at <a href="/.well-known/receipt-key">/.well-known/receipt-key</a>. A settled payment can never be replayed for a second call.</span>
     <span>This page is generated from the server&rsquo;s live endpoint registry — the
       <a href="/.well-known/x402">JSON catalog</a> is the machine-readable source of truth.</span>
   </div>

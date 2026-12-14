@@ -45,3 +45,13 @@ primary_region = "iad"
   CARDANO_INCLUDE_USDM = "1"
   CARDANO_INCLUDE_USDCX = "1"
   PUBLIC_BASE_URL = "https://manteclaw-x402-cardano.fly.dev"
+  RECEIPTS_DIR = "/data"
+
+# Signed-receipt used-settlement registry (Dec 14, 2026): an
+# append-only JSONL on a per-machine volume at /data. The registry is
+# per-machine (each machine refuses the replays it has seen); Cardano
+# payments consume their inputs once, so a replay cannot settle twice
+# regardless.
+[[mounts]]
+  source = "manteclaw_receipts"
+  destination = "/data"
