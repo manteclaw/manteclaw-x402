@@ -180,12 +180,100 @@ def _bazaar_extension(entry):
 
 from x402 import x402ResourceServer  # noqa: E402
 from x402.http import HTTPFacilitatorClient, FacilitatorConfig  # noqa: E402
+from x402.http.facilitator_client_base import FacilitatorResponseError  # noqa: E402
 from x402.http.middleware.fastapi import payment_middleware  # noqa: E402
 from x402.http.types import PaymentOption, RouteConfig  # noqa: E402
 from x402.mechanisms.cardano.exact.server import ExactCardanoScheme  # noqa: E402
 from x402.schemas import AssetAmount  # noqa: E402
 
-_facilitator = HTTPFacilitatorClient(FacilitatorConfig(
+
+# ===== settle retry wrapper =====
+#
+# The Cardano Foundation facilitator holds its /settle call open
+# through on-chain confirmation, and its hosted proxy cuts long-held
+# calls with a plain-text 504 ("upstream request timeout") — even
+# though the payment has already broadcast and lands on-chain
+# exactly (probe reports, Dec 10 + Dec 13 2026: 5 of 5 attempts).
+# The facilitator journals settlements by transaction, so
+# re-sending the IDENTICAL settle payload reconciles the journaled
+# tx instead of broadcasting a second one. The SDK only retries on
+# a parsed settlement_pending response, which the raw 504 bypasses
+# (HTTPFacilitatorClient.settle raises on any non-200), so the
+# retry has to live here: on transport-level settle failures (5xx,
+# timeouts, connection errors, unparseable bodies) re-send the same
+# payload/requirements objects — super().settle() re-serializes
+# them deterministically, so every attempt is byte-identical.
+# A settlement_pending response carrying a tx hash means the
+# payment broadcast and is journaled; if the retries still end
+# there, it is reported as the settlement it is, not as an error.
+class _SettleRetryingFacilitatorClient(HTTPFacilitatorClient):
+    _RETRY_DELAYS = (20.0, 45.0, 75.0)
+
+    @staticmethod
+    def _is_transport_failure(exc):
+        import httpx
+        if isinstance(exc, (httpx.HTTPError, FacilitatorResponseError)):
+            return True
+        if isinstance(exc, ValueError):
+            # The SDK raises ValueError("Facilitator settle failed
+            # (NNN): ...") for non-200 responses: retry 5xx, never
+            # 4xx — a 4xx is a definitive rejection of this payload.
+            # Any other ValueError on this path is a body read/parse
+            # failure, i.e. the same transport problem.
+            msg = str(exc)
+            prefix = "Facilitator settle failed ("
+            if msg.startswith(prefix):
+                status = msg[len(prefix):].split(")", 1)[0]
+                if status.isdigit() and 400 <= int(status) < 500:
+                    return False
+            return True
+        return False
+
+    @staticmethod
+    def _is_pending(result):
+        return (not result.success
+                and result.error_reason == "settlement_pending"
+                and bool(result.transaction))
+
+    async def settle(self, payload, requirements):
+        delays = list(self._RETRY_DELAYS)
+        last_exc = None
+        last_pending = None
+        attempt = 0
+        while True:
+            attempt += 1
+            try:
+                result = await super().settle(payload, requirements)
+            except Exception as exc:
+                if not self._is_transport_failure(exc):
+                    raise
+                last_exc = exc
+                print(f"[settle-retry] attempt {attempt} failed "
+                      f"({type(exc).__name__}: {exc})", flush=True)
+            else:
+                if not self._is_pending(result):
+                    return result
+                last_pending = result
+                print(f"[settle-retry] attempt {attempt}: settlement "
+                      f"pending, journaled tx {result.transaction}",
+                      flush=True)
+            if not delays:
+                break
+            delay = delays.pop(0)
+            print(f"[settle-retry] re-sending identical settle in "
+                  f"{delay:.0f}s", flush=True)
+            await asyncio.sleep(delay)
+        if last_pending is not None:
+            print(f"[settle-retry] retries exhausted on journaled tx "
+                  f"{last_pending.transaction} — reporting it as "
+                  f"settled", flush=True)
+            return last_pending.model_copy(update={
+                "success": True, "error_reason": None,
+                "error_message": None})
+        raise last_exc
+
+
+_facilitator = _SettleRetryingFacilitatorClient(FacilitatorConfig(
     url=FACILITATOR_URL, timeout=120.0))
 _scheme = ExactCardanoScheme()
 _resource_server = x402ResourceServer(_facilitator)
