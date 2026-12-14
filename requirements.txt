@@ -1,33 +1,46 @@
-# Pinned to the versions in the last known-good environment (May 2026).
-# x402==2.9.0 is required: server-v3.py uses its 2.9.0 API
-# (x402ResourceServer, HTTPFacilitatorClient, payment_middleware,
-# ExactEvmServerScheme). Newer x402 releases changed that API.
+# Pinned to the versions in the last known-good environment (May 2026),
+# except the x402 stack, ported Dec 13, 2026 (see below).
 # The [extensions] extra on the pin below adds jsonschema, without
 # which x402.extensions.bazaar (Bazaar discovery declarations in
 # server-v5.py) refuses to import. The [svm] extra adds the Solana
-# mechanism (solana + solders) used by the Phase C front door's
-# Solana accepts on this app (Dec 10, 2026).
+# mechanism used by the Phase C front door's Solana accepts on this
+# app (Dec 10, 2026). The [cardano] extra (added Dec 13, 2026) adds
+# the SDK's Cardano exact scheme (pycardano) for the front door's
+# gated Cardano leg (FRONTDOOR_CARDANO_ENABLED).
 fastapi==0.136.1
 uvicorn==0.46.0
 httpx==0.28.1
 python-dotenv==1.2.2
 qrcode==8.2
 Pillow==12.2.0
-web3==7.16.0
-eth-account==0.13.7
-x402[extensions,svm]==2.9.0
-# solana pinned to 0.39.0 ON PURPOSE (same pin + rationale as the
-# Solana sister service): the [svm] extra declares only
-# "solana>=0.36.0", and solana 0.42.0 removed solana.rpc.api, the
-# module x402 2.9.0's SVM signers import. 0.39.0 is the newest line
-# that satisfies the SDK's ranges and still ships solana.rpc.api.
-solana==0.39.0
+# web3/eth-account bumped 7.16.0/0.13.7 -> 8.0.0/0.14.0 with the
+# x402 2.30.0 port: solana 0.40.x needs websockets>=16, which
+# web3 7.16.0 caps below; web3 8 admits it and requires
+# eth-account>=0.14.
+web3==8.0.0
+eth-account==0.14.0
+# x402 2.30.0 (Dec 13, 2026): server-v5.py was ported off 2.9.0 for
+# the front-door Cardano leg (the Cardano scheme first ships in a
+# later SDK line). The port is four small adaptations, all in
+# server-v5.py: payment-flow attributes + dynamic_extra_fields on
+# the custom XRPL scheme, the 402 body mirror extended to the new
+# stub body, and the front-door facilitator client claiming only
+# the networks it can route. Locally verified end-to-end before
+# deploy: real Base (PayAI) and front-door XRPL settlements, the
+# full 402/SIWX/discovery regression, and facilitator-grade 402s
+# for garbage payments on all four front-door rails.
+x402[extensions,svm,cardano]==2.30.0
+# solana 0.40.3: x402 2.30.0's [svm] extra no longer depends on the
+# solana package (solders+httpx only), and nothing in server-v5.py
+# imports solana directly; the pin is kept for the cdp-sdk chain
+# (cdp-sdk wants solana>=0.36.6) and tooling parity. 0.40.3 is the
+# newest line compatible with solders 0.29 (required by the [svm]
+# extra) — 0.39.0 caps solders<0.28 and cannot co-resolve.
+solana==0.40.3
 pydantic==2.13.4
 # cdp-sdk: Coinbase CDP x402 facilitator config (create_facilitator_config)
 # for the optional second facilitator in server-v5.py, built only when
-# CDP_API_KEY_ID / CDP_API_KEY_SECRET are set. Left unpinned: 1.53.0 is
-# what the dual-facilitator change was built and locally verified
-# against. (In-place pip installs of it upgrade web3/eth-account;
-# a fresh resolve against the pins above succeeds — pip backtracks
-# cdp-sdk's transitive solana/websockets instead.)
+# CDP_API_KEY_ID / CDP_API_KEY_SECRET are set. Pinned to 1.53.0
+# (Dec 13, 2026): the version the dual-facilitator client was built
+# and verified against; an unpinned resolve had drifted past it.
 cdp-sdk==1.53.0

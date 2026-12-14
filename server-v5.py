@@ -6275,6 +6275,21 @@ class ExactXrplServerScheme:
     requirements content for the duration of one build)."""
 
     scheme = "exact"
+    # x402 >= 2.30 payment-flow surface (mirrors the SDK's own
+    # non-EVM schemes): the sentinel ATM is stripped before the wire
+    # and the authorization flow adds nothing to extra, so issued
+    # 402s are byte-identical to the 2.9.0 behavior.
+    default_asset_transfer_method = "default"
+    payment_flows = {
+        "default": {"supported": ("authorization",),
+                    "default": "authorization"},
+    }
+    # invoiceId is minted fresh per 402 build (see _invoice_id_for);
+    # x402 >= 2.30 matches payloads against rebuilt requirements
+    # including extra, so the per-build field must be excluded from
+    # matching (same mechanism the SDK's SVM scheme uses for its
+    # per-build blockhash fields).
+    dynamic_extra_fields = ["invoiceId"]
     _invoice_cache = {}
 
     def parse_price(self, price, network):
@@ -6357,12 +6372,29 @@ class _FrontDoorFacilitatorClient:
     async def settle(self, payload, requirements):
         return await self._route(requirements).settle(payload, requirements)
 
+    def _routable(self, network):
+        # Mirrors _route(): the only networks this client may claim.
+        network = str(network)
+        return (
+            network.startswith("solana:")
+            or network == FD_XRPL_NETWORK
+            or (network.startswith("cardano:") and self._cardano is not None)
+        )
+
     def get_supported(self):
         kinds, seen = [], set()
         extensions, signers = [], {}
 
         def _merge(supported):
             for kind in supported.kinds:
+                # Claim ONLY routable networks. The merged sub-client
+                # responses are full multi-chain /supported payloads
+                # (PayAI lists eip155 kinds among others); claiming
+                # those would capture Base verify/settle dispatch at
+                # initialize() — this client is registered first —
+                # and _route() would raise on every Base payment.
+                if not self._routable(kind.network):
+                    continue
                 key = (str(kind.network), kind.scheme, kind.x402_version)
                 if key not in seen:
                     seen.add(key)
@@ -7585,10 +7617,21 @@ async def x402_middleware(request: Request, call_next):
     # body — identical terms in both places, header and status untouched.
     # Only an empty body is replaced (a richer SDK error body is kept),
     # and HEAD is skipped: a HEAD response must not carry a body.
+    # x402 >= 2.30 fills the unpaid-challenge body with the stub
+    # {"error": "Payment required"} instead of leaving it empty; treat
+    # that exact stub as replaceable too (a verify-failure 402 carries
+    # a real error reason, never this literal, so it is kept).
     if response.status_code == 402 and request.method != "HEAD":
         pr_header = response.headers.get("payment-required")
         body = getattr(response, "body", b"") or b""
-        if pr_header and body.strip() in (b"", b"{}"):
+        _body_replaceable = body.strip() in (b"", b"{}")
+        if not _body_replaceable:
+            try:
+                _body_replaceable = (
+                    json.loads(body) == {"error": "Payment required"})
+            except Exception:
+                _body_replaceable = False
+        if pr_header and _body_replaceable:
             try:
                 terms = json.loads(base64.b64decode(pr_header))
             except Exception:
