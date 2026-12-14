@@ -25,3 +25,15 @@ primary_region = "iad"
 [[vm]]
   size = "shared-cpu-1x"
   memory = "256mb"
+
+[env]
+  RECEIPTS_DIR = "/data"
+
+# Signed-receipt used-settlement registry (Dec 14, 2026): an
+# append-only JSONL on a per-machine volume at /data. The registry is
+# per-machine (each machine refuses the replays it has seen); the
+# payment schemes are single-use on-chain, so a replay cannot settle
+# twice on any machine regardless.
+[[mounts]]
+  source = "manteclaw_receipts"
+  destination = "/data"

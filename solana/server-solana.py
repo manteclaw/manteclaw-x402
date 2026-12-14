@@ -94,6 +94,11 @@ from x402 import x402ResourceServer
 from x402.http import HTTPFacilitatorClient, FacilitatorConfig
 from x402.schemas import AssetAmount, SupportedResponse, VerifyResponse
 from x402.http.middleware.fastapi import payment_middleware
+
+try:
+    import receipts as _receipts  # noqa: E402
+except Exception:  # receipts are additive; never block boot
+    _receipts = None
 from x402.mechanisms.svm.exact import ExactSvmServerScheme
 from x402.extensions.bazaar import OutputConfig, declare_discovery_extension
 
@@ -7033,7 +7038,20 @@ async def _x402_payment_gate(request, call_next):
                     for rx in _BROWSE_PATTERNS):
                 if _browse_budget_ok(_session["wallet"], _token):
                     return await call_next(request)
-    return await _x402_gate(request, call_next)
+    # Signed receipts: refuse a replayed (already settled) payment
+    # before the payment middleware can verify/settle it again.
+    _fp = (_receipts.fingerprint_from_headers(request.headers)
+           if _receipts else None)
+    if _fp and _receipts.is_used(_fp):
+        return JSONResponse(_receipts.replay_body(_fp), status_code=402)
+    response = await _x402_gate(request, call_next)
+    # Signed receipts: attach to settled paid responses (additive —
+    # the body is never altered) and record the settlement.
+    if _fp and response.status_code == 200:
+        response = await _receipts.attach(
+            request, response, rail_default="solana",
+            network_hint=SOLANA_NETWORK, pay_to_default=WALLET_ADDRESS)
+    return response
 
 
 @app.on_event("startup")
@@ -7081,6 +7099,8 @@ async def _stable_fx_refresher():
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["payment-required", "payment-response",
+                    "x-payment-response", "x-manteclaw-receipt"],
 )
 
 # ============ OPENAPI (so registries can import all endpoints) ============
@@ -7274,6 +7294,14 @@ def _x402_document():
             for spec in EXTRA_STABLE_TOKENS if _stable_live(spec)
         ],
         "scheme": "exact",
+        "receipts": {
+            "header": "X-MANTECLAW-RECEIPT",
+            "verification": f"{BASE_URL}/.well-known/receipt-key",
+            "note": "Every paid call returns a signed receipt "
+                    "binding its settlement hash, the response "
+                    "digest and a unique call ID. Re-presenting "
+                    "a settled payment is refused (replay "
+                    "protection)."},
         "contact": {"github": "https://github.com/manteclaw"},
         "endpoints": _discovery_endpoints(),
     }
@@ -7425,6 +7453,16 @@ async def well_known_x402():
 @app.get("/.well-known/agent-catalog.json")
 async def well_known_agent_catalog():
     return _agent_catalog_document()
+
+
+@app.get("/.well-known/receipt-key")
+async def receipt_key():
+    material = _receipts.public_material() if _receipts else None
+    if material is None:
+        return JSONResponse(
+            {"error": "signed receipts are not enabled on this service"},
+            status_code=503)
+    return material
 
 
 
