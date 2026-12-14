@@ -30,4 +30,4 @@ pydantic==2.13.4
 # against. (In-place pip installs of it upgrade web3/eth-account;
 # a fresh resolve against the pins above succeeds — pip backtracks
 # cdp-sdk's transitive solana/websockets instead.)
-cdp-sdk
+cdp-sdk==1.53.0
