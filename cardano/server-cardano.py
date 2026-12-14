@@ -18,6 +18,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Res
 from pydantic import BaseModel
 
 from cardano_lib import (REGISTRY, endpoint, http_client, _get_json,
+                         _koios_post,
                          NETWORK, IS_MAINNET, FACILITATOR_URL, INCLUDE_USDM,
                          INCLUDE_USDCX,
                          PUBLIC_BASE_URL, PAY_TO, USDM_ASSET, USDCX_ASSET,
@@ -184,10 +185,10 @@ from x402.http.facilitator_client_base import FacilitatorResponseError  # noqa: 
 from x402.http.middleware.fastapi import payment_middleware  # noqa: E402
 from x402.http.types import PaymentOption, RouteConfig  # noqa: E402
 from x402.mechanisms.cardano.exact.server import ExactCardanoScheme  # noqa: E402
-from x402.schemas import AssetAmount  # noqa: E402
+from x402.schemas import AssetAmount, SettleResponse  # noqa: E402
 
 
-# ===== settle retry wrapper =====
+# ===== settle retry wrapper + on-chain settlement guard =====
 #
 # The Cardano Foundation facilitator holds its /settle call open
 # through on-chain confirmation, and its hosted proxy cuts long-held
@@ -206,8 +207,37 @@ from x402.schemas import AssetAmount  # noqa: E402
 # A settlement_pending response carrying a tx hash means the
 # payment broadcast and is journaled; if the retries still end
 # there, it is reported as the settlement it is, not as an error.
+#
+# SETTLEMENT GUARD (added Dec 13, 2026 — "when Cardano payments
+# time out, stop double charges"): the retry above trusts the
+# facilitator's journaling. Before any retry after a transport
+# failure, the guard now resolves the ORIGINAL payment on-chain
+# via Koios, using the tx hash derived from the payment payload
+# itself (blake2b-256 of the signed tx body — the SDK's own
+# decode_cardano_transaction, the same derivation Koios and the
+# explorers use):
+#   landed  — Koios reports the tx (confirmations present):
+#             return success carrying the ORIGINAL tx hash; the
+#             facilitator is never called again for this payment.
+#   absent  — tx not found AND every input UTxO of the payment is
+#             still unspent: the payment definitively has not
+#             settled, so the identical-payload retry may proceed
+#             (identical bytes can only ever land once; the
+#             facilitator's journal gives the definitive answer).
+#   unknown — Koios unreachable/erroring, or the tx is not found
+#             but an input is already spent (a conflicting spend
+#             or an indexing race): FAIL CLOSED. No retry. The
+#             buyer gets a settlement_unresolved_do_not_repay
+#             failure naming the tx hash, telling them the payment
+#             may already have settled and they must not pay again.
+# A retry never constructs a new or altered payment — the same
+# payload/requirements objects are re-sent on every attempt.
+# Rollback: the pre-guard version of this file is commit
+# 486b0ec862c1ff267c8e02ab4b4889b8fbd779ee (settle-retry wrapper
+# without the guard); reverting to it restores the prior path.
 class _SettleRetryingFacilitatorClient(HTTPFacilitatorClient):
     _RETRY_DELAYS = (20.0, 45.0, 75.0)
+    _FAIL_CLOSED_REASON = "settlement_unresolved_do_not_repay"
 
     @staticmethod
     def _is_transport_failure(exc):
@@ -235,7 +265,77 @@ class _SettleRetryingFacilitatorClient(HTTPFacilitatorClient):
                 and result.error_reason == "settlement_pending"
                 and bool(result.transaction))
 
+    @staticmethod
+    def _payment_tx(payload):
+        """(tx_hash, [input UTxO refs]) decoded from the payment
+        payload's signed transaction; (None, []) if the payload
+        cannot be decoded. An undecodable payload leaves the guard
+        out of the way and the legacy retry decides — a malformed
+        payload draws a definitive 4xx from the facilitator, which
+        is never retried, so no double charge can result."""
+        try:
+            inner = payload.payload
+            tx_b64 = (inner.get("transaction")
+                      if isinstance(inner, dict) else None)
+            if not tx_b64:
+                return None, []
+            from x402.mechanisms.cardano.utils import (
+                decode_cardano_transaction)
+            decoded = decode_cardano_transaction(tx_b64)
+            return decoded.tx_hash, list(decoded.inputs)
+        except Exception:
+            return None, []
+
+    async def _resolve_on_chain(self, tx_hash, inputs):
+        """Resolve the payment's on-chain state via Koios. Returns
+        "landed", "absent", or "unknown" (see the guard comment
+        above the class). Never raises: any Koios failure reads as
+        "unknown", which fails closed."""
+        try:
+            status = await _koios_post("/tx_status",
+                                       {"_tx_hashes": [tx_hash]})
+            if status is None or isinstance(status, dict):
+                return "unknown"  # the lib's {"error": ...} shape
+            if status and status[0].get("num_confirmations") is not None:
+                return "landed"
+            if inputs:
+                rows = await _koios_post(
+                    "/utxo_info",
+                    {"_utxo_refs": list(inputs), "_extended": False})
+                if rows is None or isinstance(rows, dict):
+                    return "unknown"
+                if len(rows) != len(set(inputs)):
+                    return "unknown"
+                if any(r.get("is_spent") for r in rows):
+                    return "unknown"
+            return "absent"
+        except Exception:
+            return "unknown"
+
+    def _fail_closed(self, tx_hash, network):
+        print(f"[settle-guard] FAIL CLOSED on payment tx {tx_hash}: "
+              f"on-chain state unresolved after a facilitator "
+              f"transport failure — no retry; buyer told not to "
+              f"pay again", flush=True)
+        return SettleResponse(
+            success=False,
+            transaction=tx_hash,
+            network=network,
+            error_reason=self._FAIL_CLOSED_REASON,
+            error_message=(
+                f"Settlement of payment {tx_hash} could not be "
+                f"confirmed after a facilitator timeout. The "
+                f"payment may already have settled on-chain — do "
+                f"NOT pay again. Check this transaction hash on a "
+                f"Cardano explorer before taking any further "
+                f"action."))
+
     async def settle(self, payload, requirements):
+        tx_hash, inputs = self._payment_tx(payload)
+        if tx_hash:
+            print(f"[settle-guard] payment tx {tx_hash}: settle "
+                  f"guard armed (on-chain resolution before any "
+                  f"retry)", flush=True)
         delays = list(self._RETRY_DELAYS)
         last_exc = None
         last_pending = None
@@ -250,6 +350,25 @@ class _SettleRetryingFacilitatorClient(HTTPFacilitatorClient):
                 last_exc = exc
                 print(f"[settle-retry] attempt {attempt} failed "
                       f"({type(exc).__name__}: {exc})", flush=True)
+                if tx_hash:
+                    state = await self._resolve_on_chain(tx_hash,
+                                                         inputs)
+                    print(f"[settle-guard] on-chain resolution for "
+                          f"{tx_hash}: {state}", flush=True)
+                    if state == "landed":
+                        print(f"[settle-guard] {tx_hash} already "
+                              f"on-chain — reporting settled with "
+                              f"the original tx hash; no further "
+                              f"settle call", flush=True)
+                        return SettleResponse(
+                            success=True, transaction=tx_hash,
+                            network=requirements.network)
+                    if state == "unknown":
+                        return self._fail_closed(
+                            tx_hash, requirements.network)
+                    # "absent": the payment definitively has not
+                    # settled — fall through to the retry below,
+                    # which re-sends the identical payload.
             else:
                 if not self._is_pending(result):
                     return result
