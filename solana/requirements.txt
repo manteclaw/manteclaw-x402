@@ -28,3 +28,8 @@ eth-account==0.13.7
 x402[extensions,svm]==2.9.0
 solana==0.39.0
 pydantic==2.13.4
+# cryptography: Ed25519 signing for the signed-receipts module
+# (receipts.py loads the signer via cryptography or PyNaCl; this
+# image deliberately ships no cdp-sdk, which is what provides
+# cryptography transitively on the Base service). Added Dec 14, 2026.
+cryptography==50.0.2
