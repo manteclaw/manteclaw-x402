@@ -18,6 +18,7 @@ import time as _time
 from datetime import datetime as _datetime, timezone as _tz
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response as _Response
 
 from xrpl_lib import (REGISTRY, endpoint, http_client, _get_json, _xrpl_rpc,
@@ -27,6 +28,11 @@ from xrpl_lib import (REGISTRY, endpoint, http_client, _get_json, _xrpl_rpc,
                       DEXSCREENER, LLAMA, _dex_pairs_for_token, _best_pair,
                       _trim_pair, _checksum)
 from x402_xrpl.server import require_payment, RequireX402PaymentOption
+
+try:
+    import receipts as _receipts  # noqa: E402
+except Exception:  # receipts are additive; never block boot
+    _receipts = None
 
 app = FastAPI(title="Manteclaw x402 — XRPL", version="1.2.0")
 
@@ -599,6 +605,39 @@ for _e in REGISTRY:
     )
 
 
+@app.middleware("http")
+async def _receipts_middleware(request, call_next):
+    # Signed receipts: this middleware is registered after all 210
+    # per-route payment middlewares, so it is the outermost: refuse
+    # a replayed (already settled) payment before any of them can
+    # verify/settle it again, and attach the receipt on the way out.
+    _fp = (_receipts.fingerprint_from_headers(request.headers)
+           if _receipts else None)
+    if _fp and _receipts.is_used(_fp):
+        return JSONResponse(_receipts.replay_body(_fp), status_code=402)
+    response = await call_next(request)
+    # Attach to settled paid responses (additive — body untouched)
+    # and record the settlement in the used-settlement registry.
+    if _fp and response.status_code == 200:
+        response = await _receipts.attach(
+            request, response, rail_default="xrpl",
+            network_hint=NETWORK, pay_to_default=PAY_TO)
+    return response
+
+
+# CORS last (Starlette runs the most-recently-added middleware
+# outermost, so CORS wraps even the 402s) — exposes the receipt
+# header to browser buyers, mirroring the other rails.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET", "HEAD", "OPTIONS", "POST"],
+    allow_headers=["*"],
+    expose_headers=["payment-required", "payment-response",
+                    "x-payment-response", "x-manteclaw-receipt"],
+)
+
+
 def _catalog():
     resources = []
     for e in REGISTRY:
@@ -630,6 +669,14 @@ def _catalog():
         "network": NETWORK,
         "x402Version": 2,
         "resources": resources,
+        "receipts": {
+            "header": "X-MANTECLAW-RECEIPT",
+            "verification": PUBLIC_BASE_URL + "/.well-known/receipt-key",
+            "note": "Every paid call returns a signed receipt "
+                    "binding its settlement hash, the response "
+                    "digest and a unique call ID. Re-presenting "
+                    "a settled payment is refused (replay "
+                    "protection)."},
     }
 
 
@@ -641,6 +688,16 @@ async def well_known_x402():
 @app.get("/.well-known/x402.json")
 async def well_known_x402_json():
     return _catalog()
+
+
+@app.get("/.well-known/receipt-key")
+async def receipt_key():
+    material = _receipts.public_material() if _receipts else None
+    if material is None:
+        return JSONResponse(
+            {"error": "signed receipts are not enabled on this service"},
+            status_code=503)
+    return material
 
 
 @app.get("/health")
@@ -1229,6 +1286,7 @@ def _catalog_page():
 <footer>
   <div class="wrap">
     <span><strong>Manteclaw</strong> &middot; x402 services on Base, Solana and XRPL</span>
+    <span>Signed receipts: every paid call returns an <code>X-MANTECLAW-RECEIPT</code> header binding its settlement hash and response digest — verify it with the public key at <a href="/.well-known/receipt-key">/.well-known/receipt-key</a>. A settled payment can never be replayed for a second call.</span>
     <span>This page is generated from the server&rsquo;s live endpoint registry — the
       <a href="/.well-known/x402">JSON catalog</a> is the machine-readable source of truth.</span>
   </div>
