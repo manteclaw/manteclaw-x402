@@ -62,6 +62,11 @@ from polygon_lib import (  # noqa: E402
     atomic_for, usd_price_str, _pol_price_usd,
 )
 
+try:
+    import receipts as _receipts  # noqa: E402
+except Exception:  # receipts are additive; never block boot
+    _receipts = None
+
 PORT = int(os.environ.get("PORT", "8080"))
 MCP_LITE_URL = "https://manteclaw-mcp-lite.fly.dev/mcp"
 
@@ -649,6 +654,12 @@ async def _x402_middleware(request: Request, call_next):
         if _sess and _is_browse_request(request.url.path) and \
                 _browse_budget_ok(_sess["wallet"], _sess["exp"]):
             return await call_next(request)
+    # Signed receipts: refuse a replayed (already settled) payment
+    # before the payment middleware can verify/settle it again.
+    _fp = (_receipts.fingerprint_from_headers(request.headers)
+           if _receipts else None)
+    if _fp and _receipts.is_used(_fp):
+        return JSONResponse(_receipts.replay_body(_fp), status_code=402)
     response = await _pay(request, call_next)
     # Mirror the 402's payment terms into the body (Base pattern):
     # the SDK returns 402s whose body carries no terms (2.9.0: an
@@ -678,6 +689,12 @@ async def _x402_middleware(request: Request, call_next):
                                                 "content-type")}
                 return JSONResponse(content=terms, status_code=402,
                                     headers=headers)
+    # Signed receipts: attach to settled paid responses (additive —
+    # the body is never altered) and record the settlement.
+    if _fp and response.status_code == 200:
+        response = await _receipts.attach(
+            request, response, rail_default="polygon",
+            network_hint=NETWORK, pay_to_default=PAY_TO)
     return response
 
 
@@ -689,7 +706,7 @@ app.add_middleware(
     allow_methods=["GET", "HEAD", "OPTIONS", "POST"],
     allow_headers=["*"],
     expose_headers=["payment-required", "payment-response",
-                    "x-payment-response"],
+                    "x-payment-response", "x-manteclaw-receipt"],
 )
 
 
@@ -741,6 +758,14 @@ def _x402_manifest():
                            "Polygon PoS — pay per call in USDC "
                            "(x402 v2, no API keys).",
             "network": NETWORK, "payTo": PAY_TO, "asset": USDC,
+            "receipts": {
+                "header": "X-MANTECLAW-RECEIPT",
+                "verification": f"{PUBLIC_BASE_URL}/.well-known/receipt-key",
+                "note": "Every paid call returns a signed receipt "
+                        "binding its settlement hash, the response "
+                        "digest and a unique call ID. Re-presenting "
+                        "a settled payment is refused (replay "
+                        "protection)."},
             "catalog": f"{PUBLIC_BASE_URL}/catalog",
             "totalEndpoints": len(REGISTRY),
             "totalRouteValueUsd": round(
@@ -764,6 +789,16 @@ def _x402_manifest():
 @app.get("/.well-known/x402")
 async def well_known_x402():
     return _x402_manifest()
+
+
+@app.get("/.well-known/receipt-key")
+async def receipt_key():
+    material = _receipts.public_material() if _receipts else None
+    if material is None:
+        return JSONResponse(
+            {"error": "signed receipts are not enabled on this service"},
+            status_code=503)
+    return material
 
 
 @app.get("/health")
@@ -999,7 +1034,11 @@ data-search="{_esc((e['name'] + ' ' + e['path'] + ' ' + e['description']).lower(
     parts.append(f"""<footer>Sister catalogs: {sisters}<br>
 Machine manifest: <a href="/.well-known/x402">/.well-known/x402</a> ·
 Free SIWX browse tier: sign in at <code>/x402/connect</code> to read
-the $0.01 basic endpoints free for ~2 h.</footer>
+the $0.01 basic endpoints free for ~2 h.<br>
+Signed receipts: every paid call returns an <code>X-MANTECLAW-RECEIPT</code>
+header binding its settlement hash and response digest — verify it with
+the public key at <a href="/.well-known/receipt-key">/.well-known/receipt-key</a>.
+A settled payment can never be replayed for a second call.</footer>
 </div>
 <script>{_CATALOG_JS}</script>
 </body></html>""")

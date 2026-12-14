@@ -27,6 +27,15 @@ primary_region = "iad"
   size = "shared-cpu-1x"
   memory = "512mb"
 
+# Signed-receipt used-settlement registry (Dec 13, 2026): an
+# append-only JSONL on a per-machine volume at /data. The registry is
+# per-machine (each machine refuses the replays it has seen); the
+# payment schemes are single-use on-chain, so a replay cannot settle
+# twice on any machine regardless.
+[[mounts]]
+  source = "manteclaw_receipts"
+  destination = "/data"
+
 # MAINNET from day one. FACILITATOR ORDER FLIPPED Dec 11, 2026
 # (Alex's direction): PayAI is the settlement PRIMARY — Polygon Labs'
 # own facilitator (https://x402.polygon.technology, /supported
@@ -46,6 +55,7 @@ primary_region = "iad"
 # [env] value and never a file: it signs the stateless SIWX browse
 # nonces + session tokens so they verify on any machine.
 [env]
+  RECEIPTS_DIR = "/data"
   POLYGON_NETWORK = "eip155:137"
   POLYGON_FACILITATOR_URL = "https://facilitator.payai.network"
   POLYGON_FACILITATOR_FALLBACK_URL = "https://x402.polygon.technology"
