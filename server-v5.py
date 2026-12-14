@@ -158,9 +158,19 @@ class DualFacilitatorClient:
       normal response — even is_valid=False — is returned as-is, no
       fallback. (With two clients this is the original try-the-other
       behavior; the walk matters now that the chain is longer.)
-    - settle: NO fallback, ever. If the chosen facilitator's settle
-      raises, the payment may already have landed on-chain; retrying on
-      the other facilitator could double-settle. Errors propagate.
+    - settle: same walk as verify — if the chosen client RAISES
+      (transport/HTTP error), walk the remaining clients in preference
+      order until one answers; a returned SettleResponse — even
+      success=False — is returned as-is, never retried. Walking on a
+      raise cannot double-pay: the EIP-3009 / Permit2 authorizations
+      settled here are single-use (nonce consumed on-chain), so if the
+      first facilitator did broadcast before its response was lost,
+      the fallback's settle of the same authorization fails on-chain
+      instead of paying twice; if it never broadcast, the fallback
+      settles it. (Changed Dec 13, 2026: settle previously had NO
+      fallback, so when the picked facilitator's settle raised, a
+      payment another facilitator had already verified 500'd —
+      the deterministic pick sent settle back to the broken client.)
     - A client may carry blocked transfer methods (the requirements'
       extra.assetTransferMethod, e.g. "permit2"): it is never routed a
       payment using a blocked method — neither as the pick nor as a
@@ -168,9 +178,13 @@ class DualFacilitatorClient:
       settlement for that method (see the Dexter note below).
     - get_supported: merged across active clients (kinds deduped by
       network+scheme+x402Version, extensions unioned, signers merged).
-      A client that raises is logged and excluded; if ALL raise, the
-      first error propagates — the same failure mode as a lone
-      facilitator being down at startup.
+      A client that raises is logged and excluded. If ALL raise, the
+      last merged response this process served is returned from cache
+      instead of propagating — initialize() failing would otherwise
+      500 every protected request until a facilitator recovers. Only
+      a cold start with no cached response propagates the first
+      error (the same failure mode as a lone facilitator being down
+      at startup).
     """
 
     def __init__(self, clients):
@@ -182,6 +196,10 @@ class DualFacilitatorClient:
         for entry in clients:
             blocked = frozenset(entry[2]) if len(entry) > 2 else frozenset()
             self._clients.append((entry[0], entry[1], blocked))
+        # Last merged get_supported response (see class docstring):
+        # served when every facilitator raises, so one bad stretch
+        # cannot take initialize() — and every protected route — down.
+        self._supported_cache = None
 
     @staticmethod
     def _method_of(requirements) -> str:
@@ -289,8 +307,35 @@ class DualFacilitatorClient:
 
     async def settle(self, payload, requirements):
         idx = self._pick(payload, requirements)
-        # No fallback: see class docstring (double-settle risk).
-        result = await self._clients[idx][1].settle(payload, requirements)
+        # Preference-order walk, same as verify: the pick first, then
+        # every other usable client in list order. Only a RAISED
+        # exception walks — a returned SettleResponse (even
+        # success=False) is final and never retried. Why the walk
+        # cannot double-pay: see the class docstring (single-use
+        # authorizations).
+        order = [idx] + [
+            i
+            for i in range(len(self._clients))
+            if i != idx and self._usable(i, requirements)
+        ]
+        first_error = None
+        result = None
+        for pos, i in enumerate(order):
+            name, client, _blocked = self._clients[i]
+            try:
+                result = await client.settle(payload, requirements)
+                break
+            except Exception as exc:
+                if first_error is None:
+                    first_error = exc
+                if pos + 1 < len(order):
+                    print(
+                        f"[facilitator] settle via {name} raised; "
+                        f"falling back to {self._clients[order[pos + 1]][0]}",
+                        file=sys.stderr,
+                    )
+        if result is None:
+            raise first_error
         # Intro-offer accounting: a discounted payment that SETTLED
         # successfully consumes one of the payer's 100 discounted
         # calls. Increment only on confirmed success; a bookkeeping
@@ -335,11 +380,26 @@ class DualFacilitatorClient:
                 for addr in addrs:
                     if addr not in bucket:
                         bucket.append(addr)
-        if answered == 0 and first_error is not None:
-            raise first_error
-        return SupportedResponse(
+        if answered == 0:
+            if self._supported_cache is not None:
+                # Every facilitator is down, but this process has
+                # served a merged response before: serve it rather
+                # than propagate — a raise here fails initialize()
+                # and 500s every protected request (Dec 13, 2026).
+                print(
+                    "[facilitator] get_supported: all facilitators "
+                    "failed; serving last-good cached response",
+                    file=sys.stderr,
+                )
+                return self._supported_cache
+            if first_error is not None:
+                raise first_error
+        response = SupportedResponse(
             kinds=kinds, extensions=extensions, signers=signers
         )
+        if answered:
+            self._supported_cache = response
+        return response
 
 
 # Coinbase CDP facilitator — added Nov 21, 2026 as a SECOND facilitator
