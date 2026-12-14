@@ -6,6 +6,7 @@ Pay-per-call API service for AI agents and apps, on Base via the x402 protocol. 
 - **Public catalog (pay from the page):** https://manteclaw-x402.fly.dev/catalog
 - **Machine-readable catalog:** https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json
 - **x402 discovery file:** https://manteclaw-x402.fly.dev/.well-known/x402.json
+- **Listed on PayAPI Market:** https://payapi.market
 
 ## What it is
 
