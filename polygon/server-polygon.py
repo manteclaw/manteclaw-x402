@@ -79,7 +79,7 @@ from polygon_lib import endpoint  # noqa: E402
 
 
 @endpoint("/status", "Service Status",
-          "Status of this Polygon x402 service: network, payTo, endpoint count, live POL price, facilitators.",
+          "Status of this Polygon x402 service: network, payTo, endpoint count, live POL price, facilitators. Use when checking whether this service is online and which network and payment settings it reports before routing calls to it.",
           0.01, "service")
 async def service_status():
     return {"status": "online", "service": "manteclaw-x402-polygon",
@@ -91,7 +91,7 @@ async def service_status():
 
 
 @endpoint("/tools", "Endpoint List",
-          "Full list of paid endpoints on this service with USD prices and USDC atomic amounts.",
+          "Full list of paid endpoints on this service with USD prices and USDC atomic amounts. Use when discovering the paid endpoints and prices available from this service before selecting a call.",
           0.01, "service")
 async def tools_list():
     return {"tools": [{"name": e["name"], "endpoint": e["path"],

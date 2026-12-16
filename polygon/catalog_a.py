@@ -47,7 +47,7 @@ async def _latest_block_number():
 # ===== chain core (28) =====
 
 @endpoint("/chain/tip", "Polygon Chain Tip",
-          "Latest Polygon PoS (Bor) chain tip: block number, hash, timestamp, miner (block producer), gas used, transaction count.",
+          "Latest Polygon PoS (Bor) chain tip: block number, hash, timestamp, miner (block producer), gas used, transaction count. Use when anchoring a workflow to the chain’s current block or ledger state.",
           0.01, "chain")
 async def chain_tip():
     block = await _rpc("eth_getBlockByNumber", ["latest", False])
@@ -58,7 +58,7 @@ async def chain_tip():
 
 
 @endpoint("/chain/block/latest", "Latest Block",
-          "The latest Bor block with full header detail (trimmed): number, hash, parent, timestamp, producer, gas, base fee, size.",
+          "The latest Bor block with full header detail (trimmed): number, hash, parent, timestamp, producer, gas, base fee, size. Use when anchoring a workflow to the chain’s current block or ledger state.",
           0.01, "chain")
 async def chain_block_latest():
     block = await _rpc("eth_getBlockByNumber", ["latest", False])
@@ -68,7 +68,7 @@ async def chain_block_latest():
 
 
 @endpoint("/chain/block/{number}", "Block by Number",
-          "A Bor block by number (trimmed header view). Path: number (integer).",
+          "A Bor block by number (trimmed header view). Path: number (integer). Use when retrieving a block or ledger already identified by its number or slot.",
           0.01, "chain")
 async def chain_block(number: int):
     block = await _rpc("eth_getBlockByNumber", [hex(number), False])
@@ -80,7 +80,7 @@ async def chain_block(number: int):
 
 
 @endpoint("/chain/block/hash/{hash}", "Block by Hash",
-          "A Bor block by its hash (trimmed header view). Path: hash.",
+          "A Bor block by its hash (trimmed header view). Path: hash. Use when retrieving a block or ledger already identified by its hash.",
           0.01, "chain")
 async def chain_block_hash(hash: str):
     block = await _rpc("eth_getBlockByHash", [hash, False])
@@ -92,7 +92,7 @@ async def chain_block_hash(hash: str):
 
 
 @endpoint("/chain/block/{number}/transactions", "Block Transactions",
-          "All transactions in a Bor block (trimmed per-tx view). Path: number.",
+          "All transactions in a Bor block (trimmed per-tx view). Path: number. Use when listing the transactions included in a known block before selecting one for a detailed lookup.",
           0.02, "chain")
 async def chain_block_txs(number: int):
     block = await _rpc("eth_getBlockByNumber", [hex(number), True])
@@ -106,7 +106,7 @@ async def chain_block_txs(number: int):
 
 
 @endpoint("/chain/block/{number}/tx-count", "Block Transaction Count",
-          "Transaction count of a Bor block by number. Path: number.",
+          "Transaction count of a Bor block by number. Path: number. Use when counting the transactions in a known block without retrieving the full block.",
           0.01, "chain")
 async def chain_block_tx_count(number: int):
     n = await _rpc("eth_getBlockTransactionCountByNumber", [hex(number)])
@@ -116,7 +116,7 @@ async def chain_block_tx_count(number: int):
 
 
 @endpoint("/chain/block/hash/{hash}/tx-count", "Block Tx Count by Hash",
-          "Transaction count of a Bor block by hash. Path: hash.",
+          "Transaction count of a Bor block by hash. Path: hash. Use when counting the transactions in a known block without retrieving the full block.",
           0.01, "chain")
 async def chain_block_hash_tx_count(hash: str):
     n = await _rpc("eth_getBlockTransactionCountByHash", [hash])
@@ -126,7 +126,7 @@ async def chain_block_hash_tx_count(hash: str):
 
 
 @endpoint("/chain/transaction/{hash}", "Transaction by Hash",
-          "A Polygon transaction by hash: parties, value in POL, gas fields, nonce, input selector. Path: hash.",
+          "A Polygon transaction by hash: parties, value in POL, gas fields, nonce, input selector. Path: hash. Use when tracing what a known transaction did after its hash or signature is available.",
           0.01, "chain")
 async def chain_tx(hash: str):
     tx = await _rpc("eth_getTransactionByHash", [hash])
@@ -138,7 +138,7 @@ async def chain_tx(hash: str):
 
 
 @endpoint("/chain/transaction/{hash}/receipt", "Transaction Receipt",
-          "Receipt of a Polygon transaction: status, gas used, effective gas price, log count, contract address if any. Path: hash.",
+          "Receipt of a Polygon transaction: status, gas used, effective gas price, log count, contract address if any. Path: hash. Use when confirming a transaction’s execution outcome and gas use after it has been submitted.",
           0.01, "chain")
 async def chain_tx_receipt(hash: str):
     r = await _rpc("eth_getTransactionReceipt", [hash])
@@ -159,7 +159,7 @@ async def chain_tx_receipt(hash: str):
 
 
 @endpoint("/chain/transaction/{hash}/logs", "Transaction Logs",
-          "Event logs emitted by a Polygon transaction (from its receipt). Path: hash.",
+          "Event logs emitted by a Polygon transaction (from its receipt). Path: hash. Use when inspecting the event logs emitted by a transaction during debugging or analysis.",
           0.01, "chain")
 async def chain_tx_logs(hash: str):
     r = await _rpc("eth_getTransactionReceipt", [hash])
@@ -171,7 +171,7 @@ async def chain_tx_logs(hash: str):
 
 
 @endpoint("/chain/transaction/{hash}/input", "Transaction Input Data",
-          "Raw input data of a Polygon transaction with its 4-byte function selector split out. Path: hash.",
+          "Raw input data of a Polygon transaction with its 4-byte function selector split out. Path: hash. Use when inspecting a transaction’s call data or function selector during debugging or analysis.",
           0.01, "chain")
 async def chain_tx_input(hash: str):
     tx = await _rpc("eth_getTransactionByHash", [hash])
@@ -185,7 +185,7 @@ async def chain_tx_input(hash: str):
 
 
 @endpoint("/chain/blocks/recent", "Recent Blocks",
-          "The most recent Bor blocks (trimmed headers). Query: count (default 10, max 25).",
+          "The most recent Bor blocks (trimmed headers). Query: count (default 10, max 25). Use when reviewing the most recent blocks before selecting one for a detailed lookup.",
           0.01, "chain")
 async def chain_blocks_recent(count: int = 10):
     count = max(1, min(int(count), 25))
@@ -201,7 +201,7 @@ async def chain_blocks_recent(count: int = 10):
 
 
 @endpoint("/chain/stats", "Polygon Chain Stats",
-          "Composite Bor chain snapshot: height, latest block, gas price, base fee, peer count, sync status, client version.",
+          "Composite Bor chain snapshot: height, latest block, gas price, base fee, peer count, sync status, client version. Use when taking a Polygon chain snapshot — block height, gas price, peer count, and sync state — before a narrower lookup.",
           0.02, "chain")
 async def chain_stats():
     block = await _rpc("eth_getBlockByNumber", ["latest", False])
@@ -219,7 +219,7 @@ async def chain_stats():
 
 
 @endpoint("/chain/syncing", "Sync Status",
-          "Bor node sync status (eth_syncing): false when fully synced, otherwise progress fields.",
+          "Bor node sync status (eth_syncing): false when fully synced, otherwise progress fields. Use when verifying whether the node is fully synced before trusting its latest-block data.",
           0.01, "chain")
 async def chain_syncing():
     s = await _rpc("eth_syncing")
@@ -227,7 +227,7 @@ async def chain_syncing():
 
 
 @endpoint("/chain/peer-count", "Peer Count",
-          "Connected peer count of the reference Bor node (net_peerCount).",
+          "Connected peer count of the reference Bor node (net_peerCount). Use when checking how many peers the node reports before judging the freshness of its chain view.",
           0.01, "chain")
 async def chain_peer_count():
     p = await _rpc("net_peerCount")
@@ -237,7 +237,7 @@ async def chain_peer_count():
 
 
 @endpoint("/chain/client-version", "Client Version",
-          "Client version string of the reference Bor node (web3_clientVersion).",
+          "Client version string of the reference Bor node (web3_clientVersion). Use when identifying the client software behind a chain read for compatibility or debugging.",
           0.01, "chain")
 async def chain_client_version():
     v = await _rpc("web3_clientVersion")
@@ -245,7 +245,7 @@ async def chain_client_version():
 
 
 @endpoint("/chain/protocol-version", "Protocol Version",
-          "Ethereum protocol version of the reference Bor node (eth_protocolVersion).",
+          "Ethereum protocol version of the reference Bor node (eth_protocolVersion). Use when checking the protocol version a node reports before relying on version-specific behaviour.",
           0.01, "chain")
 async def chain_protocol_version():
     v = await _rpc("eth_protocolVersion")
@@ -255,7 +255,7 @@ async def chain_protocol_version():
 
 
 @endpoint("/chain/chain-id", "Chain ID",
-          "The chain ID of this network: 137 (0x89), Polygon PoS mainnet.",
+          "The chain ID of this network: 137 (0x89), Polygon PoS mainnet. Use when confirming the numeric chain ID before configuring or labelling a Polygon interaction.",
           0.01, "chain")
 async def chain_id():
     v = await _rpc("eth_chainId")
@@ -265,7 +265,7 @@ async def chain_id():
 
 
 @endpoint("/chain/block-time", "Average Block Time",
-          "Average Bor block time measured over the last 100 blocks, with the span used.",
+          "Average Bor block time measured over the last 100 blocks, with the span used. Use when translating a chain slot or block reference into wall-clock time for reporting or scheduling.",
           0.01, "chain")
 async def chain_block_time():
     latest = await _latest_block_number()
@@ -282,7 +282,7 @@ async def chain_block_time():
 
 
 @endpoint("/chain/tps", "Estimated TPS",
-          "Estimated transactions per second over the last 50 Bor blocks: total transactions divided by the time span.",
+          "Estimated transactions per second over the last 50 Bor blocks: total transactions divided by the time span. Use when estimating Polygon’s recent throughput over the last 50 Bor blocks before assessing current network load.",
           0.01, "chain")
 async def chain_tps():
     latest = await _latest_block_number()
@@ -304,7 +304,7 @@ async def chain_tps():
 
 
 @endpoint("/chain/block/safe", "Safe Block",
-          "A conservatively confirmed Bor block: Bor has no 'safe' tag, so this returns the block 64 behind the tip (Bor reorgs are shallow; 64 blocks is well past observed reorg depth). Trimmed header view.",
+          "A conservatively confirmed Bor block: Bor has no 'safe' tag, so this returns the block 64 behind the tip (Bor reorgs are shallow; 64 blocks is well past observed reorg depth). Trimmed header view. Use when anchoring a workflow to the latest safe block before reading state that should survive short reorgs.",
           0.01, "chain")
 async def chain_block_safe():
     latest = await _latest_block_number()
@@ -320,7 +320,7 @@ async def chain_block_safe():
 
 
 @endpoint("/chain/block/finalized", "Finalized Block",
-          "The latest Heimdall-finalized Bor block: the end block of the newest milestone (milestones are Polygon's finality gadget; Bor itself exposes no 'finalized' tag). Trimmed header view.",
+          "The latest Heimdall-finalized Bor block: the end block of the newest milestone (milestones are Polygon's finality gadget; Bor itself exposes no 'finalized' tag). Trimmed header view. Use when anchoring a workflow to the latest finalized block before reading state that must not be reorged.",
           0.01, "chain")
 async def chain_block_finalized():
     data = await _get_json(HEIMDALL_BASE + "/milestones/latest")
@@ -338,7 +338,7 @@ async def chain_block_finalized():
 
 
 @endpoint("/chain/logs/transfers", "Token Transfer Events",
-          "Recent ERC20 Transfer events for a token on Polygon (eth_getLogs, capped range). Query: token, blocks (default 50, max 100).",
+          "Recent ERC20 Transfer events for a token on Polygon (eth_getLogs, capped range). Query: token, blocks (default 50, max 100). Use when tracing recent asset transfers connected to an address, token, or collection.",
           0.02, "chain")
 async def chain_logs_transfers(token: str, blocks: int = 50):
     blocks = max(1, min(int(blocks), 100))
@@ -362,7 +362,7 @@ async def chain_logs_transfers(token: str, blocks: int = 50):
 
 
 @endpoint("/chain/logs", "Raw Event Logs",
-          "Raw eth_getLogs on Polygon over a capped range. Query: address, topic0 (optional), blocks (default 50, max 100).",
+          "Raw eth_getLogs on Polygon over a capped range. Query: address, topic0 (optional), blocks (default 50, max 100). Use when querying raw event logs on Polygon over a capped block range for contract or transfer analysis.",
           0.02, "chain")
 async def chain_logs(address: str, topic0: str = None, blocks: int = 50):
     blocks = max(1, min(int(blocks), 100))
@@ -382,7 +382,7 @@ async def chain_logs(address: str, topic0: str = None, blocks: int = 50):
 
 
 @endpoint("/chain/code/{address}", "Contract Code Check",
-          "Bytecode at an address on Polygon: whether it is a contract and the code size in bytes. Path: address.",
+          "Bytecode at an address on Polygon: whether it is a contract and the code size in bytes. Path: address. Use when checking the bytecode deployed at a Polygon address before treating it as a contract.",
           0.01, "chain")
 async def chain_code(address: str):
     code = await _rpc("eth_getCode", [address, "latest"])
@@ -394,7 +394,7 @@ async def chain_code(address: str):
 
 
 @endpoint("/chain/storage/{address}/{slot}", "Storage Slot Read",
-          "Read one storage slot of a contract on Polygon (eth_getStorageAt). Path: address, slot (integer).",
+          "Read one storage slot of a contract on Polygon (eth_getStorageAt). Path: address, slot (integer). Use when reading one storage slot of a Polygon contract for debugging or state verification.",
           0.01, "chain")
 async def chain_storage(address: str, slot: int):
     v = await _rpc("eth_getStorageAt", [address, hex(slot), "latest"])
@@ -404,7 +404,7 @@ async def chain_storage(address: str, slot: int):
 
 
 @endpoint("/chain/block-range-summary", "Block Range Summary",
-          "Aggregate over a Bor block range: total transactions, total gas used, block count. Query: from_block, to_block (span max 50).",
+          "Aggregate over a Bor block range: total transactions, total gas used, block count. Query: from_block, to_block (span max 50). Use when summarising activity across a Polygon block range before drilling into individual blocks or transactions.",
           0.02, "chain")
 async def chain_range_summary(from_block: int, to_block: int):
     if to_block < from_block or to_block - from_block > 50:
@@ -422,7 +422,7 @@ async def chain_range_summary(from_block: int, to_block: int):
 
 
 @endpoint("/chain/checkpoint-status", "Bor vs Checkpoint Status",
-          "How far the Bor chain has advanced past the latest Heimdall checkpoint: bor tip, checkpoint end block, and the gap in blocks.",
+          "How far the Bor chain has advanced past the latest Heimdall checkpoint: bor tip, checkpoint end block, and the gap in blocks. Use when checking how current checkpoint finality is relative to the live chain tip.",
           0.01, "chain")
 async def chain_checkpoint_status():
     latest = await _latest_block_number()
@@ -441,7 +441,7 @@ async def chain_checkpoint_status():
 # ===== gas (12) =====
 
 @endpoint("/gas/tracker", "Polygon Gas Tracker",
-          "Official Polygon gas station (v2): safeLow / standard / fast max fee + priority fee in gwei, estimated base fee, block time.",
+          "Official Polygon gas station (v2): safeLow / standard / fast max fee + priority fee in gwei, estimated base fee, block time. Use when budgeting the current network cost of a transfer before preparing it.",
           0.01, "gas")
 async def gas_tracker():
     data = await _get_json(GAS_STATION_BASE + "/v2")
@@ -451,7 +451,7 @@ async def gas_tracker():
 
 
 @endpoint("/gas/prices", "Gas Prices (RPC)",
-          "Current Bor gas price from RPC: eth_gasPrice plus the latest block's base fee, in wei and gwei.",
+          "Current Bor gas price from RPC: eth_gasPrice plus the latest block's base fee, in wei and gwei. Use when checking current gas prices before preparing or timing a transaction.",
           0.01, "gas")
 async def gas_prices():
     gp = await _rpc("eth_gasPrice")
@@ -465,7 +465,7 @@ async def gas_prices():
 
 
 @endpoint("/gas/base-fee", "Base Fee",
-          "Latest Bor base fee (wei/gwei) with the block it came from.",
+          "Latest Bor base fee (wei/gwei) with the block it came from. Use when checking the current base fee before setting a transaction fee.",
           0.01, "gas")
 async def gas_base_fee():
     block = await _rpc("eth_getBlockByNumber", ["latest", False])
@@ -477,7 +477,7 @@ async def gas_base_fee():
 
 
 @endpoint("/gas/priority-fee", "Priority Fee Suggestion",
-          "Suggested max priority fee per gas from the reference Bor node (eth_maxPriorityFeePerGas), in wei and gwei.",
+          "Suggested max priority fee per gas from the reference Bor node (eth_maxPriorityFeePerGas), in wei and gwei. Use when choosing a priority or maximum fee for a transaction at current network conditions.",
           0.01, "gas")
 async def gas_priority_fee():
     pf = await _rpc("eth_maxPriorityFeePerGas")
@@ -488,7 +488,7 @@ async def gas_priority_fee():
 
 
 @endpoint("/gas/history", "Fee History (20 blocks)",
-          "eth_feeHistory over the last 20 Bor blocks: base fees and priority-fee rewards at the 25/50/75 percentiles.",
+          "eth_feeHistory over the last 20 Bor blocks: base fees and priority-fee rewards at the 25/50/75 percentiles. Use when checking whether current fees are typical by comparing them with recent blocks.",
           0.01, "gas")
 async def gas_history():
     h = await _rpc("eth_feeHistory", ["0x14", "latest", [25, 50, 75]])
@@ -502,7 +502,7 @@ async def gas_history():
 
 
 @endpoint("/gas/history/long", "Fee History (100 blocks)",
-          "eth_feeHistory over the last 100 Bor blocks at the 50th percentile, with min / median / max base fee summary.",
+          "eth_feeHistory over the last 100 Bor blocks at the 50th percentile, with min / median / max base fee summary. Use when checking whether current fees are typical by comparing them with recent blocks.",
           0.01, "gas")
 async def gas_history_long():
     h = await _rpc("eth_feeHistory", ["0x64", "latest", [50]])
@@ -519,7 +519,7 @@ async def gas_history_long():
 
 
 @endpoint("/gas/station", "Gas Station Tiers",
-          "Gas station tiers only: safeLow / standard / fast (maxFee and maxPriorityFee in gwei) from the official Polygon gas station.",
+          "Gas station tiers only: safeLow / standard / fast (maxFee and maxPriorityFee in gwei) from the official Polygon gas station. Use when checking the gas station’s current fee tiers before setting a transaction fee.",
           0.01, "gas")
 async def gas_station():
     data = await _get_json(GAS_STATION_BASE + "/v2")
@@ -532,7 +532,7 @@ async def gas_station():
 
 
 @endpoint("/gas/station/block", "Gas Station Block Context",
-          "The gas station's view of the chain: block number, block timestamp, and average block time it is pricing from.",
+          "The gas station's view of the chain: block number, block timestamp, and average block time it is pricing from. Use when checking the gas station’s current fee tiers before setting a transaction fee.",
           0.01, "gas")
 async def gas_station_block():
     data = await _get_json(GAS_STATION_BASE + "/v2")
@@ -544,7 +544,7 @@ async def gas_station_block():
 
 
 @endpoint("/gas/estimate/transfer", "POL Transfer Cost Estimate",
-          "Estimated cost of a plain POL transfer right now: gas estimate from RPC, priced at the current gas price, in POL and USD.",
+          "Estimated cost of a plain POL transfer right now: gas estimate from RPC, priced at the current gas price, in POL and USD. Use when budgeting the current network cost of a transfer before preparing it.",
           0.01, "gas")
 async def gas_estimate_transfer():
     est = await _rpc("eth_estimateGas", [{
@@ -565,7 +565,7 @@ async def gas_estimate_transfer():
 
 
 @endpoint("/gas/estimate/erc20-transfer", "ERC20 Transfer Cost Estimate",
-          "Estimated cost of a USDC transfer on Polygon right now: eth_estimateGas on the transfer call, priced in POL and USD.",
+          "Estimated cost of a USDC transfer on Polygon right now: eth_estimateGas on the transfer call, priced in POL and USD. Use when budgeting the current network cost of a token transfer before preparing it.",
           0.01, "gas")
 async def gas_estimate_erc20():
     from polygon_lib import USDC
@@ -595,7 +595,7 @@ async def gas_estimate_erc20():
 
 
 @endpoint("/gas/cost", "Gas Cost Calculator",
-          "Cost of an arbitrary gas amount at the current Bor gas price. Query: gas_units. Returns POL and USD cost.",
+          "Cost of an arbitrary gas amount at the current Bor gas price. Query: gas_units. Returns POL and USD cost. Use when calculating the network cost of a specified gas amount at current prices before preparing a transaction.",
           0.01, "gas")
 async def gas_cost(gas_units: int):
     gp = await _rpc("eth_gasPrice")
@@ -611,7 +611,7 @@ async def gas_cost(gas_units: int):
 
 
 @endpoint("/gas/oracle", "Gas Oracle Composite",
-          "Gas oracle composite: official gas station tiers vs live RPC gas price vs fee-history medians, side by side with a spread check.",
+          "Gas oracle composite: official gas station tiers vs live RPC gas price vs fee-history medians, side by side with a spread check. Use when comparing several gas-price sources before choosing a fee setting.",
           0.02, "gas")
 async def gas_oracle():
     station = await _get_json(GAS_STATION_BASE + "/v2")
@@ -641,7 +641,7 @@ async def _bor_validators():
 
 
 @endpoint("/staking/validators", "Bor Validator Set",
-          "The current Bor validator set from the reference node (bor_getCurrentValidators): signer addresses and voting power for every validator.",
+          "The current Bor validator set from the reference node (bor_getCurrentValidators): signer addresses and voting power for every validator. Use when reviewing validator or staking state before selecting a pool, validator, or checkpoint for a detailed lookup.",
           0.02, "staking")
 async def staking_validators():
     vals = await _bor_validators()
@@ -654,7 +654,7 @@ async def staking_validators():
 
 
 @endpoint("/staking/validators/count", "Validator Count",
-          "Validator count and total voting power of the current Bor validator set.",
+          "Validator count and total voting power of the current Bor validator set. Use when counting validators or stake positions before a detailed staking review.",
           0.01, "staking")
 async def staking_validators_count():
     vals = await _bor_validators()
@@ -666,7 +666,7 @@ async def staking_validators_count():
 
 
 @endpoint("/staking/proposer", "Current Block Proposer",
-          "The current Bor block proposer signer (bor_getCurrentProposer) with its voting power from the validator set.",
+          "The current Bor block proposer signer (bor_getCurrentProposer) with its voting power from the validator set. Use when identifying the current block proposer or validator set proposer for a chain-state check.",
           0.01, "staking")
 async def staking_proposer():
     prop = await _rpc("bor_getCurrentProposer")
@@ -681,7 +681,7 @@ async def staking_proposer():
 
 
 @endpoint("/staking/validator/{signer}", "Validator by Signer",
-          "One Bor validator by signer address: voting power and proposer priority from the current set. Path: signer.",
+          "One Bor validator by signer address: voting power and proposer priority from the current set. Path: signer. Use when reviewing validator or staking state before selecting a pool, validator, or checkpoint for a detailed lookup.",
           0.01, "staking")
 async def staking_validator(signer: str):
     vals = await _bor_validators()
@@ -698,7 +698,7 @@ async def staking_validator(signer: str):
 
 
 @endpoint("/staking/validators/top", "Top Validators by Power",
-          "The top Bor validators by voting power. Query: count (default 10, max 50).",
+          "The top Bor validators by voting power. Query: count (default 10, max 50). Use when screening validators by stake or another reported ranking before a detailed review.",
           0.01, "staking")
 async def staking_validators_top(count: int = 10):
     count = max(1, min(int(count), 50))
@@ -712,7 +712,7 @@ async def staking_validators_top(count: int = 10):
 
 
 @endpoint("/staking/api/validators", "Staking API Validators",
-          "Validator list from the official Polygon staking API: names, signer/owner addresses, commission, activation status (trimmed).",
+          "Validator list from the official Polygon staking API: names, signer/owner addresses, commission, activation status (trimmed). Use when reviewing validator or staking state before selecting a pool, validator, or checkpoint for a detailed lookup.",
           0.02, "staking")
 async def staking_api_validators():
     data = await _cached("staking_api_validators", 300, lambda: _get_json(
@@ -733,7 +733,7 @@ async def staking_api_validators():
 
 
 @endpoint("/staking/api/validator/{validator_id}", "Staking API Validator Detail",
-          "One validator from the official Polygon staking API by its numeric ID. Path: validator_id.",
+          "One validator from the official Polygon staking API by its numeric ID. Path: validator_id. Use when reviewing validator or staking state before selecting a pool, validator, or checkpoint for a detailed lookup.",
           0.01, "staking")
 async def staking_api_validator(validator_id: int):
     data = await _cached("staking_api_validators", 300, lambda: _get_json(
@@ -752,7 +752,7 @@ async def staking_api_validator(validator_id: int):
 
 
 @endpoint("/staking/api/validators/active", "Active Validators (Staking API)",
-          "Validators the official staking API marks active, with count and combined listed stake.",
+          "Validators the official staking API marks active, with count and combined listed stake. Use when screening currently active validators before selecting one for a detailed review.",
           0.01, "staking")
 async def staking_api_validators_active():
     data = await _cached("staking_api_validators", 300, lambda: _get_json(
@@ -770,7 +770,7 @@ async def staking_api_validators_active():
 
 
 @endpoint("/staking/checkpoint/latest", "Latest Checkpoint",
-          "The latest Heimdall checkpoint submitted to Ethereum: id, proposer, Bor block range, root hash, timestamp.",
+          "The latest Heimdall checkpoint submitted to Ethereum: id, proposer, Bor block range, root hash, timestamp. Use when verifying checkpoint progress or finality for a point in Polygon’s history.",
           0.01, "staking")
 async def staking_checkpoint_latest():
     data = await _get_json(HEIMDALL_BASE + "/checkpoints/latest")
@@ -778,7 +778,7 @@ async def staking_checkpoint_latest():
 
 
 @endpoint("/staking/checkpoint/{checkpoint_id}", "Checkpoint by ID",
-          "A Heimdall checkpoint by ID: proposer, Bor block range, root hash, timestamp. Path: checkpoint_id.",
+          "A Heimdall checkpoint by ID: proposer, Bor block range, root hash, timestamp. Path: checkpoint_id. Use when verifying checkpoint progress or finality for a point in Polygon’s history.",
           0.01, "staking")
 async def staking_checkpoint(checkpoint_id: int):
     data = await _get_json(HEIMDALL_BASE + f"/checkpoints/{checkpoint_id}")
@@ -786,7 +786,7 @@ async def staking_checkpoint(checkpoint_id: int):
 
 
 @endpoint("/staking/checkpoints/recent", "Recent Checkpoints",
-          "The four most recent Heimdall checkpoints (latest plus the three before it).",
+          "The four most recent Heimdall checkpoints (latest plus the three before it). Use when verifying checkpoint progress or finality for a point in Polygon’s history.",
           0.01, "staking")
 async def staking_checkpoints_recent():
     latest = await _get_json(HEIMDALL_BASE + "/checkpoints/latest")
@@ -803,7 +803,7 @@ async def staking_checkpoints_recent():
 
 
 @endpoint("/staking/checkpoint/status", "Checkpoint Status",
-          "Checkpoint freshness: latest checkpoint id and end block vs the live Bor tip — blocks and approximate minutes behind.",
+          "Checkpoint freshness: latest checkpoint id and end block vs the live Bor tip — blocks and approximate minutes behind. Use when checking how current checkpoint finality is relative to the live chain tip.",
           0.01, "staking")
 async def staking_checkpoint_status():
     latest = await _latest_block_number()
@@ -820,7 +820,7 @@ async def staking_checkpoint_status():
 
 
 @endpoint("/staking/milestone/latest", "Latest Milestone",
-          "The latest Heimdall milestone (fast finality): proposer, Bor block range, hash, milestone id.",
+          "The latest Heimdall milestone (fast finality): proposer, Bor block range, hash, milestone id. Use when verifying milestone finality for a point in Polygon’s history.",
           0.01, "staking")
 async def staking_milestone_latest():
     data = await _get_json(HEIMDALL_BASE + "/milestones/latest")
@@ -828,7 +828,7 @@ async def staking_milestone_latest():
 
 
 @endpoint("/staking/milestone/{number}", "Milestone by Number",
-          "A Heimdall milestone by its number: proposer, Bor block range, hash. Path: number.",
+          "A Heimdall milestone by its number: proposer, Bor block range, hash. Path: number. Use when verifying milestone finality for a point in Polygon’s history.",
           0.01, "staking")
 async def staking_milestone(number: int):
     data = await _get_json(HEIMDALL_BASE + f"/milestones/{number}")
@@ -836,7 +836,7 @@ async def staking_milestone(number: int):
 
 
 @endpoint("/staking/heimdall/status", "Heimdall Finality Status",
-          "Heimdall finality status: latest milestone and checkpoint ranges against the live Bor tip — how many blocks sit outside each finality layer.",
+          "Heimdall finality status: latest milestone and checkpoint ranges against the live Bor tip — how many blocks sit outside each finality layer. Use when reviewing validator or staking state before selecting a pool, validator, or checkpoint for a detailed lookup.",
           0.01, "staking")
 async def staking_heimdall_status():
     latest = await _latest_block_number()
@@ -855,7 +855,7 @@ async def staking_heimdall_status():
 
 
 @endpoint("/staking/root-hash", "Checkpoint Root Hash",
-          "The Bor state-sync root hash for a block range (bor_getRootHash) — the value checkpoints commit to Ethereum. Query: start, end.",
+          "The Bor state-sync root hash for a block range (bor_getRootHash) — the value checkpoints commit to Ethereum. Query: start, end. Use when verifying the staking root hash reported for the validator set.",
           0.01, "staking")
 async def staking_root_hash(start: int, end: int):
     h = await _rpc("bor_getRootHash", [int(start), int(end)])
@@ -866,7 +866,7 @@ async def staking_root_hash(start: int, end: int):
 
 
 @endpoint("/staking/stake-manager/validator-count", "StakeManager Validator Count",
-          "Validator set size in the StakeManager contract on Ethereum mainnet (currentValidatorSetSize) — POL staking lives on Ethereum.",
+          "Validator set size in the StakeManager contract on Ethereum mainnet (currentValidatorSetSize) — POL staking lives on Ethereum. Use when counting validators or stake positions before a detailed staking review.",
           0.01, "staking")
 async def staking_sm_validator_count():
     raw = await _sm_call("currentValidatorSetSize()")
@@ -877,7 +877,7 @@ async def staking_sm_validator_count():
 
 
 @endpoint("/staking/stake-manager/epoch", "StakeManager Epoch",
-          "The current staking epoch in the StakeManager contract on Ethereum mainnet (epoch()).",
+          "The current staking epoch in the StakeManager contract on Ethereum mainnet (epoch()). Use when inspecting chain timing, blocks, or ledgers before selecting a narrower lookup.",
           0.01, "staking")
 async def staking_sm_epoch():
     raw = await _sm_call("epoch()")
@@ -888,7 +888,7 @@ async def staking_sm_epoch():
 
 
 @endpoint("/staking/stake-manager/state", "StakeManager State",
-          "StakeManager composite from Ethereum mainnet: validator set size, current epoch, and the Ethereum block the read was taken at.",
+          "StakeManager composite from Ethereum mainnet: validator set size, current epoch, and the Ethereum block the read was taken at. Use when taking a staking-system snapshot before drilling into an individual validator or checkpoint.",
           0.01, "staking")
 async def staking_sm_state():
     size = await _sm_call("currentValidatorSetSize()")
@@ -901,7 +901,7 @@ async def staking_sm_state():
 
 
 @endpoint("/staking/power/total", "Total Staked Power",
-          "Total voting power of the Bor validator set — equal to total POL staked (power is stake-denominated), with the POL conversion.",
+          "Total voting power of the Bor validator set — equal to total POL staked (power is stake-denominated), with the POL conversion. Use when checking total staking power before assessing validator distribution.",
           0.01, "staking")
 async def staking_power_total():
     vals = await _bor_validators()
@@ -913,7 +913,7 @@ async def staking_power_total():
 
 
 @endpoint("/staking/delegation/overview", "Delegation Overview",
-          "Aggregate delegation stats from the official staking API: validator count, total stake, total delegated stake, average commission, delegation-enabled count.",
+          "Aggregate delegation stats from the official staking API: validator count, total stake, total delegated stake, average commission, delegation-enabled count. Use when taking a staking-system snapshot before drilling into an individual validator or checkpoint.",
           0.01, "staking")
 async def staking_delegation_overview():
     data = await _cached("staking_api_validators_all", 300,
@@ -938,7 +938,7 @@ async def staking_delegation_overview():
 
 
 @endpoint("/staking/summary", "Staking Summary",
-          "Staking composite: Bor validator count and total staked POL, current proposer, latest checkpoint and milestone, StakeManager epoch on Ethereum.",
+          "Staking composite: Bor validator count and total staked POL, current proposer, latest checkpoint and milestone, StakeManager epoch on Ethereum. Use when taking a staking-system snapshot before drilling into an individual validator or checkpoint.",
           0.05, "staking")
 async def staking_summary():
     vals = await _bor_validators()
@@ -983,7 +983,7 @@ async def _bridge_protocols():
 
 
 @endpoint("/bridges/protocols", "Bridge Protocols on Polygon",
-          "Bridge protocols holding TVL on Polygon (DeFiLlama protocol index, category=Bridge, Polygon chain TVL), largest first.",
+          "Bridge protocols holding TVL on Polygon (DeFiLlama protocol index, category=Bridge, Polygon chain TVL), largest first. Use when screening bridge protocols before selecting one for a detailed review.",
           0.02, "bridges")
 async def bridges_protocols():
     rows = await _bridge_protocols()
@@ -993,7 +993,7 @@ async def bridges_protocols():
 
 
 @endpoint("/bridges/protocol/{slug}", "Bridge Protocol Detail",
-          "One bridge protocol's detail from DeFiLlama with its Polygon TVL section and recent Polygon TVL history. Path: slug.",
+          "One bridge protocol's detail from DeFiLlama with its Polygon TVL section and recent Polygon TVL history. Path: slug. Use when reviewing how bridge protocol's detail changed over time rather than relying on a current snapshot.",
           0.02, "bridges")
 async def bridges_protocol(slug: str):
     data = await _get_json(LLAMA_BASE + f"/protocol/{slug}")
@@ -1011,7 +1011,7 @@ async def bridges_protocol(slug: str):
 
 
 @endpoint("/bridges/tvl", "Total Bridge TVL on Polygon",
-          "Combined Polygon TVL across all bridge protocols in the DeFiLlama index, with the protocol count.",
+          "Combined Polygon TVL across all bridge protocols in the DeFiLlama index, with the protocol count. Use when comparing bridge value locked on Polygon before a protocol-level review.",
           0.01, "bridges")
 async def bridges_tvl():
     rows = await _bridge_protocols()
@@ -1024,7 +1024,7 @@ async def bridges_tvl():
 
 
 @endpoint("/bridges/top", "Top Bridges on Polygon",
-          "The top 10 bridge protocols by Polygon TVL (DeFiLlama index).",
+          "The top 10 bridge protocols by Polygon TVL (DeFiLlama index). Use when screening bridge protocols before selecting one for a detailed review.",
           0.01, "bridges")
 async def bridges_top():
     rows = await _bridge_protocols()
@@ -1034,7 +1034,7 @@ async def bridges_top():
 
 
 @endpoint("/bridges/pos/mapped-token", "PoS Bridge Mapped Token",
-          "PoS bridge token mapping: the Polygon child token for an Ethereum root token, read from ChildChainManager.rootToChildToken. Query: root_token.",
+          "PoS bridge token mapping: the Polygon child token for an Ethereum root token, read from ChildChainManager.rootToChildToken. Query: root_token. Use when resolving the Polygon child-token mapping for a root token before a bridge-related lookup.",
           0.01, "bridges")
 async def bridges_pos_mapped(root_token: str):
     raw = await _eth_call(CHILD_CHAIN_MANAGER,
@@ -1050,7 +1050,7 @@ async def bridges_pos_mapped(root_token: str):
 
 
 @endpoint("/bridges/pos/child-token", "PoS Bridge Root Token",
-          "PoS bridge reverse mapping: the Ethereum root token for a Polygon child token, read from ChildChainManager.childToRootToken. Query: child_token.",
+          "PoS bridge reverse mapping: the Ethereum root token for a Polygon child token, read from ChildChainManager.childToRootToken. Query: child_token. Use when resolving the Polygon child-token mapping for a root token before a bridge-related lookup.",
           0.01, "bridges")
 async def bridges_pos_child(child_token: str):
     raw = await _eth_call(CHILD_CHAIN_MANAGER,
@@ -1066,7 +1066,7 @@ async def bridges_pos_child(child_token: str):
 
 
 @endpoint("/bridges/pos/is-mapped", "PoS Bridge Mapping Check",
-          "Whether an Ethereum token is mapped on the PoS bridge (ChildChainManager mapping exists). Query: root_token.",
+          "Whether an Ethereum token is mapped on the PoS bridge (ChildChainManager mapping exists). Query: root_token. Use when verifying whether a root token has a mapped child token before preparing a bridge-related lookup.",
           0.01, "bridges")
 async def bridges_pos_is_mapped(root_token: str):
     raw = await _eth_call(CHILD_CHAIN_MANAGER,
@@ -1081,7 +1081,7 @@ async def bridges_pos_is_mapped(root_token: str):
 
 
 @endpoint("/bridges/pos/state-syncs", "Recent State Syncs (Deposits)",
-          "Recent StateSynced events from the StateSender system contract — each one is a deposit or cross-chain message landing on Polygon. Query: blocks (default 50, max 100).",
+          "Recent StateSynced events from the StateSender system contract — each one is a deposit or cross-chain message landing on Polygon. Query: blocks (default 50, max 100). Use when tracing state-sync records associated with Polygon bridge activity.",
           0.02, "bridges")
 async def bridges_pos_state_syncs(blocks: int = 50):
     blocks = max(1, min(int(blocks), 100))
@@ -1103,7 +1103,7 @@ async def bridges_pos_state_syncs(blocks: int = 50):
 
 
 @endpoint("/bridges/pos/withdraw-events", "Recent Withdrawal Burns",
-          "Recent burn transfers (to the zero address) of a PoS child token — withdrawals being initiated on Polygon. Query: token, blocks (default 50, max 100).",
+          "Recent burn transfers (to the zero address) of a PoS child token — withdrawals being initiated on Polygon. Query: token, blocks (default 50, max 100). Use when tracing withdrawal events in the Polygon bridge flow.",
           0.02, "bridges")
 async def bridges_pos_withdrawals(token: str, blocks: int = 50):
     blocks = max(1, min(int(blocks), 100))
@@ -1129,7 +1129,7 @@ async def bridges_pos_withdrawals(token: str, blocks: int = 50):
 
 
 @endpoint("/bridges/pos/exit-status", "Withdrawal Exit Status",
-          "Whether a withdrawal burned in a given Bor block can already be exited on Ethereum: the block must sit inside a submitted checkpoint. Query: block.",
+          "Whether a withdrawal burned in a given Bor block can already be exited on Ethereum: the block must sit inside a submitted checkpoint. Query: block. Use when checking whether a Polygon PoS withdrawal has reached the stage reported by this endpoint before treating it as complete.",
           0.01, "bridges")
 async def bridges_pos_exit_status(block: int):
     data = await _get_json(HEIMDALL_BASE + "/checkpoints/latest")
@@ -1149,7 +1149,7 @@ async def bridges_pos_exit_status(block: int):
 
 
 @endpoint("/bridges/pos/mappings/recent", "Recent Token Mappings",
-          "Recent TokenMapped events from ChildChainManager — newly bridged tokens on the PoS bridge. Query: blocks (default 100, max 100).",
+          "Recent TokenMapped events from ChildChainManager — newly bridged tokens on the PoS bridge. Query: blocks (default 100, max 100). Use when resolving the Polygon child-token mapping for a root token before a bridge-related lookup.",
           0.02, "bridges")
 async def bridges_pos_mappings_recent(blocks: int = 100):
     blocks = max(1, min(int(blocks), 100))
@@ -1168,7 +1168,7 @@ async def bridges_pos_mappings_recent(blocks: int = 100):
 
 
 @endpoint("/bridges/summary", "Bridge Summary",
-          "Bridge composite: total bridge-protocol TVL on Polygon, protocol count, latest checkpoint (withdrawal finality), and recent state-sync activity.",
+          "Bridge composite: total bridge-protocol TVL on Polygon, protocol count, latest checkpoint (withdrawal finality), and recent state-sync activity. Use when taking a bridge-activity snapshot before drilling into a protocol or token mapping.",
           0.05, "bridges")
 async def bridges_summary():
     rows = await _bridge_protocols()

@@ -32,14 +32,14 @@ async def _latest_block_number():
 # ===== tokens (24) =====
 
 @endpoint("/tokens/{address}/info", "Token Info (On-Chain)",
-          "ERC20 metadata read on-chain on Polygon: name, symbol, decimals, total supply. Path: token address.",
+          "ERC20 metadata read on-chain on Polygon: name, symbol, decimals, total supply. Path: token address. Use when checking supply as part of a token’s market or contract profile.",
           0.01, "tokens")
 async def token_info(address: str):
     return await _token_meta(address)
 
 
 @endpoint("/tokens/{address}/price", "Token DEX Price",
-          "Best DEX price for a Polygon token: deepest DexScreener pair's USD price, 24h change, volume, liquidity. Path: token address.",
+          "Best DEX price for a Polygon token: deepest DexScreener pair's USD price, 24h change, volume, liquidity. Path: token address. Use when a current price is needed for valuation, comparison, or display.",
           0.01, "tokens")
 async def token_price(address: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{address}")
@@ -60,7 +60,7 @@ async def token_price(address: str):
 
 
 @endpoint("/tokens/{address}/market", "Token Market Aggregate",
-          "Aggregated market view of a Polygon token across its DexScreener pairs: total liquidity, 24h volume, buys/sells, pair count. Path: token address.",
+          "Aggregated market view of a Polygon token across its DexScreener pairs: total liquidity, 24h volume, buys/sells, pair count. Path: token address. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           0.01, "tokens")
 async def token_market(address: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{address}")
@@ -81,7 +81,7 @@ async def token_market(address: str):
 
 
 @endpoint("/tokens/{address}/pairs", "Token Pairs",
-          "DexScreener pairs for a Polygon token (top 10 by liquidity), trimmed. Path: token address.",
+          "DexScreener pairs for a Polygon token (top 10 by liquidity), trimmed. Path: token address. Use when checking how much liquidity supports an asset or pair before relying on its quoted price.",
           0.01, "tokens")
 async def token_pairs(address: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{address}")
@@ -99,7 +99,7 @@ async def token_pairs(address: str):
 
 
 @endpoint("/tokens/{address}/balance/{wallet}", "Token Balance",
-          "ERC20 balance of a wallet for a Polygon token, decoded with the token's decimals. Path: token address, wallet.",
+          "ERC20 balance of a wallet for a Polygon token, decoded with the token's decimals. Path: token address, wallet. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow.",
           0.01, "tokens")
 async def token_balance(address: str, wallet: str):
     meta = await _token_meta(address)
@@ -115,7 +115,7 @@ async def token_balance(address: str, wallet: str):
 
 
 @endpoint("/tokens/{address}/allowance", "Token Allowance",
-          "ERC20 allowance a Polygon wallet has granted a spender for a token. Query: owner, spender.",
+          "ERC20 allowance a Polygon wallet has granted a spender for a token. Query: owner, spender. Use when reviewing the token permissions a wallet has granted before assessing its approval exposure.",
           0.01, "tokens")
 async def token_allowance(address: str, owner: str, spender: str):
     raw = await _eth_call(address, _sel("allowance(address,address)")
@@ -127,7 +127,7 @@ async def token_allowance(address: str, owner: str, spender: str):
 
 
 @endpoint("/tokens/{address}/supply", "Token Total Supply",
-          "Total supply of an ERC20 on Polygon, raw and decimal-adjusted. Path: token address.",
+          "Total supply of an ERC20 on Polygon, raw and decimal-adjusted. Path: token address. Use when checking supply as part of a token’s market or contract profile.",
           0.01, "tokens")
 async def token_supply(address: str):
     meta = await _token_meta(address)
@@ -140,7 +140,7 @@ async def token_supply(address: str):
 
 
 @endpoint("/tokens/{address}/transfers", "Token Transfers (Recent)",
-          "Recent Transfer events of a Polygon token from eth_getLogs. Query: blocks (default 50, max 100). Path: token address.",
+          "Recent Transfer events of a Polygon token from eth_getLogs. Query: blocks (default 50, max 100). Path: token address. Use when tracing recent asset transfers connected to an address, token, or collection.",
           0.01, "tokens")
 async def token_transfers(address: str, blocks: int = 50):
     blocks = max(1, min(int(blocks), 100))
@@ -164,7 +164,7 @@ async def token_transfers(address: str, blocks: int = 50):
 
 
 @endpoint("/tokens/{address}/txns", "Token Transaction Counts",
-          "Buy/sell transaction counts for a Polygon token aggregated across its DexScreener pairs (5m / 1h / 6h / 24h). Path: token address.",
+          "Buy/sell transaction counts for a Polygon token aggregated across its DexScreener pairs (5m / 1h / 6h / 24h). Path: token address. Use when gauging buying and selling activity around an asset or pool over the stated windows.",
           0.01, "tokens")
 async def token_txns(address: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{address}")
@@ -191,77 +191,77 @@ async def _curated_composite(symbol):
 
 
 @endpoint("/tokens/usdc", "USDC on Polygon (Composite)",
-          "Native USDC on Polygon: on-chain metadata plus live DEX market data in one call.",
+          "Native USDC on Polygon: on-chain metadata plus live DEX market data in one call. Use when checking on-chain metadata and live DEX market data for native USDC on Polygon in one call.",
           0.01, "tokens")
 async def token_usdc():
     return await _curated_composite("USDC")
 
 
 @endpoint("/tokens/usdt", "USDT on Polygon (Composite)",
-          "PoS-bridged USDT on Polygon: on-chain metadata plus live DEX market data in one call.",
+          "PoS-bridged USDT on Polygon: on-chain metadata plus live DEX market data in one call. Use when checking on-chain metadata and live DEX market data for PoS-bridged USDT on Polygon in one call.",
           0.01, "tokens")
 async def token_usdt():
     return await _curated_composite("USDT")
 
 
 @endpoint("/tokens/weth", "WETH on Polygon (Composite)",
-          "PoS-bridged WETH on Polygon: on-chain metadata plus live DEX market data in one call.",
+          "PoS-bridged WETH on Polygon: on-chain metadata plus live DEX market data in one call. Use when checking on-chain metadata and live DEX market data for PoS-bridged WETH on Polygon in one call.",
           0.01, "tokens")
 async def token_weth():
     return await _curated_composite("WETH")
 
 
 @endpoint("/tokens/wpol", "WPOL (Composite)",
-          "Wrapped POL on Polygon: on-chain metadata plus live DEX market data in one call.",
+          "Wrapped POL on Polygon: on-chain metadata plus live DEX market data in one call. Use when checking on-chain metadata and live DEX market data for wrapped POL on Polygon in one call.",
           0.01, "tokens")
 async def token_wpol():
     return await _curated_composite("WPOL")
 
 
 @endpoint("/tokens/dai", "DAI on Polygon (Composite)",
-          "PoS-bridged DAI on Polygon: on-chain metadata plus live DEX market data in one call.",
+          "PoS-bridged DAI on Polygon: on-chain metadata plus live DEX market data in one call. Use when checking on-chain metadata and live DEX market data for PoS-bridged DAI on Polygon in one call.",
           0.01, "tokens")
 async def token_dai():
     return await _curated_composite("DAI")
 
 
 @endpoint("/tokens/wbtc", "WBTC on Polygon (Composite)",
-          "PoS-bridged WBTC on Polygon: on-chain metadata plus live DEX market data in one call.",
+          "PoS-bridged WBTC on Polygon: on-chain metadata plus live DEX market data in one call. Use when checking on-chain metadata and live DEX market data for PoS-bridged WBTC on Polygon in one call.",
           0.01, "tokens")
 async def token_wbtc():
     return await _curated_composite("WBTC")
 
 
 @endpoint("/tokens/aave-token", "AAVE Token on Polygon (Composite)",
-          "AAVE (PoS) on Polygon: on-chain metadata plus live DEX market data in one call.",
+          "AAVE (PoS) on Polygon: on-chain metadata plus live DEX market data in one call. Use when checking on-chain metadata and live DEX market data for AAVE (PoS) on Polygon in one call.",
           0.01, "tokens")
 async def token_aave():
     return await _curated_composite("AAVE")
 
 
 @endpoint("/tokens/link", "LINK on Polygon (Composite)",
-          "ChainLink token (PoS) on Polygon: on-chain metadata plus live DEX market data in one call.",
+          "ChainLink token (PoS) on Polygon: on-chain metadata plus live DEX market data in one call. Use when checking on-chain metadata and live DEX market data for the Chainlink token (PoS) on Polygon in one call.",
           0.01, "tokens")
 async def token_link():
     return await _curated_composite("LINK")
 
 
 @endpoint("/tokens/uni", "UNI on Polygon (Composite)",
-          "Uniswap token (PoS) on Polygon: on-chain metadata plus live DEX market data in one call.",
+          "Uniswap token (PoS) on Polygon: on-chain metadata plus live DEX market data in one call. Use when checking on-chain metadata and live DEX market data for the Uniswap token (PoS) on Polygon in one call.",
           0.01, "tokens")
 async def token_uni():
     return await _curated_composite("UNI")
 
 
 @endpoint("/tokens/crv", "CRV on Polygon (Composite)",
-          "Curve DAO token (PoS) on Polygon: on-chain metadata plus live DEX market data in one call.",
+          "Curve DAO token (PoS) on Polygon: on-chain metadata plus live DEX market data in one call. Use when checking on-chain metadata and live DEX market data for the Curve DAO token (PoS) on Polygon in one call.",
           0.01, "tokens")
 async def token_crv():
     return await _curated_composite("CRV")
 
 
 @endpoint("/tokens/list/top", "Top Polygon Ecosystem Tokens",
-          "Top tokens of the Polygon ecosystem by market cap (CoinGecko category polygon-ecosystem), top 25 with prices and 24h changes.",
+          "Top tokens of the Polygon ecosystem by market cap (CoinGecko category polygon-ecosystem), top 25 with prices and 24h changes. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           0.02, "tokens")
 async def tokens_list_top():
     data = await _cached("cg_ecosystem_markets", 120, lambda: _get_json(
@@ -279,7 +279,7 @@ async def tokens_list_top():
 
 
 @endpoint("/tokens/trending", "Trending Tokens on Polygon",
-          "Tokens behind the trending GeckoTerminal pools on Polygon PoS right now — the ecosystem's live trending set.",
+          "Tokens behind the trending GeckoTerminal pools on Polygon PoS right now — the ecosystem's live trending set. Use when screening the tokens behind the currently trending GeckoTerminal pools on Polygon PoS.",
           0.01, "tokens")
 async def tokens_trending():
     data = await _get_json(GT_BASE + "/networks/polygon_pos/trending_pools")
@@ -309,7 +309,7 @@ async def tokens_trending():
 
 
 @endpoint("/tokens/search", "Token Search (Polygon)",
-          "Search tokens trading on Polygon via DexScreener (Polygon pairs only, tokens deduplicated). Query: q.",
+          "Search tokens trading on Polygon via DexScreener (Polygon pairs only, tokens deduplicated). Query: q. Use when you have a name, symbol, or partial identifier and need to find matching tokens before a detailed lookup.",
           0.01, "tokens")
 async def tokens_search(q: str):
     data = await _get_json(DS_BASE + "/latest/dex/search", params={"q": q})
@@ -332,14 +332,14 @@ async def tokens_search(q: str):
 
 
 @endpoint("/tokens/by-id/{coin_id}", "Token Market by CoinGecko ID",
-          "Full CoinGecko market trim for any coin id (price, market cap, changes, ATH, supply) — works for Polygon ecosystem tokens and any other listed asset. Path: coin_id.",
+          "Full CoinGecko market trim for any coin id (price, market cap, changes, ATH, supply) — works for Polygon ecosystem tokens and any other listed asset. Path: coin_id. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           0.01, "tokens")
 async def token_by_id(coin_id: str):
     return _cg_market_trim(await _cg_coin(coin_id))
 
 
 @endpoint("/tokens/gt/{address}", "Token Info (GeckoTerminal)",
-          "GeckoTerminal token info for a Polygon PoS token: price, FDV, market cap, total supply, 24h volume. Path: token address.",
+          "GeckoTerminal token info for a Polygon PoS token: price, FDV, market cap, total supply, 24h volume. Path: token address. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           0.01, "tokens")
 async def token_gt(address: str):
     data = await _get_json(GT_BASE + f"/networks/polygon_pos/tokens/{address}")
@@ -358,7 +358,7 @@ async def token_gt(address: str):
 # ===== nfts (10) =====
 
 @endpoint("/nfts/{collection}/info", "NFT Collection Info",
-          "ERC721 collection metadata read on-chain on Polygon: name, symbol, total supply where the contract exposes it. Path: collection address.",
+          "ERC721 collection metadata read on-chain on Polygon: name, symbol, total supply where the contract exposes it. Path: collection address. Use when reviewing an NFT collection’s profile or statistics before selecting an item for a detailed lookup.",
           0.01, "nfts")
 async def nft_info(collection: str):
     from polygon_lib import _erc20_str
@@ -372,7 +372,7 @@ async def nft_info(collection: str):
 
 
 @endpoint("/nfts/{collection}/owner/{token_id}", "NFT Owner",
-          "Owner of one ERC721 token on Polygon (ownerOf). Path: collection, token_id.",
+          "Owner of one ERC721 token on Polygon (ownerOf). Path: collection, token_id. Use when verifying the current owner of an NFT before updating a record or contacting a holder.",
           0.01, "nfts")
 async def nft_owner(collection: str, token_id: int):
     raw = await _eth_call(collection, _sel("ownerOf(uint256)")
@@ -384,7 +384,7 @@ async def nft_owner(collection: str, token_id: int):
 
 
 @endpoint("/nfts/{collection}/balance/{wallet}", "NFT Balance",
-          "How many NFTs of a collection a wallet holds on Polygon (ERC721 balanceOf). Path: collection, wallet.",
+          "How many NFTs of a collection a wallet holds on Polygon (ERC721 balanceOf). Path: collection, wallet. Use when verifying how many NFTs from a collection a wallet holds.",
           0.01, "nfts")
 async def nft_balance(collection: str, wallet: str):
     raw = await _erc20_uint(collection, "balanceOf(address)", _enc_addr(wallet))
@@ -394,7 +394,7 @@ async def nft_balance(collection: str, wallet: str):
 
 
 @endpoint("/nfts/{collection}/uri/{token_id}", "NFT Token URI + Metadata",
-          "tokenURI of one NFT on Polygon, with the metadata JSON fetched and trimmed when the URI is an HTTP(S) JSON document. Path: collection, token_id.",
+          "tokenURI of one NFT on Polygon, with the metadata JSON fetched and trimmed when the URI is an HTTP(S) JSON document. Path: collection, token_id. Use when retrieving an NFT’s metadata location before displaying or cataloguing it.",
           0.01, "nfts")
 async def nft_uri(collection: str, token_id: int):
     from polygon_lib import _erc20_str
@@ -415,7 +415,7 @@ async def nft_uri(collection: str, token_id: int):
 
 
 @endpoint("/nfts/{collection}/approved/{token_id}", "NFT Approved Address",
-          "The approved address for one ERC721 token on Polygon (getApproved) — zero address when none. Path: collection, token_id.",
+          "The approved address for one ERC721 token on Polygon (getApproved) — zero address when none. Path: collection, token_id. Use when checking which address is approved to transfer a specific NFT.",
           0.01, "nfts")
 async def nft_approved(collection: str, token_id: int):
     raw = await _eth_call(collection, _sel("getApproved(uint256)")
@@ -427,7 +427,7 @@ async def nft_approved(collection: str, token_id: int):
 
 
 @endpoint("/nfts/{collection}/interfaces", "NFT Interface Support",
-          "Interface support of a Polygon NFT contract (supportsInterface): ERC721, ERC721Metadata, ERC1155, ERC2981 royalties, ERC165. Path: collection.",
+          "Interface support of a Polygon NFT contract (supportsInterface): ERC721, ERC721Metadata, ERC1155, ERC2981 royalties, ERC165. Path: collection. Use when checking which token interfaces a collection contract supports before integrating with it.",
           0.01, "nfts")
 async def nft_interfaces(collection: str):
     async def sup(iid):
@@ -443,7 +443,7 @@ async def nft_interfaces(collection: str):
 
 
 @endpoint("/nfts/{collection}/transfers", "NFT Collection Transfers",
-          "Recent Transfer events of an NFT collection on Polygon (eth_getLogs). Query: blocks (default 50, max 100). Path: collection.",
+          "Recent Transfer events of an NFT collection on Polygon (eth_getLogs). Query: blocks (default 50, max 100). Path: collection. Use when tracing recent asset transfers connected to an address, token, or collection.",
           0.01, "nfts")
 async def nft_transfers(collection: str, blocks: int = 50):
     blocks = max(1, min(int(blocks), 100))
@@ -470,7 +470,7 @@ async def nft_transfers(collection: str, blocks: int = 50):
 
 
 @endpoint("/nfts/{collection}/supply", "NFT Collection Supply",
-          "Total supply of an NFT collection on Polygon (totalSupply), where the contract exposes it. Path: collection.",
+          "Total supply of an NFT collection on Polygon (totalSupply), where the contract exposes it. Path: collection. Use when checking supply as part of a token’s market or contract profile.",
           0.01, "nfts")
 async def nft_supply(collection: str):
     raw = await _erc20_uint(collection, "totalSupply()")
@@ -480,7 +480,7 @@ async def nft_supply(collection: str):
 
 
 @endpoint("/nfts/{collection}/royalty/{token_id}", "NFT Royalty Info",
-          "ERC2981 royalty info for one NFT on Polygon: receiver and royalty amount for a 10,000-unit sale price. Path: collection, token_id.",
+          "ERC2981 royalty info for one NFT on Polygon: receiver and royalty amount for a 10,000-unit sale price. Path: collection, token_id. Use when checking the royalty receiver and amount for an NFT before calculating a sale payout.",
           0.01, "nfts")
 async def nft_royalty(collection: str, token_id: int):
     raw = await _eth_call(collection,
@@ -499,7 +499,7 @@ async def nft_royalty(collection: str, token_id: int):
 
 
 @endpoint("/nfts/{collection}/exists/{token_id}", "NFT Existence Check",
-          "Whether an ERC721 token exists on Polygon (ownerOf succeeds) and who owns it. Path: collection, token_id.",
+          "Whether an ERC721 token exists on Polygon (ownerOf succeeds) and who owns it. Path: collection, token_id. Use when verifying that an NFT token ID exists before a detailed lookup.",
           0.01, "nfts")
 async def nft_exists(collection: str, token_id: int):
     raw = await _eth_call(collection, _sel("ownerOf(uint256)")
@@ -514,7 +514,7 @@ async def nft_exists(collection: str, token_id: int):
 # ===== wallets (12) =====
 
 @endpoint("/wallets/{address}/balance", "Wallet POL Balance",
-          "POL balance of a Polygon address (eth_getBalance), in POL and USD at the live CoinGecko rate. Path: address.",
+          "POL balance of a Polygon address (eth_getBalance), in POL and USD at the live CoinGecko rate. Path: address. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow.",
           0.01, "wallets")
 async def wallet_balance(address: str):
     raw = await _rpc("eth_getBalance", [address, "latest"])
@@ -531,7 +531,7 @@ async def wallet_balance(address: str):
 
 
 @endpoint("/wallets/{address}/nonce", "Wallet Nonce",
-          "Transaction count (nonce) of a Polygon address, including the pending count. Path: address.",
+          "Transaction count (nonce) of a Polygon address, including the pending count. Path: address. Use when checking an address’s transaction count before preparing or diagnosing a transaction.",
           0.01, "wallets")
 async def wallet_nonce(address: str):
     latest = await _rpc("eth_getTransactionCount", [address, "latest"])
@@ -543,7 +543,7 @@ async def wallet_nonce(address: str):
 
 
 @endpoint("/wallets/{address}/code", "Wallet Contract Check",
-          "Whether a Polygon address is a contract, with bytecode size (eth_getCode). Path: address.",
+          "Whether a Polygon address is a contract, with bytecode size (eth_getCode). Path: address. Use when checking whether an address contains contract code and what that code’s size or hash is.",
           0.01, "wallets")
 async def wallet_code(address: str):
     code = await _rpc("eth_getCode", [address, "latest"])
@@ -555,7 +555,7 @@ async def wallet_code(address: str):
 
 
 @endpoint("/wallets/{address}/tokens", "Wallet Token Balances",
-          "Balances of the curated Polygon token set (USDC, USDC.e, USDT, DAI, WETH, WPOL, WBTC, AAVE, LINK, UNI, CRV) for one wallet, read on-chain. Path: address.",
+          "Balances of the curated Polygon token set (USDC, USDC.e, USDT, DAI, WETH, WPOL, WBTC, AAVE, LINK, UNI, CRV) for one wallet, read on-chain. Path: address. Use when inventorying the token balances held by a wallet before valuing or analysing them.",
           0.01, "wallets")
 async def wallet_tokens(address: str):
     out = []
@@ -570,7 +570,7 @@ async def wallet_tokens(address: str):
 
 
 @endpoint("/wallets/{address}/portfolio", "Wallet Portfolio Value",
-          "USD portfolio value of a Polygon wallet: POL plus the curated token set, priced from DexScreener best pairs and CoinGecko. Path: address.",
+          "USD portfolio value of a Polygon wallet: POL plus the curated token set, priced from DexScreener best pairs and CoinGecko. Path: address. Use when building a current wallet or account profile before analysing its holdings or activity.",
           0.02, "wallets")
 async def wallet_portfolio(address: str):
     bal = await wallet_balance(address)
@@ -597,14 +597,14 @@ async def wallet_portfolio(address: str):
 
 
 @endpoint("/wallets/{address}/token/{token}", "Wallet Token Balance",
-          "Balance of one arbitrary ERC20 for a Polygon wallet, decimal-decoded. Path: address, token.",
+          "Balance of one arbitrary ERC20 for a Polygon wallet, decimal-decoded. Path: address, token. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow.",
           0.01, "wallets")
 async def wallet_token(address: str, token: str):
     return await token_balance(token, address)
 
 
 @endpoint("/wallets/{address}/usdc", "Wallet USDC Balance",
-          "Native USDC balance of a Polygon wallet (the asset this service settles in). Path: address.",
+          "Native USDC balance of a Polygon wallet (the asset this service settles in). Path: address. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow.",
           0.01, "wallets")
 async def wallet_usdc(address: str):
     raw = await _erc20_uint(USDC, "balanceOf(address)", _enc_addr(address))
@@ -615,7 +615,7 @@ async def wallet_usdc(address: str):
 
 
 @endpoint("/wallets/{address}/transfers", "Wallet ERC20 Transfers",
-          "Recent ERC20 transfers to and from a Polygon wallet (eth_getLogs, both directions). Query: blocks (default 50, max 100). Path: address.",
+          "Recent ERC20 transfers to and from a Polygon wallet (eth_getLogs, both directions). Query: blocks (default 50, max 100). Path: address. Use when tracing recent asset transfers connected to an address, token, or collection.",
           0.02, "wallets")
 async def wallet_transfers(address: str, blocks: int = 50):
     blocks = max(1, min(int(blocks), 100))
@@ -648,7 +648,7 @@ async def wallet_transfers(address: str, blocks: int = 50):
 
 
 @endpoint("/wallets/{address}/approvals", "Wallet Token Approvals",
-          "Recent ERC20 Approval events granted by a Polygon wallet (eth_getLogs) — what the wallet has authorized spenders to move. Query: blocks (default 100, max 100). Path: address.",
+          "Recent ERC20 Approval events granted by a Polygon wallet (eth_getLogs) — what the wallet has authorized spenders to move. Query: blocks (default 100, max 100). Path: address. Use when reviewing the token permissions a wallet has granted before assessing its approval exposure.",
           0.01, "wallets")
 async def wallet_approvals(address: str, blocks: int = 100):
     blocks = max(1, min(int(blocks), 100))
@@ -680,7 +680,7 @@ async def wallet_approvals(address: str, blocks: int = 100):
 
 
 @endpoint("/wallets/{address}/defi", "Wallet Aave Position",
-          "A Polygon wallet's Aave V3 position, read on-chain (getUserAccountData): total collateral, debt, available borrows, liquidation threshold, LTV, health factor (USD base currency, 8dp). Path: address.",
+          "A Polygon wallet's Aave V3 position, read on-chain (getUserAccountData): total collateral, debt, available borrows, liquidation threshold, LTV, health factor (USD base currency, 8dp). Path: address. Use when checking service or network health before relying on time-sensitive reads.",
           0.02, "wallets")
 async def wallet_defi(address: str):
     raw = await _eth_call(AAVE_V3_POOL,
@@ -702,7 +702,7 @@ async def wallet_defi(address: str):
 
 
 @endpoint("/wallets/{address}/summary", "Wallet Summary",
-          "Composite Polygon wallet summary: POL balance + USD, nonce, contract check, non-zero curated token balances. Path: address.",
+          "Composite Polygon wallet summary: POL balance + USD, nonce, contract check, non-zero curated token balances. Path: address. Use when building a current wallet or account profile before analysing its holdings or activity.",
           0.01, "wallets")
 async def wallet_summary(address: str):
     bal = await wallet_balance(address)
@@ -716,7 +716,7 @@ async def wallet_summary(address: str):
 
 
 @endpoint("/wallets/{address}/nft-balance/{collection}", "Wallet NFT Balance",
-          "Balance of one NFT collection for a Polygon wallet (ERC721 balanceOf). Path: address, collection.",
+          "Balance of one NFT collection for a Polygon wallet (ERC721 balanceOf). Path: address, collection. Use when verifying how many NFTs from a collection a wallet holds.",
           0.01, "wallets")
 async def wallet_nft_balance(address: str, collection: str):
     return await nft_balance(collection, address)
@@ -764,21 +764,21 @@ def _cg_market_trim(data):
 
 
 @endpoint("/pol/price", "POL Price & Market",
-          "POL (ex-MATIC) full market data from CoinGecko: price, market cap, FDV, volume, 24h/7d/30d changes, ATH, supply.",
+          "POL (ex-MATIC) full market data from CoinGecko: price, market cap, FDV, volume, 24h/7d/30d changes, ATH, supply. Use when a current price is needed for valuation, comparison, or display.",
           0.01, "pol")
 async def pol_price():
     return _cg_market_trim(await _cg_coin(_CG_POL))
 
 
 @endpoint("/pol/matic", "Legacy MATIC Market",
-          "Legacy MATIC market data from CoinGecko (the migrated id): price, market cap, changes — MATIC and POL are the same asset post-migration.",
+          "Legacy MATIC market data from CoinGecko (the migrated id): price, market cap, changes — MATIC and POL are the same asset post-migration. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           0.01, "pol")
 async def pol_matic():
     return _cg_market_trim(await _cg_coin(_CG_MATIC))
 
 
 @endpoint("/pol/simple", "POL Simple Price",
-          "POL and MATIC simple prices from CoinGecko: USD price, 24h change, 24h volume, market cap in one light call.",
+          "POL and MATIC simple prices from CoinGecko: USD price, 24h change, 24h volume, market cap in one light call. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           0.01, "pol")
 async def pol_simple():
     data = await _get_json(CG_BASE + "/simple/price", params={
@@ -789,7 +789,7 @@ async def pol_simple():
 
 
 @endpoint("/pol/ohlc", "POL OHLC Candles",
-          "POL OHLC candles from CoinGecko. Query: days (1, 7, 14, 30, 90; default 7).",
+          "POL OHLC candles from CoinGecko. Query: days (1, 7, 14, 30, 90; default 7). Use when reviewing price candles over the stated window to assess trend and volatility rather than relying on a spot price.",
           0.01, "pol")
 async def pol_ohlc(days: int = 7):
     data = await _get_json(CG_BASE + f"/coins/{_CG_POL}/ohlc",
@@ -802,7 +802,7 @@ async def pol_ohlc(days: int = 7):
 
 
 @endpoint("/pol/chart/24h", "POL Price Chart 24h",
-          "POL price + volume chart points for the last 24 hours (CoinGecko market_chart, tail-trimmed).",
+          "POL price + volume chart points for the last 24 hours (CoinGecko market_chart, tail-trimmed). Use when reviewing how POL price + volume chart points for the last 24 hours (CoinGecko market_chart, tail-trimmed) changed over time rather than relying on a current snapshot.",
           0.01, "pol")
 async def pol_chart_24h():
     data = await _get_json(CG_BASE + f"/coins/{_CG_POL}/market_chart",
@@ -814,7 +814,7 @@ async def pol_chart_24h():
 
 
 @endpoint("/pol/chart/7d", "POL Price Chart 7d",
-          "POL price + volume chart points for the last 7 days (CoinGecko market_chart, tail-trimmed).",
+          "POL price + volume chart points for the last 7 days (CoinGecko market_chart, tail-trimmed). Use when reviewing how POL price + volume chart points for the last 7 days (CoinGecko market_chart, tail-trimmed) changed over time rather than relying on a current snapshot.",
           0.01, "pol")
 async def pol_chart_7d():
     data = await _get_json(CG_BASE + f"/coins/{_CG_POL}/market_chart",
@@ -826,7 +826,7 @@ async def pol_chart_7d():
 
 
 @endpoint("/pol/chart/30d", "POL Price Chart 30d",
-          "POL price + volume chart points for the last 30 days (CoinGecko market_chart, tail-trimmed).",
+          "POL price + volume chart points for the last 30 days (CoinGecko market_chart, tail-trimmed). Use when reviewing how POL price + volume chart points for the last 30 days (CoinGecko market_chart, tail-trimmed) changed over time rather than relying on a current snapshot.",
           0.01, "pol")
 async def pol_chart_30d():
     data = await _get_json(CG_BASE + f"/coins/{_CG_POL}/market_chart",
@@ -838,7 +838,7 @@ async def pol_chart_30d():
 
 
 @endpoint("/pol/history", "POL Price on Date",
-          "POL market snapshot on a past date (CoinGecko history). Query: date (dd-mm-yyyy).",
+          "POL market snapshot on a past date (CoinGecko history). Query: date (dd-mm-yyyy). Use when reviewing how POL market snapshot on a past date (CoinGecko history) changed over time rather than relying on a current snapshot.",
           0.01, "pol")
 async def pol_history(date: str):
     data = await _get_json(CG_BASE + f"/coins/{_CG_POL}/history",
@@ -853,7 +853,7 @@ async def pol_history(date: str):
 
 
 @endpoint("/pol/markets", "POL Markets Row",
-          "CoinGecko markets-table rows for POL and MATIC: price, market cap rank, volume, sparkline-free summary.",
+          "CoinGecko markets-table rows for POL and MATIC: price, market cap rank, volume, sparkline-free summary. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           0.01, "pol")
 async def pol_markets():
     data = await _get_json(CG_BASE + "/coins/markets", params={
@@ -870,7 +870,7 @@ async def pol_markets():
 
 
 @endpoint("/pol/global", "Crypto Global Stats",
-          "Global crypto market stats from CoinGecko (total market cap, volume, BTC/ETH dominance) with POL's share computed.",
+          "Global crypto market stats from CoinGecko (total market cap, volume, BTC/ETH dominance) with POL's share computed. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           0.01, "pol")
 async def pol_global():
     data = await _cached("cg_global", 120, lambda: _get_json(CG_BASE + "/global"))
@@ -889,7 +889,7 @@ async def pol_global():
 
 
 @endpoint("/pol/trending", "Trending Coins (CoinGecko)",
-          "CoinGecko's trending-search coins right now (global), with market cap ranks — the discovery feed POL competes in.",
+          "CoinGecko's trending-search coins right now (global), with market cap ranks — the discovery feed POL competes in. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           0.01, "pol")
 async def pol_trending():
     data = await _get_json(CG_BASE + "/search/trending")
@@ -909,7 +909,7 @@ async def pol_trending():
 
 
 @endpoint("/pol/tickers", "POL Exchange Tickers",
-          "Top exchange tickers for POL from CoinGecko: market, pair, last price, volume, spread (top 15 by volume).",
+          "Top exchange tickers for POL from CoinGecko: market, pair, last price, volume, spread (top 15 by volume). Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           0.01, "pol")
 async def pol_tickers():
     data = await _cached("cg_pol_tickers", 120, lambda: _get_json(
@@ -931,7 +931,7 @@ async def pol_tickers():
 
 
 @endpoint("/pol/pairs", "POL DEX Pairs",
-          "DEX pairs for wrapped POL on Polygon (DexScreener): the liquid POL markets with prices and volumes.",
+          "DEX pairs for wrapped POL on Polygon (DexScreener): the liquid POL markets with prices and volumes. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           0.01, "pol")
 async def pol_pairs():
     wpol = CURATED_BY_SYMBOL["WPOL"]["address"]
@@ -950,7 +950,7 @@ async def pol_pairs():
 
 
 @endpoint("/pol/supply", "POL Supply",
-          "POL supply figures from CoinGecko: circulating, total, max supply, and the share in circulation.",
+          "POL supply figures from CoinGecko: circulating, total, max supply, and the share in circulation. Use when checking supply as part of a token’s market or contract profile.",
           0.01, "pol")
 async def pol_supply():
     data = _cg_market_trim(await _cg_coin(_CG_POL))
@@ -964,7 +964,7 @@ async def pol_supply():
 
 
 @endpoint("/pol/ath", "POL All-Time High/Low",
-          "POL all-time high and low from CoinGecko: prices, dates, and distance from ATH at the current price.",
+          "POL all-time high and low from CoinGecko: prices, dates, and distance from ATH at the current price. Use when comparing a current price with an asset’s historical extremes.",
           0.01, "pol")
 async def pol_ath():
     data = _cg_market_trim(await _cg_coin(_CG_POL))
@@ -979,7 +979,7 @@ async def pol_ath():
 
 
 @endpoint("/pol/rank", "POL Market Rank",
-          "POL's market-cap rank globally and inside the Polygon ecosystem category (CoinGecko).",
+          "POL's market-cap rank globally and inside the Polygon ecosystem category (CoinGecko). Use when checking POL’s market-cap rank globally and within the Polygon ecosystem category.",
           0.01, "pol")
 async def pol_rank():
     data = _cg_market_trim(await _cg_coin(_CG_POL))
@@ -995,7 +995,7 @@ async def pol_rank():
 
 
 @endpoint("/pol/dominance", "POL Ecosystem Dominance",
-          "POL's share of the Polygon ecosystem's total market cap (CoinGecko category top 100 summed).",
+          "POL's share of the Polygon ecosystem's total market cap (CoinGecko category top 100 summed). Use when measuring an asset’s share of total crypto market value.",
           0.02, "pol")
 async def pol_dominance():
     data = await _cached("cg_ecosystem_100", 180, lambda: _get_json(
@@ -1013,7 +1013,7 @@ async def pol_dominance():
 
 
 @endpoint("/pol/volume", "POL Volume Profile",
-          "POL 24h trading volume, volume/market-cap ratio, and price range (CoinGecko).",
+          "POL 24h trading volume, volume/market-cap ratio, and price range (CoinGecko). Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           0.01, "pol")
 async def pol_volume():
     data = _cg_market_trim(await _cg_coin(_CG_POL))
@@ -1029,7 +1029,7 @@ async def pol_volume():
 
 
 @endpoint("/pol/summary", "POL Summary",
-          "POL composite: price and changes, market cap, volume, ATH distance, plus live staking context (Bor validator count and total staked POL).",
+          "POL composite: price and changes, market cap, volume, ATH distance, plus live staking context (Bor validator count and total staked POL). Use when a current price is needed for valuation, comparison, or display.",
           0.02, "pol")
 async def pol_summary():
     data = _cg_market_trim(await _cg_coin(_CG_POL))
@@ -1044,7 +1044,7 @@ async def pol_summary():
 # ===== premium composites (8) =====
 
 @endpoint("/premium/chain-health", "Polygon Chain Health Report",
-          "Composite chain health: Bor tip and stats, gas oracle, checkpoint + milestone finality status in one report.",
+          "Composite chain health: Bor tip and stats, gas oracle, checkpoint + milestone finality status in one report. Use when checking service or network health before relying on time-sensitive reads.",
           0.10, "premium")
 async def premium_chain_health():
     from catalog_a import chain_stats, gas_oracle, staking_heimdall_status
@@ -1054,7 +1054,7 @@ async def premium_chain_health():
 
 
 @endpoint("/premium/defi-snapshot", "Polygon DeFi Snapshot",
-          "Composite DeFi snapshot: TVL + changes, DEX volume, fees, stablecoin circulation, top protocols and top yields.",
+          "Composite DeFi snapshot: TVL + changes, DEX volume, fees, stablecoin circulation, top protocols and top yields. Use when a complete Polygon DeFi snapshot is needed in one response instead of assembling the component data from separate endpoints.",
           0.10, "premium")
 async def premium_defi_snapshot():
     from catalog_b import defi_summary, defi_yields_top
@@ -1063,7 +1063,7 @@ async def premium_defi_snapshot():
 
 
 @endpoint("/premium/validator-report", "Polygon Validator Report",
-          "Composite validator report: Bor set summary, staking-API actives, StakeManager state on Ethereum, latest checkpoint.",
+          "Composite validator report: Bor set summary, staking-API actives, StakeManager state on Ethereum, latest checkpoint. Use when a complete Polygon validator report is needed in one response instead of assembling the component data from separate endpoints.",
           0.10, "premium")
 async def premium_validator_report():
     from catalog_a import (staking_summary, staking_api_validators_active,
@@ -1074,7 +1074,7 @@ async def premium_validator_report():
 
 
 @endpoint("/premium/token-deep-dive/{address}", "Token Deep Dive",
-          "Composite token report: on-chain metadata, DEX price and market aggregate, GeckoTerminal info, recent transfers. Path: token address.",
+          "Composite token report: on-chain metadata, DEX price and market aggregate, GeckoTerminal info, recent transfers. Path: token address. Use when a complete token deep dive is needed in one response instead of assembling the component data from separate endpoints.",
           0.10, "premium")
 async def premium_token_deep_dive(address: str):
     meta = await _token_meta(address)
@@ -1088,7 +1088,7 @@ async def premium_token_deep_dive(address: str):
 
 
 @endpoint("/premium/wallet-intelligence/{address}", "Wallet Intelligence",
-          "Composite wallet report: summary, portfolio value, Aave position, recent transfers and approvals. Path: address.",
+          "Composite wallet report: summary, portfolio value, Aave position, recent transfers and approvals. Path: address. Use when a complete wallet intelligence is needed in one response instead of assembling the component data from separate endpoints.",
           0.10, "premium")
 async def premium_wallet_intelligence(address: str):
     summary = await wallet_summary(address)
@@ -1101,7 +1101,7 @@ async def premium_wallet_intelligence(address: str):
 
 
 @endpoint("/premium/bridge-report", "Polygon Bridge Report",
-          "Composite bridge report: bridge TVL and top bridges, PoS state-sync activity, withdrawal exit readiness against the latest checkpoint.",
+          "Composite bridge report: bridge TVL and top bridges, PoS state-sync activity, withdrawal exit readiness against the latest checkpoint. Use when a complete Polygon bridge report is needed in one response instead of assembling the component data from separate endpoints.",
           0.10, "premium")
 async def premium_bridge_report():
     from catalog_a import bridges_summary, bridges_pos_state_syncs
@@ -1110,7 +1110,7 @@ async def premium_bridge_report():
 
 
 @endpoint("/premium/market-report", "Polygon Market Report",
-          "Composite market report: POL summary, top ecosystem tokens, trending tokens, global market context.",
+          "Composite market report: POL summary, top ecosystem tokens, trending tokens, global market context. Use when a complete Polygon market report is needed in one response instead of assembling the component data from separate endpoints.",
           0.25, "premium")
 async def premium_market_report():
     summary = await pol_summary()
@@ -1122,7 +1122,7 @@ async def premium_market_report():
 
 
 @endpoint("/premium/network-report", "Polygon Network Report",
-          "The full network report: chain health, DeFi summary, staking summary, bridge summary and POL market summary in one call.",
+          "The full network report: chain health, DeFi summary, staking summary, bridge summary and POL market summary in one call. Use when checking service or network health before relying on time-sensitive reads.",
           0.25, "premium")
 async def premium_network_report():
     from catalog_a import chain_stats, staking_summary, bridges_summary

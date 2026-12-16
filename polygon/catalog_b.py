@@ -55,7 +55,7 @@ def _tvl_tail(hist, days):
 # ===== defi (36) =====
 
 @endpoint("/defi/tvl", "Polygon TVL",
-          "Polygon's current total value locked from DeFiLlama, with 1d / 7d / 30d changes computed from the daily history.",
+          "Polygon's current total value locked from DeFiLlama, with 1d / 7d / 30d changes computed from the daily history. Use when reviewing how Polygon's current total value locked changed over time rather than relying on a current snapshot.",
           0.01, "defi")
 async def defi_tvl():
     hist = await _chain_tvl_history()
@@ -73,7 +73,7 @@ async def defi_tvl():
 
 
 @endpoint("/defi/tvl/history", "Polygon TVL History",
-          "Daily Polygon TVL history from DeFiLlama. Query: days (default 30, max 365).",
+          "Daily Polygon TVL history from DeFiLlama. Query: days (default 30, max 365). Use when reviewing how daily Polygon TVL history changed over time rather than relying on a current snapshot.",
           0.01, "defi")
 async def defi_tvl_history(days: int = 30):
     days = max(1, min(int(days), 365))
@@ -85,7 +85,7 @@ async def defi_tvl_history(days: int = 30):
 
 
 @endpoint("/defi/chains", "Chain TVL Rankings",
-          "All-chain TVL table from DeFiLlama with Polygon's rank and share called out.",
+          "All-chain TVL table from DeFiLlama with Polygon's rank and share called out. Use when comparing DeFi value across chains before selecting one for a detailed review.",
           0.01, "defi")
 async def defi_chains():
     data = await _cached("llama_chains", 300, lambda: _get_json(
@@ -106,7 +106,7 @@ async def defi_chains():
 
 
 @endpoint("/defi/protocols", "Protocols on Polygon",
-          "Protocols deployed on Polygon ranked by their Polygon TVL (DeFiLlama index). Query: count (default 50, max 100).",
+          "Protocols deployed on Polygon ranked by their Polygon TVL (DeFiLlama index). Query: count (default 50, max 100). Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers.",
           0.02, "defi")
 async def defi_protocols(count: int = 50):
     count = max(1, min(int(count), 100))
@@ -118,7 +118,7 @@ async def defi_protocols(count: int = 50):
 
 
 @endpoint("/defi/protocols/count", "Protocol Count on Polygon",
-          "How many protocols in the DeFiLlama index hold TVL on Polygon, and their combined Polygon TVL.",
+          "How many protocols in the DeFiLlama index hold TVL on Polygon, and their combined Polygon TVL. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers.",
           0.01, "defi")
 async def defi_protocols_count():
     rows = await _polygon_protocols()
@@ -130,7 +130,7 @@ async def defi_protocols_count():
 
 
 @endpoint("/defi/protocol/{slug}", "Protocol Detail",
-          "One protocol's DeFiLlama detail with the Polygon TVL section and recent Polygon history. Path: slug (e.g. aave-v3, quickswap, uniswap-v3).",
+          "One protocol's DeFiLlama detail with the Polygon TVL section and recent Polygon history. Path: slug (e.g. aave-v3, quickswap, uniswap-v3). Use when reviewing how protocol's DeFiLlama detail with the Polygon TVL section and recent Polygon history changed over time rather than relying on a current snapshot.",
           0.02, "defi")
 async def defi_protocol(slug: str):
     data = await _get_json(LLAMA_BASE + f"/protocol/{slug}")
@@ -148,7 +148,7 @@ async def defi_protocol(slug: str):
 
 
 @endpoint("/defi/protocol/{slug}/tvl", "Protocol Polygon TVL",
-          "One protocol's Polygon TVL only: current value plus the last 30 daily points. Path: slug.",
+          "One protocol's Polygon TVL only: current value plus the last 30 daily points. Path: slug. Use when comparing protocol or chain traction using total value locked rather than price alone.",
           0.01, "defi")
 async def defi_protocol_tvl(slug: str):
     data = await _get_json(LLAMA_BASE + f"/protocol/{slug}")
@@ -162,7 +162,7 @@ async def defi_protocol_tvl(slug: str):
 
 
 @endpoint("/defi/protocol/{slug}/chains", "Protocol Chains Breakdown",
-          "Per-chain TVL breakdown for one protocol from DeFiLlama (current chainTvls), with the Polygon figure highlighted. Path: slug.",
+          "Per-chain TVL breakdown for one protocol from DeFiLlama (current chainTvls), with the Polygon figure highlighted. Path: slug. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers.",
           0.02, "defi")
 async def defi_protocol_chains(slug: str):
     data = await _get_json(LLAMA_BASE + f"/protocol/{slug}")
@@ -191,56 +191,56 @@ async def _protocol_summary(slug, label):
 
 
 @endpoint("/defi/aave", "Aave on Polygon",
-          "Aave's deployment on Polygon (DeFiLlama aave-v3): Polygon TVL vs global TVL.",
+          "Aave's deployment on Polygon (DeFiLlama aave-v3): Polygon TVL vs global TVL. Use when comparing Aave’s Polygon TVL with its global TVL before a protocol-level review.",
           0.01, "defi")
 async def defi_aave():
     return await _protocol_summary("aave-v3", "Aave V3")
 
 
 @endpoint("/defi/quickswap", "QuickSwap Overview",
-          "QuickSwap on Polygon (DeFiLlama): Polygon TVL vs global TVL.",
+          "QuickSwap on Polygon (DeFiLlama): Polygon TVL vs global TVL. Use when comparing QuickSwap’s Polygon TVL with its global TVL before a protocol-level review.",
           0.01, "defi")
 async def defi_quickswap():
     return await _protocol_summary("quickswap", "QuickSwap")
 
 
 @endpoint("/defi/uniswap", "Uniswap on Polygon",
-          "Uniswap's deployment on Polygon (DeFiLlama uniswap-v3): Polygon TVL vs global TVL.",
+          "Uniswap's deployment on Polygon (DeFiLlama uniswap-v3): Polygon TVL vs global TVL. Use when comparing Uniswap’s Polygon TVL with its global TVL before a protocol-level review.",
           0.01, "defi")
 async def defi_uniswap():
     return await _protocol_summary("uniswap-v3", "Uniswap V3")
 
 
 @endpoint("/defi/curve", "Curve on Polygon",
-          "Curve's deployment on Polygon (DeFiLlama curve-dex): Polygon TVL vs global TVL.",
+          "Curve's deployment on Polygon (DeFiLlama curve-dex): Polygon TVL vs global TVL. Use when comparing Curve’s Polygon TVL with its global TVL before a protocol-level review.",
           0.01, "defi")
 async def defi_curve():
     return await _protocol_summary("curve-dex", "Curve")
 
 
 @endpoint("/defi/balancer", "Balancer on Polygon",
-          "Balancer's deployment on Polygon (DeFiLlama balancer-v2): Polygon TVL vs global TVL.",
+          "Balancer's deployment on Polygon (DeFiLlama balancer-v2): Polygon TVL vs global TVL. Use when comparing Balancer’s Polygon TVL with its global TVL before a protocol-level review.",
           0.01, "defi")
 async def defi_balancer():
     return await _protocol_summary("balancer-v2", "Balancer V2")
 
 
 @endpoint("/defi/compound", "Compound on Polygon",
-          "Compound's deployment on Polygon (DeFiLlama compound-v3): Polygon TVL vs global TVL.",
+          "Compound's deployment on Polygon (DeFiLlama compound-v3): Polygon TVL vs global TVL. Use when comparing Compound’s Polygon TVL with its global TVL before a protocol-level review.",
           0.01, "defi")
 async def defi_compound():
     return await _protocol_summary("compound-v3", "Compound V3")
 
 
 @endpoint("/defi/polymarket", "Polymarket Overview",
-          "Polymarket (DeFiLlama) — the prediction market that settles on Polygon: TVL and description.",
+          "Polymarket (DeFiLlama) — the prediction market that settles on Polygon: TVL and description. Use when checking Polymarket’s TVL and profile as the prediction market that settles on Polygon.",
           0.01, "defi")
 async def defi_polymarket():
     return await _protocol_summary("polymarket", "Polymarket")
 
 
 @endpoint("/defi/dexs/overview", "Polygon DEX Volume Overview",
-          "Aggregate DEX volume on Polygon from DeFiLlama: 24h / 7d / 30d totals and changes.",
+          "Aggregate DEX volume on Polygon from DeFiLlama: 24h / 7d / 30d totals and changes. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           0.01, "defi")
 async def defi_dexs_overview():
     data = await _cached("llama_dexs_polygon", 300, lambda: _get_json(
@@ -256,7 +256,7 @@ async def defi_dexs_overview():
 
 
 @endpoint("/defi/dexs/protocols", "Polygon DEX Volume by Protocol",
-          "DEX volume breakdown on Polygon (DeFiLlama): the top protocols by 24h volume with 7d/30d context.",
+          "DEX volume breakdown on Polygon (DeFiLlama): the top protocols by 24h volume with 7d/30d context. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           0.01, "defi")
 async def defi_dexs_protocols():
     data = await _cached("llama_dexs_polygon_bd", 300, lambda: _get_json(
@@ -277,7 +277,7 @@ async def defi_dexs_protocols():
 
 
 @endpoint("/defi/dexs/{protocol}", "DEX Protocol Volume",
-          "One DEX protocol's volume profile from DeFiLlama (all chains, with the Polygon figure where reported). Path: protocol slug.",
+          "One DEX protocol's volume profile from DeFiLlama (all chains, with the Polygon figure where reported). Path: protocol slug. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           0.01, "defi")
 async def defi_dexs_protocol(protocol: str):
     data = await _get_json(LLAMA_BASE + f"/summary/dexs/{protocol}")
@@ -295,7 +295,7 @@ async def defi_dexs_protocol(protocol: str):
 
 
 @endpoint("/defi/fees/overview", "Polygon Fees Overview",
-          "Aggregate protocol fees/revenue on Polygon from DeFiLlama: 24h / 7d / 30d totals and changes.",
+          "Aggregate protocol fees/revenue on Polygon from DeFiLlama: 24h / 7d / 30d totals and changes. Use when comparing protocols by fees or revenue rather than by locked value.",
           0.01, "defi")
 async def defi_fees_overview():
     data = await _cached("llama_fees_polygon", 300, lambda: _get_json(
@@ -310,7 +310,7 @@ async def defi_fees_overview():
 
 
 @endpoint("/defi/fees/protocols", "Polygon Fees by Protocol",
-          "Fee breakdown on Polygon (DeFiLlama): top fee-earning protocols by 24h fees.",
+          "Fee breakdown on Polygon (DeFiLlama): top fee-earning protocols by 24h fees. Use when comparing protocols by fees or revenue rather than by locked value.",
           0.01, "defi")
 async def defi_fees_protocols():
     data = await _cached("llama_fees_polygon_bd", 300, lambda: _get_json(
@@ -330,7 +330,7 @@ async def defi_fees_protocols():
 
 
 @endpoint("/defi/fees/{protocol}", "Protocol Fees",
-          "One protocol's fees profile from DeFiLlama (all chains, Polygon figure where reported). Path: protocol slug.",
+          "One protocol's fees profile from DeFiLlama (all chains, Polygon figure where reported). Path: protocol slug. Use when comparing protocols by fees or revenue rather than by locked value.",
           0.01, "defi")
 async def defi_fees_protocol(protocol: str):
     data = await _get_json(LLAMA_BASE + f"/summary/fees/{protocol}")
@@ -362,7 +362,7 @@ async def _yields_pools():
 
 
 @endpoint("/defi/yields/top", "Top Polygon Yields",
-          "Highest-APY yield pools on Polygon with at least $10k TVL (DeFiLlama yields), top 25.",
+          "Highest-APY yield pools on Polygon with at least $10k TVL (DeFiLlama yields), top 25. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
           0.02, "defi")
 async def defi_yields_top():
     data = await _yields_pools()
@@ -380,7 +380,7 @@ async def defi_yields_top():
 
 
 @endpoint("/defi/yields/stablecoins", "Polygon Stablecoin Yields",
-          "Stablecoin yield pools on Polygon (DeFiLlama yields), largest TVL first, top 25.",
+          "Stablecoin yield pools on Polygon (DeFiLlama yields), largest TVL first, top 25. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
           0.01, "defi")
 async def defi_yields_stables():
     data = await _yields_pools()
@@ -397,7 +397,7 @@ async def defi_yields_stables():
 
 
 @endpoint("/defi/yields/project/{project}", "Project Yields on Polygon",
-          "Yield pools of one project on Polygon (DeFiLlama yields). Path: project (e.g. aave-v3, quickswap).",
+          "Yield pools of one project on Polygon (DeFiLlama yields). Path: project (e.g. aave-v3, quickswap). Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
           0.01, "defi")
 async def defi_yields_project(project: str):
     data = await _yields_pools()
@@ -414,7 +414,7 @@ async def defi_yields_project(project: str):
 
 
 @endpoint("/defi/yields/pool/{pool_id}", "Yield Pool by ID",
-          "One yield pool by its DeFiLlama pool ID (any chain; Polygon pools are this rail's focus). Path: pool_id.",
+          "One yield pool by its DeFiLlama pool ID (any chain; Polygon pools are this rail's focus). Path: pool_id. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
           0.01, "defi")
 async def defi_yields_pool(pool_id: str):
     data = await _yields_pools()
@@ -433,7 +433,7 @@ async def _stablecoins_list():
 
 
 @endpoint("/defi/stablecoins", "Stablecoins on Polygon",
-          "Stablecoins circulating on Polygon (DeFiLlama stablecoins): per-asset Polygon circulation, largest first.",
+          "Stablecoins circulating on Polygon (DeFiLlama stablecoins): per-asset Polygon circulation, largest first. Use when comparing stablecoins circulating on Polygon by per-asset circulation before selecting one for a detailed review.",
           0.01, "defi")
 async def defi_stablecoins():
     data = await _stablecoins_list()
@@ -454,7 +454,7 @@ async def defi_stablecoins():
 
 
 @endpoint("/defi/stablecoins/total", "Total Stablecoin Circulation on Polygon",
-          "Total stablecoin circulation on Polygon in USD (DeFiLlama stablecoin chains table).",
+          "Total stablecoin circulation on Polygon in USD (DeFiLlama stablecoin chains table). Use when checking the total stablecoin circulation on Polygon in USD.",
           0.01, "defi")
 async def defi_stablecoins_total():
     data = await _cached("llama_stablecoinchains", 600, lambda: _get_json(
@@ -471,7 +471,7 @@ async def defi_stablecoins_total():
 
 
 @endpoint("/defi/stablecoin/{stablecoin_id}", "Stablecoin on Polygon",
-          "One stablecoin's Polygon circulation and price (DeFiLlama). Path: stablecoin_id (numeric DeFiLlama asset id).",
+          "One stablecoin's Polygon circulation and price (DeFiLlama). Path: stablecoin_id (numeric DeFiLlama asset id). Use when checking one stablecoin’s Polygon circulation and price.",
           0.01, "defi")
 async def defi_stablecoin(stablecoin_id: int):
     data = await _stablecoins_list()
@@ -490,7 +490,7 @@ async def defi_stablecoin(stablecoin_id: int):
 
 
 @endpoint("/defi/aave/reserves", "Aave V3 Reserves on Polygon",
-          "Aave V3's reserve (listed asset) addresses on Polygon, read on-chain from the Pool contract's getReservesList.",
+          "Aave V3's reserve (listed asset) addresses on Polygon, read on-chain from the Pool contract's getReservesList. Use when listing the reserve asset addresses listed on Aave V3 on Polygon.",
           0.02, "defi")
 async def defi_aave_reserves():
     raw = await _eth_call(AAVE_V3_POOL, _sel("getReservesList()"))
@@ -509,7 +509,7 @@ async def defi_aave_reserves():
 
 
 @endpoint("/defi/aave/reserve-tokens/{asset}", "Aave Reserve Token Addresses",
-          "Aave V3 Polygon: the aToken and variable-debt-token addresses for a reserve asset, read on-chain. Path: asset address.",
+          "Aave V3 Polygon: the aToken and variable-debt-token addresses for a reserve asset, read on-chain. Path: asset address. Use when finding the aToken and variable-debt-token addresses for an Aave V3 reserve asset on Polygon.",
           0.01, "defi")
 async def defi_aave_reserve_tokens(asset: str):
     # The Pool's getReserveATokenAddress getter reverts on this
@@ -536,7 +536,7 @@ async def defi_aave_reserve_tokens(asset: str):
 
 
 @endpoint("/defi/quickswap/pair", "QuickSwap Pair Lookup",
-          "QuickSwap V2 pair address for two tokens on Polygon, from the factory's getPair, with live reserves from the pair contract. Query: token_a, token_b.",
+          "QuickSwap V2 pair address for two tokens on Polygon, from the factory's getPair, with live reserves from the pair contract. Query: token_a, token_b. Use when locating the QuickSwap V2 pair for two tokens on Polygon and checking its live reserves.",
           0.01, "defi")
 async def defi_quickswap_pair(token_a: str, token_b: str):
     raw = await _eth_call(QUICKSWAP_V2_FACTORY,
@@ -559,7 +559,7 @@ async def defi_quickswap_pair(token_a: str, token_b: str):
 
 
 @endpoint("/defi/uniswap/pool", "Uniswap V3 Pool Lookup",
-          "Uniswap V3 pool on Polygon for two tokens and a fee tier, from the factory's getPool, with the pool's slot0 (price + tick). Query: token_a, token_b, fee (default 3000).",
+          "Uniswap V3 pool on Polygon for two tokens and a fee tier, from the factory's getPool, with the pool's slot0 (price + tick). Query: token_a, token_b, fee (default 3000). Use when locating the Uniswap V3 pool for two tokens and a fee tier on Polygon and reading its current price and tick.",
           0.01, "defi")
 async def defi_uniswap_pool(token_a: str, token_b: str, fee: int = 3000):
     raw = await _eth_call(UNISWAP_V3_FACTORY,
@@ -591,7 +591,7 @@ async def defi_uniswap_pool(token_a: str, token_b: str, fee: int = 3000):
 
 
 @endpoint("/defi/lending", "Lending Protocols on Polygon",
-          "Lending protocols deployed on Polygon (DeFiLlama index, category=Lending), ranked by Polygon TVL.",
+          "Lending protocols deployed on Polygon (DeFiLlama index, category=Lending), ranked by Polygon TVL. Use when reviewing lending-market protocols and rates before selecting a market.",
           0.01, "defi")
 async def defi_lending():
     rows = await _polygon_protocols()
@@ -603,7 +603,7 @@ async def defi_lending():
 
 
 @endpoint("/defi/categories", "DeFi Categories on Polygon",
-          "Protocol counts and combined TVL by category for Polygon deployments (DeFiLlama index).",
+          "Protocol counts and combined TVL by category for Polygon deployments (DeFiLlama index). Use when discovering which DeFi categories are represented before narrowing to a protocol.",
           0.01, "defi")
 async def defi_categories():
     rows = await _polygon_protocols()
@@ -624,7 +624,7 @@ async def defi_categories():
 
 
 @endpoint("/defi/tvl/change", "Polygon TVL Changes",
-          "Polygon TVL changes over 1 / 7 / 30 / 90 days in USD and percent (DeFiLlama history).",
+          "Polygon TVL changes over 1 / 7 / 30 / 90 days in USD and percent (DeFiLlama history). Use when reviewing how Polygon TVL changes over 1 / 7 / 30 / 90 days in USD and percent (DeFiLlama history) changed over time rather than relying on a current snapshot.",
           0.01, "defi")
 async def defi_tvl_change():
     hist = await _chain_tvl_history()
@@ -641,7 +641,7 @@ async def defi_tvl_change():
 
 
 @endpoint("/defi/summary", "Polygon DeFi Summary",
-          "DeFi composite for Polygon: TVL + change, DEX volume 24h, fees 24h, stablecoin circulation, protocol count, top 5 protocols.",
+          "DeFi composite for Polygon: TVL + change, DEX volume 24h, fees 24h, stablecoin circulation, protocol count, top 5 protocols. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           0.05, "defi")
 async def defi_summary():
     tvl = await defi_tvl()
@@ -675,7 +675,7 @@ def _trim_ds_pair(p):
 
 
 @endpoint("/dex/pair/{pair}", "DEX Pair (DexScreener)",
-          "One trading pair on Polygon from DexScreener: price, volume, txns, liquidity, FDV. Path: pair address.",
+          "One trading pair on Polygon from DexScreener: price, volume, txns, liquidity, FDV. Path: pair address. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           0.01, "dex")
 async def dex_pair(pair: str):
     data = await _get_json(DS_BASE + f"/latest/dex/pairs/polygon/{pair}")
@@ -686,7 +686,7 @@ async def dex_pair(pair: str):
 
 
 @endpoint("/dex/token/{token}/pairs", "Token Pairs (DexScreener)",
-          "All DexScreener pairs for a token on Polygon (top 15 by liquidity). Path: token address.",
+          "All DexScreener pairs for a token on Polygon (top 15 by liquidity). Path: token address. Use when checking how much liquidity supports an asset or pair before relying on its quoted price.",
           0.01, "dex")
 async def dex_token_pairs(token: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{token}")
@@ -700,7 +700,7 @@ async def dex_token_pairs(token: str):
 
 
 @endpoint("/dex/token/{token}/pairs/top", "Token Top Pair",
-          "The deepest-liquidity DexScreener pair for a token on Polygon, with its full market figures. Path: token address.",
+          "The deepest-liquidity DexScreener pair for a token on Polygon, with its full market figures. Path: token address. Use when checking how much liquidity supports an asset or pair before relying on its quoted price.",
           0.01, "dex")
 async def dex_token_pairs_top(token: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{token}")
@@ -712,7 +712,7 @@ async def dex_token_pairs_top(token: str):
 
 
 @endpoint("/dex/search", "DEX Search (Polygon)",
-          "DexScreener search filtered to Polygon pairs only. Query: q.",
+          "DexScreener search filtered to Polygon pairs only. Query: q. Use when you have a name, symbol, or partial identifier and need to find matching DEX pairs before a detailed lookup.",
           0.01, "dex")
 async def dex_search(q: str):
     data = await _get_json(DS_BASE + "/latest/dex/search", params={"q": q})
@@ -724,7 +724,7 @@ async def dex_search(q: str):
 
 
 @endpoint("/dex/profiles", "Token Profiles (Polygon)",
-          "Latest DexScreener token profiles filtered to Polygon: newly profiled Polygon tokens with links and descriptions.",
+          "Latest DexScreener token profiles filtered to Polygon: newly profiled Polygon tokens with links and descriptions. Use when discovering newly listed token profiles before selecting one for a detailed review.",
           0.01, "dex")
 async def dex_profiles():
     data = await _get_json(DS_BASE + "/token-profiles/latest/v1")
@@ -735,7 +735,7 @@ async def dex_profiles():
 
 
 @endpoint("/dex/boosts/latest", "Latest Boosted Tokens (Polygon)",
-          "Latest DexScreener token boosts filtered to Polygon.",
+          "Latest DexScreener token boosts filtered to Polygon. Use when screening promoted tokens or pairs before selecting one for a detailed review.",
           0.01, "dex")
 async def dex_boosts_latest():
     data = await _get_json(DS_BASE + "/token-boosts/latest/v1")
@@ -746,7 +746,7 @@ async def dex_boosts_latest():
 
 
 @endpoint("/dex/boosts/top", "Top Boosted Tokens (Polygon)",
-          "Top DexScreener token boosts by boost amount, filtered to Polygon.",
+          "Top DexScreener token boosts by boost amount, filtered to Polygon. Use when screening promoted tokens or pairs before selecting one for a detailed review.",
           0.01, "dex")
 async def dex_boosts_top():
     data = await _get_json(DS_BASE + "/token-boosts/top/v1")
@@ -757,7 +757,7 @@ async def dex_boosts_top():
 
 
 @endpoint("/dex/price/{token}", "Token DEX Price",
-          "Best DEX price for a token on Polygon: the deepest pair's USD price, 24h change, volume and liquidity (DexScreener). Path: token address.",
+          "Best DEX price for a token on Polygon: the deepest pair's USD price, 24h change, volume and liquidity (DexScreener). Path: token address. Use when a current price is needed for valuation, comparison, or display.",
           0.01, "dex")
 async def dex_price(token: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{token}")
@@ -776,7 +776,7 @@ async def dex_price(token: str):
 
 
 @endpoint("/dex/volume/{token}", "Token DEX Volume Aggregate",
-          "Aggregated DexScreener volume across all of a token's Polygon pairs: 24h / 6h / 1h volume and txns. Path: token address.",
+          "Aggregated DexScreener volume across all of a token's Polygon pairs: 24h / 6h / 1h volume and txns. Path: token address. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           0.01, "dex")
 async def dex_volume(token: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{token}")
@@ -807,7 +807,7 @@ def _trim_gt_pool(p):
 
 
 @endpoint("/dex/gt/pools/trending", "Trending Pools (GeckoTerminal)",
-          "Trending pools on Polygon PoS from GeckoTerminal, in the feed's trending order.",
+          "Trending pools on Polygon PoS from GeckoTerminal, in the feed's trending order. Use when screening pools by reported activity before selecting one for a detailed review.",
           0.01, "dex")
 async def dex_gt_trending():
     data = await _get_json(GT_BASE + "/networks/polygon_pos/trending_pools")
@@ -818,7 +818,7 @@ async def dex_gt_trending():
 
 
 @endpoint("/dex/gt/pools/top", "Top Pools (GeckoTerminal)",
-          "Top pools on Polygon PoS from GeckoTerminal (default ranking). Query: page (default 1).",
+          "Top pools on Polygon PoS from GeckoTerminal (default ranking). Query: page (default 1). Use when screening pools by reported activity before selecting one for a detailed review.",
           0.01, "dex")
 async def dex_gt_top(page: int = 1):
     data = await _get_json(GT_BASE + "/networks/polygon_pos/pools",
@@ -831,7 +831,7 @@ async def dex_gt_top(page: int = 1):
 
 
 @endpoint("/dex/gt/pools/new", "New Pools (GeckoTerminal)",
-          "Newest pools created on Polygon PoS from GeckoTerminal.",
+          "Newest pools created on Polygon PoS from GeckoTerminal. Use when screening newly created pools before selecting one for a detailed review.",
           0.01, "dex")
 async def dex_gt_new():
     data = await _get_json(GT_BASE + "/networks/polygon_pos/new_pools")
@@ -842,7 +842,7 @@ async def dex_gt_new():
 
 
 @endpoint("/dex/gt/pool/{pool}", "Pool Detail (GeckoTerminal)",
-          "One Polygon PoS pool from GeckoTerminal: prices, reserves, 24h volume and transactions. Path: pool address.",
+          "One Polygon PoS pool from GeckoTerminal: prices, reserves, 24h volume and transactions. Path: pool address. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           0.01, "dex")
 async def dex_gt_pool(pool: str):
     data = await _get_json(GT_BASE + f"/networks/polygon_pos/pools/{pool}")
@@ -853,7 +853,7 @@ async def dex_gt_pool(pool: str):
 
 
 @endpoint("/dex/gt/pool/{pool}/trades", "Pool Trades (GeckoTerminal)",
-          "Recent trades in one Polygon PoS pool from GeckoTerminal. Path: pool address.",
+          "Recent trades in one Polygon PoS pool from GeckoTerminal. Path: pool address. Use when gauging buying and selling activity around an asset or pool over the stated windows.",
           0.01, "dex")
 async def dex_gt_pool_trades(pool: str):
     data = await _get_json(GT_BASE + f"/networks/polygon_pos/pools/{pool}/trades")
@@ -876,7 +876,7 @@ async def dex_gt_pool_trades(pool: str):
 
 
 @endpoint("/dex/gt/token/{token}", "Token Info (GeckoTerminal)",
-          "Token info on Polygon PoS from GeckoTerminal: name, symbol, decimals, price, market cap, total supply. Path: token address.",
+          "Token info on Polygon PoS from GeckoTerminal: name, symbol, decimals, price, market cap, total supply. Path: token address. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           0.01, "dex")
 async def dex_gt_token(token: str):
     data = await _get_json(GT_BASE + f"/networks/polygon_pos/tokens/{token}")
@@ -892,7 +892,7 @@ async def dex_gt_token(token: str):
 
 
 @endpoint("/dex/gt/token/{token}/pools", "Token Pools (GeckoTerminal)",
-          "Pools for a token on Polygon PoS from GeckoTerminal, top 20. Path: token address.",
+          "Pools for a token on Polygon PoS from GeckoTerminal, top 20. Path: token address. Use when inspecting a trading pair or pool’s price, liquidity, and activity before relying on its quote.",
           0.01, "dex")
 async def dex_gt_token_pools(token: str):
     data = await _get_json(GT_BASE + f"/networks/polygon_pos/tokens/{token}/pools")
@@ -904,7 +904,7 @@ async def dex_gt_token_pools(token: str):
 
 
 @endpoint("/dex/gt/dexes", "DEXes on Polygon (GeckoTerminal)",
-          "DEXes operating on Polygon PoS listed by GeckoTerminal.",
+          "DEXes operating on Polygon PoS listed by GeckoTerminal. Use when discovering which DEX venues are covered before selecting one for a detailed review.",
           0.01, "dex")
 async def dex_gt_dexes():
     data = await _get_json(GT_BASE + "/networks/polygon_pos/dexes")
@@ -918,7 +918,7 @@ async def dex_gt_dexes():
 
 
 @endpoint("/dex/gt/dex/{dex}/pools", "DEX Pools (GeckoTerminal)",
-          "Top pools of one DEX on Polygon PoS from GeckoTerminal. Path: dex id (e.g. quickswap, uniswap-v3-polygon-pos).",
+          "Top pools of one DEX on Polygon PoS from GeckoTerminal. Path: dex id (e.g. quickswap, uniswap-v3-polygon-pos). Use when inspecting a trading pair or pool’s price, liquidity, and activity before relying on its quote.",
           0.01, "dex")
 async def dex_gt_dex_pools(dex: str):
     data = await _get_json(GT_BASE + f"/networks/polygon_pos/dexes/{dex}/pools")
@@ -930,7 +930,7 @@ async def dex_gt_dex_pools(dex: str):
 
 
 @endpoint("/dex/gt/pools/multi", "Multi Pool Lookup (GeckoTerminal)",
-          "Several Polygon PoS pools at once from GeckoTerminal. Query: addresses (comma-separated, max 10).",
+          "Several Polygon PoS pools at once from GeckoTerminal. Query: addresses (comma-separated, max 10). Use when inspecting a trading pair or pool’s price, liquidity, and activity before relying on its quote.",
           0.01, "dex")
 async def dex_gt_pools_multi(addresses: str):
     addrs = ",".join(a.strip() for a in addresses.split(",") if a.strip())[:600]
@@ -942,7 +942,7 @@ async def dex_gt_pools_multi(addresses: str):
 
 
 @endpoint("/dex/gt/tokens/multi", "Multi Token Lookup (GeckoTerminal)",
-          "Several Polygon PoS tokens at once from GeckoTerminal: price, FDV, reserve per token. Query: addresses (comma-separated, max 10).",
+          "Several Polygon PoS tokens at once from GeckoTerminal: price, FDV, reserve per token. Query: addresses (comma-separated, max 10). Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.",
           0.01, "dex")
 async def dex_gt_tokens_multi(addresses: str):
     addrs = ",".join(a.strip() for a in addresses.split(",") if a.strip())[:600]
@@ -962,7 +962,7 @@ async def dex_gt_tokens_multi(addresses: str):
 
 
 @endpoint("/dex/gt/pool/{pool}/ohlcv", "Pool OHLCV (GeckoTerminal)",
-          "Hourly OHLCV candles for a Polygon PoS pool from GeckoTerminal (last 24 hours). Path: pool address.",
+          "Hourly OHLCV candles for a Polygon PoS pool from GeckoTerminal (last 24 hours). Path: pool address. Use when reviewing price candles over the stated window to assess trend and volatility rather than relying on a spot price.",
           0.02, "dex")
 async def dex_gt_ohlcv(pool: str):
     data = await _get_json(
@@ -980,7 +980,7 @@ async def dex_gt_ohlcv(pool: str):
 
 
 @endpoint("/dex/gt/price/{token}", "Simple Token Price (GeckoTerminal)",
-          "Spot USD price for one Polygon PoS token from GeckoTerminal's simple price endpoint. (GT's /search endpoint was retired upstream — it 404s; this replaces it.) Path: token address.",
+          "Spot USD price for one Polygon PoS token from GeckoTerminal's simple price endpoint. (GT's /search endpoint was retired upstream — it 404s; this replaces it.) Path: token address. Use when a current price is needed for valuation, comparison, or display.",
           0.01, "dex")
 async def dex_gt_price(token: str):
     data = await _get_json(
@@ -997,7 +997,7 @@ async def dex_gt_price(token: str):
 
 
 @endpoint("/dex/pools/trending", "Trending Pools (GeckoTerminal)",
-          "Trending liquidity pools on Polygon PoS from GeckoTerminal.",
+          "Trending liquidity pools on Polygon PoS from GeckoTerminal. Use when screening trending Polygon pools before selecting one for a detailed review.",
           0.01, "dex")
 async def dex_pools_trending():
     d = await _get_json(
@@ -1012,7 +1012,7 @@ async def dex_pools_trending():
 
 
 @endpoint("/dex/pools/new", "New Pools (GeckoTerminal)",
-          "The newest liquidity pools created on Polygon PoS, from GeckoTerminal.",
+          "The newest liquidity pools created on Polygon PoS, from GeckoTerminal. Use when screening newly created Polygon pools before selecting one for a detailed review.",
           0.01, "dex")
 async def dex_pools_new():
     d = await _get_json(

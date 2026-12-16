@@ -2,7 +2,7 @@
  "/bridges/pos/exit-status": {
   "output_schema": {
    "type": "object",
-   "description": "Whether a withdrawal burned in a given Bor block can already be exited on Ethereum: the block must sit inside a submitted checkpoint. Query: block."
+   "description": "Whether a withdrawal burned in a given Bor block can already be exited on Ethereum: the block must sit inside a submitted checkpoint. Query: block. Use when checking whether a Polygon PoS withdrawal has reached the stage reported by this endpoint before treating it as complete."
   },
   "output_example": null,
   "input_example": {},
@@ -10054,7 +10054,7 @@
  "/nfts/{collection}/owner/{token_id}": {
   "output_schema": {
    "type": "object",
-   "description": "Owner of one ERC721 token on Polygon (ownerOf). Path: collection, token_id."
+   "description": "Owner of one ERC721 token on Polygon (ownerOf). Path: collection, token_id. Use when verifying the current owner of an NFT before updating a record or contacting a holder."
   },
   "output_example": null,
   "input_example": {
@@ -10066,7 +10066,7 @@
  "/nfts/{collection}/uri/{token_id}": {
   "output_schema": {
    "type": "object",
-   "description": "tokenURI of one NFT on Polygon, with the metadata JSON fetched and trimmed when the URI is an HTTP(S) JSON document. Path: collection, token_id."
+   "description": "tokenURI of one NFT on Polygon, with the metadata JSON fetched and trimmed when the URI is an HTTP(S) JSON document. Path: collection, token_id. Use when retrieving an NFT’s metadata location before displaying or cataloguing it."
   },
   "output_example": null,
   "input_example": {
@@ -10157,7 +10157,7 @@
  "/nfts/{collection}/approved/{token_id}": {
   "output_schema": {
    "type": "object",
-   "description": "The approved address for one ERC721 token on Polygon (getApproved) \u2014 zero address when none. Path: collection, token_id."
+   "description": "The approved address for one ERC721 token on Polygon (getApproved) \u2014 zero address when none. Path: collection, token_id. Use when checking which address is approved to transfer a specific NFT."
   },
   "output_example": null,
   "input_example": {
@@ -10190,7 +10190,7 @@
  "/nfts/{collection}/royalty/{token_id}": {
   "output_schema": {
    "type": "object",
-   "description": "ERC2981 royalty info for one NFT on Polygon: receiver and royalty amount for a 10,000-unit sale price. Path: collection, token_id."
+   "description": "ERC2981 royalty info for one NFT on Polygon: receiver and royalty amount for a 10,000-unit sale price. Path: collection, token_id. Use when checking the royalty receiver and amount for an NFT before calculating a sale payout."
   },
   "output_example": null,
   "input_example": {
