@@ -299,21 +299,21 @@ def _with_browse(inner, entry, is_browse):
 
 # ===== service + XRPL-native endpoints =====
 
-@endpoint('/status', 'Service Status', 'Status of this XRPL x402 service: network, payTo, endpoint count.', '2000', '0.005')
+@endpoint('/status', 'Service Status', 'Status of this XRPL x402 service: network, payTo, endpoint count. Use when checking whether this service is online and which network and payment settings it reports before routing calls to it.', '2000', '0.005')
 async def service_status():
     return {"status": "online", "service": "manteclaw-x402-xrpl", "network": NETWORK,
             "pay_to": PAY_TO, "endpoints": len(REGISTRY),
             "assets": ["XRP"] + (["RLUSD"] if INCLUDE_RLUSD else []) + (["USDC"] if INCLUDE_USDC else []),
             "facilitator": FACILITATOR_URL}
 
-@endpoint('/tools', 'Endpoint List', 'Full list of paid endpoints on this service with XRP prices.', '2000', '0.005')
+@endpoint('/tools', 'Endpoint List', 'Full list of paid endpoints on this service with XRP prices. Use when discovering the paid endpoints and prices available from this service before selecting a call.', '2000', '0.005')
 async def tools_list():
     return {"tools": [{"name": e["name"], "endpoint": e["path"],
                        "price_drops": e["drops"], "price_xrp": int(e["drops"]) / 1_000_000}
                       for e in REGISTRY],
             "network": NETWORK, "pay_to": PAY_TO}
 
-@endpoint('/xrpl/ledger', 'XRPL Latest Ledger', 'Latest validated ledger header from the XRP Ledger (index, hash, close time, txn count).', '3000', '0.005')
+@endpoint('/xrpl/ledger', 'XRPL Latest Ledger', 'Latest validated ledger header from the XRP Ledger (index, hash, close time, txn count). Use when inspecting chain timing, blocks, or ledgers before selecting a narrower lookup.', '3000', '0.005')
 async def xrpl_ledger():
     res = await _xrpl_rpc("ledger", {"ledger_index": "validated"})
     led = res.get("ledger", {}) if isinstance(res, dict) else {}
@@ -321,7 +321,7 @@ async def xrpl_ledger():
             "close_time_iso": led.get("close_time_iso"), "txn_count": led.get("txn_count"),
             "total_coins": led.get("total_coins")}
 
-@endpoint('/xrpl/server-info', 'XRPL Server Info', 'XRPL network server info: validated ledger, load, IO latency.', '3000', '0.005')
+@endpoint('/xrpl/server-info', 'XRPL Server Info', 'XRPL network server info: validated ledger, load, IO latency. Use when diagnosing the XRPL node’s validated ledger, load, and IO latency before relying on its data.', '3000', '0.005')
 async def xrpl_server_info():
     res = await _xrpl_rpc("server_info", {})
     info = res.get("info", {}) if isinstance(res, dict) else {}
@@ -331,7 +331,7 @@ async def xrpl_server_info():
                                  "hash": vl.get("hash"), "reserve_base_xrp": vl.get("reserve_base_xrp"),
                                  "seq": vl.get("seq")}}
 
-@endpoint('/xrpl/fees', 'XRPL Fee Levels', 'Current XRPL fee levels (minimum / median / open-ledger) from the fee command.', '3000', '0.005')
+@endpoint('/xrpl/fees', 'XRPL Fee Levels', 'Current XRPL fee levels (minimum / median / open-ledger) from the fee command. Use when checking current XRPL fee levels before preparing a transaction.', '3000', '0.005')
 async def xrpl_fees():
     res = await _xrpl_rpc("fee", {})
     if not isinstance(res, dict):
@@ -340,7 +340,7 @@ async def xrpl_fees():
             "drops": res.get("drops"), "levels": res.get("levels"),
             "ledger_current_index": res.get("ledger_current_index")}
 
-@endpoint('/xrpl/account', 'XRPL Account Info', 'Account info for an XRPL classic address: XRP balance, sequence, owner count. Query: address.', '3000', '0.005')
+@endpoint('/xrpl/account', 'XRPL Account Info', 'Account info for an XRPL classic address: XRP balance, sequence, owner count. Query: address. Use when building a current account or address profile before analysing its holdings, state, or activity.', '3000', '0.005')
 async def xrpl_account(address: str):
     res = await _xrpl_rpc("account_info", {"account": address, "ledger_index": "validated"})
     if not isinstance(res, dict):
@@ -355,7 +355,7 @@ async def xrpl_account(address: str):
             "sequence": ad.get("Sequence"), "owner_count": ad.get("OwnerCount"),
             "flags": ad.get("Flags")}
 
-@endpoint('/xrpl/price', 'XRP Price', 'Live XRP/USD price, 24h change and market cap (CoinGecko).', '3000', '0.005')
+@endpoint('/xrpl/price', 'XRP Price', 'Live XRP/USD price, 24h change and market cap (CoinGecko). Use when a current price is needed for valuation, comparison, or display.', '3000', '0.005')
 async def xrpl_price():
     data = await _get_json("https://api.coingecko.com/api/v3/simple/price",
                            params={"ids": "ripple", "vs_currencies": "usd",
@@ -364,7 +364,7 @@ async def xrpl_price():
     return {"asset": "XRP", "usd": r.get("usd"), "usd_24h_change": r.get("usd_24h_change"),
             "usd_market_cap": r.get("usd_market_cap")}
 
-@endpoint('/xrpl/rlusd', 'RLUSD Info', 'RLUSD on XRPL: official issuer, currency code, and how payments in RLUSD work on this service.', '3000', '0.005')
+@endpoint('/xrpl/rlusd', 'RLUSD Info', 'RLUSD on XRPL: official issuer, currency code, and how payments in RLUSD work on this service. Use when checking RLUSD’s official issuer and currency code, or how RLUSD payments work on this service, before an RLUSD lookup.', '3000', '0.005')
 async def xrpl_rlusd():
     return {"asset": "RLUSD", "issuer": RLUSD_ISSUER, "currency_hex": RLUSD_HEX,
             "network": "xrpl:0",
@@ -373,7 +373,7 @@ async def xrpl_rlusd():
 
 # ===== DexScreener handlers ported from server-v5.py =====
 
-@endpoint("/tokens/price", "Token Live Price", "Live USD price of an EVM token from DEX pairs (DexScreener). Query: address.", "5000", "0.01")
+@endpoint("/tokens/price", "Token Live Price", "Live USD price of an EVM token from DEX pairs (DexScreener). Query: address. Use when a current price is needed for valuation, comparison, or display.", "5000", "0.01")
 async def token_live_price(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
     if isinstance(pairs, dict):
@@ -391,7 +391,7 @@ async def token_live_price(address: str):
         "network": "base",
     }
 
-@endpoint("/tokens/pairs", "Token Pairs", "All DEX pairs for an EVM token, trimmed to the fields that matter. Query: address.", "5000", "0.01")
+@endpoint("/tokens/pairs", "Token Pairs", "All DEX pairs for an EVM token, trimmed to the fields that matter. Query: address. Use when identifying the two assets in a pool before analysing the pool itself.", "5000", "0.01")
 async def token_pairs(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
     if isinstance(pairs, dict):
@@ -403,7 +403,7 @@ async def token_pairs(address: str):
         "network": "base",
     }
 
-@endpoint("/tokens/market", "Token Market Data", "Market cap, FDV, volume and liquidity for an EVM token from its best DEX pair. Query: address.", "5000", "0.01")
+@endpoint("/tokens/market", "Token Market Data", "Market cap, FDV, volume and liquidity for an EVM token from its best DEX pair. Query: address. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.", "5000", "0.01")
 async def token_market(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
     if isinstance(pairs, dict):
@@ -424,7 +424,7 @@ async def token_market(address: str):
         "network": "base",
     }
 
-@endpoint("/tokens/txns", "Token Transaction Counts", "Buy/sell transaction counts (5m/1h/6h/24h) for an EVM token. Query: address.", "5000", "0.01")
+@endpoint("/tokens/txns", "Token Transaction Counts", "Buy/sell transaction counts (5m/1h/6h/24h) for an EVM token. Query: address. Use when gauging buying and selling activity around an asset or pool over the stated windows.", "5000", "0.01")
 async def token_txns(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
     if isinstance(pairs, dict):
@@ -439,7 +439,7 @@ async def token_txns(address: str):
         "network": "base",
     }
 
-@endpoint("/tokens/liquidity", "Token Liquidity", "Liquidity depth for an EVM token across its DEX pairs. Query: address.", "5000", "0.01")
+@endpoint("/tokens/liquidity", "Token Liquidity", "Liquidity depth for an EVM token across its DEX pairs. Query: address. Use when checking how much liquidity supports an asset or pair before relying on its quoted price.", "5000", "0.01")
 async def token_liquidity(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
     if isinstance(pairs, dict):
@@ -459,7 +459,7 @@ async def token_liquidity(address: str):
         "network": "base",
     }
 
-@endpoint("/tokens/price-change", "Token Price Change", "Price change percentages (5m/1h/6h/24h) for an EVM token. Query: address.", "5000", "0.01")
+@endpoint("/tokens/price-change", "Token Price Change", "Price change percentages (5m/1h/6h/24h) for an EVM token. Query: address. Use when checking how a price moved across the stated time windows before describing its momentum.", "5000", "0.01")
 async def token_price_change(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
     if isinstance(pairs, dict):
@@ -474,7 +474,7 @@ async def token_price_change(address: str):
         "network": "base",
     }
 
-@endpoint("/tokens/search", "Token Search", "Search DexScreener for tokens and pairs by name, symbol or address. Query: query.", "5000", "0.01")
+@endpoint("/tokens/search", "Token Search", "Search DexScreener for tokens and pairs by name, symbol or address. Query: query. Use when you have a name, symbol, or partial identifier and need to find matching tokens before a detailed lookup.", "5000", "0.01")
 async def token_search(query: str):
     data = await _get_json(f"{DEXSCREENER}/latest/dex/search", params={"q": query})
     if isinstance(data, dict) and "error" in data:
@@ -482,7 +482,7 @@ async def token_search(query: str):
     pairs = (data or {}).get("pairs") or []
     return {"query": query, "pair_count": len(pairs), "pairs": [_trim_pair(p) for p in pairs[:20]]}
 
-@endpoint("/tokens/trending", "Trending Tokens", "Currently trending tokens from DexScreener boosts and profiles.", "4000", "0.01")
+@endpoint("/tokens/trending", "Trending Tokens", "Currently trending tokens from DexScreener boosts and profiles. Use when screening currently trending tokens from DexScreener boosts and profiles before selecting one for a detailed review.", "4000", "0.01")
 async def token_trending():
     data = await _get_json(f"{DEXSCREENER}/token-boosts/top/v1")
     if isinstance(data, dict) and "error" in data:
@@ -490,7 +490,7 @@ async def token_trending():
     items = data if isinstance(data, list) else []
     return {"count": len(items), "tokens": items[:20]}
 
-@endpoint("/tokens/new", "New Token Profiles", "Latest token profiles listed on DexScreener.", "4000", "0.01")
+@endpoint("/tokens/new", "New Token Profiles", "Latest token profiles listed on DexScreener. Use when screening the latest token profiles listed on DexScreener before selecting one for a detailed review.", "4000", "0.01")
 async def token_new():
     data = await _get_json(f"{DEXSCREENER}/token-profiles/latest/v1")
     if isinstance(data, dict) and "error" in data:
@@ -498,7 +498,7 @@ async def token_new():
     items = data if isinstance(data, list) else []
     return {"count": len(items), "tokens": items[:20]}
 
-@endpoint("/tokens/boosts", "Token Boosts", "Latest boosted tokens on DexScreener.", "4000", "0.01")
+@endpoint("/tokens/boosts", "Token Boosts", "Latest boosted tokens on DexScreener. Use when screening the latest boosted tokens on DexScreener before selecting one for a detailed review.", "4000", "0.01")
 async def token_boosts():
     data = await _get_json(f"{DEXSCREENER}/token-boosts/latest/v1")
     if isinstance(data, dict) and "error" in data:
@@ -506,7 +506,7 @@ async def token_boosts():
     items = data if isinstance(data, list) else []
     return {"count": len(items), "tokens": items[:20]}
 
-@endpoint("/dex/pair", "DEX Pair Detail", "Full detail for one DEX pair. Query: chain, pair.", "5000", "0.01")
+@endpoint("/dex/pair", "DEX Pair Detail", "Full detail for one DEX pair. Query: chain, pair. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.", "5000", "0.01")
 async def dex_pair(chain: str, pair: str):
     data = await _get_json(f"{DEXSCREENER}/latest/dex/pairs/{chain}/{_checksum(pair)}")
     if isinstance(data, dict) and "error" in data:
@@ -516,7 +516,7 @@ async def dex_pair(chain: str, pair: str):
         return {"error": "pair not found", "chain": chain, "pair": pair}
     return {"chain": chain, "pair": _trim_pair(pairs[0]), "network": "base"}
 
-@endpoint("/dex/search", "DEX Search", "Search DexScreener pairs by query string. Query: query.", "5000", "0.01")
+@endpoint("/dex/search", "DEX Search", "Search DexScreener pairs by query string. Query: query. Use when you have a name, symbol, or partial identifier and need to find matching DEX pairs before a detailed lookup.", "5000", "0.01")
 async def dex_search(query: str):
     data = await _get_json(f"{DEXSCREENER}/latest/dex/search", params={"q": query})
     if isinstance(data, dict) and "error" in data:
@@ -524,7 +524,7 @@ async def dex_search(query: str):
     pairs = (data or {}).get("pairs") or []
     return {"query": query, "pair_count": len(pairs), "pairs": [_trim_pair(p) for p in pairs[:20]]}
 
-@endpoint("/dex/profiles/latest", "Latest DEX Profiles", "Latest token profiles across DEXes.", "4000", "0.01")
+@endpoint("/dex/profiles/latest", "Latest DEX Profiles", "Latest token profiles across DEXes. Use when discovering newly listed token profiles before selecting one for a detailed review.", "4000", "0.01")
 async def dex_latest_profiles():
     data = await _get_json(f"{DEXSCREENER}/token-profiles/latest/v1")
     if isinstance(data, dict) and "error" in data:
@@ -532,7 +532,7 @@ async def dex_latest_profiles():
     items = data if isinstance(data, list) else []
     return {"count": len(items), "tokens": items[:20]}
 
-@endpoint("/dex/boosts/latest", "Latest DEX Boosts", "Latest token boosts across DEXes.", "4000", "0.01")
+@endpoint("/dex/boosts/latest", "Latest DEX Boosts", "Latest token boosts across DEXes. Use when screening promoted tokens or pairs before selecting one for a detailed review.", "4000", "0.01")
 async def dex_latest_boosts():
     data = await _get_json(f"{DEXSCREENER}/token-boosts/latest/v1")
     if isinstance(data, dict) and "error" in data:
@@ -540,7 +540,7 @@ async def dex_latest_boosts():
     items = data if isinstance(data, list) else []
     return {"count": len(items), "tokens": items[:20]}
 
-@endpoint("/dex/volume", "DEX Volume Overview", "Aggregate DEX volume overview from DexScreener.", "5000", "0.01")
+@endpoint("/dex/volume", "DEX Volume Overview", "Aggregate DEX volume overview from DexScreener. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.", "5000", "0.01")
 async def dex_volume():
     data = await _get_json(f"{LLAMA}/overview/dexs")
     if isinstance(data, dict) and "error" in data:
@@ -897,7 +897,7 @@ def _catalog_page():
             )
     example_402 = (
         '{\n  "x402Version": 2,\n  "resource": {"url": "manteclaw-x402-xrpl:/xrpl/ledger",\n'
-        '    "description": "Latest validated ledger header from the XRP Ledger (index, hash, close time, txn count).",\n'
+        '    "description": "Latest validated ledger header from the XRP Ledger (index, hash, close time, txn count). Use when inspecting chain timing, blocks, or ledgers before selecting a narrower lookup.",\n'
         '    "mimeType": "application/json"},\n  "accepts": [\n'
         + ",\n".join(accepts)
         + '\n  ],\n  "error": "PAYMENT-SIGNATURE header is required"\n}'

@@ -8141,7 +8141,7 @@
  "/market/sologenic-price": {
   "output_example": {},
   "output_schema": {
-   "description": "Sologenic (SOLO) price, 24h change, market cap (CoinGecko).",
+   "description": "Sologenic (SOLO) price, 24h change, market cap (CoinGecko). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
    "type": "object"
   },
   "source": "fallback"
@@ -14871,7 +14871,7 @@
  "/paths/generic": {
   "output_example": {},
   "output_schema": {
-   "description": "Ripple path-find for any source/destination/amount. Query: source, destination, currency, issuer, value.",
+   "description": "Ripple path-find for any source/destination/amount. Query: source, destination, currency, issuer, value. Use when comparing payment-path alternatives for a specified source, destination, and asset before choosing a route.",
    "type": "object"
   },
   "source": "fallback"
@@ -14942,7 +14942,7 @@
  "/paths/xrp-usd-bitstamp": {
   "output_example": {},
   "output_schema": {
-   "description": "Ripple path-find alternatives for a payment (xrp-usd-bitstamp). Query: source, destination.",
+   "description": "Ripple path-find alternatives for a payment (xrp-usd-bitstamp). Query: source, destination. Use when comparing payment-path alternatives for XRP USD BITSTAMP before choosing a route.",
    "type": "object"
   },
   "source": "fallback"

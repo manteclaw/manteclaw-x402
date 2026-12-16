@@ -1,7 +1,7 @@
 from xrpl_lib import endpoint, _xrpl_rpc, _get_json  # noqa: F401
 
 
-@endpoint('/ledger/by-index', 'Ledger by Index', 'Ledger header by sequence number. Query: index.', '3000', '0.005')
+@endpoint('/ledger/by-index', 'Ledger by Index', 'Ledger header by sequence number. Query: index. Use when retrieving a block or ledger already identified by its number or slot.', '3000', '0.005')
 async def ledger_by_index(index: int = None):
     params = {}
     if index is not None: params['ledger_index'] = index
@@ -14,7 +14,7 @@ async def ledger_by_index(index: int = None):
     if res.get('ledger_index') is not None: out['ledger_index'] = res['ledger_index']
     return out
 
-@endpoint('/ledger/by-hash', 'Ledger by Hash', 'Ledger header by hash. Query: hash.', '3000', '0.005')
+@endpoint('/ledger/by-hash', 'Ledger by Hash', 'Ledger header by hash. Query: hash. Use when retrieving a block or ledger already identified by its hash.', '3000', '0.005')
 async def ledger_by_hash(hash: str = None):
     params = {}
     if hash is not None: params['ledger_hash'] = hash
@@ -27,7 +27,7 @@ async def ledger_by_hash(hash: str = None):
     if res.get('ledger_index') is not None: out['ledger_index'] = res['ledger_index']
     return out
 
-@endpoint('/ledger/with-txs', 'Ledger with Transactions', 'Ledger header including its transaction list (trimmed). Query: index (optional).', '5000', '0.01')
+@endpoint('/ledger/with-txs', 'Ledger with Transactions', 'Ledger header including its transaction list (trimmed). Query: index (optional). Use when inspecting the transactions included in a specific block or ledger.', '5000', '0.01')
 async def ledger_with_txs(index: int = None):
     params = {}
     if index is not None: params['ledger_index'] = index
@@ -42,7 +42,7 @@ async def ledger_with_txs(index: int = None):
     if res.get('ledger_index') is not None: out['ledger_index'] = res['ledger_index']
     return out
 
-@endpoint('/ledger/data', 'Ledger Data (First Page)', 'First page of ledger state data. Query: limit.', '5000', '0.01')
+@endpoint('/ledger/data', 'Ledger Data (First Page)', 'First page of ledger state data. Query: limit. Use when sampling raw ledger state data rather than requesting one known entry.', '5000', '0.01')
 async def ledger_data(limit: int = 50):
     params = {}
     if limit is not None: params['limit'] = limit
@@ -57,7 +57,7 @@ async def ledger_data(limit: int = 50):
     if res.get('ledger_hash') is not None: out['ledger_hash'] = res['ledger_hash']
     return out
 
-@endpoint('/ledger/data-state', 'Ledger Data: State Entries', 'Ledger state data filtered to state entries. Query: limit.', '5000', '0.01')
+@endpoint('/ledger/data-state', 'Ledger Data: State Entries', 'Ledger state data filtered to state entries. Query: limit. Use when sampling ledger state entries from the first page of ledger data.', '5000', '0.01')
 async def ledger_data_state(limit: int = 50):
     params = {}
     if limit is not None: params['limit'] = limit
@@ -72,7 +72,7 @@ async def ledger_data_state(limit: int = 50):
     if res.get('ledger_index') is not None: out['ledger_index'] = res['ledger_index']
     return out
 
-@endpoint('/ledger/data-check', 'Ledger Data: Checks', 'Ledger state data filtered to checks. Query: limit.', '5000', '0.01')
+@endpoint('/ledger/data-check', 'Ledger Data: Checks', 'Ledger state data filtered to checks. Query: limit. Use when sampling check entries from ledger state data.', '5000', '0.01')
 async def ledger_data_check(limit: int = 50):
     params = {}
     if limit is not None: params['limit'] = limit
@@ -87,7 +87,7 @@ async def ledger_data_check(limit: int = 50):
     if res.get('ledger_index') is not None: out['ledger_index'] = res['ledger_index']
     return out
 
-@endpoint('/ledger/data-escrow', 'Ledger Data: Escrows', 'Ledger state data filtered to escrows. Query: limit.', '5000', '0.01')
+@endpoint('/ledger/data-escrow', 'Ledger Data: Escrows', 'Ledger state data filtered to escrows. Query: limit. Use when sampling escrow entries from ledger state data.', '5000', '0.01')
 async def ledger_data_escrow(limit: int = 50):
     params = {}
     if limit is not None: params['limit'] = limit
@@ -102,7 +102,7 @@ async def ledger_data_escrow(limit: int = 50):
     if res.get('ledger_index') is not None: out['ledger_index'] = res['ledger_index']
     return out
 
-@endpoint('/ledger/data-amm', 'Ledger Data: AMM Entries', 'Ledger state data filtered to amm entries. Query: limit.', '5000', '0.01')
+@endpoint('/ledger/data-amm', 'Ledger Data: AMM Entries', 'Ledger state data filtered to amm entries. Query: limit. Use when sampling AMM entries from ledger state data.', '5000', '0.01')
 async def ledger_data_amm(limit: int = 50):
     params = {}
     if limit is not None: params['limit'] = limit
@@ -117,7 +117,7 @@ async def ledger_data_amm(limit: int = 50):
     if res.get('ledger_index') is not None: out['ledger_index'] = res['ledger_index']
     return out
 
-@endpoint('/account/lines-rlusd', 'Account Trust Line: RLUSD', "An account's trust line(s) for RLUSD. Query: address.", '3000', '0.005')
+@endpoint('/account/lines-rlusd', 'Account Trust Line: RLUSD', "An account's trust line(s) for RLUSD. Query: address. Use when reviewing an account’s trust line for RLUSD before analysing its balance or limit for that currency.", '3000', '0.005')
 async def account_lines_rlusd(address: str = None):
     params = {}
     if address is not None: params['account'] = address
@@ -132,7 +132,7 @@ async def account_lines_rlusd(address: str = None):
     elif _v is not None: out['lines'] = _v
     return out
 
-@endpoint('/account/lines-solo', 'Account Trust Line: SOLO', "An account's trust line(s) for SOLO. Query: address.", '3000', '0.005')
+@endpoint('/account/lines-solo', 'Account Trust Line: SOLO', "An account's trust line(s) for SOLO. Query: address. Use when reviewing an account’s trust line for SOLO before analysing its balance or limit for that currency.", '3000', '0.005')
 async def account_lines_solo(address: str = None):
     params = {}
     if address is not None: params['account'] = address
@@ -147,7 +147,7 @@ async def account_lines_solo(address: str = None):
     elif _v is not None: out['lines'] = _v
     return out
 
-@endpoint('/account/lines-usd-bitstamp', 'Account Trust Line: USD (Bitstamp)', "An account's trust line(s) for USD (Bitstamp). Query: address.", '3000', '0.005')
+@endpoint('/account/lines-usd-bitstamp', 'Account Trust Line: USD (Bitstamp)', "An account's trust line(s) for USD (Bitstamp). Query: address. Use when reviewing an account’s trust line for USD (Bitstamp) before analysing its balance or limit for that currency.", '3000', '0.005')
 async def account_lines_usd_bitstamp(address: str = None):
     params = {}
     if address is not None: params['account'] = address
@@ -162,7 +162,7 @@ async def account_lines_usd_bitstamp(address: str = None):
     elif _v is not None: out['lines'] = _v
     return out
 
-@endpoint('/account/lines-btc-bitstamp', 'Account Trust Line: BTC (Bitstamp)', "An account's trust line(s) for BTC (Bitstamp). Query: address.", '3000', '0.005')
+@endpoint('/account/lines-btc-bitstamp', 'Account Trust Line: BTC (Bitstamp)', "An account's trust line(s) for BTC (Bitstamp). Query: address. Use when reviewing an account’s trust line for BTC (Bitstamp) before analysing its balance or limit for that currency.", '3000', '0.005')
 async def account_lines_btc_bitstamp(address: str = None):
     params = {}
     if address is not None: params['account'] = address
@@ -177,7 +177,7 @@ async def account_lines_btc_bitstamp(address: str = None):
     elif _v is not None: out['lines'] = _v
     return out
 
-@endpoint('/scan/stats', 'XRPL Recent Ledgers (XRPLScan)', 'Recent validated ledgers from XRPLScan.', '4000', '0.01')
+@endpoint('/scan/stats', 'XRPL Recent Ledgers (XRPLScan)', 'Recent validated ledgers from XRPLScan. Use when reviewing recent validated-ledger data from XRPLScan.', '4000', '0.01')
 async def scan_stats():
     _url = 'https://api.xrpscan.com/api/v1/ledgers'
     _params = {}
@@ -186,7 +186,7 @@ async def scan_stats():
     if not isinstance(data, dict): return {"error": "bad upstream response"}
     return data
 
-@endpoint('/scan/account', 'Account Overview (XRPLScan)', 'Account overview from XRPLScan: balance, stats, username. Query: address.', '4000', '0.01')
+@endpoint('/scan/account', 'Account Overview (XRPLScan)', 'Account overview from XRPLScan: balance, stats, username. Query: address. Use when building a current account or address profile before analysing its holdings, state, or activity.', '4000', '0.01')
 async def scan_account(address: str = None):
     _url = 'https://api.xrpscan.com/api/v1/account/{address}'
     _url = _url.replace('{address}', str(address))
@@ -196,7 +196,7 @@ async def scan_account(address: str = None):
     if not isinstance(data, dict): return {"error": "bad upstream response"}
     return data
 
-@endpoint('/scan/account-txs', 'Account Transactions (XRPLScan)', 'Recent account transactions from XRPLScan. Query: address.', '4000', '0.01')
+@endpoint('/scan/account-txs', 'Account Transactions (XRPLScan)', 'Recent account transactions from XRPLScan. Query: address. Use when building a current account or address profile before analysing its holdings, state, or activity.', '4000', '0.01')
 async def scan_account_txs(address: str = None):
     _url = 'https://api.xrpscan.com/api/v1/account/{address}/transactions'
     _url = _url.replace('{address}', str(address))
@@ -206,7 +206,7 @@ async def scan_account_txs(address: str = None):
     if not isinstance(data, dict): return {"error": "bad upstream response"}
     return data
 
-@endpoint('/scan/ledger', 'Ledger Detail (XRPLScan)', 'Ledger detail from XRPLScan. Query: index.', '4000', '0.01')
+@endpoint('/scan/ledger', 'Ledger Detail (XRPLScan)', 'Ledger detail from XRPLScan. Query: index. Use when inspecting chain timing, blocks, or ledgers before selecting a narrower lookup.', '4000', '0.01')
 async def scan_ledger(index: int = None):
     _url = 'https://api.xrpscan.com/api/v1/ledger/{index}'
     _url = _url.replace('{index}', str(index))
@@ -216,7 +216,7 @@ async def scan_ledger(index: int = None):
     if not isinstance(data, dict): return {"error": "bad upstream response"}
     return data
 
-@endpoint('/scan/token', 'Token Detail (XRPLScan)', 'Token detail from XRPLScan by currency+issuer. Query: token (e.g. RLUSD.rMxCK...).', '4000', '0.01')
+@endpoint('/scan/token', 'Token Detail (XRPLScan)', 'Token detail from XRPLScan by currency+issuer. Query: token (e.g. RLUSD.rMxCK...). Use when using XRPLScan’s token view instead of raw ledger calls.', '4000', '0.01')
 async def scan_token(token: str = None):
     _url = 'https://api.xrpscan.com/api/v1/token/{token}'
     _url = _url.replace('{token}', str(token))
@@ -226,7 +226,7 @@ async def scan_token(token: str = None):
     if not isinstance(data, dict): return {"error": "bad upstream response"}
     return data
 
-@endpoint('/scan/ledger-txs', 'Ledger Transactions (XRPLScan)', 'Transactions in one ledger from XRPLScan. Query: index.', '4000', '0.01')
+@endpoint('/scan/ledger-txs', 'Ledger Transactions (XRPLScan)', 'Transactions in one ledger from XRPLScan. Query: index. Use when inspecting chain timing, blocks, or ledgers before selecting a narrower lookup.', '4000', '0.01')
 async def scan_ledger_txs(index: int = None):
     _url = 'https://api.xrpscan.com/api/v1/ledger/{index}/transactions'
     _url = _url.replace('{index}', str(index))
@@ -236,7 +236,7 @@ async def scan_ledger_txs(index: int = None):
     if not isinstance(data, dict): return {"error": "bad upstream response"}
     return data
 
-@endpoint('/scan/tokens', 'Token List (XRPLScan)', 'Tokens tracked by XRPLScan.', '4000', '0.01')
+@endpoint('/scan/tokens', 'Token List (XRPLScan)', 'Tokens tracked by XRPLScan. Use when using XRPLScan’s token view instead of raw ledger calls.', '4000', '0.01')
 async def scan_tokens():
     _url = 'https://api.xrpscan.com/api/v1/tokens'
     _params = {}
@@ -245,13 +245,13 @@ async def scan_tokens():
     if not isinstance(data, dict): return {"error": "bad upstream response"}
     return data
 
-@endpoint('/scan/health', 'XRPLScan Health', 'XRPLScan reachability check (ledgers feed).', '2000', '0.005')
+@endpoint('/scan/health', 'XRPLScan Health', 'XRPLScan reachability check (ledgers feed). Use when checking whether XRPLScan is reachable before using its explorer data.', '2000', '0.005')
 async def scan_health():
     data = await _get_json("https://api.xrpscan.com/api/v1/ledgers")
     ok = isinstance(data, (dict, list))
     return {"source": "api.xrpscan.com", "reachable": ok, "sample": (data[:1] if isinstance(data, list) else data)}
 
-@endpoint('/util/currency-encode', 'Currency Code Encode', 'Encode a currency code to its 40-char hex form. Query: code.', '2000', '0.005')
+@endpoint('/util/currency-encode', 'Currency Code Encode', 'Encode a currency code to its 40-char hex form. Query: code. Use when preparing an XRPL currency code in its encoded hex form for another lookup or transaction field.', '2000', '0.005')
 async def util_currency_encode(code: str = None):
     from x402_xrpl.xrpl_currency import resolve_currency_code
     try:
@@ -259,7 +259,7 @@ async def util_currency_encode(code: str = None):
     except Exception as e:
         return {"error": str(e)[:200]}
 
-@endpoint('/util/currency-decode', 'Currency Code Decode', 'Decode a 40-char hex currency code to its display symbol. Query: hex.', '2000', '0.005')
+@endpoint('/util/currency-decode', 'Currency Code Decode', 'Decode a 40-char hex currency code to its display symbol. Query: hex. Use when converting an encoded XRPL currency value back to its display symbol for reporting.', '2000', '0.005')
 async def util_currency_decode(hex: str = None):
     from x402_xrpl.xrpl_currency import display_currency_code
     try:
@@ -267,7 +267,7 @@ async def util_currency_decode(hex: str = None):
     except Exception as e:
         return {"error": str(e)[:200]}
 
-@endpoint('/util/address-validate', 'Address Validate', 'Validate an XRPL classic address (and X-address if given). Query: address.', '2000', '0.005')
+@endpoint('/util/address-validate', 'Address Validate', 'Validate an XRPL classic address (and X-address if given). Query: address. Use when checking an address or identifier’s format before using it in a lookup or workflow.', '2000', '0.005')
 async def util_address_validate(address: str = None):
     from xrpl.core import addresscodec
     out = {"address": address, "is_classic": addresscodec.is_valid_classic_address(address), "is_x": addresscodec.is_valid_xaddress(address)}
@@ -276,7 +276,7 @@ async def util_address_validate(address: str = None):
         out["classic"] = classic; out["destination_tag"] = tag
     return out
 
-@endpoint('/util/drops-convert', 'Drops <-> XRP Convert', 'Convert between drops and XRP. Query: drops or xrp.', '2000', '0.005')
+@endpoint('/util/drops-convert', 'Drops <-> XRP Convert', 'Convert between drops and XRP. Query: drops or xrp. Use when an XRPL amount is in drops or XRP and a workflow needs the same amount in the other unit.', '2000', '0.005')
 async def util_drops_convert(drops: str = None, xrp: str = None):
     if drops is not None:
         return {"drops": drops, "xrp": int(drops) / 1_000_000}
@@ -284,7 +284,7 @@ async def util_drops_convert(drops: str = None, xrp: str = None):
         return {"xrp": xrp, "drops": str(int(float(xrp) * 1_000_000))}
     return {"error": "pass drops or xrp"}
 
-@endpoint('/util/ripple-time', 'Ripple Epoch Convert', 'Convert between Ripple epoch seconds and ISO time. Query: ripple_time or iso.', '2000', '0.005')
+@endpoint('/util/ripple-time', 'Ripple Epoch Convert', 'Convert between Ripple epoch seconds and ISO time. Query: ripple_time or iso. Use when a value is in ripple epoch seconds and a workflow needs it expressed in iSO time.', '2000', '0.005')
 async def util_ripple_time(ripple_time: int = None, iso: str = None):
     import datetime
     EPOCH = 946684800
@@ -296,13 +296,13 @@ async def util_ripple_time(ripple_time: int = None, iso: str = None):
         return {"iso": iso, "ripple_time": int(dt.timestamp()) - EPOCH}
     return {"error": "pass ripple_time or iso"}
 
-@endpoint('/util/ledger-time-now', 'XRPL Time Now', 'Current validated ledger index + close time from the network.', '2000', '0.005')
+@endpoint('/util/ledger-time-now', 'XRPL Time Now', 'Current validated ledger index + close time from the network. Use when anchoring an XRPL workflow to the latest validated ledger’s close time.', '2000', '0.005')
 async def util_ledger_time_now():
     res = await _xrpl_rpc("ledger", {"ledger_index": "validated"})
     led = res.get("ledger", {}) if isinstance(res, dict) else {}
     return {"ledger_index": led.get("ledger_index"), "close_time_iso": led.get("close_time_iso"), "close_time_human": led.get("close_time_human")}
 
-@endpoint('/issuers/rlusd-issuer', 'Issuer Account: RLUSD Issuer', 'Account info for the RLUSD Issuer account.', '3000', '0.005')
+@endpoint('/issuers/rlusd-issuer', 'Issuer Account: RLUSD Issuer', 'Account info for the RLUSD Issuer account. Use when inspecting the RLUSD issuer account before reviewing its obligations or balances.', '3000', '0.005')
 async def issuers_rlusd_issuer():
     params = {'account': 'rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De'}
     res = await _xrpl_rpc('account_info', params)
@@ -313,7 +313,7 @@ async def issuers_rlusd_issuer():
     if res.get('ledger_current_index') is not None: out['ledger_current_index'] = res['ledger_current_index']
     return out
 
-@endpoint('/issuers/rlusd-issuer-balances', 'Issuer Balances: RLUSD Issuer', 'Gateway balances (obligations + hot wallets) for the RLUSD Issuer.', '4000', '0.01')
+@endpoint('/issuers/rlusd-issuer-balances', 'Issuer Balances: RLUSD Issuer', 'Gateway balances (obligations + hot wallets) for the RLUSD Issuer. Use when checking the RLUSD issuer’s gateway balances — obligations and hot wallets — before summarising its issued asset.', '4000', '0.01')
 async def issuers_rlusd_issuer_balances():
     params = {'account': 'rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De'}
     res = await _xrpl_rpc('gateway_balances', params)
@@ -325,7 +325,7 @@ async def issuers_rlusd_issuer_balances():
     if res.get('assets') is not None: out['assets'] = res['assets']
     return out
 
-@endpoint('/issuers/solo-issuer', 'Issuer Account: Sologenic Issuer', 'Account info for the Sologenic Issuer account.', '3000', '0.005')
+@endpoint('/issuers/solo-issuer', 'Issuer Account: Sologenic Issuer', 'Account info for the Sologenic Issuer account. Use when inspecting the Sologenic issuer account before reviewing its obligations or balances.', '3000', '0.005')
 async def issuers_solo_issuer():
     params = {'account': 'rsoLo2S1kiGeCcn6hCUXVrCpGMWLrRrLZz'}
     res = await _xrpl_rpc('account_info', params)
@@ -336,7 +336,7 @@ async def issuers_solo_issuer():
     if res.get('ledger_current_index') is not None: out['ledger_current_index'] = res['ledger_current_index']
     return out
 
-@endpoint('/issuers/solo-issuer-balances', 'Issuer Balances: Sologenic Issuer', 'Gateway balances (obligations + hot wallets) for the Sologenic Issuer.', '4000', '0.01')
+@endpoint('/issuers/solo-issuer-balances', 'Issuer Balances: Sologenic Issuer', 'Gateway balances (obligations + hot wallets) for the Sologenic Issuer. Use when checking the Sologenic issuer’s gateway balances — obligations and hot wallets — before summarising its issued asset.', '4000', '0.01')
 async def issuers_solo_issuer_balances():
     params = {'account': 'rsoLo2S1kiGeCcn6hCUXVrCpGMWLrRrLZz'}
     res = await _xrpl_rpc('gateway_balances', params)
@@ -348,7 +348,7 @@ async def issuers_solo_issuer_balances():
     if res.get('assets') is not None: out['assets'] = res['assets']
     return out
 
-@endpoint('/issuers/bitstamp-issuer', 'Issuer Account: Bitstamp Issuer', 'Account info for the Bitstamp Issuer account.', '3000', '0.005')
+@endpoint('/issuers/bitstamp-issuer', 'Issuer Account: Bitstamp Issuer', 'Account info for the Bitstamp Issuer account. Use when inspecting the Bitstamp issuer account before reviewing its obligations or balances.', '3000', '0.005')
 async def issuers_bitstamp_issuer():
     params = {'account': 'rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B'}
     res = await _xrpl_rpc('account_info', params)
@@ -359,7 +359,7 @@ async def issuers_bitstamp_issuer():
     if res.get('ledger_current_index') is not None: out['ledger_current_index'] = res['ledger_current_index']
     return out
 
-@endpoint('/issuers/bitstamp-issuer-balances', 'Issuer Balances: Bitstamp Issuer', 'Gateway balances (obligations + hot wallets) for the Bitstamp Issuer.', '4000', '0.01')
+@endpoint('/issuers/bitstamp-issuer-balances', 'Issuer Balances: Bitstamp Issuer', 'Gateway balances (obligations + hot wallets) for the Bitstamp Issuer. Use when checking the Bitstamp issuer’s gateway balances — obligations and hot wallets — before summarising its issued asset.', '4000', '0.01')
 async def issuers_bitstamp_issuer_balances():
     params = {'account': 'rvYAfWj5gh67oV6fW32ZzP3Aw4Eubs59B'}
     res = await _xrpl_rpc('gateway_balances', params)
@@ -371,7 +371,7 @@ async def issuers_bitstamp_issuer_balances():
     if res.get('assets') is not None: out['assets'] = res['assets']
     return out
 
-@endpoint('/issuers/gatehub-issuer', 'Issuer Account: GateHub Issuer', 'Account info for the GateHub Issuer account.', '3000', '0.005')
+@endpoint('/issuers/gatehub-issuer', 'Issuer Account: GateHub Issuer', 'Account info for the GateHub Issuer account. Use when inspecting the GateHub issuer account before reviewing its obligations or balances.', '3000', '0.005')
 async def issuers_gatehub_issuer():
     params = {'account': 'rhub8VRN55s94qWKDv6jmDy1pUykJzF3wq'}
     res = await _xrpl_rpc('account_info', params)
@@ -382,7 +382,7 @@ async def issuers_gatehub_issuer():
     if res.get('ledger_current_index') is not None: out['ledger_current_index'] = res['ledger_current_index']
     return out
 
-@endpoint('/issuers/gatehub-issuer-balances', 'Issuer Balances: GateHub Issuer', 'Gateway balances (obligations + hot wallets) for the GateHub Issuer.', '4000', '0.01')
+@endpoint('/issuers/gatehub-issuer-balances', 'Issuer Balances: GateHub Issuer', 'Gateway balances (obligations + hot wallets) for the GateHub Issuer. Use when checking the GateHub issuer’s gateway balances — obligations and hot wallets — before summarising its issued asset.', '4000', '0.01')
 async def issuers_gatehub_issuer_balances():
     params = {'account': 'rhub8VRN55s94qWKDv6jmDy1pUykJzF3wq'}
     res = await _xrpl_rpc('gateway_balances', params)
@@ -394,7 +394,7 @@ async def issuers_gatehub_issuer_balances():
     if res.get('assets') is not None: out['assets'] = res['assets']
     return out
 
-@endpoint('/market/xrp-markets', 'XRP Markets', 'Exchanges and markets where XRP trades (CoinGecko).', '4000', '0.01')
+@endpoint('/market/xrp-markets', 'XRP Markets', 'Exchanges and markets where XRP trades (CoinGecko). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.', '4000', '0.01')
 async def market_xrp_markets():
     _url = 'https://api.coingecko.com/api/v3/coins/markets'
     _params = {}
@@ -406,7 +406,7 @@ async def market_xrp_markets():
     if not isinstance(data, dict): return {"error": "bad upstream response"}
     return data
 
-@endpoint('/market/global', 'Global Crypto Market', 'Global crypto market totals: market cap, volume, dominance (CoinGecko).', '3000', '0.005')
+@endpoint('/market/global', 'Global Crypto Market', 'Global crypto market totals: market cap, volume, dominance (CoinGecko). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.', '3000', '0.005')
 async def market_global():
     _url = 'https://api.coingecko.com/api/v3/global'
     _params = {}
@@ -417,7 +417,7 @@ async def market_global():
     if data.get('data') is not None: out['data'] = data['data']
     return out if out else data
 
-@endpoint('/market/trending', 'Trending Coins', 'Trending coins on CoinGecko right now.', '3000', '0.005')
+@endpoint('/market/trending', 'Trending Coins', 'Trending coins on CoinGecko right now. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.', '3000', '0.005')
 async def market_trending():
     _url = 'https://api.coingecko.com/api/v3/search/trending'
     _params = {}
@@ -430,7 +430,7 @@ async def market_trending():
     elif _v is not None: out['coins'] = _v
     return out if out else data
 
-@endpoint('/market/xrp-tickers', 'XRP Tickers', 'XRP tickers across exchanges (first page, CoinGecko).', '4000', '0.01')
+@endpoint('/market/xrp-tickers', 'XRP Tickers', 'XRP tickers across exchanges (first page, CoinGecko). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.', '4000', '0.01')
 async def market_xrp_tickers():
     _url = 'https://api.coingecko.com/api/v3/coins/ripple/tickers'
     _params = {}
@@ -446,7 +446,7 @@ async def market_xrp_tickers():
     if data.get('symbol') is not None: out['symbol'] = data['symbol']
     return out if out else data
 
-@endpoint('/dex/pair-xrpl', 'DEX Pair (XRPL Chain)', 'One XRPL pair on DexScreener by pair id. Query: pair_id.', '4000', '0.01')
+@endpoint('/dex/pair-xrpl', 'DEX Pair (XRPL Chain)', 'One XRPL pair on DexScreener by pair id. Query: pair_id. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.', '4000', '0.01')
 async def dex_pair_xrpl(pair_id: str = None):
     _url = 'https://api.dexscreener.com/latest/dex/pairs/xrpl/{pair_id}'
     _url = _url.replace('{pair_id}', str(pair_id))
@@ -460,7 +460,7 @@ async def dex_pair_xrpl(pair_id: str = None):
     elif _v is not None: out['pairs'] = _v
     return out if out else data
 
-@endpoint('/dex/token-pairs-xrpl', 'Token Pairs on XRPL (DexScreener)', 'All DexScreener pairs for an XRPL token id (currency.issuer). Query: token.', '4000', '0.01')
+@endpoint('/dex/token-pairs-xrpl', 'Token Pairs on XRPL (DexScreener)', 'All DexScreener pairs for an XRPL token id (currency.issuer). Query: token. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.', '4000', '0.01')
 async def dex_token_pairs_xrpl(token: str = None):
     _url = 'https://api.dexscreener.com/token-pairs/v1/xrpl/{token}'
     _url = _url.replace('{token}', str(token))
@@ -470,7 +470,7 @@ async def dex_token_pairs_xrpl(token: str = None):
     if not isinstance(data, dict): return {"error": "bad upstream response"}
     return data
 
-@endpoint('/account/balance', 'Account XRP Balance', 'XRP balance + reserve-locked breakdown for an account. Query: address.', '3000', '0.005')
+@endpoint('/account/balance', 'Account XRP Balance', 'XRP balance + reserve-locked breakdown for an account. Query: address. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow.', '3000', '0.005')
 async def account_balance(address: str = None):
     res = await _xrpl_rpc("account_info", {"account": address, "ledger_index": "validated"})
     if not isinstance(res, dict) or res.get("error"): return {"error": (res or {}).get("error", "lookup failed"), "address": address}
@@ -482,7 +482,7 @@ async def account_balance(address: str = None):
     locked = base + owners * inc
     return {"address": address, "balance_xrp": bal / 1_000_000, "reserve_locked_xrp": locked, "spendable_xrp": max(bal / 1_000_000 - locked, 0), "owner_count": owners}
 
-@endpoint('/account/sequence', 'Account Sequence', 'Current sequence number of an account. Query: address.', '2000', '0.005')
+@endpoint('/account/sequence', 'Account Sequence', 'Current sequence number of an account. Query: address. Use when checking an account’s current sequence before preparing or diagnosing a transaction.', '2000', '0.005')
 async def account_sequence(address: str = None):
     params = {}
     if address is not None: params['account'] = address
@@ -494,7 +494,7 @@ async def account_sequence(address: str = None):
     if res.get('ledger_current_index') is not None: out['ledger_current_index'] = res['ledger_current_index']
     return out
 
-@endpoint('/account/flags', 'Account Flags', 'Account flags (raw + named) for an account. Query: address.', '3000', '0.005')
+@endpoint('/account/flags', 'Account Flags', 'Account flags (raw + named) for an account. Query: address. Use when checking an account’s flags before interpreting its permissions or behaviour.', '3000', '0.005')
 async def account_flags(address: str = None):
     res = await _xrpl_rpc("account_info", {"account": address, "ledger_index": "validated"})
     if not isinstance(res, dict) or res.get("error"): return {"error": (res or {}).get("error", "lookup failed"), "address": address}
@@ -503,7 +503,7 @@ async def account_flags(address: str = None):
     NAMES = {0x00010000: "lsfPasswordSpent", 0x00020000: "lsfRequireDestTag", 0x00040000: "lsfRequireAuth", 0x00080000: "lsfDisallowXRP", 0x00100000: "lsfDisableMaster", 0x00200000: "lsfNoFreeze", 0x00400000: "lsfGlobalFreeze", 0x00800000: "lsfDefaultRipple", 0x01000000: "lsfDepositAuth", 0x04000000: "lsfDisallowTrustLineClawback", 0x08000000: "lsfAllowTrustLineClawback"}
     return {"address": address, "flags_raw": f, "flags": [n for b, n in NAMES.items() if f & b], "domain": ad.get("Domain"), "regular_key": ad.get("RegularKey"), "tick_size": ad.get("TickSize"), "transfer_rate": ad.get("TransferRate")}
 
-@endpoint('/network/io-latency', 'XRPL IO Latency + Load', 'Node IO latency, load factor and job types (server_info subset).', '2000', '0.005')
+@endpoint('/network/io-latency', 'XRPL IO Latency + Load', 'Node IO latency, load factor and job types (server_info subset). Use when diagnosing node load or response latency before relying on time-sensitive reads.', '2000', '0.005')
 async def network_io_latency():
     params = {}
     res = await _xrpl_rpc('server_info', params)
@@ -513,7 +513,7 @@ async def network_io_latency():
     if res.get('info') is not None: out['info'] = res['info']
     return out
 
-@endpoint('/network/complete-ledgers', 'XRPL Complete Ledgers', 'Ledger ranges the node holds complete copies of (server_state subset).', '2000', '0.005')
+@endpoint('/network/complete-ledgers', 'XRPL Complete Ledgers', 'Ledger ranges the node holds complete copies of (server_state subset). Use when checking which ledger ranges the node can serve in full.', '2000', '0.005')
 async def network_complete_ledgers():
     params = {}
     res = await _xrpl_rpc('server_state', params)
@@ -523,7 +523,7 @@ async def network_complete_ledgers():
     if res.get('state') is not None: out['state'] = res['state']
     return out
 
-@endpoint('/book/xrp-rlusd-spread', 'XRP/RLUSD Best Bid-Ask', 'Best offers both directions for XRP/RLUSD with implied spread.', '5000', '0.01')
+@endpoint('/book/xrp-rlusd-spread', 'XRP/RLUSD Best Bid-Ask', 'Best offers both directions for XRP/RLUSD with implied spread. Use when checking the bid–ask spread for XRP RLUSD before valuing a trade.', '5000', '0.01')
 async def book_xrp_rlusd_spread():
     async def best(gets, pays):
         r = await _xrpl_rpc("book_offers", {"taker_gets": gets, "taker_pays": pays, "limit": 1})
@@ -543,7 +543,7 @@ async def book_xrp_rlusd_spread():
         pass
     return out
 
-@endpoint('/book/xrp-solo-spread', 'XRP/SOLO Best Bid-Ask', 'Best offers both directions for XRP/SOLO with implied spread.', '5000', '0.01')
+@endpoint('/book/xrp-solo-spread', 'XRP/SOLO Best Bid-Ask', 'Best offers both directions for XRP/SOLO with implied spread. Use when checking the bid–ask spread for XRP SOLO before valuing a trade.', '5000', '0.01')
 async def book_xrp_solo_spread():
     async def best(gets, pays):
         r = await _xrpl_rpc("book_offers", {"taker_gets": gets, "taker_pays": pays, "limit": 1})
@@ -563,13 +563,13 @@ async def book_xrp_solo_spread():
         pass
     return out
 
-@endpoint('/xrpl/reserve-info', 'XRPL Reserve Info', 'Current base + owner reserve requirements on XRPL.', '2000', '0.005')
+@endpoint('/xrpl/reserve-info', 'XRPL Reserve Info', 'Current base + owner reserve requirements on XRPL. Use when checking the current base and owner reserve requirements on XRPL before estimating how much XRP an account must hold.', '2000', '0.005')
 async def xrpl_reserve_info():
     si = await _xrpl_rpc("server_info", {})
     vl = (si.get("info", {}) or {}).get("validated_ledger", {}) if isinstance(si, dict) else {}
     return {"reserve_base_xrp": vl.get("reserve_base_xrp"), "reserve_increment_xrp": vl.get("reserve_increment_xrp"), "ledger_index": vl.get("seq")}
 
-@endpoint('/account/lines-count', 'Account Trust Line Count', 'Number of trust lines an account holds. Query: address.', '3000', '0.005')
+@endpoint('/account/lines-count', 'Account Trust Line Count', 'Number of trust lines an account holds. Query: address. Use when counting how many trust lines an account holds before a fuller trust-line review.', '3000', '0.005')
 async def account_lines_count(address: str = None):
     res = await _xrpl_rpc("account_lines", {"account": address, "limit": 400})
     if not isinstance(res, dict) or res.get("error"): return {"error": (res or {}).get("error", "lookup failed"), "address": address}
@@ -577,7 +577,7 @@ async def account_lines_count(address: str = None):
     nonzero = [l for l in lines if float(l.get("balance", 0)) != 0]
     return {"address": address, "lines": len(lines), "nonzero_lines": len(nonzero), "has_more": bool(res.get("marker"))}
 
-@endpoint('/account/objects-count', 'Account Object Count', 'Count of ledger objects owned by an account, by type. Query: address.', '3000', '0.005')
+@endpoint('/account/objects-count', 'Account Object Count', 'Count of ledger objects owned by an account, by type. Query: address. Use when inventorying count of ledger objects owned by an account before selecting one for a detailed lookup.', '3000', '0.005')
 async def account_objects_count(address: str = None):
     res = await _xrpl_rpc("account_objects", {"account": address, "limit": 400})
     if not isinstance(res, dict) or res.get("error"): return {"error": (res or {}).get("error", "lookup failed"), "address": address}
@@ -586,7 +586,7 @@ async def account_objects_count(address: str = None):
     for o in objs: by[o.get("LedgerEntryType")] = by.get(o.get("LedgerEntryType"), 0) + 1
     return {"address": address, "objects": len(objs), "by_type": by, "has_more": bool(res.get("marker"))}
 
-@endpoint('/nft/offer-count', 'NFT Offer Counts', 'Buy/sell offer counts for an NFToken. Query: nft_id.', '3000', '0.005')
+@endpoint('/nft/offer-count', 'NFT Offer Counts', 'Buy/sell offer counts for an NFToken. Query: nft_id. Use when gauging buying and selling activity around an asset or pool over the stated windows.', '3000', '0.005')
 async def nft_offer_count(nft_id: str = None):
     b = await _xrpl_rpc("nft_buy_offers", {"nft_id": nft_id})
     s = await _xrpl_rpc("nft_sell_offers", {"nft_id": nft_id})
@@ -594,7 +594,7 @@ async def nft_offer_count(nft_id: str = None):
             "buy_offers": len(b.get("offers", [])) if isinstance(b, dict) else None,
             "sell_offers": len(s.get("offers", [])) if isinstance(s, dict) else None}
 
-@endpoint('/premium/account-deep-dive', 'Premium: Account Deep Dive', 'Composite: account info + trust lines + objects by type + recent txs + NFT count for one account. Query: address.', '100000', '0.25')
+@endpoint('/premium/account-deep-dive', 'Premium: Account Deep Dive', 'Composite: account info + trust lines + objects by type + recent txs + NFT count for one account. Query: address. Use when a complete account deep dive is needed in one response instead of assembling the component data from separate endpoints.', '100000', '0.25')
 async def premium_account_deep_dive(address: str = None):
     info = await _xrpl_rpc("account_info", {"account": address, "ledger_index": "validated"})
     lines = await _xrpl_rpc("account_lines", {"account": address, "limit": 50})
@@ -612,7 +612,7 @@ async def premium_account_deep_dive(address: str = None):
             "recent_transactions": (txs.get("transactions", []) if isinstance(txs, dict) else []),
             "nft_count_first_page": len(nfts.get("account_nfts", [])) if isinstance(nfts, dict) else None}
 
-@endpoint('/premium/issuer-report', 'Premium: Issuer Report', 'Composite issuer report: account info + obligations + hot-wallet balances + trust-line sample. Query: address (issuer).', '100000', '0.25')
+@endpoint('/premium/issuer-report', 'Premium: Issuer Report', 'Composite issuer report: account info + obligations + hot-wallet balances + trust-line sample. Query: address (issuer). Use when a complete issuer report is needed in one response instead of assembling the component data from separate endpoints.', '100000', '0.25')
 async def premium_issuer_report(address: str = None):
     gb = await _xrpl_rpc("gateway_balances", {"account": address})
     info = await _xrpl_rpc("account_info", {"account": address, "ledger_index": "validated"})
@@ -624,7 +624,7 @@ async def premium_issuer_report(address: str = None):
             "assets": gb.get("assets") if isinstance(gb, dict) else None,
             "trust_lines_sample": (lines.get("lines", []) if isinstance(lines, dict) else [])}
 
-@endpoint('/premium/token-report', 'Premium: Token Report', 'Composite token report: issuer obligations + order books both directions + AMM presence. Query: currency, issuer.', '100000', '0.25')
+@endpoint('/premium/token-report', 'Premium: Token Report', 'Composite token report: issuer obligations + order books both directions + AMM presence. Query: currency, issuer. Use when a complete token report is needed in one response instead of assembling the component data from separate endpoints.', '100000', '0.25')
 async def premium_token_report(currency: str = None, issuer: str = None):
     tok = {"currency": currency, "issuer": issuer}; xrp = {"currency": "XRP"}
     gb = await _xrpl_rpc("gateway_balances", {"account": issuer})
@@ -636,7 +636,7 @@ async def premium_token_report(currency: str = None, issuer: str = None):
             "book_token_for_xrp": (b2.get("offers", []) if isinstance(b2, dict) else []),
             "amm": amm.get("amm") if isinstance(amm, dict) else None}
 
-@endpoint('/premium/amm-pool-report', 'Premium: AMM Pool Report', 'Composite AMM report: pool state + both order books for a pair. Query: currency, issuer (XRP is the other side).', '100000', '0.25')
+@endpoint('/premium/amm-pool-report', 'Premium: AMM Pool Report', 'Composite AMM report: pool state + both order books for a pair. Query: currency, issuer (XRP is the other side). Use when a complete AMM pool report is needed in one response instead of assembling the component data from separate endpoints.', '100000', '0.25')
 async def premium_amm_pool_report(currency: str = None, issuer: str = None):
     tok = {"currency": currency, "issuer": issuer}; xrp = {"currency": "XRP"}
     amm = await _xrpl_rpc("amm_info", {"asset": xrp, "asset2": tok})
@@ -646,7 +646,7 @@ async def premium_amm_pool_report(currency: str = None, issuer: str = None):
             "book_xrp_for_token": (b1.get("offers", []) if isinstance(b1, dict) else []),
             "book_token_for_xrp": (b2.get("offers", []) if isinstance(b2, dict) else [])}
 
-@endpoint('/premium/nft-report', 'Premium: NFT Report', 'Composite NFT report: buy offers + sell offers + recent history. Query: nft_id.', '100000', '0.25')
+@endpoint('/premium/nft-report', 'Premium: NFT Report', 'Composite NFT report: buy offers + sell offers + recent history. Query: nft_id. Use when a complete NFT report is needed in one response instead of assembling the component data from separate endpoints.', '100000', '0.25')
 async def premium_nft_report(nft_id: str = None):
     b = await _xrpl_rpc("nft_buy_offers", {"nft_id": nft_id})
     s = await _xrpl_rpc("nft_sell_offers", {"nft_id": nft_id})
@@ -656,7 +656,7 @@ async def premium_nft_report(nft_id: str = None):
             "sell_offers": s.get("offers", []) if isinstance(s, dict) else [],
             "history": (h.get("transactions", [])[:25] if isinstance(h, dict) else [])}
 
-@endpoint('/premium/payment-trace', 'Premium: Payment Trace', 'Composite trace: full transaction + its ledger header + delivered amount analysis. Query: hash.', '100000', '0.25')
+@endpoint('/premium/payment-trace', 'Premium: Payment Trace', 'Composite trace: full transaction + its ledger header + delivered amount analysis. Query: hash. Use when a complete payment trace report is needed in one response instead of assembling the component data from separate endpoints.', '100000', '0.25')
 async def premium_payment_trace(hash: str = None):
     t = await _xrpl_rpc("tx", {"transaction": hash})
     out = {"hash": hash}
@@ -671,7 +671,7 @@ async def premium_payment_trace(hash: str = None):
         out["error"] = (t or {}).get("error", "lookup failed")
     return out
 
-@endpoint('/premium/ledger-report', 'Premium: Ledger Report', 'Composite ledger report: header + transaction type census + fee state. Query: index (optional).', '100000', '0.25')
+@endpoint('/premium/ledger-report', 'Premium: Ledger Report', 'Composite ledger report: header + transaction type census + fee state. Query: index (optional). Use when a complete ledger report is needed in one response instead of assembling the component data from separate endpoints.', '100000', '0.25')
 async def premium_ledger_report(index: int = None):
     params = {"transactions": True, "expand": True}
     params["ledger_index"] = index if index else "validated"
@@ -691,7 +691,7 @@ async def premium_ledger_report(index: int = None):
             "tx_census": census, "total_fees_drops": total_fees,
             "fee_levels": fee.get("drops") if isinstance(fee, dict) else None}
 
-@endpoint('/premium/trustline-report', 'Premium: Trustline Report', 'Composite trustline report: all lines (to 400) + currencies + no-ripple check on the largest line. Query: address.', '100000', '0.25')
+@endpoint('/premium/trustline-report', 'Premium: Trustline Report', 'Composite trustline report: all lines (to 400) + currencies + no-ripple check on the largest line. Query: address. Use when a complete trustline report is needed in one response instead of assembling the component data from separate endpoints.', '100000', '0.25')
 async def premium_trustline_report(address: str = None):
     lines = await _xrpl_rpc("account_lines", {"account": address, "limit": 400})
     curs = await _xrpl_rpc("account_currencies", {"account": address})
@@ -706,7 +706,7 @@ async def premium_trustline_report(address: str = None):
         out["noripple_currency"] = big.get("currency")
     return out
 
-@endpoint('/premium/network-report', 'Premium: Network Report', 'Composite network report: server info + state + fees + validator count + closed ledger.', '100000', '0.25')
+@endpoint('/premium/network-report', 'Premium: Network Report', 'Composite network report: server info + state + fees + validator count + closed ledger. Use when a complete network report is needed in one response instead of assembling the component data from separate endpoints.', '100000', '0.25')
 async def premium_network_report():
     si = await _xrpl_rpc("server_info", {})
     ss = await _xrpl_rpc("server_state", {})
@@ -719,7 +719,7 @@ async def premium_network_report():
             "validator_list_sites": len(vals.get("validator_list_sites", [])) if isinstance(vals, dict) else None,
             "last_closed": closed if isinstance(closed, dict) else None}
 
-@endpoint('/premium/whale-scan', 'Premium: Whale Scan', 'Scan the latest validated ledger for XRP payments at or above a threshold. Query: min_xrp (default 10000).', '100000', '0.25')
+@endpoint('/premium/whale-scan', 'Premium: Whale Scan', 'Scan the latest validated ledger for XRP payments at or above a threshold. Query: min_xrp (default 10000). Use when a complete whale scan is needed in one response instead of assembling the component data from separate endpoints.', '100000', '0.25')
 async def premium_whale_scan(min_xrp: float = 10000.0):
     res = await _xrpl_rpc("ledger", {"ledger_index": "validated", "transactions": True, "expand": True})
     led = res.get("ledger", {}) if isinstance(res, dict) else {}
