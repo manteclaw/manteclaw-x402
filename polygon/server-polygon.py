@@ -313,7 +313,7 @@ def _fac_label(url: str) -> str:
 
 _facilitator_clients = [
     (_fac_label(FACILITATOR_URL), HTTPFacilitatorClient(
-        FacilitatorConfig(url=FACILITATOR_URL, timeout=120.0))),
+        FacilitatorConfig(url=FACILITATOR_URL, timeout=30.0))),
 ]
 
 # Coinbase CDP — optional second facilitator (Polygon is in CDP's
@@ -335,7 +335,7 @@ if _cdp_key_id and _cdp_key_secret:
 
 _facilitator_clients.append(
     (_fac_label(FACILITATOR_FALLBACK_URL), HTTPFacilitatorClient(
-        FacilitatorConfig(url=FACILITATOR_FALLBACK_URL, timeout=120.0))))
+        FacilitatorConfig(url=FACILITATOR_FALLBACK_URL, timeout=30.0))))
 
 print(f"[facilitator] active: "
       f"{[name for name, _ in _facilitator_clients]}", file=sys.stderr)
