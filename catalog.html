@@ -473,7 +473,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/allowance/{owner}/{spender}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "ERC20 allowance a wallet granted to a spender.",
+    "desc": "ERC20 allowance a wallet granted to a spender. Use when reviewing the token permissions a wallet has granted before assessing its approval exposure.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -487,7 +487,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/balance/{wallet}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "ERC20 balance of a wallet for a Base token.",
+    "desc": "ERC20 balance of a wallet for a Base token. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -501,7 +501,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/decimals",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "ERC20 decimals for a Base token.",
+    "desc": "ERC20 decimals for a Base token. Use when resolving a token’s decimal places before converting or displaying its raw amounts.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -514,7 +514,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/name",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "ERC20 name for a Base token.",
+    "desc": "ERC20 name for a Base token. Use when resolving a token’s full name for identification or display.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -527,7 +527,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/supply",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "ERC20 total supply for a Base token.",
+    "desc": "ERC20 total supply for a Base token. Use when checking supply as part of a token’s market or contract profile.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -541,7 +541,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/symbol",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "ERC20 symbol for a Base token.",
+    "desc": "ERC20 symbol for a Base token. Use when resolving a token’s symbol for identification or display.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -554,7 +554,7 @@ var ENDPOINTS = [
     "path": "/tokens/boosts",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Latest boosted tokens on Dexscreener.",
+    "desc": "Latest boosted tokens on Dexscreener. Use when screening the latest boosted tokens on DexScreener before selecting one for a detailed review.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -568,7 +568,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/coingecko",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "CoinGecko USD price for a Base token contract.",
+    "desc": "CoinGecko USD price for a Base token contract. Use when a CoinGecko USD price for a Base token contract is needed for valuation or reporting.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -582,7 +582,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/info",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "On-chain ERC20 metadata: name, symbol, decimals, total supply.",
+    "desc": "On-chain ERC20 metadata: name, symbol, decimals, total supply. Use when checking supply as part of a token’s market or contract profile.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -596,7 +596,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/liquidity",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Liquidity per DEX pair for a Base token.",
+    "desc": "Liquidity per DEX pair for a Base token. Use when checking how much liquidity supports an asset or pair before relying on its quoted price.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -610,7 +610,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/price",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Live USD price of a Base token from DEX pairs.",
+    "desc": "Live USD price of a Base token from DEX pairs. Use when a current price is needed for valuation, comparison, or display.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -624,7 +624,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/market",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Market cap, FDV, 24h volume and liquidity for a Base token.",
+    "desc": "Market cap, FDV, 24h volume and liquidity for a Base token. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -638,7 +638,7 @@ var ENDPOINTS = [
     "path": "/tokens/new",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Newest token profiles on Dexscreener.",
+    "desc": "Newest token profiles on Dexscreener. Use when screening the newest token profiles on DexScreener before selecting one for a detailed review.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -652,7 +652,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/pairs",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "All DEX pairs for a Base token, with liquidity and volume.",
+    "desc": "All DEX pairs for a Base token, with liquidity and volume. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -666,7 +666,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/price-change",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Price change for a Base token over 5m, 1h, 6h and 24h.",
+    "desc": "Price change for a Base token over 5m, 1h, 6h and 24h. Use when checking how a price moved across the stated time windows before describing its momentum.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -680,7 +680,7 @@ var ENDPOINTS = [
     "path": "/tokens/search/{query}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Search DEX pairs by token name, symbol or address.",
+    "desc": "Search DEX pairs by token name, symbol or address. Use when you have a name, symbol, or partial identifier and need to find matching tokens before a detailed lookup.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -694,7 +694,7 @@ var ENDPOINTS = [
     "path": "/tokens/trending",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top boosted tokens on Dexscreener right now.",
+    "desc": "Top boosted tokens on Dexscreener right now. Use when screening the tokens currently boosted on DexScreener before selecting one for a detailed review.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -708,7 +708,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/txns",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Buy/sell counts for a Base token across 5m, 1h, 6h and 24h.",
+    "desc": "Buy/sell counts for a Base token across 5m, 1h, 6h and 24h. Use when gauging buying and selling activity around an asset or pool over the stated windows.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -722,7 +722,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/history/{days}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Price history for one Base token (1-365 days).",
+    "desc": "Price history for one Base token (1-365 days). Use when reviewing how price history for one Base token (1-365 days) changed over time rather than relying on a current snapshot.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -736,7 +736,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/audit",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Security audit flags for one Base token (GoPlus).",
+    "desc": "Security audit flags for one Base token (GoPlus). Use when screening a token for reported contract or authority risks before a deeper review.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -750,7 +750,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/holders",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Holder count + top 10 holders for one Base token (GoPlus).",
+    "desc": "Holder count + top 10 holders for one Base token (GoPlus). Use when reviewing a token’s holder base before assessing distribution or concentration.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -763,7 +763,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/top-holder",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Largest holder of one Base token (GoPlus).",
+    "desc": "Largest holder of one Base token (GoPlus). Use when checking whether token ownership is concentrated before assessing holder risk.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -776,7 +776,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/age",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Age of a token's oldest DEX pair (first listing date).",
+    "desc": "Age of a token's oldest DEX pair (first listing date). Use when checking how long a token has been trading before assessing its track record.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -789,7 +789,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/liquidity-usd",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Total DEX liquidity (USD) across all pairs for one token.",
+    "desc": "Total DEX liquidity (USD) across all pairs for one token. Use when checking how much liquidity supports an asset or pair before relying on its quoted price.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -802,7 +802,7 @@ var ENDPOINTS = [
     "path": "/tokens/{address}/fdv",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Fully diluted valuation + market cap for one Base token.",
+    "desc": "Fully diluted valuation + market cap for one Base token. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
     "group": "Tokens",
     "tags": [
       "token",
@@ -816,7 +816,7 @@ var ENDPOINTS = [
     "path": "/chain/client",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Client version of the Base RPC node.",
+    "desc": "Client version of the Base RPC node. Use when identifying the client software behind a chain read for compatibility or debugging.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -829,7 +829,7 @@ var ENDPOINTS = [
     "path": "/chain/network",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Chain id and latest block for Base.",
+    "desc": "Chain id and latest block for Base. Use when confirming the chain ID and latest block for Base before labelling or routing an interaction.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -842,7 +842,7 @@ var ENDPOINTS = [
     "path": "/chain/syncing",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Whether the Base node is syncing (from latest block age).",
+    "desc": "Whether the Base node is syncing (from latest block age). Use when verifying whether the node is fully synced before trusting its latest-block data.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -855,7 +855,7 @@ var ENDPOINTS = [
     "path": "/chain/address/{address}/code",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Bytecode for a Base address, with size and hash.",
+    "desc": "Bytecode for a Base address, with size and hash. Use when checking whether an address contains contract code and what that code’s size or hash is.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -869,7 +869,7 @@ var ENDPOINTS = [
     "path": "/chain/block/{number}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Base block by number.",
+    "desc": "Base block by number. Use when retrieving a block or ledger already identified by its number or slot.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -882,7 +882,7 @@ var ENDPOINTS = [
     "path": "/chain/block/latest",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Latest Base block with gas and transaction count.",
+    "desc": "Latest Base block with gas and transaction count. Use when anchoring a workflow to the chain’s current block or ledger state.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -896,7 +896,7 @@ var ENDPOINTS = [
     "path": "/chain/gas/estimate-transfer/{to}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Estimated gas for a plain ETH transfer on Base.",
+    "desc": "Estimated gas for a plain ETH transfer on Base. Use when budgeting the current network cost of a transfer before preparing it.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -910,7 +910,7 @@ var ENDPOINTS = [
     "path": "/chain/gas/fee-history",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Base fee history for the last 10 blocks.",
+    "desc": "Base fee history for the last 10 blocks. Use when checking whether current fees are typical by comparing them with recent blocks.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -924,7 +924,7 @@ var ENDPOINTS = [
     "path": "/chain/gas/oracle",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Combined gas oracle: gas price, priority fee, fee history.",
+    "desc": "Combined gas oracle: gas price, priority fee, fee history. Use when comparing several gas-price sources before choosing a fee setting.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -938,7 +938,7 @@ var ENDPOINTS = [
     "path": "/chain/gas/priority-fee",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Current max priority fee on Base.",
+    "desc": "Current max priority fee on Base. Use when choosing a priority or maximum fee for a transaction at current network conditions.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -952,7 +952,7 @@ var ENDPOINTS = [
     "path": "/chain/stats",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Live Base chain stats: block, gas, chain id, client.",
+    "desc": "Live Base chain stats: block, gas, chain id, client. Use when taking a live Base chain snapshot — block, gas, and network figures — before a narrower lookup.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -965,7 +965,7 @@ var ENDPOINTS = [
     "path": "/chain/transaction/{hash}/input",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Decoded input data for a Base transaction.",
+    "desc": "Decoded input data for a Base transaction. Use when inspecting a transaction’s call data or function selector during debugging or analysis.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -979,7 +979,7 @@ var ENDPOINTS = [
     "path": "/chain/block/{number}/transactions",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Transaction hashes in a Base block.",
+    "desc": "Transaction hashes in a Base block. Use when listing the transactions included in a known block before selecting one for a detailed lookup.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -993,7 +993,7 @@ var ENDPOINTS = [
     "path": "/chain/transaction/{hash}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Detail for a Base transaction.",
+    "desc": "Detail for a Base transaction. Use when tracing what a known transaction did after its hash or signature is available.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -1006,7 +1006,7 @@ var ENDPOINTS = [
     "path": "/chain/transaction/{hash}/logs",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Event logs for a Base transaction (from its receipt).",
+    "desc": "Event logs for a Base transaction (from its receipt). Use when inspecting the event logs emitted by a transaction during debugging or analysis.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -1020,7 +1020,7 @@ var ENDPOINTS = [
     "path": "/chain/transaction/{hash}/receipt",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Receipt for a Base transaction: status, gas used, logs.",
+    "desc": "Receipt for a Base transaction: status, gas used, logs. Use when confirming a transaction’s execution outcome and gas use after it has been submitted.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -1034,7 +1034,7 @@ var ENDPOINTS = [
     "path": "/chain/blocks/{count}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Summaries of the last N blocks (1-10).",
+    "desc": "Summaries of the last N blocks (1-10). Use when reviewing the most recent blocks before selecting one for a detailed lookup.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -1047,7 +1047,7 @@ var ENDPOINTS = [
     "path": "/chain/pending/count",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Pending-block transaction count (live mempool snapshot).",
+    "desc": "Pending-block transaction count (live mempool snapshot). Use when checking the pending-block transaction count before judging confirmation delays.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -1061,7 +1061,7 @@ var ENDPOINTS = [
     "path": "/chain/transaction/{tx_hash}/status",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Transaction receipt: status + confirmations.",
+    "desc": "Transaction receipt: status + confirmations. Use when verifying whether a known transaction has confirmed or finalised.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -1075,7 +1075,7 @@ var ENDPOINTS = [
     "path": "/chain/transaction/{tx_hash}/cost",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Transaction cost in ETH and USD.",
+    "desc": "Transaction cost in ETH and USD. Use when reconciling the actual network or transaction cost after a transaction has executed.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -1089,7 +1089,7 @@ var ENDPOINTS = [
     "path": "/chain/block/{number}/tx-count",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Transaction count + gas for one block number.",
+    "desc": "Transaction count + gas for one block number. Use when counting the transactions in a known block without retrieving the full block.",
     "group": "Chain",
     "tags": [
       "chain",
@@ -1103,7 +1103,7 @@ var ENDPOINTS = [
     "path": "/dex/fees/{protocol}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Fee and revenue summary for one protocol.",
+    "desc": "Fee and revenue summary for one protocol. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1117,7 +1117,7 @@ var ENDPOINTS = [
     "path": "/dex/latest-boosts",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Latest boosted tokens on Dexscreener.",
+    "desc": "Latest boosted tokens on Dexscreener. Use when screening the latest boosted tokens on DexScreener before selecting one for a detailed review.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1130,7 +1130,7 @@ var ENDPOINTS = [
     "path": "/dex/latest-profiles",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Newest token profiles on Dexscreener.",
+    "desc": "Newest token profiles on Dexscreener. Use when screening the newest token profiles on DexScreener before selecting one for a detailed review.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1144,7 +1144,7 @@ var ENDPOINTS = [
     "path": "/dex/pairs/{chain}/{pair}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Detail for one DEX pair by chain and pair address.",
+    "desc": "Detail for one DEX pair by chain and pair address. Use when inspecting a trading pair or pool’s price, liquidity, and activity before relying on its quote.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1157,7 +1157,7 @@ var ENDPOINTS = [
     "path": "/dex/pool/{pool}/info",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Uniswap V3 pool state: tokens, fee, liquidity, tick.",
+    "desc": "Uniswap V3 pool state: tokens, fee, liquidity, tick. Use when checking how much liquidity supports an asset or pair before relying on its quoted price.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1171,7 +1171,7 @@ var ENDPOINTS = [
     "path": "/dex/pool/{pool}/price",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Implied price from a Uniswap V3 pool, both directions.",
+    "desc": "Implied price from a Uniswap V3 pool, both directions. Use when a current price is needed for valuation, comparison, or display.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1185,7 +1185,7 @@ var ENDPOINTS = [
     "path": "/dex/search/{query}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Search DEX pairs by token name, symbol or address.",
+    "desc": "Search DEX pairs by token name, symbol or address. Use when you have a name, symbol, or partial identifier and need to find matching tokens before a detailed lookup.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1199,7 +1199,7 @@ var ENDPOINTS = [
     "path": "/dex/top",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 10 DEXs by 24h volume.",
+    "desc": "Top 10 DEXs by 24h volume. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1213,7 +1213,7 @@ var ENDPOINTS = [
     "path": "/dex/trending",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top boosted DEX pairs right now.",
+    "desc": "Top boosted DEX pairs right now. Use when screening currently promoted or active DEX listings before a detailed review.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1226,7 +1226,7 @@ var ENDPOINTS = [
     "path": "/dex/volume",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "24h trading volume across tracked DEXs.",
+    "desc": "24h trading volume across tracked DEXs. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1239,7 +1239,7 @@ var ENDPOINTS = [
     "path": "/dex/volume/base",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "24h DEX trading volume on Base.",
+    "desc": "24h DEX trading volume on Base. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1253,7 +1253,7 @@ var ENDPOINTS = [
     "path": "/dex/volume/{protocol}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Volume summary for one DEX protocol.",
+    "desc": "Volume summary for one DEX protocol. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1267,7 +1267,7 @@ var ENDPOINTS = [
     "path": "/dex/top/volume/{n}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top N DEXs by 24h volume (1-25).",
+    "desc": "Top N DEXs by 24h volume (1-25). Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1281,7 +1281,7 @@ var ENDPOINTS = [
     "path": "/dex/volume/{chain}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Total DEX volume for one chain (24h + 7d).",
+    "desc": "Total DEX volume for one chain (24h + 7d). Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1295,7 +1295,7 @@ var ENDPOINTS = [
     "path": "/dex/chains",
     "price": "0.02",
     "priceNum": 0.02,
-    "desc": "DEX volume by chain for the major chains.",
+    "desc": "DEX volume by chain for the major chains. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1309,7 +1309,7 @@ var ENDPOINTS = [
     "path": "/dex/top/fees",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 10 DEXs by 24h fees.",
+    "desc": "Top 10 DEXs by 24h fees. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1323,7 +1323,7 @@ var ENDPOINTS = [
     "path": "/dex/fees/{protocol}/chains",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Fee breakdown by chain for one protocol.",
+    "desc": "Fee breakdown by chain for one protocol. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1337,7 +1337,7 @@ var ENDPOINTS = [
     "path": "/dex/pair/{chain}/{pair}/txns",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Transactions + volume for one DEX pair.",
+    "desc": "Transactions + volume for one DEX pair. Use when gauging buying and selling activity around an asset or pool over the stated windows.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1351,7 +1351,7 @@ var ENDPOINTS = [
     "path": "/dex/pairs/{token}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 10 DEX pairs for one token, by liquidity.",
+    "desc": "Top 10 DEX pairs for one token, by liquidity. Use when checking how much liquidity supports an asset or pair before relying on its quoted price.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1365,7 +1365,7 @@ var ENDPOINTS = [
     "path": "/dex/pair/{token}/{chain}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Best DEX pair for one token on one chain, by liquidity.",
+    "desc": "Best DEX pair for one token on one chain, by liquidity. Use when checking how much liquidity supports an asset or pair before relying on its quoted price.",
     "group": "DEX",
     "tags": [
       "dex",
@@ -1379,7 +1379,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/aero-balance",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "AERO balance of a Base wallet.",
+    "desc": "AERO balance of a Base wallet. Use when verifying a wallet’s AERO balance before preparing a balance-dependent report or workflow.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1393,7 +1393,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/balance",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "ETH balance of a Base wallet.",
+    "desc": "ETH balance of a Base wallet. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1407,7 +1407,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/code",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Bytecode size and hash for a Base address.",
+    "desc": "Bytecode size and hash for a Base address. Use when checking whether an address contains contract code and what that code’s size or hash is.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1421,7 +1421,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/ens",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Reverse ENS name for a Base wallet address.",
+    "desc": "Reverse ENS name for a Base wallet address. Use when building a current account or address profile before analysing its holdings, state, or activity.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1435,7 +1435,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/eth-value",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "USD value of a Base wallet's ETH balance.",
+    "desc": "USD value of a Base wallet's ETH balance. Use when building a current account or address profile before analysing its holdings, state, or activity.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1449,7 +1449,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/is-contract",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Whether a Base address is a smart contract.",
+    "desc": "Whether a Base address is a smart contract. Use when determining whether an address is a smart contract before choosing how to interact with it.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1463,7 +1463,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/nonce",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Transaction count (nonce) of a Base wallet.",
+    "desc": "Transaction count (nonce) of a Base wallet. Use when checking an address’s transaction count before preparing or diagnosing a transaction.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1477,7 +1477,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/usdc-balance",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "USDC balance of a Base wallet.",
+    "desc": "USDC balance of a Base wallet. Use when verifying a wallet’s USDC balance before preparing a balance-dependent report or workflow.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1491,7 +1491,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/weth-balance",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "WETH balance of a Base wallet.",
+    "desc": "WETH balance of a Base wallet. Use when verifying a wallet’s WETH balance before preparing a balance-dependent report or workflow.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1505,7 +1505,7 @@ var ENDPOINTS = [
     "path": "/defi/wallet-analyzer/{address}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Analyze wallet activity on Base.",
+    "desc": "Analyze wallet activity on Base. Use when reviewing a wallet’s DeFi positions before summarising its on-chain activity.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1519,7 +1519,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/token-count",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "How many of the top Base tokens a wallet holds.",
+    "desc": "How many of the top Base tokens a wallet holds. Use when counting how many tracked tokens a wallet holds before a fuller portfolio lookup.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1533,7 +1533,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/portfolio",
     "price": "0.02",
     "priceNum": 0.02,
-    "desc": "USD portfolio value of a Base wallet (ETH + top tokens).",
+    "desc": "USD portfolio value of a Base wallet (ETH + top tokens). Use when building a current wallet or account profile before analysing its holdings or activity.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1547,7 +1547,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/tokens",
     "price": "0.02",
     "priceNum": 0.02,
-    "desc": "Balances of the top Base tokens for a wallet.",
+    "desc": "Balances of the top Base tokens for a wallet. Use when inventorying the token balances held by a wallet before valuing or analysing them.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1561,7 +1561,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/approvals",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Token allowances a wallet granted to Permit2, routers, Aave.",
+    "desc": "Token allowances a wallet granted to Permit2, routers, Aave. Use when reviewing the token permissions a wallet has granted before assessing its approval exposure.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1575,7 +1575,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/approvals/{token}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Allowances one wallet granted for one token.",
+    "desc": "Allowances one wallet granted for one token. Use when reviewing the token permissions a wallet has granted before assessing its approval exposure.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1589,7 +1589,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/token/{token}/value",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "One wallet's balance of one token + USD value.",
+    "desc": "One wallet's balance of one token + USD value. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1603,7 +1603,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/cbeth-balance",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Wallet cbETH balance.",
+    "desc": "Wallet cbETH balance. Use when verifying a wallet’s CBETH balance before preparing a balance-dependent report or workflow.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1617,7 +1617,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/dai-balance",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Wallet DAI balance.",
+    "desc": "Wallet DAI balance. Use when verifying a wallet’s DAI balance before preparing a balance-dependent report or workflow.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1631,7 +1631,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/usdbc-balance",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Wallet USDbC balance.",
+    "desc": "Wallet USDbC balance. Use when verifying a wallet’s USDBC balance before preparing a balance-dependent report or workflow.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1645,7 +1645,7 @@ var ENDPOINTS = [
     "path": "/wallets/{address}/higher-balance",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Wallet HIGHER balance.",
+    "desc": "Wallet HIGHER balance. Use when verifying a wallet’s HIGHER balance before preparing a balance-dependent report or workflow.",
     "group": "Wallets",
     "tags": [
       "wallet",
@@ -1659,7 +1659,7 @@ var ENDPOINTS = [
     "path": "/defi/tvl",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Total value locked on Base.",
+    "desc": "Total value locked on Base. Use when comparing protocol or chain traction using total value locked rather than price alone.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1673,7 +1673,7 @@ var ENDPOINTS = [
     "path": "/defi/gas-tracker",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Current Base gas prices (slow/average/fast).",
+    "desc": "Current Base gas prices (slow/average/fast). Use when checking current gas prices before preparing or timing a transaction.",
     "group": "DeFi",
     "tags": [
       "gas",
@@ -1688,7 +1688,7 @@ var ENDPOINTS = [
     "path": "/defi/aave/reserves",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Aave V3 reserve assets on Base.",
+    "desc": "Aave V3 reserve assets on Base. Use when checking which lending reserves are available and how each market is configured.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1702,7 +1702,7 @@ var ENDPOINTS = [
     "path": "/defi/protocols",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top protocols by TVL.",
+    "desc": "Top protocols by TVL. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1716,7 +1716,7 @@ var ENDPOINTS = [
     "path": "/defi/protocols/base",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top protocols on Base by TVL.",
+    "desc": "Top protocols on Base by TVL. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1730,7 +1730,7 @@ var ENDPOINTS = [
     "path": "/defi/stablecoins",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Largest stablecoins by circulating supply.",
+    "desc": "Largest stablecoins by circulating supply. Use when comparing the largest stablecoins by circulating supply before selecting one for a detailed review.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1743,7 +1743,7 @@ var ENDPOINTS = [
     "path": "/defi/tvl/{protocol}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Total value locked for one protocol.",
+    "desc": "Total value locked for one protocol. Use when comparing protocol or chain traction using total value locked rather than price alone.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1757,7 +1757,7 @@ var ENDPOINTS = [
     "path": "/defi/yields/base",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Highest-APY yield pools on Base.",
+    "desc": "Highest-APY yield pools on Base. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1771,7 +1771,7 @@ var ENDPOINTS = [
     "path": "/defi/yields/pool/{pool}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Yield details for one pool by id.",
+    "desc": "Yield details for one pool by id. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1785,7 +1785,7 @@ var ENDPOINTS = [
     "path": "/defi/yields/stable",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Highest-APY stablecoin yield pools.",
+    "desc": "Highest-APY stablecoin yield pools. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1799,7 +1799,7 @@ var ENDPOINTS = [
     "path": "/defi/yields/top",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Highest-APY yield pools across chains.",
+    "desc": "Highest-APY yield pools across chains. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1813,7 +1813,7 @@ var ENDPOINTS = [
     "path": "/defi/token-price/{token_address}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Get token price via DEX liquidity pool analysis.",
+    "desc": "Get token price via DEX liquidity pool analysis. Use when checking how much liquidity supports an asset or pair before relying on its quoted price.",
     "group": "DeFi",
     "tags": [
       "token",
@@ -1827,7 +1827,7 @@ var ENDPOINTS = [
     "path": "/defi/token-security/{token_address}",
     "price": "0.02",
     "priceNum": 0.02,
-    "desc": "Quick token security check on Base.",
+    "desc": "Quick token security check on Base. Use when running a quick security check on a Base token before a deeper review.",
     "group": "DeFi",
     "tags": [
       "token",
@@ -1841,7 +1841,7 @@ var ENDPOINTS = [
     "path": "/chain/gas/base-fee",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Current base fee + predicted next-block base fee.",
+    "desc": "Current base fee + predicted next-block base fee. Use when checking the current base fee before setting a transaction fee.",
     "group": "DeFi",
     "tags": [
       "gas",
@@ -1855,7 +1855,7 @@ var ENDPOINTS = [
     "path": "/chain/gas/fee-history/{blocks}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Fee history for the last N blocks (1-20).",
+    "desc": "Fee history for the last N blocks (1-20). Use when checking whether current fees are typical by comparing them with recent blocks.",
     "group": "DeFi",
     "tags": [
       "gas",
@@ -1868,7 +1868,7 @@ var ENDPOINTS = [
     "path": "/chain/gas/transfer-cost",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Cost of a plain 21,000-gas ETH transfer on Base.",
+    "desc": "Cost of a plain 21,000-gas ETH transfer on Base. Use when calculating the network cost of a specified gas amount at current prices before preparing a transaction.",
     "group": "DeFi",
     "tags": [
       "gas",
@@ -1882,7 +1882,7 @@ var ENDPOINTS = [
     "path": "/chain/gas/transfer-cost-usd",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Cost of a plain ETH transfer on Base in USD.",
+    "desc": "Cost of a plain ETH transfer on Base in USD. Use when calculating the network cost of a specified gas amount at current prices before preparing a transaction.",
     "group": "DeFi",
     "tags": [
       "gas",
@@ -1896,7 +1896,7 @@ var ENDPOINTS = [
     "path": "/chain/gas/max-fee",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Current base fee + max priority fee.",
+    "desc": "Current base fee + max priority fee. Use when choosing a priority or maximum fee for a transaction at current network conditions.",
     "group": "DeFi",
     "tags": [
       "gas",
@@ -1910,7 +1910,7 @@ var ENDPOINTS = [
     "path": "/defi/protocol/{slug}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "One protocol's TVL detail by slug.",
+    "desc": "One protocol's TVL detail by slug. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1924,7 +1924,7 @@ var ENDPOINTS = [
     "path": "/defi/chains",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "TVL by chain, top 20.",
+    "desc": "TVL by chain, top 20. Use when comparing DeFi value across chains before selecting one for a detailed review.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1938,7 +1938,7 @@ var ENDPOINTS = [
     "path": "/defi/chains/{chain}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "TVL for one chain.",
+    "desc": "TVL for one chain. Use when comparing DeFi value across chains before selecting one for a detailed review.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1952,7 +1952,7 @@ var ENDPOINTS = [
     "path": "/defi/chains/{chain}/history",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "TVL history for one chain: first, latest, 30-day change.",
+    "desc": "TVL history for one chain: first, latest, 30-day change. Use when reviewing how TVL history for one chain changed over time rather than relying on a current snapshot.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1966,7 +1966,7 @@ var ENDPOINTS = [
     "path": "/defi/fees/overview",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 10 protocols by 24h fees (all chains).",
+    "desc": "Top 10 protocols by 24h fees (all chains). Use when comparing protocols by fees or revenue rather than by locked value.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1980,7 +1980,7 @@ var ENDPOINTS = [
     "path": "/defi/yields/chart/{pool}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "TVL/APY history for one yield pool (last 30 points).",
+    "desc": "TVL/APY history for one yield pool (last 30 points). Use when reviewing how TVL/APY history for one yield pool (last 30 points) changed over time rather than relying on a current snapshot.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -1994,7 +1994,7 @@ var ENDPOINTS = [
     "path": "/defi/yields/il/{pool}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Impermanent-loss risk + APY for one yield pool.",
+    "desc": "Impermanent-loss risk + APY for one yield pool. Use when checking a pool’s impermanent-loss risk alongside its APY before a deeper review.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -2008,7 +2008,7 @@ var ENDPOINTS = [
     "path": "/defi/yields/project/{project}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 10 yield pools for one project, by APY.",
+    "desc": "Top 10 yield pools for one project, by APY. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -2022,7 +2022,7 @@ var ENDPOINTS = [
     "path": "/defi/yields/token/{symbol}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 10 yield pools for one token symbol, by APY.",
+    "desc": "Top 10 yield pools for one token symbol, by APY. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -2036,7 +2036,7 @@ var ENDPOINTS = [
     "path": "/defi/yields/stable/{chain}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 10 stablecoin yield pools on one chain, by APY.",
+    "desc": "Top 10 stablecoin yield pools on one chain, by APY. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -2050,7 +2050,7 @@ var ENDPOINTS = [
     "path": "/defi/dex/volume/7d",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Total DEX volume, last 7 days (all chains).",
+    "desc": "Total DEX volume, last 7 days (all chains). Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -2064,7 +2064,7 @@ var ENDPOINTS = [
     "path": "/defi/dex/volume/base/7d",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Total DEX volume on Base, last 7 days.",
+    "desc": "Total DEX volume on Base, last 7 days. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
     "group": "DeFi",
     "tags": [
       "defi",
@@ -2079,7 +2079,7 @@ var ENDPOINTS = [
     "path": "/lending/aave/markets",
     "price": "0.02",
     "priceNum": 0.02,
-    "desc": "All Aave V3 markets on Base with on-chain supply/borrow APY.",
+    "desc": "All Aave V3 markets on Base with on-chain supply/borrow APY. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2093,7 +2093,7 @@ var ENDPOINTS = [
     "path": "/lending/aave/market/{asset}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Aave V3 market for one asset: on-chain rates + aToken/debt tokens.",
+    "desc": "Aave V3 market for one asset: on-chain rates + aToken/debt tokens. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2107,7 +2107,7 @@ var ENDPOINTS = [
     "path": "/lending/aave/user/{wallet}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Aave V3 account data for one wallet: collateral, debt, health factor.",
+    "desc": "Aave V3 account data for one wallet: collateral, debt, health factor. Use when checking service or network health before relying on time-sensitive reads.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2121,7 +2121,7 @@ var ENDPOINTS = [
     "path": "/lending/aave/tvl",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Aave V3 TVL on Base.",
+    "desc": "Aave V3 TVL on Base. Use when checking a lending protocol’s locked value before comparing it with peers.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2135,7 +2135,7 @@ var ENDPOINTS = [
     "path": "/lending/compound/markets",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Compound V3 yield pools on Base, top 10 by TVL.",
+    "desc": "Compound V3 yield pools on Base, top 10 by TVL. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2149,7 +2149,7 @@ var ENDPOINTS = [
     "path": "/lending/compound/usdc",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Compound V3 Comet USDC market on Base: utilization, totals, APY.",
+    "desc": "Compound V3 Comet USDC market on Base: utilization, totals, APY. Use when reviewing lending markets or positions before selecting an asset or protocol for a detailed review.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2163,7 +2163,7 @@ var ENDPOINTS = [
     "path": "/lending/compound/user/{wallet}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Compound V3 Comet USDC position for one wallet: supplied/borrowed.",
+    "desc": "Compound V3 Comet USDC position for one wallet: supplied/borrowed. Use when checking a wallet’s collateral, debt, and health factor before changing or reporting a lending position.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2177,7 +2177,7 @@ var ENDPOINTS = [
     "path": "/lending/morpho/pools",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Morpho Blue yield pools on Base, top 10 by TVL.",
+    "desc": "Morpho Blue yield pools on Base, top 10 by TVL. Use when screening Morpho Blue yield pools on Base by TVL before selecting one for a detailed lending review.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2191,7 +2191,7 @@ var ENDPOINTS = [
     "path": "/lending/morpho/stable",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Highest-APY Morpho Blue stablecoin pools on Base.",
+    "desc": "Highest-APY Morpho Blue stablecoin pools on Base. Use when screening stablecoin lending pools before selecting one for a detailed review.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2205,7 +2205,7 @@ var ENDPOINTS = [
     "path": "/lending/rates/{asset}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Lending rates for one asset: Aave on-chain + yield pools.",
+    "desc": "Lending rates for one asset: Aave on-chain + yield pools. Use when comparing current supply or borrow rates before choosing a lending market.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2219,7 +2219,7 @@ var ENDPOINTS = [
     "path": "/lending/top-apy",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 10 lending APY pools on Base.",
+    "desc": "Top 10 lending APY pools on Base. Use when reviewing lending markets or positions before selecting an asset or protocol for a detailed review.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2233,7 +2233,7 @@ var ENDPOINTS = [
     "path": "/lending/stablecoin-rates",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Aave V3 supply/borrow APY for USDC, DAI and USDbC on Base.",
+    "desc": "Aave V3 supply/borrow APY for USDC, DAI and USDbC on Base. Use when comparing current supply or borrow rates before choosing a lending market.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2247,7 +2247,7 @@ var ENDPOINTS = [
     "path": "/lending/usdc-rate",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Aave V3 USDC market rates on Base.",
+    "desc": "Aave V3 USDC market rates on Base. Use when comparing current supply or borrow rates before choosing a lending market.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2261,7 +2261,7 @@ var ENDPOINTS = [
     "path": "/lending/weth-rate",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Aave V3 WETH market rates on Base.",
+    "desc": "Aave V3 WETH market rates on Base. Use when comparing current supply or borrow rates before choosing a lending market.",
     "group": "Lending",
     "tags": [
       "lending",
@@ -2275,7 +2275,7 @@ var ENDPOINTS = [
     "path": "/stablecoins/top",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 10 stablecoins by circulating supply.",
+    "desc": "Top 10 stablecoins by circulating supply. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution.",
     "group": "Stablecoins",
     "tags": [
       "stablecoins",
@@ -2289,7 +2289,7 @@ var ENDPOINTS = [
     "path": "/stablecoins/{asset}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "One stablecoin by id, symbol, or gecko_id, with per-chain supply.",
+    "desc": "One stablecoin by id, symbol, or gecko_id, with per-chain supply. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution.",
     "group": "Stablecoins",
     "tags": [
       "stablecoins",
@@ -2302,7 +2302,7 @@ var ENDPOINTS = [
     "path": "/stablecoins/chains",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Stablecoin supply by chain, top 15.",
+    "desc": "Stablecoin supply by chain, top 15. Use when comparing stablecoin supply across chains or within one chain.",
     "group": "Stablecoins",
     "tags": [
       "stablecoins",
@@ -2315,7 +2315,7 @@ var ENDPOINTS = [
     "path": "/stablecoins/pegs",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Stablecoins furthest from their $1 peg right now.",
+    "desc": "Stablecoins furthest from their $1 peg right now. Use when finding stablecoins trading away from their peg before investigating one in detail.",
     "group": "Stablecoins",
     "tags": [
       "stablecoins",
@@ -2329,7 +2329,7 @@ var ENDPOINTS = [
     "path": "/stablecoins/chain/{chain}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 15 stablecoins by circulating supply on one chain.",
+    "desc": "Top 15 stablecoins by circulating supply on one chain. Use when comparing stablecoin supply across chains or within one chain.",
     "group": "Stablecoins",
     "tags": [
       "stablecoins",
@@ -2342,7 +2342,7 @@ var ENDPOINTS = [
     "path": "/stablecoins/total",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Total circulating supply of all stablecoins.",
+    "desc": "Total circulating supply of all stablecoins. Use when checking the combined circulating supply of tracked stablecoins.",
     "group": "Stablecoins",
     "tags": [
       "stablecoins",
@@ -2355,7 +2355,7 @@ var ENDPOINTS = [
     "path": "/oracles/feeds",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Chainlink price feeds on Base: ETH/USD, BTC/USD, USDC/USD.",
+    "desc": "Chainlink price feeds on Base: ETH/USD, BTC/USD, USDC/USD. Use when discovering which oracle feeds are available before requesting a specific feed.",
     "group": "Oracles",
     "tags": [
       "oracles",
@@ -2369,7 +2369,7 @@ var ENDPOINTS = [
     "path": "/oracles/price/{symbol}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Chainlink price for one symbol (eth, btc, usdc).",
+    "desc": "Chainlink price for one symbol (eth, btc, usdc). Use when an oracle or reference price is needed for valuation, comparison, or a protocol check.",
     "group": "Oracles",
     "tags": [
       "oracles",
@@ -2383,7 +2383,7 @@ var ENDPOINTS = [
     "path": "/oracles/eth",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Chainlink ETH/USD on Base.",
+    "desc": "Chainlink ETH/USD on Base. Use when an oracle or reference price is needed for valuation, comparison, or a protocol check.",
     "group": "Oracles",
     "tags": [
       "oracles",
@@ -2397,7 +2397,7 @@ var ENDPOINTS = [
     "path": "/oracles/btc",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Chainlink BTC/USD on Base.",
+    "desc": "Chainlink BTC/USD on Base. Use when an oracle or reference price is needed for valuation, comparison, or a protocol check.",
     "group": "Oracles",
     "tags": [
       "oracles",
@@ -2411,7 +2411,7 @@ var ENDPOINTS = [
     "path": "/oracles/usdc",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Chainlink USDC/USD on Base.",
+    "desc": "Chainlink USDC/USD on Base. Use when an oracle or reference price is needed for valuation, comparison, or a protocol check.",
     "group": "Oracles",
     "tags": [
       "oracles",
@@ -2425,7 +2425,7 @@ var ENDPOINTS = [
     "path": "/oracles/vs-coingecko",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Chainlink ETH/USD vs CoinGecko ETH price (oracle deviation check).",
+    "desc": "Chainlink ETH/USD vs CoinGecko ETH price (oracle deviation check). Use when checking whether independent price sources agree before using a price in a report or calculation.",
     "group": "Oracles",
     "tags": [
       "oracles",
@@ -2439,7 +2439,7 @@ var ENDPOINTS = [
     "path": "/gov/proposals",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Latest 10 Snapshot proposals across all DAOs.",
+    "desc": "Latest 10 Snapshot proposals across all DAOs. Use when screening current governance proposals before selecting one for a detailed review.",
     "group": "Governance",
     "tags": [
       "governance",
@@ -2453,7 +2453,7 @@ var ENDPOINTS = [
     "path": "/gov/space/{space}/proposals",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Latest 10 Snapshot proposals for one space.",
+    "desc": "Latest 10 Snapshot proposals for one space. Use when inspecting one governance proposal’s status and voting summary before summarising its outcome.",
     "group": "Governance",
     "tags": [
       "governance",
@@ -2467,7 +2467,7 @@ var ENDPOINTS = [
     "path": "/gov/proposal/{proposal_id}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "One Snapshot proposal by id, with scores.",
+    "desc": "One Snapshot proposal by id, with scores. Use when inspecting one governance proposal’s status and voting summary before summarising its outcome.",
     "group": "Governance",
     "tags": [
       "governance",
@@ -2481,7 +2481,7 @@ var ENDPOINTS = [
     "path": "/gov/proposal/{proposal_id}/votes",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 20 votes on one Snapshot proposal, by voting power.",
+    "desc": "Top 20 votes on one Snapshot proposal, by voting power. Use when reviewing who voted and how voting power was distributed on a governance item.",
     "group": "Governance",
     "tags": [
       "governance",
@@ -2495,7 +2495,7 @@ var ENDPOINTS = [
     "path": "/gov/space/{space}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "One Snapshot space: name, about, proposal/follower counts.",
+    "desc": "One Snapshot space: name, about, proposal/follower counts. Use when checking a DAO space’s profile and activity before reviewing its proposals.",
     "group": "Governance",
     "tags": [
       "governance",
@@ -2509,7 +2509,7 @@ var ENDPOINTS = [
     "path": "/nfts/{collection}/balance/{wallet}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "How many NFTs of a collection a wallet holds.",
+    "desc": "How many NFTs of a collection a wallet holds. Use when verifying how many NFTs from a collection a wallet holds.",
     "group": "NFTs",
     "tags": [
       "nft",
@@ -2523,7 +2523,7 @@ var ENDPOINTS = [
     "path": "/nfts/{collection}/exists/{tokenId}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Whether an NFT token id exists.",
+    "desc": "Whether an NFT token id exists. Use when verifying that an NFT token ID exists before a detailed lookup.",
     "group": "NFTs",
     "tags": [
       "nft",
@@ -2537,7 +2537,7 @@ var ENDPOINTS = [
     "path": "/nfts/{collection}/owner/{tokenId}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Owner of one NFT by token id.",
+    "desc": "Owner of one NFT by token id. Use when verifying the current owner of an NFT before updating a record or contacting a holder.",
     "group": "NFTs",
     "tags": [
       "nft",
@@ -2551,7 +2551,7 @@ var ENDPOINTS = [
     "path": "/nfts/{collection}/supply",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Total supply of an enumerable NFT collection.",
+    "desc": "Total supply of an enumerable NFT collection. Use when checking supply as part of a token’s market or contract profile.",
     "group": "NFTs",
     "tags": [
       "nft",
@@ -2565,7 +2565,7 @@ var ENDPOINTS = [
     "path": "/nfts/{collection}/info",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "ERC721 collection name and symbol.",
+    "desc": "ERC721 collection name and symbol. Use when reviewing an NFT collection’s profile or statistics before selecting an item for a detailed lookup.",
     "group": "NFTs",
     "tags": [
       "nft",
@@ -2579,7 +2579,7 @@ var ENDPOINTS = [
     "path": "/nfts/{collection}/interfaces",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Which token standards an NFT contract supports (ERC721/1155/Enumerable).",
+    "desc": "Which token standards an NFT contract supports (ERC721/1155/Enumerable). Use when checking which token interfaces a collection contract supports before integrating with it.",
     "group": "NFTs",
     "tags": [
       "nft",
@@ -2593,7 +2593,7 @@ var ENDPOINTS = [
     "path": "/nfts/{collection}/token/{tokenId}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "NFT tokenURI plus fetched metadata.",
+    "desc": "NFT tokenURI plus fetched metadata. Use when inspecting an NFT or collection before updating a catalogue, ownership record, or market review.",
     "group": "NFTs",
     "tags": [
       "nft",
@@ -2607,7 +2607,7 @@ var ENDPOINTS = [
     "path": "/nfts/{collection}/token/{token_id}/uri",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Raw tokenURI for one NFT token.",
+    "desc": "Raw tokenURI for one NFT token. Use when retrieving an NFT’s metadata location before displaying or cataloguing it.",
     "group": "NFTs",
     "tags": [
       "nft",
@@ -2620,7 +2620,7 @@ var ENDPOINTS = [
     "path": "/nfts/{collection}/token/{token_id}/image",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Image URL from one NFT token's metadata.",
+    "desc": "Image URL from one NFT token's metadata. Use when retrieving an NFT’s image for display or cataloguing.",
     "group": "NFTs",
     "tags": [
       "nft",
@@ -2634,7 +2634,7 @@ var ENDPOINTS = [
     "path": "/nfts/{collection}/token/{token_id}/attributes",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Traits/attributes from one NFT token's metadata.",
+    "desc": "Traits/attributes from one NFT token's metadata. Use when retrieving an NFT’s traits for display, filtering, or cataloguing.",
     "group": "NFTs",
     "tags": [
       "nft",
@@ -2648,7 +2648,7 @@ var ENDPOINTS = [
     "path": "/nfts1155/{collection}/balance/{wallet}/{token_id}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "ERC1155 balance of one wallet for one token id.",
+    "desc": "ERC1155 balance of one wallet for one token id. Use when verifying how many NFTs from a collection a wallet holds.",
     "group": "NFTs",
     "tags": [
       "nft",
@@ -2662,7 +2662,7 @@ var ENDPOINTS = [
     "path": "/nfts1155/{collection}/uri/{token_id}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "ERC1155 metadata URI for one token id.",
+    "desc": "ERC1155 metadata URI for one token id. Use when retrieving an NFT’s metadata location before displaying or cataloguing it.",
     "group": "NFTs",
     "tags": [
       "nft",
@@ -2676,7 +2676,7 @@ var ENDPOINTS = [
     "path": "/nfts1155/{collection}/supply/{token_id}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "ERC1155 total supply for one token id (if the contract tracks it).",
+    "desc": "ERC1155 total supply for one token id (if the contract tracks it). Use when checking supply as part of a token’s market or contract profile.",
     "group": "NFTs",
     "tags": [
       "nft",
@@ -2690,7 +2690,7 @@ var ENDPOINTS = [
     "path": "/ens/avatar/{name}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Avatar URL for an ENS name.",
+    "desc": "Avatar URL for an ENS name. Use when retrieving an ENS avatar for display.",
     "group": "ENS",
     "tags": [
       "ens",
@@ -2703,7 +2703,7 @@ var ENDPOINTS = [
     "path": "/ens/profile/{name}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Full public profile for an ENS name.",
+    "desc": "Full public profile for an ENS name. Use when reviewing an ENS profile before displaying or using its identity data.",
     "group": "ENS",
     "tags": [
       "ens",
@@ -2716,7 +2716,7 @@ var ENDPOINTS = [
     "path": "/ens/resolve/{name}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Resolve an ENS name to its address.",
+    "desc": "Resolve an ENS name to its address. Use when resolving an ENS name to its address before using that address in a lookup.",
     "group": "ENS",
     "tags": [
       "ens",
@@ -2729,7 +2729,7 @@ var ENDPOINTS = [
     "path": "/ens/reverse/{address}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Reverse-resolve a wallet address to its ENS name.",
+    "desc": "Reverse-resolve a wallet address to its ENS name. Use when finding the primary ENS name for an address before displaying its identity.",
     "group": "ENS",
     "tags": [
       "ens",
@@ -2742,7 +2742,7 @@ var ENDPOINTS = [
     "path": "/ens/{name}/records",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "ENS text records / socials for one name.",
+    "desc": "ENS text records / socials for one name. Use when checking the text records or social links published for an ENS name.",
     "group": "ENS",
     "tags": [
       "ens",
@@ -2756,7 +2756,7 @@ var ENDPOINTS = [
     "path": "/ens/{name}/content",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "ENS content hash + avatar for one name.",
+    "desc": "ENS content hash + avatar for one name. Use when checking an ENS name’s content hash and avatar before displaying its profile.",
     "group": "ENS",
     "tags": [
       "ens",
@@ -2770,7 +2770,7 @@ var ENDPOINTS = [
     "path": "/memes/new-pairs",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Newest Base token profiles on Dexscreener.",
+    "desc": "Newest Base token profiles on Dexscreener. Use when screening newly listed memecoins or pools before selecting one for a detailed review.",
     "group": "Memecoins",
     "tags": [
       "memes",
@@ -2784,7 +2784,7 @@ var ENDPOINTS = [
     "path": "/memes/trending",
     "price": "0.02",
     "priceNum": 0.02,
-    "desc": "Top 15 Base pairs by 24h volume across the main Base tokens.",
+    "desc": "Top 15 Base pairs by 24h volume across the main Base tokens. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
     "group": "Memecoins",
     "tags": [
       "memes",
@@ -2798,7 +2798,7 @@ var ENDPOINTS = [
     "path": "/memes/boosted",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Latest boosted Base tokens on Dexscreener.",
+    "desc": "Latest boosted Base tokens on Dexscreener. Use when inspecting a memecoin’s market profile before a deeper token review.",
     "group": "Memecoins",
     "tags": [
       "memes",
@@ -2811,7 +2811,7 @@ var ENDPOINTS = [
     "path": "/memes/{token}/price-change",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Price changes (5m/1h/6h/24h) for one token's best pair.",
+    "desc": "Price changes (5m/1h/6h/24h) for one token's best pair. Use when checking how a price moved across the stated time windows before describing its momentum.",
     "group": "Memecoins",
     "tags": [
       "memes",
@@ -2824,7 +2824,7 @@ var ENDPOINTS = [
     "path": "/memes/{token}/holders",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Holder count + top holders for one token.",
+    "desc": "Holder count + top holders for one token. Use when reviewing a token’s holder base before assessing distribution or concentration.",
     "group": "Memecoins",
     "tags": [
       "memes",
@@ -2837,7 +2837,7 @@ var ENDPOINTS = [
     "path": "/predict/markets",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 15 active Polymarket markets by liquidity.",
+    "desc": "Top 15 active Polymarket markets by liquidity. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
     "group": "Prediction",
     "tags": [
       "prediction",
@@ -2851,7 +2851,7 @@ var ENDPOINTS = [
     "path": "/predict/trending",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 15 active Polymarket markets by 24h volume.",
+    "desc": "Top 15 active Polymarket markets by 24h volume. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
     "group": "Prediction",
     "tags": [
       "prediction",
@@ -2865,7 +2865,7 @@ var ENDPOINTS = [
     "path": "/predict/search/{query}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Search active Polymarket markets by keyword.",
+    "desc": "Search active Polymarket markets by keyword. Use when you have a name, symbol, or partial identifier and need to find matching records before a detailed lookup.",
     "group": "Prediction",
     "tags": [
       "prediction",
@@ -2879,7 +2879,7 @@ var ENDPOINTS = [
     "path": "/predict/events",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Latest 20 active Polymarket events.",
+    "desc": "Latest 20 active Polymarket events. Use when screening the latest prediction-market events before selecting a market.",
     "group": "Prediction",
     "tags": [
       "prediction",
@@ -2893,7 +2893,7 @@ var ENDPOINTS = [
     "path": "/predict/market/{slug}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "One Polymarket market by slug, with outcomes and prices.",
+    "desc": "One Polymarket market by slug, with outcomes and prices. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
     "group": "Prediction",
     "tags": [
       "prediction",
@@ -2907,7 +2907,7 @@ var ENDPOINTS = [
     "path": "/predict/markets/closing",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Active Polymarket markets ending soonest (next 15 by end date).",
+    "desc": "Active Polymarket markets ending soonest (next 15 by end date). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
     "group": "Prediction",
     "tags": [
       "prediction",
@@ -2921,7 +2921,7 @@ var ENDPOINTS = [
     "path": "/utils/address/validate/{address}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Validate an Ethereum address and return its checksum form.",
+    "desc": "Validate an Ethereum address and return its checksum form. Use when checking an address or identifier’s format before using it in a lookup or workflow.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -2935,7 +2935,7 @@ var ENDPOINTS = [
     "path": "/utils/convert/ether-wei/{amount}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Convert ether to wei.",
+    "desc": "Convert ether to wei. Use when a value is in ether and a workflow needs it expressed in wei.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -2949,7 +2949,7 @@ var ENDPOINTS = [
     "path": "/utils/convert/wei/{amount}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Convert wei to ether and gwei.",
+    "desc": "Convert wei to ether and gwei. Use when a value is in wei and a workflow needs it expressed in ether and gwei.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -2963,7 +2963,7 @@ var ENDPOINTS = [
     "path": "/utils/address/keccak/{text}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Keccak-256 hash of text.",
+    "desc": "Keccak-256 hash of text. Use when a workflow needs the Keccak-256 hash of a text value.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -2977,7 +2977,7 @@ var ENDPOINTS = [
     "path": "/utils/coin-price/{coin}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Live USD price for a coin by CoinGecko id.",
+    "desc": "Live USD price for a coin by CoinGecko id. Use when a current price is needed for valuation, comparison, or display.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -2991,7 +2991,7 @@ var ENDPOINTS = [
     "path": "/utils/convert/eth-usd/{amount}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Convert an ETH amount to USD at the live price.",
+    "desc": "Convert an ETH amount to USD at the live price. Use when a value is in an ETH amount and a workflow needs it expressed in uSD.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3005,7 +3005,7 @@ var ENDPOINTS = [
     "path": "/utils/convert/usd-eth/{amount}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Convert a USD amount to ETH at the live price.",
+    "desc": "Convert a USD amount to ETH at the live price. Use when a value is in a USD amount and a workflow needs it expressed in ETH.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3019,7 +3019,7 @@ var ENDPOINTS = [
     "path": "/utils/eth-usd",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Live ETH price in USD.",
+    "desc": "Live ETH price in USD. Use when a current price is needed for valuation, comparison, or display.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3033,7 +3033,7 @@ var ENDPOINTS = [
     "path": "/utils/fear-greed",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Crypto Fear & Greed Index.",
+    "desc": "Crypto Fear & Greed Index. Use when taking a market-sentiment snapshot before a narrower asset review.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3047,7 +3047,7 @@ var ENDPOINTS = [
     "path": "/utils/gas-cost/{gwei}/{gas}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Cost of a transaction in ETH and USD at the live ETH price.",
+    "desc": "Cost of a transaction in ETH and USD at the live ETH price. Use when reviewing market-wide or coin-level data before selecting an asset for a detailed review.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3061,7 +3061,7 @@ var ENDPOINTS = [
     "path": "/utils/market/global",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Global crypto market stats from CoinGecko.",
+    "desc": "Global crypto market stats from CoinGecko. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3075,7 +3075,7 @@ var ENDPOINTS = [
     "path": "/utils/market/top",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Top 10 cryptocurrencies by market cap.",
+    "desc": "Top 10 cryptocurrencies by market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3089,7 +3089,7 @@ var ENDPOINTS = [
     "path": "/utils/market/trending",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Trending coins on CoinGecko.",
+    "desc": "Trending coins on CoinGecko. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3103,7 +3103,7 @@ var ENDPOINTS = [
     "path": "/utils/coin/{coin}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Detail for a coin by CoinGecko id.",
+    "desc": "Detail for a coin by CoinGecko id. Use when reviewing market-wide or coin-level data before selecting an asset for a detailed review.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3117,7 +3117,7 @@ var ENDPOINTS = [
     "path": "/utils/coin/{coin}/history/{days}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Price history for one CoinGecko coin (1-365 days).",
+    "desc": "Price history for one CoinGecko coin (1-365 days). Use when reviewing how price history for one CoinGecko coin (1-365 days) changed over time rather than relying on a current snapshot.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3131,7 +3131,7 @@ var ENDPOINTS = [
     "path": "/utils/convert/usdc-eth/{amount}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Convert a USDC amount to ETH at the current price.",
+    "desc": "Convert a USDC amount to ETH at the current price. Use when a value is in a USDC amount and a workflow needs it expressed in ETH.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3146,7 +3146,7 @@ var ENDPOINTS = [
     "path": "/utils/market/fear-greed/history",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Fear & Greed index, last 7 days.",
+    "desc": "Fear & Greed index, last 7 days. Use when reviewing how the Crypto Fear and Greed Index has moved over the stated period instead of relying on a current snapshot.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3160,7 +3160,7 @@ var ENDPOINTS = [
     "path": "/utils/coin/{coin}/ath",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "All-time high/low for one CoinGecko coin (USD).",
+    "desc": "All-time high/low for one CoinGecko coin (USD). Use when comparing a current price with an asset’s historical extremes.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3174,7 +3174,7 @@ var ENDPOINTS = [
     "path": "/utils/convert/gwei-eth/{amount}",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Convert gwei to ETH.",
+    "desc": "Convert gwei to ETH. Use when a value is in gwei and a workflow needs it expressed in ETH.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3189,7 +3189,7 @@ var ENDPOINTS = [
     "path": "/utils/coin/{coin}/change",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "Price change (24h/7d/30d/1y) for one CoinGecko coin.",
+    "desc": "Price change (24h/7d/30d/1y) for one CoinGecko coin. Use when checking how a price moved across the stated time windows before describing its momentum.",
     "group": "Utilities",
     "tags": [
       "utils",
@@ -3216,7 +3216,7 @@ var ENDPOINTS = [
     "path": "/mcp/status",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "MCP server status.",
+    "desc": "MCP server status. Use when checking whether this service is online before routing calls to it.",
     "group": "Service",
     "tags": [
       "status",
@@ -3229,7 +3229,7 @@ var ENDPOINTS = [
     "path": "/mcp/tools",
     "price": "0.01",
     "priceNum": 0.01,
-    "desc": "MCP tools list.",
+    "desc": "MCP tools list. Use when discovering which MCP tools this service exposes before selecting one.",
     "group": "Service",
     "tags": [
       "tools",
@@ -3242,7 +3242,7 @@ var ENDPOINTS = [
     "path": "/premium/token-deep-dive/{token_address}",
     "price": "0.25",
     "priceNum": 0.25,
-    "desc": "Full deep-dive report on a Base token: metadata, supply, price action, liquidity, volume, 24h buy/sell flow and risk flags in one call.",
+    "desc": "Full deep-dive report on a Base token: metadata, supply, price action, liquidity, volume, 24h buy/sell flow and risk flags in one call. Use when a complete token deep dive is needed in one response instead of assembling the component data from separate endpoints.",
     "group": "Premium",
     "tags": [
       "premium",
@@ -3256,7 +3256,7 @@ var ENDPOINTS = [
     "path": "/premium/wallet-intelligence/{address}",
     "price": "0.25",
     "priceNum": 0.25,
-    "desc": "Full intelligence report on a Base wallet: USD portfolio, transaction count, contract status and ENS identity in one call.",
+    "desc": "Full intelligence report on a Base wallet: USD portfolio, transaction count, contract status and ENS identity in one call. Use when a complete wallet intelligence is needed in one response instead of assembling the component data from separate endpoints.",
     "group": "Premium",
     "tags": [
       "premium",
@@ -3270,7 +3270,7 @@ var ENDPOINTS = [
     "path": "/premium/wallet-token-audit/{address}",
     "price": "0.20",
     "priceNum": 0.2,
-    "desc": "Audit a Base wallet's holdings: every curated token position with live liquidity and risk flags.",
+    "desc": "Audit a Base wallet's holdings: every curated token position with live liquidity and risk flags. Use when a complete wallet token audit is needed in one response instead of assembling the component data from separate endpoints.",
     "group": "Premium",
     "tags": [
       "premium",
@@ -3298,7 +3298,7 @@ var ENDPOINTS = [
     "path": "/premium/token-flow/{token_address}",
     "price": "0.15",
     "priceNum": 0.15,
-    "desc": "Order-flow report for a Base token: buys vs sells and volume across every pair and timeframe, with buy-pressure percentages.",
+    "desc": "Order-flow report for a Base token: buys vs sells and volume across every pair and timeframe, with buy-pressure percentages. Use when a complete token flow report is needed in one response instead of assembling the component data from separate endpoints.",
     "group": "Premium",
     "tags": [
       "premium",
@@ -3312,7 +3312,7 @@ var ENDPOINTS = [
     "path": "/premium/pair-analysis/{pair}",
     "price": "0.15",
     "priceNum": 0.15,
-    "desc": "Deep analysis of one Base DEX pair: price action, liquidity, volume, buy/sell counts and pair age.",
+    "desc": "Deep analysis of one Base DEX pair: price action, liquidity, volume, buy/sell counts and pair age. Use when a complete pair analysis report is needed in one response instead of assembling the component data from separate endpoints.",
     "group": "Premium",
     "tags": [
       "premium",
@@ -3340,7 +3340,7 @@ var ENDPOINTS = [
     "path": "/premium/market-snapshot",
     "price": "0.10",
     "priceNum": 0.1,
-    "desc": "One-call market snapshot: ETH price, Base gas, Base TVL, Fear & Greed and trending tokens.",
+    "desc": "One-call market snapshot: ETH price, Base gas, Base TVL, Fear & Greed and trending tokens. Use when a complete market snapshot is needed in one response instead of assembling the component data from separate endpoints.",
     "group": "Premium",
     "tags": [
       "premium",
@@ -3354,7 +3354,7 @@ var ENDPOINTS = [
     "path": "/premium/token-compare/{token_a}/{token_b}",
     "price": "0.10",
     "priceNum": 0.1,
-    "desc": "Head-to-head comparison of two Base tokens: price, market cap, liquidity and volume, with ratios.",
+    "desc": "Head-to-head comparison of two Base tokens: price, market cap, liquidity and volume, with ratios. Use when a complete token comparison is needed in one response instead of assembling the component data from separate endpoints.",
     "group": "Premium",
     "tags": [
       "premium",
@@ -3368,7 +3368,7 @@ var ENDPOINTS = [
     "path": "/premium/liquidity-map/{token_address}",
     "price": "0.10",
     "priceNum": 0.1,
-    "desc": "Liquidity map for a Base token: every DEX pair ranked by liquidity with its share of the total.",
+    "desc": "Liquidity map for a Base token: every DEX pair ranked by liquidity with its share of the total. Use when a complete liquidity map is needed in one response instead of assembling the component data from separate endpoints.",
     "group": "Premium",
     "tags": [
       "premium",

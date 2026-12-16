@@ -1379,10 +1379,10 @@ def endpoint(path, price, description, category, tags, eid):
 # ===== EXISTING v3 ENDPOINTS (same paths, same prices) =====
 
 @endpoint("/defi/gas-tracker", "$0.01",
-          "Current Base gas prices (slow/average/fast). $0.01 USDC per call.",
+          "Current Base gas prices (slow/average/fast). Use when checking current gas prices before preparing or timing a transaction. $0.01 USDC per call.",
           "gas", ["gas", "base", "l2", "pricing"], "gas-tracker")
 async def gas_tracker():
-    """Current Base gas prices (slow/average/fast). $0.01 USDC per call."""
+    """Current Base gas prices (slow/average/fast). Use when checking current gas prices before preparing or timing a transaction. $0.01 USDC per call."""
     block = w3.eth.get_block("latest")
     base_fee = block.get("baseFeePerGas", 0)
 
@@ -1397,10 +1397,10 @@ async def gas_tracker():
 
 
 @endpoint("/defi/token-price/{token_address}", "$0.01",
-          "Get token price via DEX liquidity pool analysis. $0.01 USDC per call.",
+          "Get token price via DEX liquidity pool analysis. Use when checking how much liquidity supports an asset or pair before relying on its quoted price. $0.01 USDC per call.",
           "defi", ["token", "base", "defi"], "token-price")
 async def token_price(token_address: str):
-    """Get token price via DEX liquidity pool analysis. $0.01 USDC per call."""
+    """Get token price via DEX liquidity pool analysis. Use when checking how much liquidity supports an asset or pair before relying on its quoted price. $0.01 USDC per call."""
     token = _checksum(token_address)
 
     code = w3.eth.get_code(token)
@@ -1422,10 +1422,10 @@ async def token_price(token_address: str):
 
 
 @endpoint("/defi/wallet-analyzer/{address}", "$0.01",
-          "Analyze wallet activity on Base. $0.01 USDC per call.",
+          "Analyze wallet activity on Base. Use when reviewing a wallet’s DeFi positions before summarising its on-chain activity. $0.01 USDC per call.",
           "analytics", ["wallet", "base", "analytics"], "wallet-analyzer")
 async def wallet_analyzer(address: str):
-    """Analyze wallet activity on Base. $0.01 USDC per call."""
+    """Analyze wallet activity on Base. Use when reviewing a wallet’s DeFi positions before summarising its on-chain activity. $0.01 USDC per call."""
     addr = _checksum(address)
 
     balance = w3.eth.get_balance(addr)
@@ -1450,10 +1450,10 @@ TOKEN_SECURITY_CHECKS = [
 
 
 @endpoint("/defi/token-security/{token_address}", "$0.02",
-          "Quick token security check on Base. $0.02 USDC per call.",
+          "Quick token security check on Base. Use when running a quick security check on a Base token before a deeper review. $0.02 USDC per call.",
           "security", ["token", "security", "base"], "token-security")
 async def token_security(token_address: str):
-    """Quick token security check on Base. $0.02 USDC per call."""
+    """Quick token security check on Base. Use when running a quick security check on a Base token before a deeper review. $0.02 USDC per call."""
     stamp = _token_safety_stamp()
     try:
         token = _checksum(token_address)
@@ -1497,14 +1497,14 @@ async def token_security(token_address: str):
 
 
 @endpoint("/mcp/status", "$0.01",
-          "MCP server status. $0.01 USDC per call.",
+          "MCP server status. Use when checking whether this service is online before routing calls to it. $0.01 USDC per call.",
           "status", ["status", "mcp"], "mcp-status")
 async def mcp_status():
     return {"status": "online", "version": "5.0", "endpoints": len(REGISTRY) + 1, "network": "base", "x402_version": "2.9.0"}
 
 
 @endpoint("/mcp/tools", "$0.01",
-          "MCP tools list. $0.01 USDC per call.",
+          "MCP tools list. Use when discovering which MCP tools this service exposes before selecting one. $0.01 USDC per call.",
           "status", ["tools", "mcp"], "mcp-tools")
 async def mcp_tools():
     # Generated from the registry at request time, so it always matches
@@ -1522,7 +1522,7 @@ async def mcp_tools():
 # ===== TOKEN DATA (Dexscreener + on-chain ERC20) =====
 
 @endpoint("/tokens/{address}/price", "$0.01",
-          "Live USD price of a Base token from DEX pairs. $0.01 USDC per call.",
+          "Live USD price of a Base token from DEX pairs. Use when a current price is needed for valuation, comparison, or display. $0.01 USDC per call.",
           "token", ["token", "price", "base"], "token-live-price")
 async def token_live_price(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
@@ -1543,7 +1543,7 @@ async def token_live_price(address: str):
 
 
 @endpoint("/tokens/{address}/pairs", "$0.01",
-          "All DEX pairs for a Base token, with liquidity and volume. $0.01 USDC per call.",
+          "All DEX pairs for a Base token, with liquidity and volume. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "token", ["token", "dex", "pairs"], "token-pairs")
 async def token_pairs(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
@@ -1558,7 +1558,7 @@ async def token_pairs(address: str):
 
 
 @endpoint("/tokens/{address}/market", "$0.01",
-          "Market cap, FDV, 24h volume and liquidity for a Base token. $0.01 USDC per call.",
+          "Market cap, FDV, 24h volume and liquidity for a Base token. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "token", ["token", "market", "mcap"], "token-market")
 async def token_market(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
@@ -1582,7 +1582,7 @@ async def token_market(address: str):
 
 
 @endpoint("/tokens/{address}/txns", "$0.01",
-          "Buy/sell counts for a Base token across 5m, 1h, 6h and 24h. $0.01 USDC per call.",
+          "Buy/sell counts for a Base token across 5m, 1h, 6h and 24h. Use when gauging buying and selling activity around an asset or pool over the stated windows. $0.01 USDC per call.",
           "token", ["token", "transactions", "dex"], "token-txns")
 async def token_txns(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
@@ -1600,7 +1600,7 @@ async def token_txns(address: str):
 
 
 @endpoint("/tokens/{address}/liquidity", "$0.01",
-          "Liquidity per DEX pair for a Base token. $0.01 USDC per call.",
+          "Liquidity per DEX pair for a Base token. Use when checking how much liquidity supports an asset or pair before relying on its quoted price. $0.01 USDC per call.",
           "token", ["token", "liquidity", "dex"], "token-liquidity")
 async def token_liquidity(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
@@ -1623,7 +1623,7 @@ async def token_liquidity(address: str):
 
 
 @endpoint("/tokens/{address}/info", "$0.01",
-          "On-chain ERC20 metadata: name, symbol, decimals, total supply. $0.01 USDC per call.",
+          "On-chain ERC20 metadata: name, symbol, decimals, total supply. Use when checking supply as part of a token’s market or contract profile. $0.01 USDC per call.",
           "token", ["token", "erc20", "metadata"], "token-info")
 async def token_info(address: str):
     token = _checksum(address)
@@ -1648,7 +1648,7 @@ async def token_info(address: str):
 
 
 @endpoint("/tokens/{address}/supply", "$0.01",
-          "ERC20 total supply for a Base token. $0.01 USDC per call.",
+          "ERC20 total supply for a Base token. Use when checking supply as part of a token’s market or contract profile. $0.01 USDC per call.",
           "token", ["token", "supply", "erc20"], "token-supply")
 async def token_supply(address: str):
     token = _checksum(address)
@@ -1669,7 +1669,7 @@ async def token_supply(address: str):
 
 
 @endpoint("/tokens/{address}/name", "$0.01",
-          "ERC20 name for a Base token. $0.01 USDC per call.",
+          "ERC20 name for a Base token. Use when resolving a token’s full name for identification or display. $0.01 USDC per call.",
           "token", ["token", "erc20"], "token-name")
 async def token_name(address: str):
     token = _checksum(address)
@@ -1680,7 +1680,7 @@ async def token_name(address: str):
 
 
 @endpoint("/tokens/{address}/symbol", "$0.01",
-          "ERC20 symbol for a Base token. $0.01 USDC per call.",
+          "ERC20 symbol for a Base token. Use when resolving a token’s symbol for identification or display. $0.01 USDC per call.",
           "token", ["token", "erc20"], "token-symbol")
 async def token_symbol(address: str):
     token = _checksum(address)
@@ -1691,7 +1691,7 @@ async def token_symbol(address: str):
 
 
 @endpoint("/tokens/{address}/decimals", "$0.01",
-          "ERC20 decimals for a Base token. $0.01 USDC per call.",
+          "ERC20 decimals for a Base token. Use when resolving a token’s decimal places before converting or displaying its raw amounts. $0.01 USDC per call.",
           "token", ["token", "erc20"], "token-decimals")
 async def token_decimals(address: str):
     token = _checksum(address)
@@ -1702,7 +1702,7 @@ async def token_decimals(address: str):
 
 
 @endpoint("/tokens/{address}/balance/{wallet}", "$0.01",
-          "ERC20 balance of a wallet for a Base token. $0.01 USDC per call.",
+          "ERC20 balance of a wallet for a Base token. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
           "token", ["token", "balance", "wallet"], "token-balance")
 async def token_balance(address: str, wallet: str):
     token = _checksum(address)
@@ -1725,7 +1725,7 @@ async def token_balance(address: str, wallet: str):
 
 
 @endpoint("/tokens/{address}/allowance/{owner}/{spender}", "$0.01",
-          "ERC20 allowance a wallet granted to a spender. $0.01 USDC per call.",
+          "ERC20 allowance a wallet granted to a spender. Use when reviewing the token permissions a wallet has granted before assessing its approval exposure. $0.01 USDC per call.",
           "token", ["token", "allowance", "erc20"], "token-allowance")
 async def token_allowance(address: str, owner: str, spender: str):
     token = _checksum(address)
@@ -1751,7 +1751,7 @@ async def token_allowance(address: str, owner: str, spender: str):
 
 
 @endpoint("/tokens/{address}/price-change", "$0.01",
-          "Price change for a Base token over 5m, 1h, 6h and 24h. $0.01 USDC per call.",
+          "Price change for a Base token over 5m, 1h, 6h and 24h. Use when checking how a price moved across the stated time windows before describing its momentum. $0.01 USDC per call.",
           "token", ["token", "price", "change"], "token-price-change")
 async def token_price_change(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
@@ -1769,7 +1769,7 @@ async def token_price_change(address: str):
 
 
 @endpoint("/tokens/{address}/coingecko", "$0.01",
-          "CoinGecko USD price for a Base token contract. $0.01 USDC per call.",
+          "CoinGecko USD price for a Base token contract. Use when a CoinGecko USD price for a Base token contract is needed for valuation or reporting. $0.01 USDC per call.",
           "token", ["token", "price", "coingecko"], "token-coingecko")
 async def token_coingecko(address: str):
     token = _checksum(address)
@@ -1786,7 +1786,7 @@ async def token_coingecko(address: str):
 
 
 @endpoint("/tokens/search/{query}", "$0.01",
-          "Search DEX pairs by token name, symbol or address. $0.01 USDC per call.",
+          "Search DEX pairs by token name, symbol or address. Use when you have a name, symbol, or partial identifier and need to find matching tokens before a detailed lookup. $0.01 USDC per call.",
           "token", ["token", "search", "dex"], "token-search")
 async def token_search(query: str):
     data = await _get_json(f"{DEXSCREENER}/latest/dex/search", params={"q": query})
@@ -1797,7 +1797,7 @@ async def token_search(query: str):
 
 
 @endpoint("/tokens/trending", "$0.01",
-          "Top boosted tokens on Dexscreener right now. $0.01 USDC per call.",
+          "Top boosted tokens on Dexscreener right now. Use when screening the tokens currently boosted on DexScreener before selecting one for a detailed review. $0.01 USDC per call.",
           "token", ["token", "trending", "dex"], "token-trending")
 async def token_trending():
     data = await _get_json(f"{DEXSCREENER}/token-boosts/top/v1")
@@ -1808,7 +1808,7 @@ async def token_trending():
 
 
 @endpoint("/tokens/new", "$0.01",
-          "Newest token profiles on Dexscreener. $0.01 USDC per call.",
+          "Newest token profiles on Dexscreener. Use when screening the newest token profiles on DexScreener before selecting one for a detailed review. $0.01 USDC per call.",
           "token", ["token", "new", "dex"], "token-new")
 async def token_new():
     data = await _get_json(f"{DEXSCREENER}/token-profiles/latest/v1")
@@ -1819,7 +1819,7 @@ async def token_new():
 
 
 @endpoint("/tokens/boosts", "$0.01",
-          "Latest boosted tokens on Dexscreener. $0.01 USDC per call.",
+          "Latest boosted tokens on Dexscreener. Use when screening the latest boosted tokens on DexScreener before selecting one for a detailed review. $0.01 USDC per call.",
           "token", ["token", "boosts", "dex"], "token-boosts")
 async def token_boosts():
     data = await _get_json(f"{DEXSCREENER}/token-boosts/latest/v1")
@@ -1832,7 +1832,7 @@ async def token_boosts():
 # ===== WALLET ANALYTICS (on-chain + Dexscreener) =====
 
 @endpoint("/wallets/{address}/balance", "$0.01",
-          "ETH balance of a Base wallet. $0.01 USDC per call.",
+          "ETH balance of a Base wallet. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
           "wallet", ["wallet", "balance", "base"], "wallet-balance")
 async def wallet_balance(address: str):
     addr = _checksum(address)
@@ -1846,7 +1846,7 @@ async def wallet_balance(address: str):
 
 
 @endpoint("/wallets/{address}/nonce", "$0.01",
-          "Transaction count (nonce) of a Base wallet. $0.01 USDC per call.",
+          "Transaction count (nonce) of a Base wallet. Use when checking an address’s transaction count before preparing or diagnosing a transaction. $0.01 USDC per call.",
           "wallet", ["wallet", "nonce", "base"], "wallet-nonce")
 async def wallet_nonce(address: str):
     addr = _checksum(address)
@@ -1858,7 +1858,7 @@ async def wallet_nonce(address: str):
 
 
 @endpoint("/wallets/{address}/is-contract", "$0.01",
-          "Whether a Base address is a smart contract. $0.01 USDC per call.",
+          "Whether a Base address is a smart contract. Use when determining whether an address is a smart contract before choosing how to interact with it. $0.01 USDC per call.",
           "wallet", ["wallet", "contract", "base"], "wallet-is-contract")
 async def wallet_is_contract(address: str):
     addr = _checksum(address)
@@ -1867,7 +1867,7 @@ async def wallet_is_contract(address: str):
 
 
 @endpoint("/wallets/{address}/code", "$0.01",
-          "Bytecode size and hash for a Base address. $0.01 USDC per call.",
+          "Bytecode size and hash for a Base address. Use when checking whether an address contains contract code and what that code’s size or hash is. $0.01 USDC per call.",
           "wallet", ["wallet", "code", "base"], "wallet-code")
 async def wallet_code(address: str):
     addr = _checksum(address)
@@ -1882,7 +1882,7 @@ async def wallet_code(address: str):
 
 
 @endpoint("/wallets/{address}/tokens", "$0.02",
-          "Balances of the top Base tokens for a wallet. $0.02 USDC per call.",
+          "Balances of the top Base tokens for a wallet. Use when inventorying the token balances held by a wallet before valuing or analysing them. $0.02 USDC per call.",
           "wallet", ["wallet", "tokens", "portfolio"], "wallet-tokens")
 async def wallet_tokens(address: str):
     addr = _checksum(address)
@@ -1904,7 +1904,7 @@ async def wallet_tokens(address: str):
 
 
 @endpoint("/wallets/{address}/portfolio", "$0.02",
-          "USD portfolio value of a Base wallet (ETH + top tokens). $0.02 USDC per call.",
+          "USD portfolio value of a Base wallet (ETH + top tokens). Use when building a current wallet or account profile before analysing its holdings or activity. $0.02 USDC per call.",
           "wallet", ["wallet", "portfolio", "usd"], "wallet-portfolio")
 async def wallet_portfolio(address: str):
     addr = _checksum(address)
@@ -1950,7 +1950,7 @@ async def wallet_portfolio(address: str):
 
 
 @endpoint("/wallets/{address}/ens", "$0.01",
-          "Reverse ENS name for a Base wallet address. $0.01 USDC per call.",
+          "Reverse ENS name for a Base wallet address. Use when building a current account or address profile before analysing its holdings, state, or activity. $0.01 USDC per call.",
           "wallet", ["wallet", "ens", "name"], "wallet-ens")
 async def wallet_ens(address: str):
     addr = _checksum(address)
@@ -1965,7 +1965,7 @@ async def wallet_ens(address: str):
 
 
 @endpoint("/wallets/{address}/eth-value", "$0.01",
-          "USD value of a Base wallet's ETH balance. $0.01 USDC per call.",
+          "USD value of a Base wallet's ETH balance. Use when building a current account or address profile before analysing its holdings, state, or activity. $0.01 USDC per call.",
           "wallet", ["wallet", "eth", "usd"], "wallet-eth-value")
 async def wallet_eth_value(address: str):
     addr = _checksum(address)
@@ -1981,7 +1981,7 @@ async def wallet_eth_value(address: str):
 
 
 @endpoint("/wallets/{address}/token-count", "$0.01",
-          "How many of the top Base tokens a wallet holds. $0.01 USDC per call.",
+          "How many of the top Base tokens a wallet holds. Use when counting how many tracked tokens a wallet holds before a fuller portfolio lookup. $0.01 USDC per call.",
           "wallet", ["wallet", "tokens", "count"], "wallet-token-count")
 async def wallet_token_count(address: str):
     addr = _checksum(address)
@@ -1997,7 +1997,7 @@ async def wallet_token_count(address: str):
 
 
 @endpoint("/wallets/{address}/usdc-balance", "$0.01",
-          "USDC balance of a Base wallet. $0.01 USDC per call.",
+          "USDC balance of a Base wallet. Use when verifying a wallet’s USDC balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
           "wallet", ["wallet", "usdc", "balance"], "wallet-usdc-balance")
 async def wallet_usdc_balance(address: str):
     addr = _checksum(address)
@@ -2006,7 +2006,7 @@ async def wallet_usdc_balance(address: str):
 
 
 @endpoint("/wallets/{address}/weth-balance", "$0.01",
-          "WETH balance of a Base wallet. $0.01 USDC per call.",
+          "WETH balance of a Base wallet. Use when verifying a wallet’s WETH balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
           "wallet", ["wallet", "weth", "balance"], "wallet-weth-balance")
 async def wallet_weth_balance(address: str):
     addr = _checksum(address)
@@ -2015,7 +2015,7 @@ async def wallet_weth_balance(address: str):
 
 
 @endpoint("/wallets/{address}/aero-balance", "$0.01",
-          "AERO balance of a Base wallet. $0.01 USDC per call.",
+          "AERO balance of a Base wallet. Use when verifying a wallet’s AERO balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
           "wallet", ["wallet", "aero", "balance"], "wallet-aero-balance")
 async def wallet_aero_balance(address: str):
     addr = _checksum(address)
@@ -2025,7 +2025,7 @@ async def wallet_aero_balance(address: str):
 # ===== DEX DATA (Dexscreener + Uniswap V3 on-chain + DeFiLlama) =====
 
 @endpoint("/dex/pairs/{chain}/{pair}", "$0.01",
-          "Detail for one DEX pair by chain and pair address. $0.01 USDC per call.",
+          "Detail for one DEX pair by chain and pair address. Use when inspecting a trading pair or pool’s price, liquidity, and activity before relying on its quote. $0.01 USDC per call.",
           "dex", ["dex", "pair"], "dex-pair")
 async def dex_pair(chain: str, pair: str):
     data = await _get_json(f"{DEXSCREENER}/latest/dex/pairs/{chain}/{_checksum(pair)}")
@@ -2038,7 +2038,7 @@ async def dex_pair(chain: str, pair: str):
 
 
 @endpoint("/dex/search/{query}", "$0.01",
-          "Search DEX pairs by token name, symbol or address. $0.01 USDC per call.",
+          "Search DEX pairs by token name, symbol or address. Use when you have a name, symbol, or partial identifier and need to find matching DEX pairs before a detailed lookup. $0.01 USDC per call.",
           "dex", ["dex", "search", "pairs"], "dex-search")
 async def dex_search(query: str):
     data = await _get_json(f"{DEXSCREENER}/latest/dex/search", params={"q": query})
@@ -2049,7 +2049,7 @@ async def dex_search(query: str):
 
 
 @endpoint("/dex/trending", "$0.01",
-          "Top boosted DEX pairs right now. $0.01 USDC per call.",
+          "Top boosted DEX pairs right now. Use when screening currently promoted or active DEX listings before a detailed review. $0.01 USDC per call.",
           "dex", ["dex", "trending"], "dex-trending")
 async def dex_trending():
     data = await _get_json(f"{DEXSCREENER}/token-boosts/top/v1")
@@ -2060,7 +2060,7 @@ async def dex_trending():
 
 
 @endpoint("/dex/latest-profiles", "$0.01",
-          "Newest token profiles on Dexscreener. $0.01 USDC per call.",
+          "Newest token profiles on Dexscreener. Use when discovering newly listed token profiles before selecting one for a detailed review. $0.01 USDC per call.",
           "dex", ["dex", "profiles", "new"], "dex-latest-profiles")
 async def dex_latest_profiles():
     data = await _get_json(f"{DEXSCREENER}/token-profiles/latest/v1")
@@ -2071,7 +2071,7 @@ async def dex_latest_profiles():
 
 
 @endpoint("/dex/latest-boosts", "$0.01",
-          "Latest boosted tokens on Dexscreener. $0.01 USDC per call.",
+          "Latest boosted tokens on Dexscreener. Use when screening promoted tokens or pairs before selecting one for a detailed review. $0.01 USDC per call.",
           "dex", ["dex", "boosts"], "dex-latest-boosts")
 async def dex_latest_boosts():
     data = await _get_json(f"{DEXSCREENER}/token-boosts/latest/v1")
@@ -2099,7 +2099,7 @@ def _uni_pool_contract(pool: str):
 
 
 @endpoint("/dex/pool/{pool}/info", "$0.01",
-          "Uniswap V3 pool state: tokens, fee, liquidity, tick. $0.01 USDC per call.",
+          "Uniswap V3 pool state: tokens, fee, liquidity, tick. Use when checking how much liquidity supports an asset or pair before relying on its quoted price. $0.01 USDC per call.",
           "dex", ["dex", "uniswap", "pool"], "dex-pool-info")
 async def dex_pool_info(pool: str):
     try:
@@ -2131,7 +2131,7 @@ async def dex_pool_info(pool: str):
 
 
 @endpoint("/dex/pool/{pool}/price", "$0.01",
-          "Implied price from a Uniswap V3 pool, both directions. $0.01 USDC per call.",
+          "Implied price from a Uniswap V3 pool, both directions. Use when a current price is needed for valuation, comparison, or display. $0.01 USDC per call.",
           "dex", ["dex", "uniswap", "price"], "dex-pool-price")
 async def dex_pool_price(pool: str):
     try:
@@ -2163,7 +2163,7 @@ async def dex_pool_price(pool: str):
 
 
 @endpoint("/dex/volume", "$0.01",
-          "24h trading volume across tracked DEXs. $0.01 USDC per call.",
+          "24h trading volume across tracked DEXs. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "dex", ["dex", "volume"], "dex-volume")
 async def dex_volume():
     data = await _get_json(f"{LLAMA}/overview/dexs")
@@ -2182,7 +2182,7 @@ async def dex_volume():
 
 
 @endpoint("/dex/volume/base", "$0.01",
-          "24h DEX trading volume on Base. $0.01 USDC per call.",
+          "24h DEX trading volume on Base. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "dex", ["dex", "volume", "base"], "dex-volume-base")
 async def dex_volume_base():
     data = await _get_json(f"{LLAMA}/overview/dexs", params={"chain": "Base"})
@@ -2202,7 +2202,7 @@ async def dex_volume_base():
 
 
 @endpoint("/dex/volume/{protocol}", "$0.01",
-          "Volume summary for one DEX protocol. $0.01 USDC per call.",
+          "Volume summary for one DEX protocol. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "dex", ["dex", "volume", "protocol"], "dex-volume-protocol")
 async def dex_volume_protocol(protocol: str):
     data = await _get_json(f"{LLAMA}/summary/dexs/{protocol}")
@@ -2221,7 +2221,7 @@ async def dex_volume_protocol(protocol: str):
 
 
 @endpoint("/dex/fees/{protocol}", "$0.01",
-          "Fee and revenue summary for one protocol. $0.01 USDC per call.",
+          "Fee and revenue summary for one protocol. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view. $0.01 USDC per call.",
           "dex", ["dex", "fees", "protocol"], "dex-fees-protocol")
 async def dex_fees_protocol(protocol: str):
     data = await _get_json(f"{LLAMA}/summary/fees/{protocol}")
@@ -2240,7 +2240,7 @@ async def dex_fees_protocol(protocol: str):
 
 
 @endpoint("/dex/top", "$0.01",
-          "Top 10 DEXs by 24h volume. $0.01 USDC per call.",
+          "Top 10 DEXs by 24h volume. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "dex", ["dex", "top", "volume"], "dex-top")
 async def dex_top():
     data = await _get_json(f"{LLAMA}/overview/dexs")
@@ -2274,14 +2274,14 @@ def _block_dict(block):
 
 
 @endpoint("/chain/block/latest", "$0.01",
-          "Latest Base block with gas and transaction count. $0.01 USDC per call.",
+          "Latest Base block with gas and transaction count. Use when anchoring a workflow to the chain’s current block or ledger state. $0.01 USDC per call.",
           "chain", ["chain", "block", "latest"], "chain-block-latest")
 async def chain_block_latest():
     return _block_dict(w3.eth.get_block("latest"))
 
 
 @endpoint("/chain/block/{number}", "$0.01",
-          "Base block by number. $0.01 USDC per call.",
+          "Base block by number. Use when retrieving a block or ledger already identified by its number or slot. $0.01 USDC per call.",
           "chain", ["chain", "block"], "chain-block")
 async def chain_block(number: str):
     try:
@@ -2295,7 +2295,7 @@ async def chain_block(number: str):
 
 
 @endpoint("/chain/block/{number}/transactions", "$0.01",
-          "Transaction hashes in a Base block. $0.01 USDC per call.",
+          "Transaction hashes in a Base block. Use when listing the transactions included in a known block before selecting one for a detailed lookup. $0.01 USDC per call.",
           "chain", ["chain", "block", "transactions"], "chain-block-txs")
 async def chain_block_txs(number: str):
     try:
@@ -2327,7 +2327,7 @@ def _tx_dict(tx):
 
 
 @endpoint("/chain/transaction/{hash}", "$0.01",
-          "Detail for a Base transaction. $0.01 USDC per call.",
+          "Detail for a Base transaction. Use when tracing what a known transaction did after its hash or signature is available. $0.01 USDC per call.",
           "chain", ["chain", "transaction"], "chain-transaction")
 async def chain_transaction(hash: str):
     try:
@@ -2337,7 +2337,7 @@ async def chain_transaction(hash: str):
 
 
 @endpoint("/chain/transaction/{hash}/receipt", "$0.01",
-          "Receipt for a Base transaction: status, gas used, logs. $0.01 USDC per call.",
+          "Receipt for a Base transaction: status, gas used, logs. Use when confirming a transaction’s execution outcome and gas use after it has been submitted. $0.01 USDC per call.",
           "chain", ["chain", "transaction", "receipt"], "chain-tx-receipt")
 async def chain_tx_receipt(hash: str):
     try:
@@ -2364,7 +2364,7 @@ async def chain_tx_receipt(hash: str):
 
 
 @endpoint("/chain/transaction/{hash}/logs", "$0.01",
-          "Event logs for a Base transaction (from its receipt). $0.01 USDC per call.",
+          "Event logs for a Base transaction (from its receipt). Use when inspecting the event logs emitted by a transaction during debugging or analysis. $0.01 USDC per call.",
           "chain", ["chain", "transaction", "logs"], "chain-tx-logs")
 async def chain_tx_logs(hash: str):
     try:
@@ -2388,7 +2388,7 @@ async def chain_tx_logs(hash: str):
 
 
 @endpoint("/chain/transaction/{hash}/input", "$0.01",
-          "Decoded input data for a Base transaction. $0.01 USDC per call.",
+          "Decoded input data for a Base transaction. Use when inspecting a transaction’s call data or function selector during debugging or analysis. $0.01 USDC per call.",
           "chain", ["chain", "transaction", "input"], "chain-tx-input")
 async def chain_tx_input(hash: str):
     try:
@@ -2408,7 +2408,7 @@ async def chain_tx_input(hash: str):
 
 
 @endpoint("/chain/gas/fee-history", "$0.01",
-          "Base fee history for the last 10 blocks. $0.01 USDC per call.",
+          "Base fee history for the last 10 blocks. Use when checking whether current fees are typical by comparing them with recent blocks. $0.01 USDC per call.",
           "chain", ["chain", "gas", "fees"], "chain-fee-history")
 async def chain_fee_history():
     fh = w3.eth.fee_history(10, "latest", [25, 50, 75])
@@ -2424,7 +2424,7 @@ async def chain_fee_history():
 
 
 @endpoint("/chain/gas/priority-fee", "$0.01",
-          "Current max priority fee on Base. $0.01 USDC per call.",
+          "Current max priority fee on Base. Use when choosing a priority or maximum fee for a transaction at current network conditions. $0.01 USDC per call.",
           "chain", ["chain", "gas", "priority"], "chain-priority-fee")
 async def chain_priority_fee():
     fee = w3.eth.max_priority_fee
@@ -2436,7 +2436,7 @@ async def chain_priority_fee():
 
 
 @endpoint("/chain/gas/estimate-transfer/{to}", "$0.01",
-          "Estimated gas for a plain ETH transfer on Base. $0.01 USDC per call.",
+          "Estimated gas for a plain ETH transfer on Base. Use when budgeting the current network cost of a transfer before preparing it. $0.01 USDC per call.",
           "chain", ["chain", "gas", "estimate"], "chain-estimate-transfer")
 async def chain_estimate_transfer(to: str):
     dest = _checksum(to)
@@ -2463,7 +2463,7 @@ async def chain_estimate_transfer(to: str):
 
 
 @endpoint("/chain/gas/oracle", "$0.01",
-          "Combined gas oracle: gas price, priority fee, fee history. $0.01 USDC per call.",
+          "Combined gas oracle: gas price, priority fee, fee history. Use when comparing several gas-price sources before choosing a fee setting. $0.01 USDC per call.",
           "chain", ["chain", "gas", "oracle"], "chain-gas-oracle")
 async def chain_gas_oracle():
     gas_price = w3.eth.gas_price
@@ -2490,7 +2490,7 @@ def _sync_status():
 
 
 @endpoint("/chain/stats", "$0.01",
-          "Live Base chain stats: block, gas, chain id, client. $0.01 USDC per call.",
+          "Live Base chain stats: block, gas, chain id, client. Use when taking a live Base chain snapshot — block, gas, and network figures — before a narrower lookup. $0.01 USDC per call.",
           "chain", ["chain", "stats"], "chain-stats")
 async def chain_stats():
     sync = _sync_status()
@@ -2506,7 +2506,7 @@ async def chain_stats():
 
 
 @endpoint("/chain/syncing", "$0.01",
-          "Whether the Base node is syncing (from latest block age). $0.01 USDC per call.",
+          "Whether the Base node is syncing (from latest block age). Use when verifying whether the node is fully synced before trusting its latest-block data. $0.01 USDC per call.",
           "chain", ["chain", "syncing"], "chain-syncing")
 async def chain_syncing():
     sync = _sync_status()
@@ -2520,21 +2520,21 @@ async def chain_syncing():
 
 
 @endpoint("/chain/client", "$0.01",
-          "Client version of the Base RPC node. $0.01 USDC per call.",
+          "Client version of the Base RPC node. Use when identifying the client software behind a chain read for compatibility or debugging. $0.01 USDC per call.",
           "chain", ["chain", "client"], "chain-client")
 async def chain_client():
     return {"client_version": w3.client_version, "network": "base"}
 
 
 @endpoint("/chain/network", "$0.01",
-          "Chain id and latest block for Base. $0.01 USDC per call.",
+          "Chain id and latest block for Base. Use when confirming the chain ID and latest block for Base before labelling or routing an interaction. $0.01 USDC per call.",
           "chain", ["chain", "network"], "chain-network")
 async def chain_network():
     return {"chain_id": w3.eth.chain_id, "network": "base", "block_number": w3.eth.block_number}
 
 
 @endpoint("/chain/address/{address}/code", "$0.01",
-          "Bytecode for a Base address, with size and hash. $0.01 USDC per call.",
+          "Bytecode for a Base address, with size and hash. Use when checking whether an address contains contract code and what that code’s size or hash is. $0.01 USDC per call.",
           "chain", ["chain", "address", "code"], "chain-address-code")
 async def chain_address_code(address: str):
     addr = _checksum(address)
@@ -2582,7 +2582,7 @@ async def _fetch_nft_metadata(uri: str):
 
 
 @endpoint("/nfts/{collection}/info", "$0.01",
-          "ERC721 collection name and symbol. $0.01 USDC per call.",
+          "ERC721 collection name and symbol. Use when reviewing an NFT collection’s profile or statistics before selecting an item for a detailed lookup. $0.01 USDC per call.",
           "nft", ["nft", "collection", "erc721"], "nft-info")
 async def nft_info(collection: str):
     c = _checksum(collection)
@@ -2600,7 +2600,7 @@ async def nft_info(collection: str):
 
 
 @endpoint("/nfts/{collection}/owner/{tokenId}", "$0.01",
-          "Owner of one NFT by token id. $0.01 USDC per call.",
+          "Owner of one NFT by token id. Use when verifying the current owner of an NFT before updating a record or contacting a holder. $0.01 USDC per call.",
           "nft", ["nft", "owner", "erc721"], "nft-owner")
 async def nft_owner(collection: str, tokenId: str):
     c = _checksum(collection)
@@ -2617,7 +2617,7 @@ async def nft_owner(collection: str, tokenId: str):
 
 
 @endpoint("/nfts/{collection}/token/{tokenId}", "$0.01",
-          "NFT tokenURI plus fetched metadata. $0.01 USDC per call.",
+          "NFT tokenURI plus fetched metadata. Use when inspecting an NFT or collection before updating a catalogue, ownership record, or market review. $0.01 USDC per call.",
           "nft", ["nft", "metadata", "tokenuri"], "nft-token")
 async def nft_token(collection: str, tokenId: str):
     c = _checksum(collection)
@@ -2641,7 +2641,7 @@ async def nft_token(collection: str, tokenId: str):
 
 
 @endpoint("/nfts/{collection}/balance/{wallet}", "$0.01",
-          "How many NFTs of a collection a wallet holds. $0.01 USDC per call.",
+          "How many NFTs of a collection a wallet holds. Use when verifying how many NFTs from a collection a wallet holds. $0.01 USDC per call.",
           "nft", ["nft", "balance", "wallet"], "nft-balance")
 async def nft_balance(collection: str, wallet: str):
     c = _checksum(collection)
@@ -2654,7 +2654,7 @@ async def nft_balance(collection: str, wallet: str):
 
 
 @endpoint("/nfts/{collection}/interfaces", "$0.01",
-          "Which token standards an NFT contract supports (ERC721/1155/Enumerable). $0.01 USDC per call.",
+          "Which token standards an NFT contract supports (ERC721/1155/Enumerable). Use when checking which token interfaces a collection contract supports before integrating with it. $0.01 USDC per call.",
           "nft", ["nft", "erc165", "standards"], "nft-interfaces")
 async def nft_interfaces(collection: str):
     c = _checksum(collection)
@@ -2679,7 +2679,7 @@ async def nft_interfaces(collection: str):
 
 
 @endpoint("/nfts/{collection}/supply", "$0.01",
-          "Total supply of an enumerable NFT collection. $0.01 USDC per call.",
+          "Total supply of an enumerable NFT collection. Use when checking supply as part of a token’s market or contract profile. $0.01 USDC per call.",
           "nft", ["nft", "supply", "erc721"], "nft-supply")
 async def nft_supply(collection: str):
     c = _checksum(collection)
@@ -2697,7 +2697,7 @@ async def nft_supply(collection: str):
 
 
 @endpoint("/nfts/{collection}/exists/{tokenId}", "$0.01",
-          "Whether an NFT token id exists. $0.01 USDC per call.",
+          "Whether an NFT token id exists. Use when verifying that an NFT token ID exists before a detailed lookup. $0.01 USDC per call.",
           "nft", ["nft", "exists", "erc721"], "nft-exists")
 async def nft_exists(collection: str, tokenId: str):
     c = _checksum(collection)
@@ -2717,7 +2717,7 @@ async def nft_exists(collection: str, tokenId: str):
 # ===== DEFI (DeFiLlama + Aave on-chain) =====
 
 @endpoint("/defi/tvl", "$0.01",
-          "Total value locked on Base. $0.01 USDC per call.",
+          "Total value locked on Base. Use when comparing protocol or chain traction using total value locked rather than price alone. $0.01 USDC per call.",
           "defi", ["defi", "tvl", "base"], "defi-tvl")
 async def defi_tvl():
     data = await _get_json(f"{LLAMA}/v2/chains")
@@ -2731,7 +2731,7 @@ async def defi_tvl():
 
 
 @endpoint("/defi/tvl/{protocol}", "$0.01",
-          "Total value locked for one protocol. $0.01 USDC per call.",
+          "Total value locked for one protocol. Use when comparing protocol or chain traction using total value locked rather than price alone. $0.01 USDC per call.",
           "defi", ["defi", "tvl", "protocol"], "defi-tvl-protocol")
 async def defi_tvl_protocol(protocol: str):
     try:
@@ -2750,7 +2750,7 @@ async def defi_tvl_protocol(protocol: str):
 
 
 @endpoint("/defi/protocols", "$0.01",
-          "Top protocols by TVL. $0.01 USDC per call.",
+          "Top protocols by TVL. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers. $0.01 USDC per call.",
           "defi", ["defi", "protocols", "tvl"], "defi-protocols")
 async def defi_protocols():
     data = await _get_json(f"{LLAMA}/protocols")
@@ -2769,7 +2769,7 @@ async def defi_protocols():
 
 
 @endpoint("/defi/protocols/base", "$0.01",
-          "Top protocols on Base by TVL. $0.01 USDC per call.",
+          "Top protocols on Base by TVL. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers. $0.01 USDC per call.",
           "defi", ["defi", "protocols", "base"], "defi-protocols-base")
 async def defi_protocols_base():
     data = await _get_json(f"{LLAMA}/protocols")
@@ -2811,7 +2811,7 @@ async def _yields_pools():
 
 
 @endpoint("/defi/yields/top", "$0.01",
-          "Highest-APY yield pools across chains. $0.01 USDC per call.",
+          "Highest-APY yield pools across chains. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review. $0.01 USDC per call.",
           "defi", ["defi", "yields", "apy"], "defi-yields-top")
 async def defi_yields_top():
     pools = await _yields_pools()
@@ -2822,7 +2822,7 @@ async def defi_yields_top():
 
 
 @endpoint("/defi/yields/base", "$0.01",
-          "Highest-APY yield pools on Base. $0.01 USDC per call.",
+          "Highest-APY yield pools on Base. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review. $0.01 USDC per call.",
           "defi", ["defi", "yields", "base"], "defi-yields-base")
 async def defi_yields_base():
     pools = await _yields_pools()
@@ -2834,7 +2834,7 @@ async def defi_yields_base():
 
 
 @endpoint("/defi/yields/stable", "$0.01",
-          "Highest-APY stablecoin yield pools. $0.01 USDC per call.",
+          "Highest-APY stablecoin yield pools. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review. $0.01 USDC per call.",
           "defi", ["defi", "yields", "stablecoin"], "defi-yields-stable")
 async def defi_yields_stable():
     pools = await _yields_pools()
@@ -2846,7 +2846,7 @@ async def defi_yields_stable():
 
 
 @endpoint("/defi/yields/pool/{pool}", "$0.01",
-          "Yield details for one pool by id. $0.01 USDC per call.",
+          "Yield details for one pool by id. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review. $0.01 USDC per call.",
           "defi", ["defi", "yields", "pool"], "defi-yields-pool")
 async def defi_yields_pool(pool: str):
     pools = await _yields_pools()
@@ -2859,7 +2859,7 @@ async def defi_yields_pool(pool: str):
 
 
 @endpoint("/defi/stablecoins", "$0.01",
-          "Largest stablecoins by circulating supply. $0.01 USDC per call.",
+          "Largest stablecoins by circulating supply. Use when comparing the largest stablecoins by circulating supply before selecting one for a detailed review. $0.01 USDC per call.",
           "defi", ["defi", "stablecoins"], "defi-stablecoins")
 async def defi_stablecoins():
     data = await _get_json(f"{STABLECOINS}/stablecoins")
@@ -2891,7 +2891,7 @@ _AAVE_ABI = [
 
 
 @endpoint("/defi/aave/reserves", "$0.01",
-          "Aave V3 reserve assets on Base. $0.01 USDC per call.",
+          "Aave V3 reserve assets on Base. Use when checking which lending reserves are available and how each market is configured. $0.01 USDC per call.",
           "defi", ["defi", "aave", "lending"], "defi-aave-reserves")
 async def defi_aave_reserves():
     aave = w3.eth.contract(address=_checksum(AAVE_POOL), abi=_AAVE_ABI)
@@ -2909,7 +2909,7 @@ async def defi_aave_reserves():
 # ===== NAMING / ENS =====
 
 @endpoint("/ens/resolve/{name}", "$0.01",
-          "Resolve an ENS name to its address. $0.01 USDC per call.",
+          "Resolve an ENS name to its address. Use when resolving an ENS name to its address before using that address in a lookup. $0.01 USDC per call.",
           "naming", ["ens", "resolve"], "ens-resolve")
 async def ens_resolve(name: str):
     data = await _get_json(f"{ENSIDEAS}/ens/resolve/{name}")
@@ -2926,7 +2926,7 @@ async def ens_resolve(name: str):
 
 
 @endpoint("/ens/reverse/{address}", "$0.01",
-          "Reverse-resolve a wallet address to its ENS name. $0.01 USDC per call.",
+          "Reverse-resolve a wallet address to its ENS name. Use when finding the primary ENS name for an address before displaying its identity. $0.01 USDC per call.",
           "naming", ["ens", "reverse"], "ens-reverse")
 async def ens_reverse(address: str):
     addr = _checksum(address)
@@ -2941,7 +2941,7 @@ async def ens_reverse(address: str):
 
 
 @endpoint("/ens/avatar/{name}", "$0.01",
-          "Avatar URL for an ENS name. $0.01 USDC per call.",
+          "Avatar URL for an ENS name. Use when retrieving an ENS avatar for display. $0.01 USDC per call.",
           "naming", ["ens", "avatar"], "ens-avatar")
 async def ens_avatar(name: str):
     data = await _get_json(f"{ENSIDEAS}/ens/resolve/{name}")
@@ -2953,7 +2953,7 @@ async def ens_avatar(name: str):
 
 
 @endpoint("/ens/profile/{name}", "$0.01",
-          "Full public profile for an ENS name. $0.01 USDC per call.",
+          "Full public profile for an ENS name. Use when reviewing an ENS profile before displaying or using its identity data. $0.01 USDC per call.",
           "naming", ["ens", "profile"], "ens-profile")
 async def ens_profile(name: str):
     data = await _get_json(f"{ENSDATA}/{name}")
@@ -2974,7 +2974,7 @@ async def ens_profile(name: str):
 # ===== UTILITIES =====
 
 @endpoint("/utils/eth-usd", "$0.01",
-          "Live ETH price in USD. $0.01 USDC per call.",
+          "Live ETH price in USD. Use when a current price is needed for valuation, comparison, or display. $0.01 USDC per call.",
           "utils", ["utils", "eth", "price"], "utils-eth-usd")
 async def utils_eth_usd():
     price = await _eth_price_usd()
@@ -2984,7 +2984,7 @@ async def utils_eth_usd():
 
 
 @endpoint("/utils/convert/eth-usd/{amount}", "$0.01",
-          "Convert an ETH amount to USD at the live price. $0.01 USDC per call.",
+          "Convert an ETH amount to USD at the live price. Use when a value is in an ETH amount and a workflow needs it expressed in uSD. $0.01 USDC per call.",
           "utils", ["utils", "convert", "eth"], "utils-convert-eth-usd")
 async def utils_convert_eth_usd(amount: str):
     try:
@@ -2998,7 +2998,7 @@ async def utils_convert_eth_usd(amount: str):
 
 
 @endpoint("/utils/convert/usd-eth/{amount}", "$0.01",
-          "Convert a USD amount to ETH at the live price. $0.01 USDC per call.",
+          "Convert a USD amount to ETH at the live price. Use when a value is in a USD amount and a workflow needs it expressed in ETH. $0.01 USDC per call.",
           "utils", ["utils", "convert", "usd"], "utils-convert-usd-eth")
 async def utils_convert_usd_eth(amount: str):
     try:
@@ -3012,7 +3012,7 @@ async def utils_convert_usd_eth(amount: str):
 
 
 @endpoint("/utils/convert/wei/{amount}", "$0.01",
-          "Convert wei to ether and gwei. $0.01 USDC per call.",
+          "Convert wei to ether and gwei. Use when a value is in wei and a workflow needs it expressed in ether and gwei. $0.01 USDC per call.",
           "utils", ["utils", "convert", "wei"], "utils-convert-wei")
 async def utils_convert_wei(amount: str):
     try:
@@ -3027,7 +3027,7 @@ async def utils_convert_wei(amount: str):
 
 
 @endpoint("/utils/convert/ether-wei/{amount}", "$0.01",
-          "Convert ether to wei. $0.01 USDC per call.",
+          "Convert ether to wei. Use when a value is in ether and a workflow needs it expressed in wei. $0.01 USDC per call.",
           "utils", ["utils", "convert", "ether"], "utils-convert-ether-wei")
 async def utils_convert_ether_wei(amount: str):
     try:
@@ -3038,7 +3038,7 @@ async def utils_convert_ether_wei(amount: str):
 
 
 @endpoint("/utils/address/validate/{address}", "$0.01",
-          "Validate an Ethereum address and return its checksum form. $0.01 USDC per call.",
+          "Validate an Ethereum address and return its checksum form. Use when checking an address or identifier’s format before using it in a lookup or workflow. $0.01 USDC per call.",
           "utils", ["utils", "address", "validate"], "utils-address-validate")
 async def utils_address_validate(address: str):
     valid = Web3.is_address(address)
@@ -3050,14 +3050,14 @@ async def utils_address_validate(address: str):
 
 
 @endpoint("/utils/address/keccak/{text}", "$0.01",
-          "Keccak-256 hash of text. $0.01 USDC per call.",
+          "Keccak-256 hash of text. Use when a workflow needs the Keccak-256 hash of a text value. $0.01 USDC per call.",
           "utils", ["utils", "hash", "keccak"], "utils-keccak")
 async def utils_keccak(text: str):
     return {"input": text, "keccak256": Web3.keccak(text=text).hex()}
 
 
 @endpoint("/utils/gas-cost/{gwei}/{gas}", "$0.01",
-          "Cost of a transaction in ETH and USD at the live ETH price. $0.01 USDC per call.",
+          "Cost of a transaction in ETH and USD at the live ETH price. Use when reviewing market-wide or coin-level data before selecting an asset for a detailed review. $0.01 USDC per call.",
           "utils", ["utils", "gas", "cost"], "utils-gas-cost")
 async def utils_gas_cost(gwei: str, gas: str):
     try:
@@ -3077,7 +3077,7 @@ async def utils_gas_cost(gwei: str, gas: str):
 
 
 @endpoint("/utils/coin-price/{coin}", "$0.01",
-          "Live USD price for a coin by CoinGecko id. $0.01 USDC per call.",
+          "Live USD price for a coin by CoinGecko id. Use when a current price is needed for valuation, comparison, or display. $0.01 USDC per call.",
           "utils", ["utils", "coin", "price"], "utils-coin-price")
 async def utils_coin_price(coin: str):
     data = await _get_json(
@@ -3092,7 +3092,7 @@ async def utils_coin_price(coin: str):
 
 
 @endpoint("/utils/market/global", "$0.01",
-          "Global crypto market stats from CoinGecko. $0.01 USDC per call.",
+          "Global crypto market stats from CoinGecko. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "utils", ["utils", "market", "global"], "utils-market-global")
 async def utils_market_global():
     data = await _get_json(f"{COINGECKO}/global")
@@ -3111,7 +3111,7 @@ async def utils_market_global():
 
 
 @endpoint("/utils/market/trending", "$0.01",
-          "Trending coins on CoinGecko. $0.01 USDC per call.",
+          "Trending coins on CoinGecko. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "utils", ["utils", "market", "trending"], "utils-market-trending")
 async def utils_market_trending():
     data = await _get_json(f"{COINGECKO}/search/trending")
@@ -3133,7 +3133,7 @@ async def utils_market_trending():
 
 
 @endpoint("/utils/market/top", "$0.01",
-          "Top 10 cryptocurrencies by market cap. $0.01 USDC per call.",
+          "Top 10 cryptocurrencies by market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "utils", ["utils", "market", "top"], "utils-market-top")
 async def utils_market_top():
     data = await _get_json(
@@ -3157,7 +3157,7 @@ async def utils_market_top():
 
 
 @endpoint("/utils/fear-greed", "$0.01",
-          "Crypto Fear & Greed Index. $0.01 USDC per call.",
+          "Crypto Fear & Greed Index. Use when taking a market-sentiment snapshot before a narrower asset review. $0.01 USDC per call.",
           "utils", ["utils", "fear-greed", "sentiment"], "utils-fear-greed")
 async def utils_fear_greed():
     data = await _get_json(f"{FNG}/fng/", params={"limit": 1})
@@ -3176,7 +3176,7 @@ async def utils_fear_greed():
 
 
 @endpoint("/utils/coin/{coin}", "$0.01",
-          "Detail for a coin by CoinGecko id. $0.01 USDC per call.",
+          "Detail for a coin by CoinGecko id. Use when reviewing market-wide or coin-level data before selecting an asset for a detailed review. $0.01 USDC per call.",
           "utils", ["utils", "coin", "detail"], "utils-coin")
 async def utils_coin(coin: str):
     data = await _get_json(f"{COINGECKO}/coins/{coin}")
@@ -5100,134 +5100,134 @@ async def utils_coin_change(coin: str):
 # Price mix: $0.01 x97, $0.02 x3 = 100 new.
 
 # Lending (14)
-endpoint("/lending/aave/markets", "$0.02", "All Aave V3 markets on Base with on-chain supply/borrow APY. $0.02 USDC per call.", "lending", ["lending", "aave", "markets"], "lending-aave-markets")(lending_aave_markets)
-endpoint("/lending/aave/market/{asset}", "$0.01", "Aave V3 market for one asset: on-chain rates + aToken/debt tokens. $0.01 USDC per call.", "lending", ["lending", "aave", "market"], "lending-aave-market")(lending_aave_market_asset)
-endpoint("/lending/aave/user/{wallet}", "$0.01", "Aave V3 account data for one wallet: collateral, debt, health factor. $0.01 USDC per call.", "lending", ["lending", "aave", "account"], "lending-aave-user")(lending_aave_user)
-endpoint("/lending/aave/tvl", "$0.01", "Aave V3 TVL on Base. $0.01 USDC per call.", "lending", ["lending", "aave", "tvl"], "lending-aave-tvl")(lending_aave_tvl)
-endpoint("/lending/compound/markets", "$0.01", "Compound V3 yield pools on Base, top 10 by TVL. $0.01 USDC per call.", "lending", ["lending", "compound", "markets"], "lending-compound-markets")(lending_compound_markets)
-endpoint("/lending/compound/usdc", "$0.01", "Compound V3 Comet USDC market on Base: utilization, totals, APY. $0.01 USDC per call.", "lending", ["lending", "compound", "usdc"], "lending-compound-usdc")(lending_compound_usdc)
-endpoint("/lending/compound/user/{wallet}", "$0.01", "Compound V3 Comet USDC position for one wallet: supplied/borrowed. $0.01 USDC per call.", "lending", ["lending", "compound", "account"], "lending-compound-user")(lending_compound_user)
-endpoint("/lending/morpho/pools", "$0.01", "Morpho Blue yield pools on Base, top 10 by TVL. $0.01 USDC per call.", "lending", ["lending", "morpho", "pools"], "lending-morpho-pools")(lending_morpho_pools)
-endpoint("/lending/morpho/stable", "$0.01", "Highest-APY Morpho Blue stablecoin pools on Base. $0.01 USDC per call.", "lending", ["lending", "morpho", "stablecoin"], "lending-morpho-stable")(lending_morpho_stable)
-endpoint("/lending/rates/{asset}", "$0.01", "Lending rates for one asset: Aave on-chain + yield pools. $0.01 USDC per call.", "lending", ["lending", "rates", "aave"], "lending-rates")(lending_rates)
-endpoint("/lending/top-apy", "$0.01", "Top 10 lending APY pools on Base. $0.01 USDC per call.", "lending", ["lending", "apy", "top"], "lending-top-apy")(lending_top_apy)
-endpoint("/lending/stablecoin-rates", "$0.01", "Aave V3 supply/borrow APY for USDC, DAI and USDbC on Base. $0.01 USDC per call.", "lending", ["lending", "stablecoin", "rates"], "lending-stablecoin-rates")(lending_stablecoin_rates)
-endpoint("/lending/usdc-rate", "$0.01", "Aave V3 USDC market rates on Base. $0.01 USDC per call.", "lending", ["lending", "aave", "usdc"], "lending-usdc-rate")(lending_usdc_rate)
-endpoint("/lending/weth-rate", "$0.01", "Aave V3 WETH market rates on Base. $0.01 USDC per call.", "lending", ["lending", "aave", "weth"], "lending-weth-rate")(lending_weth_rate)
+endpoint("/lending/aave/markets", "$0.02", "All Aave V3 markets on Base with on-chain supply/borrow APY. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.02 USDC per call.", "lending", ["lending", "aave", "markets"], "lending-aave-markets")(lending_aave_markets)
+endpoint("/lending/aave/market/{asset}", "$0.01", "Aave V3 market for one asset: on-chain rates + aToken/debt tokens. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.", "lending", ["lending", "aave", "market"], "lending-aave-market")(lending_aave_market_asset)
+endpoint("/lending/aave/user/{wallet}", "$0.01", "Aave V3 account data for one wallet: collateral, debt, health factor. Use when checking service or network health before relying on time-sensitive reads. $0.01 USDC per call.", "lending", ["lending", "aave", "account"], "lending-aave-user")(lending_aave_user)
+endpoint("/lending/aave/tvl", "$0.01", "Aave V3 TVL on Base. Use when checking a lending protocol’s locked value before comparing it with peers. $0.01 USDC per call.", "lending", ["lending", "aave", "tvl"], "lending-aave-tvl")(lending_aave_tvl)
+endpoint("/lending/compound/markets", "$0.01", "Compound V3 yield pools on Base, top 10 by TVL. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.", "lending", ["lending", "compound", "markets"], "lending-compound-markets")(lending_compound_markets)
+endpoint("/lending/compound/usdc", "$0.01", "Compound V3 Comet USDC market on Base: utilization, totals, APY. Use when reviewing lending markets or positions before selecting an asset or protocol for a detailed review. $0.01 USDC per call.", "lending", ["lending", "compound", "usdc"], "lending-compound-usdc")(lending_compound_usdc)
+endpoint("/lending/compound/user/{wallet}", "$0.01", "Compound V3 Comet USDC position for one wallet: supplied/borrowed. Use when checking a wallet’s collateral, debt, and health factor before changing or reporting a lending position. $0.01 USDC per call.", "lending", ["lending", "compound", "account"], "lending-compound-user")(lending_compound_user)
+endpoint("/lending/morpho/pools", "$0.01", "Morpho Blue yield pools on Base, top 10 by TVL. Use when screening Morpho Blue yield pools on Base by TVL before selecting one for a detailed lending review. $0.01 USDC per call.", "lending", ["lending", "morpho", "pools"], "lending-morpho-pools")(lending_morpho_pools)
+endpoint("/lending/morpho/stable", "$0.01", "Highest-APY Morpho Blue stablecoin pools on Base. Use when screening stablecoin lending pools before selecting one for a detailed review. $0.01 USDC per call.", "lending", ["lending", "morpho", "stablecoin"], "lending-morpho-stable")(lending_morpho_stable)
+endpoint("/lending/rates/{asset}", "$0.01", "Lending rates for one asset: Aave on-chain + yield pools. Use when comparing current supply or borrow rates before choosing a lending market. $0.01 USDC per call.", "lending", ["lending", "rates", "aave"], "lending-rates")(lending_rates)
+endpoint("/lending/top-apy", "$0.01", "Top 10 lending APY pools on Base. Use when reviewing lending markets or positions before selecting an asset or protocol for a detailed review. $0.01 USDC per call.", "lending", ["lending", "apy", "top"], "lending-top-apy")(lending_top_apy)
+endpoint("/lending/stablecoin-rates", "$0.01", "Aave V3 supply/borrow APY for USDC, DAI and USDbC on Base. Use when comparing current supply or borrow rates before choosing a lending market. $0.01 USDC per call.", "lending", ["lending", "stablecoin", "rates"], "lending-stablecoin-rates")(lending_stablecoin_rates)
+endpoint("/lending/usdc-rate", "$0.01", "Aave V3 USDC market rates on Base. Use when comparing current supply or borrow rates before choosing a lending market. $0.01 USDC per call.", "lending", ["lending", "aave", "usdc"], "lending-usdc-rate")(lending_usdc_rate)
+endpoint("/lending/weth-rate", "$0.01", "Aave V3 WETH market rates on Base. Use when comparing current supply or borrow rates before choosing a lending market. $0.01 USDC per call.", "lending", ["lending", "aave", "weth"], "lending-weth-rate")(lending_weth_rate)
 
 # Stablecoins (6)
-endpoint("/stablecoins/top", "$0.01", "Top 10 stablecoins by circulating supply. $0.01 USDC per call.", "stablecoins", ["stablecoins", "top", "supply"], "stablecoins-top")(stablecoins_top)
-endpoint("/stablecoins/{asset}", "$0.01", "One stablecoin by id, symbol, or gecko_id, with per-chain supply. $0.01 USDC per call.", "stablecoins", ["stablecoins", "asset"], "stablecoins-asset")(stablecoins_asset)
-endpoint("/stablecoins/chains", "$0.01", "Stablecoin supply by chain, top 15. $0.01 USDC per call.", "stablecoins", ["stablecoins", "chains"], "stablecoins-chains")(stablecoins_chains)
-endpoint("/stablecoins/pegs", "$0.01", "Stablecoins furthest from their $1 peg right now. $0.01 USDC per call.", "stablecoins", ["stablecoins", "peg", "depeg"], "stablecoins-pegs")(stablecoins_pegs)
-endpoint("/stablecoins/chain/{chain}", "$0.01", "Top 15 stablecoins by circulating supply on one chain. $0.01 USDC per call.", "stablecoins", ["stablecoins", "chain"], "stablecoins-chain")(stablecoins_chain)
-endpoint("/stablecoins/total", "$0.01", "Total circulating supply of all stablecoins. $0.01 USDC per call.", "stablecoins", ["stablecoins", "total"], "stablecoins-total")(stablecoins_total)
+endpoint("/stablecoins/top", "$0.01", "Top 10 stablecoins by circulating supply. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution. $0.01 USDC per call.", "stablecoins", ["stablecoins", "top", "supply"], "stablecoins-top")(stablecoins_top)
+endpoint("/stablecoins/{asset}", "$0.01", "One stablecoin by id, symbol, or gecko_id, with per-chain supply. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution. $0.01 USDC per call.", "stablecoins", ["stablecoins", "asset"], "stablecoins-asset")(stablecoins_asset)
+endpoint("/stablecoins/chains", "$0.01", "Stablecoin supply by chain, top 15. Use when comparing stablecoin supply across chains or within one chain. $0.01 USDC per call.", "stablecoins", ["stablecoins", "chains"], "stablecoins-chains")(stablecoins_chains)
+endpoint("/stablecoins/pegs", "$0.01", "Stablecoins furthest from their $1 peg right now. Use when finding stablecoins trading away from their peg before investigating one in detail. $0.01 USDC per call.", "stablecoins", ["stablecoins", "peg", "depeg"], "stablecoins-pegs")(stablecoins_pegs)
+endpoint("/stablecoins/chain/{chain}", "$0.01", "Top 15 stablecoins by circulating supply on one chain. Use when comparing stablecoin supply across chains or within one chain. $0.01 USDC per call.", "stablecoins", ["stablecoins", "chain"], "stablecoins-chain")(stablecoins_chain)
+endpoint("/stablecoins/total", "$0.01", "Total circulating supply of all stablecoins. Use when checking the combined circulating supply of tracked stablecoins. $0.01 USDC per call.", "stablecoins", ["stablecoins", "total"], "stablecoins-total")(stablecoins_total)
 
 # Oracles (6)
-endpoint("/oracles/feeds", "$0.01", "Chainlink price feeds on Base: ETH/USD, BTC/USD, USDC/USD. $0.01 USDC per call.", "oracles", ["oracles", "chainlink", "feeds"], "oracles-feeds")(oracles_feeds)
-endpoint("/oracles/price/{symbol}", "$0.01", "Chainlink price for one symbol (eth, btc, usdc). $0.01 USDC per call.", "oracles", ["oracles", "chainlink", "price"], "oracles-price")(oracles_price)
-endpoint("/oracles/eth", "$0.01", "Chainlink ETH/USD on Base. $0.01 USDC per call.", "oracles", ["oracles", "chainlink", "eth"], "oracles-eth")(oracles_eth)
-endpoint("/oracles/btc", "$0.01", "Chainlink BTC/USD on Base. $0.01 USDC per call.", "oracles", ["oracles", "chainlink", "btc"], "oracles-btc")(oracles_btc)
-endpoint("/oracles/usdc", "$0.01", "Chainlink USDC/USD on Base. $0.01 USDC per call.", "oracles", ["oracles", "chainlink", "usdc"], "oracles-usdc")(oracles_usdc)
-endpoint("/oracles/vs-coingecko", "$0.01", "Chainlink ETH/USD vs CoinGecko ETH price (oracle deviation check). $0.01 USDC per call.", "oracles", ["oracles", "chainlink", "coingecko"], "oracles-vs-coingecko")(oracles_vs_coingecko)
+endpoint("/oracles/feeds", "$0.01", "Chainlink price feeds on Base: ETH/USD, BTC/USD, USDC/USD. Use when discovering which oracle feeds are available before requesting a specific feed. $0.01 USDC per call.", "oracles", ["oracles", "chainlink", "feeds"], "oracles-feeds")(oracles_feeds)
+endpoint("/oracles/price/{symbol}", "$0.01", "Chainlink price for one symbol (eth, btc, usdc). Use when an oracle or reference price is needed for valuation, comparison, or a protocol check. $0.01 USDC per call.", "oracles", ["oracles", "chainlink", "price"], "oracles-price")(oracles_price)
+endpoint("/oracles/eth", "$0.01", "Chainlink ETH/USD on Base. Use when an oracle or reference price is needed for valuation, comparison, or a protocol check. $0.01 USDC per call.", "oracles", ["oracles", "chainlink", "eth"], "oracles-eth")(oracles_eth)
+endpoint("/oracles/btc", "$0.01", "Chainlink BTC/USD on Base. Use when an oracle or reference price is needed for valuation, comparison, or a protocol check. $0.01 USDC per call.", "oracles", ["oracles", "chainlink", "btc"], "oracles-btc")(oracles_btc)
+endpoint("/oracles/usdc", "$0.01", "Chainlink USDC/USD on Base. Use when an oracle or reference price is needed for valuation, comparison, or a protocol check. $0.01 USDC per call.", "oracles", ["oracles", "chainlink", "usdc"], "oracles-usdc")(oracles_usdc)
+endpoint("/oracles/vs-coingecko", "$0.01", "Chainlink ETH/USD vs CoinGecko ETH price (oracle deviation check). Use when checking whether independent price sources agree before using a price in a report or calculation. $0.01 USDC per call.", "oracles", ["oracles", "chainlink", "coingecko"], "oracles-vs-coingecko")(oracles_vs_coingecko)
 
 # Governance (5)
-endpoint("/gov/proposals", "$0.01", "Latest 10 Snapshot proposals across all DAOs. $0.01 USDC per call.", "governance", ["governance", "snapshot", "proposals"], "gov-proposals")(gov_proposals)
-endpoint("/gov/space/{space}/proposals", "$0.01", "Latest 10 Snapshot proposals for one space. $0.01 USDC per call.", "governance", ["governance", "snapshot", "space"], "gov-space-proposals")(gov_space_proposals)
-endpoint("/gov/proposal/{proposal_id}", "$0.01", "One Snapshot proposal by id, with scores. $0.01 USDC per call.", "governance", ["governance", "snapshot", "proposal"], "gov-proposal")(gov_proposal)
-endpoint("/gov/proposal/{proposal_id}/votes", "$0.01", "Top 20 votes on one Snapshot proposal, by voting power. $0.01 USDC per call.", "governance", ["governance", "snapshot", "votes"], "gov-votes")(gov_votes)
-endpoint("/gov/space/{space}", "$0.01", "One Snapshot space: name, about, proposal/follower counts. $0.01 USDC per call.", "governance", ["governance", "snapshot", "space"], "gov-space")(gov_space)
+endpoint("/gov/proposals", "$0.01", "Latest 10 Snapshot proposals across all DAOs. Use when screening current governance proposals before selecting one for a detailed review. $0.01 USDC per call.", "governance", ["governance", "snapshot", "proposals"], "gov-proposals")(gov_proposals)
+endpoint("/gov/space/{space}/proposals", "$0.01", "Latest 10 Snapshot proposals for one space. Use when inspecting one governance proposal’s status and voting summary before summarising its outcome. $0.01 USDC per call.", "governance", ["governance", "snapshot", "space"], "gov-space-proposals")(gov_space_proposals)
+endpoint("/gov/proposal/{proposal_id}", "$0.01", "One Snapshot proposal by id, with scores. Use when inspecting one governance proposal’s status and voting summary before summarising its outcome. $0.01 USDC per call.", "governance", ["governance", "snapshot", "proposal"], "gov-proposal")(gov_proposal)
+endpoint("/gov/proposal/{proposal_id}/votes", "$0.01", "Top 20 votes on one Snapshot proposal, by voting power. Use when reviewing who voted and how voting power was distributed on a governance item. $0.01 USDC per call.", "governance", ["governance", "snapshot", "votes"], "gov-votes")(gov_votes)
+endpoint("/gov/space/{space}", "$0.01", "One Snapshot space: name, about, proposal/follower counts. Use when checking a DAO space’s profile and activity before reviewing its proposals. $0.01 USDC per call.", "governance", ["governance", "snapshot", "space"], "gov-space")(gov_space)
 
 # Gas (5)
-endpoint("/chain/gas/base-fee", "$0.01", "Current base fee + predicted next-block base fee. $0.01 USDC per call.", "gas", ["gas", "base-fee", "eip1559"], "chain-gas-base-fee")(chain_gas_base_fee)
-endpoint("/chain/gas/fee-history/{blocks}", "$0.01", "Fee history for the last N blocks (1-20). $0.01 USDC per call.", "gas", ["gas", "fee-history"], "chain-gas-fee-history")(chain_gas_fee_history)
-endpoint("/chain/gas/transfer-cost", "$0.01", "Cost of a plain 21,000-gas ETH transfer on Base. $0.01 USDC per call.", "gas", ["gas", "transfer", "cost"], "chain-gas-transfer-cost")(chain_gas_transfer_cost)
-endpoint("/chain/gas/transfer-cost-usd", "$0.01", "Cost of a plain ETH transfer on Base in USD. $0.01 USDC per call.", "gas", ["gas", "transfer", "usd"], "chain-gas-transfer-cost-usd")(chain_gas_transfer_cost_usd)
-endpoint("/chain/gas/max-fee", "$0.01", "Current base fee + max priority fee. $0.01 USDC per call.", "gas", ["gas", "max-fee", "priority"], "chain-gas-max-fee")(chain_gas_max_fee)
+endpoint("/chain/gas/base-fee", "$0.01", "Current base fee + predicted next-block base fee. Use when checking the current base fee before setting a transaction fee. $0.01 USDC per call.", "gas", ["gas", "base-fee", "eip1559"], "chain-gas-base-fee")(chain_gas_base_fee)
+endpoint("/chain/gas/fee-history/{blocks}", "$0.01", "Fee history for the last N blocks (1-20). Use when checking whether current fees are typical by comparing them with recent blocks. $0.01 USDC per call.", "gas", ["gas", "fee-history"], "chain-gas-fee-history")(chain_gas_fee_history)
+endpoint("/chain/gas/transfer-cost", "$0.01", "Cost of a plain 21,000-gas ETH transfer on Base. Use when calculating the network cost of a specified gas amount at current prices before preparing a transaction. $0.01 USDC per call.", "gas", ["gas", "transfer", "cost"], "chain-gas-transfer-cost")(chain_gas_transfer_cost)
+endpoint("/chain/gas/transfer-cost-usd", "$0.01", "Cost of a plain ETH transfer on Base in USD. Use when calculating the network cost of a specified gas amount at current prices before preparing a transaction. $0.01 USDC per call.", "gas", ["gas", "transfer", "usd"], "chain-gas-transfer-cost-usd")(chain_gas_transfer_cost_usd)
+endpoint("/chain/gas/max-fee", "$0.01", "Current base fee + max priority fee. Use when choosing a priority or maximum fee for a transaction at current network conditions. $0.01 USDC per call.", "gas", ["gas", "max-fee", "priority"], "chain-gas-max-fee")(chain_gas_max_fee)
 
 # NFTs (6)
-endpoint("/nfts/{collection}/token/{token_id}/uri", "$0.01", "Raw tokenURI for one NFT token. $0.01 USDC per call.", "nft", ["nft", "tokenuri"], "nft-token-uri")(nft_token_uri)
-endpoint("/nfts/{collection}/token/{token_id}/image", "$0.01", "Image URL from one NFT token's metadata. $0.01 USDC per call.", "nft", ["nft", "image", "metadata"], "nft-token-image")(nft_token_image)
-endpoint("/nfts/{collection}/token/{token_id}/attributes", "$0.01", "Traits/attributes from one NFT token's metadata. $0.01 USDC per call.", "nft", ["nft", "traits", "metadata"], "nft-token-attributes")(nft_token_attributes)
-endpoint("/nfts1155/{collection}/balance/{wallet}/{token_id}", "$0.01", "ERC1155 balance of one wallet for one token id. $0.01 USDC per call.", "nft", ["nft", "erc1155", "balance"], "nft1155-balance")(nft1155_balance)
-endpoint("/nfts1155/{collection}/uri/{token_id}", "$0.01", "ERC1155 metadata URI for one token id. $0.01 USDC per call.", "nft", ["nft", "erc1155", "uri"], "nft1155-uri")(nft1155_uri)
-endpoint("/nfts1155/{collection}/supply/{token_id}", "$0.01", "ERC1155 total supply for one token id (if the contract tracks it). $0.01 USDC per call.", "nft", ["nft", "erc1155", "supply"], "nft1155-supply")(nft1155_supply)
+endpoint("/nfts/{collection}/token/{token_id}/uri", "$0.01", "Raw tokenURI for one NFT token. Use when retrieving an NFT’s metadata location before displaying or cataloguing it. $0.01 USDC per call.", "nft", ["nft", "tokenuri"], "nft-token-uri")(nft_token_uri)
+endpoint("/nfts/{collection}/token/{token_id}/image", "$0.01", "Image URL from one NFT token's metadata. Use when retrieving an NFT’s image for display or cataloguing. $0.01 USDC per call.", "nft", ["nft", "image", "metadata"], "nft-token-image")(nft_token_image)
+endpoint("/nfts/{collection}/token/{token_id}/attributes", "$0.01", "Traits/attributes from one NFT token's metadata. Use when retrieving an NFT’s traits for display, filtering, or cataloguing. $0.01 USDC per call.", "nft", ["nft", "traits", "metadata"], "nft-token-attributes")(nft_token_attributes)
+endpoint("/nfts1155/{collection}/balance/{wallet}/{token_id}", "$0.01", "ERC1155 balance of one wallet for one token id. Use when verifying how many NFTs from a collection a wallet holds. $0.01 USDC per call.", "nft", ["nft", "erc1155", "balance"], "nft1155-balance")(nft1155_balance)
+endpoint("/nfts1155/{collection}/uri/{token_id}", "$0.01", "ERC1155 metadata URI for one token id. Use when retrieving an NFT’s metadata location before displaying or cataloguing it. $0.01 USDC per call.", "nft", ["nft", "erc1155", "uri"], "nft1155-uri")(nft1155_uri)
+endpoint("/nfts1155/{collection}/supply/{token_id}", "$0.01", "ERC1155 total supply for one token id (if the contract tracks it). Use when checking supply as part of a token’s market or contract profile. $0.01 USDC per call.", "nft", ["nft", "erc1155", "supply"], "nft1155-supply")(nft1155_supply)
 
 # DeFi (12)
-endpoint("/defi/protocol/{slug}", "$0.01", "One protocol's TVL detail by slug. $0.01 USDC per call.", "defi", ["defi", "protocol", "tvl"], "defi-protocol")(defi_protocol)
-endpoint("/defi/chains", "$0.01", "TVL by chain, top 20. $0.01 USDC per call.", "defi", ["defi", "chains", "tvl"], "defi-chains")(defi_chains)
-endpoint("/defi/chains/{chain}", "$0.01", "TVL for one chain. $0.01 USDC per call.", "defi", ["defi", "chain", "tvl"], "defi-chain")(defi_chain)
-endpoint("/defi/chains/{chain}/history", "$0.01", "TVL history for one chain: first, latest, 30-day change. $0.01 USDC per call.", "defi", ["defi", "chain", "history"], "defi-chain-history")(defi_chain_history)
-endpoint("/defi/fees/overview", "$0.01", "Top 10 protocols by 24h fees (all chains). $0.01 USDC per call.", "defi", ["defi", "fees", "overview"], "defi-fees-overview")(defi_fees_overview)
-endpoint("/defi/yields/chart/{pool}", "$0.01", "TVL/APY history for one yield pool (last 30 points). $0.01 USDC per call.", "defi", ["defi", "yields", "chart"], "defi-yields-chart")(defi_yields_chart)
-endpoint("/defi/yields/il/{pool}", "$0.01", "Impermanent-loss risk + APY for one yield pool. $0.01 USDC per call.", "defi", ["defi", "yields", "il"], "defi-yields-il")(defi_yields_il)
-endpoint("/defi/yields/project/{project}", "$0.01", "Top 10 yield pools for one project, by APY. $0.01 USDC per call.", "defi", ["defi", "yields", "project"], "defi-yields-project")(defi_yields_project)
-endpoint("/defi/yields/token/{symbol}", "$0.01", "Top 10 yield pools for one token symbol, by APY. $0.01 USDC per call.", "defi", ["defi", "yields", "token"], "defi-yields-token")(defi_yields_token)
-endpoint("/defi/yields/stable/{chain}", "$0.01", "Top 10 stablecoin yield pools on one chain, by APY. $0.01 USDC per call.", "defi", ["defi", "yields", "stablecoin"], "defi-yields-stable-chain")(defi_yields_stable)
-endpoint("/defi/dex/volume/7d", "$0.01", "Total DEX volume, last 7 days (all chains). $0.01 USDC per call.", "defi", ["defi", "dex", "volume"], "defi-dex-volume-7d")(defi_dex_volume_7d)
-endpoint("/defi/dex/volume/base/7d", "$0.01", "Total DEX volume on Base, last 7 days. $0.01 USDC per call.", "defi", ["defi", "dex", "volume", "base"], "defi-dex-volume-base-7d")(defi_dex_volume_base_7d)
+endpoint("/defi/protocol/{slug}", "$0.01", "One protocol's TVL detail by slug. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers. $0.01 USDC per call.", "defi", ["defi", "protocol", "tvl"], "defi-protocol")(defi_protocol)
+endpoint("/defi/chains", "$0.01", "TVL by chain, top 20. Use when comparing DeFi value across chains before selecting one for a detailed review. $0.01 USDC per call.", "defi", ["defi", "chains", "tvl"], "defi-chains")(defi_chains)
+endpoint("/defi/chains/{chain}", "$0.01", "TVL for one chain. Use when comparing DeFi value across chains before selecting one for a detailed review. $0.01 USDC per call.", "defi", ["defi", "chain", "tvl"], "defi-chain")(defi_chain)
+endpoint("/defi/chains/{chain}/history", "$0.01", "TVL history for one chain: first, latest, 30-day change. Use when reviewing how TVL history for one chain changed over time rather than relying on a current snapshot. $0.01 USDC per call.", "defi", ["defi", "chain", "history"], "defi-chain-history")(defi_chain_history)
+endpoint("/defi/fees/overview", "$0.01", "Top 10 protocols by 24h fees (all chains). Use when comparing protocols by fees or revenue rather than by locked value. $0.01 USDC per call.", "defi", ["defi", "fees", "overview"], "defi-fees-overview")(defi_fees_overview)
+endpoint("/defi/yields/chart/{pool}", "$0.01", "TVL/APY history for one yield pool (last 30 points). Use when reviewing how TVL/APY history for one yield pool (last 30 points) changed over time rather than relying on a current snapshot. $0.01 USDC per call.", "defi", ["defi", "yields", "chart"], "defi-yields-chart")(defi_yields_chart)
+endpoint("/defi/yields/il/{pool}", "$0.01", "Impermanent-loss risk + APY for one yield pool. Use when checking a pool’s impermanent-loss risk alongside its APY before a deeper review. $0.01 USDC per call.", "defi", ["defi", "yields", "il"], "defi-yields-il")(defi_yields_il)
+endpoint("/defi/yields/project/{project}", "$0.01", "Top 10 yield pools for one project, by APY. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review. $0.01 USDC per call.", "defi", ["defi", "yields", "project"], "defi-yields-project")(defi_yields_project)
+endpoint("/defi/yields/token/{symbol}", "$0.01", "Top 10 yield pools for one token symbol, by APY. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review. $0.01 USDC per call.", "defi", ["defi", "yields", "token"], "defi-yields-token")(defi_yields_token)
+endpoint("/defi/yields/stable/{chain}", "$0.01", "Top 10 stablecoin yield pools on one chain, by APY. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review. $0.01 USDC per call.", "defi", ["defi", "yields", "stablecoin"], "defi-yields-stable-chain")(defi_yields_stable)
+endpoint("/defi/dex/volume/7d", "$0.01", "Total DEX volume, last 7 days (all chains). Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.", "defi", ["defi", "dex", "volume"], "defi-dex-volume-7d")(defi_dex_volume_7d)
+endpoint("/defi/dex/volume/base/7d", "$0.01", "Total DEX volume on Base, last 7 days. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.", "defi", ["defi", "dex", "volume", "base"], "defi-dex-volume-base-7d")(defi_dex_volume_base_7d)
 
 # DEX (8)
-endpoint("/dex/top/volume/{n}", "$0.01", "Top N DEXs by 24h volume (1-25). $0.01 USDC per call.", "dex", ["dex", "top", "volume"], "dex-top-volume")(dex_top_volume)
-endpoint("/dex/volume/{chain}", "$0.01", "Total DEX volume for one chain (24h + 7d). $0.01 USDC per call.", "dex", ["dex", "volume", "chain"], "dex-volume-chain")(dex_volume_chain)
-endpoint("/dex/chains", "$0.02", "DEX volume by chain for the major chains. $0.02 USDC per call.", "dex", ["dex", "chains", "volume"], "dex-chains")(dex_chains)
-endpoint("/dex/top/fees", "$0.01", "Top 10 DEXs by 24h fees. $0.01 USDC per call.", "dex", ["dex", "top", "fees"], "dex-top-fees")(dex_top_fees)
-endpoint("/dex/fees/{protocol}/chains", "$0.01", "Fee breakdown by chain for one protocol. $0.01 USDC per call.", "dex", ["dex", "fees", "chains"], "dex-fees-chains")(dex_fees_chains)
-endpoint("/dex/pair/{chain}/{pair}/txns", "$0.01", "Transactions + volume for one DEX pair. $0.01 USDC per call.", "dex", ["dex", "pair", "txns"], "dex-pair-txns")(dex_pair_txns)
-endpoint("/dex/pairs/{token}", "$0.01", "Top 10 DEX pairs for one token, by liquidity. $0.01 USDC per call.", "dex", ["dex", "pairs", "token"], "dex-pairs-token")(dex_pairs_token)
-endpoint("/dex/pair/{token}/{chain}", "$0.01", "Best DEX pair for one token on one chain, by liquidity. $0.01 USDC per call.", "dex", ["dex", "pair", "chain"], "dex-pair-chain")(dex_pair_chain)
+endpoint("/dex/top/volume/{n}", "$0.01", "Top N DEXs by 24h volume (1-25). Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.", "dex", ["dex", "top", "volume"], "dex-top-volume")(dex_top_volume)
+endpoint("/dex/volume/{chain}", "$0.01", "Total DEX volume for one chain (24h + 7d). Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.", "dex", ["dex", "volume", "chain"], "dex-volume-chain")(dex_volume_chain)
+endpoint("/dex/chains", "$0.02", "DEX volume by chain for the major chains. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.02 USDC per call.", "dex", ["dex", "chains", "volume"], "dex-chains")(dex_chains)
+endpoint("/dex/top/fees", "$0.01", "Top 10 DEXs by 24h fees. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view. $0.01 USDC per call.", "dex", ["dex", "top", "fees"], "dex-top-fees")(dex_top_fees)
+endpoint("/dex/fees/{protocol}/chains", "$0.01", "Fee breakdown by chain for one protocol. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view. $0.01 USDC per call.", "dex", ["dex", "fees", "chains"], "dex-fees-chains")(dex_fees_chains)
+endpoint("/dex/pair/{chain}/{pair}/txns", "$0.01", "Transactions + volume for one DEX pair. Use when gauging buying and selling activity around an asset or pool over the stated windows. $0.01 USDC per call.", "dex", ["dex", "pair", "txns"], "dex-pair-txns")(dex_pair_txns)
+endpoint("/dex/pairs/{token}", "$0.01", "Top 10 DEX pairs for one token, by liquidity. Use when checking how much liquidity supports an asset or pair before relying on its quoted price. $0.01 USDC per call.", "dex", ["dex", "pairs", "token"], "dex-pairs-token")(dex_pairs_token)
+endpoint("/dex/pair/{token}/{chain}", "$0.01", "Best DEX pair for one token on one chain, by liquidity. Use when checking how much liquidity supports an asset or pair before relying on its quoted price. $0.01 USDC per call.", "dex", ["dex", "pair", "chain"], "dex-pair-chain")(dex_pair_chain)
 
 # Wallets (7)
-endpoint("/wallets/{address}/approvals", "$0.01", "Token allowances a wallet granted to Permit2, routers, Aave. $0.01 USDC per call.", "wallet", ["wallet", "approvals", "allowance"], "wallet-approvals")(wallet_approvals)
-endpoint("/wallets/{address}/approvals/{token}", "$0.01", "Allowances one wallet granted for one token. $0.01 USDC per call.", "wallet", ["wallet", "approvals", "token"], "wallet-approvals-token")(wallet_approvals_token)
-endpoint("/wallets/{address}/token/{token}/value", "$0.01", "One wallet's balance of one token + USD value. $0.01 USDC per call.", "wallet", ["wallet", "token", "value"], "wallet-token-value")(wallet_token_value)
-endpoint("/wallets/{address}/cbeth-balance", "$0.01", "Wallet cbETH balance. $0.01 USDC per call.", "wallet", ["wallet", "cbeth", "balance"], "wallet-cbeth-balance")(wallet_cbeth_balance)
-endpoint("/wallets/{address}/dai-balance", "$0.01", "Wallet DAI balance. $0.01 USDC per call.", "wallet", ["wallet", "dai", "balance"], "wallet-dai-balance")(wallet_dai_balance)
-endpoint("/wallets/{address}/usdbc-balance", "$0.01", "Wallet USDbC balance. $0.01 USDC per call.", "wallet", ["wallet", "usdbc", "balance"], "wallet-usdbc-balance")(wallet_usdbc_balance)
-endpoint("/wallets/{address}/higher-balance", "$0.01", "Wallet HIGHER balance. $0.01 USDC per call.", "wallet", ["wallet", "higher", "balance"], "wallet-higher-balance")(wallet_higher_balance)
+endpoint("/wallets/{address}/approvals", "$0.01", "Token allowances a wallet granted to Permit2, routers, Aave. Use when reviewing the token permissions a wallet has granted before assessing its approval exposure. $0.01 USDC per call.", "wallet", ["wallet", "approvals", "allowance"], "wallet-approvals")(wallet_approvals)
+endpoint("/wallets/{address}/approvals/{token}", "$0.01", "Allowances one wallet granted for one token. Use when reviewing the token permissions a wallet has granted before assessing its approval exposure. $0.01 USDC per call.", "wallet", ["wallet", "approvals", "token"], "wallet-approvals-token")(wallet_approvals_token)
+endpoint("/wallets/{address}/token/{token}/value", "$0.01", "One wallet's balance of one token + USD value. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow. $0.01 USDC per call.", "wallet", ["wallet", "token", "value"], "wallet-token-value")(wallet_token_value)
+endpoint("/wallets/{address}/cbeth-balance", "$0.01", "Wallet cbETH balance. Use when verifying a wallet’s CBETH balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.", "wallet", ["wallet", "cbeth", "balance"], "wallet-cbeth-balance")(wallet_cbeth_balance)
+endpoint("/wallets/{address}/dai-balance", "$0.01", "Wallet DAI balance. Use when verifying a wallet’s DAI balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.", "wallet", ["wallet", "dai", "balance"], "wallet-dai-balance")(wallet_dai_balance)
+endpoint("/wallets/{address}/usdbc-balance", "$0.01", "Wallet USDbC balance. Use when verifying a wallet’s USDBC balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.", "wallet", ["wallet", "usdbc", "balance"], "wallet-usdbc-balance")(wallet_usdbc_balance)
+endpoint("/wallets/{address}/higher-balance", "$0.01", "Wallet HIGHER balance. Use when verifying a wallet’s HIGHER balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.", "wallet", ["wallet", "higher", "balance"], "wallet-higher-balance")(wallet_higher_balance)
 
 # Memecoins (5)
-endpoint("/memes/new-pairs", "$0.01", "Newest Base token profiles on Dexscreener. $0.01 USDC per call.", "memes", ["memes", "new", "pairs"], "memes-new-pairs")(memes_new_pairs)
-endpoint("/memes/trending", "$0.02", "Top 15 Base pairs by 24h volume across the main Base tokens. $0.02 USDC per call.", "memes", ["memes", "trending", "volume"], "memes-trending")(memes_trending)
-endpoint("/memes/boosted", "$0.01", "Latest boosted Base tokens on Dexscreener. $0.01 USDC per call.", "memes", ["memes", "boosted"], "memes-boosted")(memes_boosted)
-endpoint("/memes/{token}/price-change", "$0.01", "Price changes (5m/1h/6h/24h) for one token's best pair. $0.01 USDC per call.", "memes", ["memes", "price-change"], "memes-price-change")(memes_price_change)
-endpoint("/memes/{token}/holders", "$0.01", "Holder count + top holders for one token. $0.01 USDC per call.", "memes", ["memes", "holders"], "memes-holders")(memes_holders)
+endpoint("/memes/new-pairs", "$0.01", "Newest Base token profiles on Dexscreener. Use when screening newly listed memecoins or pools before selecting one for a detailed review. $0.01 USDC per call.", "memes", ["memes", "new", "pairs"], "memes-new-pairs")(memes_new_pairs)
+endpoint("/memes/trending", "$0.02", "Top 15 Base pairs by 24h volume across the main Base tokens. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.02 USDC per call.", "memes", ["memes", "trending", "volume"], "memes-trending")(memes_trending)
+endpoint("/memes/boosted", "$0.01", "Latest boosted Base tokens on Dexscreener. Use when inspecting a memecoin’s market profile before a deeper token review. $0.01 USDC per call.", "memes", ["memes", "boosted"], "memes-boosted")(memes_boosted)
+endpoint("/memes/{token}/price-change", "$0.01", "Price changes (5m/1h/6h/24h) for one token's best pair. Use when checking how a price moved across the stated time windows before describing its momentum. $0.01 USDC per call.", "memes", ["memes", "price-change"], "memes-price-change")(memes_price_change)
+endpoint("/memes/{token}/holders", "$0.01", "Holder count + top holders for one token. Use when reviewing a token’s holder base before assessing distribution or concentration. $0.01 USDC per call.", "memes", ["memes", "holders"], "memes-holders")(memes_holders)
 
 # Prediction (6)
-endpoint("/predict/markets", "$0.01", "Top 15 active Polymarket markets by liquidity. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "markets"], "predict-markets")(predict_markets)
-endpoint("/predict/trending", "$0.01", "Top 15 active Polymarket markets by 24h volume. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "trending"], "predict-trending")(predict_trending)
-endpoint("/predict/search/{query}", "$0.01", "Search active Polymarket markets by keyword. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "search"], "predict-search")(predict_search)
-endpoint("/predict/events", "$0.01", "Latest 20 active Polymarket events. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "events"], "predict-events")(predict_events)
-endpoint("/predict/market/{slug}", "$0.01", "One Polymarket market by slug, with outcomes and prices. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "market"], "predict-market")(predict_market)
-endpoint("/predict/markets/closing", "$0.01", "Active Polymarket markets ending soonest (next 15 by end date). $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "closing"], "predict-closing")(predict_closing)
+endpoint("/predict/markets", "$0.01", "Top 15 active Polymarket markets by liquidity. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "markets"], "predict-markets")(predict_markets)
+endpoint("/predict/trending", "$0.01", "Top 15 active Polymarket markets by 24h volume. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "trending"], "predict-trending")(predict_trending)
+endpoint("/predict/search/{query}", "$0.01", "Search active Polymarket markets by keyword. Use when you have a name, symbol, or partial identifier and need to find matching records before a detailed lookup. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "search"], "predict-search")(predict_search)
+endpoint("/predict/events", "$0.01", "Latest 20 active Polymarket events. Use when screening the latest prediction-market events before selecting a market. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "events"], "predict-events")(predict_events)
+endpoint("/predict/market/{slug}", "$0.01", "One Polymarket market by slug, with outcomes and prices. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "market"], "predict-market")(predict_market)
+endpoint("/predict/markets/closing", "$0.01", "Active Polymarket markets ending soonest (next 15 by end date). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "closing"], "predict-closing")(predict_closing)
 
 # Tokens (6)
-endpoint("/tokens/{address}/history/{days}", "$0.01", "Price history for one Base token (1-365 days). $0.01 USDC per call.", "token", ["token", "history", "price"], "token-history")(token_history)
-endpoint("/tokens/{address}/audit", "$0.01", "Security audit flags for one Base token (GoPlus). $0.01 USDC per call.", "token", ["token", "audit", "security"], "token-audit")(token_audit)
-endpoint("/tokens/{address}/holders", "$0.01", "Holder count + top 10 holders for one Base token (GoPlus). $0.01 USDC per call.", "token", ["token", "holders"], "token-holders")(token_holders)
-endpoint("/tokens/{address}/top-holder", "$0.01", "Largest holder of one Base token (GoPlus). $0.01 USDC per call.", "token", ["token", "top-holder"], "token-top-holder")(token_top_holder)
-endpoint("/tokens/{address}/age", "$0.01", "Age of a token's oldest DEX pair (first listing date). $0.01 USDC per call.", "token", ["token", "age"], "token-age")(token_age)
-endpoint("/tokens/{address}/liquidity-usd", "$0.01", "Total DEX liquidity (USD) across all pairs for one token. $0.01 USDC per call.", "token", ["token", "liquidity"], "token-liquidity-usd")(token_liquidity_usd)
-endpoint("/tokens/{address}/fdv", "$0.01", "Fully diluted valuation + market cap for one Base token. $0.01 USDC per call.", "token", ["token", "fdv", "market-cap"], "token-fdv")(token_fdv)
+endpoint("/tokens/{address}/history/{days}", "$0.01", "Price history for one Base token (1-365 days). Use when reviewing how price history for one Base token (1-365 days) changed over time rather than relying on a current snapshot. $0.01 USDC per call.", "token", ["token", "history", "price"], "token-history")(token_history)
+endpoint("/tokens/{address}/audit", "$0.01", "Security audit flags for one Base token (GoPlus). Use when screening a token for reported contract or authority risks before a deeper review. $0.01 USDC per call.", "token", ["token", "audit", "security"], "token-audit")(token_audit)
+endpoint("/tokens/{address}/holders", "$0.01", "Holder count + top 10 holders for one Base token (GoPlus). Use when reviewing a token’s holder base before assessing distribution or concentration. $0.01 USDC per call.", "token", ["token", "holders"], "token-holders")(token_holders)
+endpoint("/tokens/{address}/top-holder", "$0.01", "Largest holder of one Base token (GoPlus). Use when checking whether token ownership is concentrated before assessing holder risk. $0.01 USDC per call.", "token", ["token", "top-holder"], "token-top-holder")(token_top_holder)
+endpoint("/tokens/{address}/age", "$0.01", "Age of a token's oldest DEX pair (first listing date). Use when checking how long a token has been trading before assessing its track record. $0.01 USDC per call.", "token", ["token", "age"], "token-age")(token_age)
+endpoint("/tokens/{address}/liquidity-usd", "$0.01", "Total DEX liquidity (USD) across all pairs for one token. Use when checking how much liquidity supports an asset or pair before relying on its quoted price. $0.01 USDC per call.", "token", ["token", "liquidity"], "token-liquidity-usd")(token_liquidity_usd)
+endpoint("/tokens/{address}/fdv", "$0.01", "Fully diluted valuation + market cap for one Base token. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.", "token", ["token", "fdv", "market-cap"], "token-fdv")(token_fdv)
 
 # Chain (5)
-endpoint("/chain/blocks/{count}", "$0.01", "Summaries of the last N blocks (1-10). $0.01 USDC per call.", "chain", ["chain", "blocks"], "chain-blocks")(chain_blocks)
-endpoint("/chain/pending/count", "$0.01", "Pending-block transaction count (live mempool snapshot). $0.01 USDC per call.", "chain", ["chain", "pending", "mempool"], "chain-pending-count")(chain_pending_count)
-endpoint("/chain/transaction/{tx_hash}/status", "$0.01", "Transaction receipt: status + confirmations. $0.01 USDC per call.", "chain", ["chain", "transaction", "status"], "chain-tx-status")(chain_tx_status)
-endpoint("/chain/transaction/{tx_hash}/cost", "$0.01", "Transaction cost in ETH and USD. $0.01 USDC per call.", "chain", ["chain", "transaction", "cost"], "chain-tx-cost")(chain_tx_cost)
-endpoint("/chain/block/{number}/tx-count", "$0.01", "Transaction count + gas for one block number. $0.01 USDC per call.", "chain", ["chain", "block", "tx-count"], "chain-block-tx-count")(chain_block_tx_count)
+endpoint("/chain/blocks/{count}", "$0.01", "Summaries of the last N blocks (1-10). Use when reviewing the most recent blocks before selecting one for a detailed lookup. $0.01 USDC per call.", "chain", ["chain", "blocks"], "chain-blocks")(chain_blocks)
+endpoint("/chain/pending/count", "$0.01", "Pending-block transaction count (live mempool snapshot). Use when checking the pending-block transaction count before judging confirmation delays. $0.01 USDC per call.", "chain", ["chain", "pending", "mempool"], "chain-pending-count")(chain_pending_count)
+endpoint("/chain/transaction/{tx_hash}/status", "$0.01", "Transaction receipt: status + confirmations. Use when verifying whether a known transaction has confirmed or finalised. $0.01 USDC per call.", "chain", ["chain", "transaction", "status"], "chain-tx-status")(chain_tx_status)
+endpoint("/chain/transaction/{tx_hash}/cost", "$0.01", "Transaction cost in ETH and USD. Use when reconciling the actual network or transaction cost after a transaction has executed. $0.01 USDC per call.", "chain", ["chain", "transaction", "cost"], "chain-tx-cost")(chain_tx_cost)
+endpoint("/chain/block/{number}/tx-count", "$0.01", "Transaction count + gas for one block number. Use when counting the transactions in a known block without retrieving the full block. $0.01 USDC per call.", "chain", ["chain", "block", "tx-count"], "chain-block-tx-count")(chain_block_tx_count)
 
 # Utils (5)
-endpoint("/utils/coin/{coin}/history/{days}", "$0.01", "Price history for one CoinGecko coin (1-365 days). $0.01 USDC per call.", "utils", ["utils", "coin", "history"], "utils-coin-history")(utils_coin_history)
-endpoint("/utils/convert/usdc-eth/{amount}", "$0.01", "Convert a USDC amount to ETH at the current price. $0.01 USDC per call.", "utils", ["utils", "convert", "usdc", "eth"], "utils-convert-usdc-eth")(utils_convert_usdc_eth)
-endpoint("/utils/market/fear-greed/history", "$0.01", "Fear & Greed index, last 7 days. $0.01 USDC per call.", "utils", ["utils", "fear-greed", "history"], "utils-fear-greed-history")(utils_fear_greed_history)
-endpoint("/utils/coin/{coin}/ath", "$0.01", "All-time high/low for one CoinGecko coin (USD). $0.01 USDC per call.", "utils", ["utils", "coin", "ath"], "utils-coin-ath")(utils_coin_ath)
-endpoint("/utils/convert/gwei-eth/{amount}", "$0.01", "Convert gwei to ETH. $0.01 USDC per call.", "utils", ["utils", "convert", "gwei", "eth"], "utils-convert-gwei-eth")(utils_convert_gwei_eth)
-endpoint("/utils/coin/{coin}/change", "$0.01", "Price change (24h/7d/30d/1y) for one CoinGecko coin. $0.01 USDC per call.", "utils", ["utils", "coin", "change"], "utils-coin-change")(utils_coin_change)
+endpoint("/utils/coin/{coin}/history/{days}", "$0.01", "Price history for one CoinGecko coin (1-365 days). Use when reviewing how price history for one CoinGecko coin (1-365 days) changed over time rather than relying on a current snapshot. $0.01 USDC per call.", "utils", ["utils", "coin", "history"], "utils-coin-history")(utils_coin_history)
+endpoint("/utils/convert/usdc-eth/{amount}", "$0.01", "Convert a USDC amount to ETH at the current price. Use when a value is in a USDC amount and a workflow needs it expressed in ETH. $0.01 USDC per call.", "utils", ["utils", "convert", "usdc", "eth"], "utils-convert-usdc-eth")(utils_convert_usdc_eth)
+endpoint("/utils/market/fear-greed/history", "$0.01", "Fear & Greed index, last 7 days. Use when reviewing how the Crypto Fear and Greed Index has moved over the stated period instead of relying on a current snapshot. $0.01 USDC per call.", "utils", ["utils", "fear-greed", "history"], "utils-fear-greed-history")(utils_fear_greed_history)
+endpoint("/utils/coin/{coin}/ath", "$0.01", "All-time high/low for one CoinGecko coin (USD). Use when comparing a current price with an asset’s historical extremes. $0.01 USDC per call.", "utils", ["utils", "coin", "ath"], "utils-coin-ath")(utils_coin_ath)
+endpoint("/utils/convert/gwei-eth/{amount}", "$0.01", "Convert gwei to ETH. Use when a value is in gwei and a workflow needs it expressed in ETH. $0.01 USDC per call.", "utils", ["utils", "convert", "gwei", "eth"], "utils-convert-gwei-eth")(utils_convert_gwei_eth)
+endpoint("/utils/coin/{coin}/change", "$0.01", "Price change (24h/7d/30d/1y) for one CoinGecko coin. Use when checking how a price moved across the stated time windows before describing its momentum. $0.01 USDC per call.", "utils", ["utils", "coin", "change"], "utils-coin-change")(utils_coin_change)
 
 # ENS (2)
-endpoint("/ens/{name}/records", "$0.01", "ENS text records / socials for one name. $0.01 USDC per call.", "naming", ["ens", "records", "socials"], "ens-records")(ens_records)
-endpoint("/ens/{name}/content", "$0.01", "ENS content hash + avatar for one name. $0.01 USDC per call.", "naming", ["ens", "content", "avatar"], "ens-content")(ens_content)
+endpoint("/ens/{name}/records", "$0.01", "ENS text records / socials for one name. Use when checking the text records or social links published for an ENS name. $0.01 USDC per call.", "naming", ["ens", "records", "socials"], "ens-records")(ens_records)
+endpoint("/ens/{name}/content", "$0.01", "ENS content hash + avatar for one name. Use when checking an ENS name’s content hash and avatar before displaying its profile. $0.01 USDC per call.", "naming", ["ens", "content", "avatar"], "ens-content")(ens_content)
 
 
 # ===== PREMIUM / HIGH-END (10 composite-report endpoints, Nov 28, 2026) =====
@@ -5269,7 +5269,7 @@ async def _token_brief(token):
 
 
 @endpoint("/premium/token-deep-dive/{token_address}", "$0.25",
-          "Full deep-dive report on a Base token: metadata, supply, price action, liquidity, volume, 24h buy/sell flow and risk flags in one call. $0.25 USDC per call.",
+          "Full deep-dive report on a Base token: metadata, supply, price action, liquidity, volume, 24h buy/sell flow and risk flags in one call. Use when a complete token deep dive is needed in one response instead of assembling the component data from separate endpoints. $0.25 USDC per call.",
           "premium", ["premium", "token", "report", "deep-dive", "base"], "premium-token-deep-dive")
 async def premium_token_deep_dive(token_address: str):
     """Full deep-dive report on a Base token. $0.25 USDC per call."""
@@ -5326,7 +5326,7 @@ async def premium_token_deep_dive(token_address: str):
 
 
 @endpoint("/premium/wallet-intelligence/{address}", "$0.25",
-          "Full intelligence report on a Base wallet: USD portfolio, transaction count, contract status and ENS identity in one call. $0.25 USDC per call.",
+          "Full intelligence report on a Base wallet: USD portfolio, transaction count, contract status and ENS identity in one call. Use when a complete wallet intelligence is needed in one response instead of assembling the component data from separate endpoints. $0.25 USDC per call.",
           "premium", ["premium", "wallet", "report", "intelligence", "base"], "premium-wallet-intelligence")
 async def premium_wallet_intelligence(address: str):
     """Full intelligence report on a Base wallet. $0.25 USDC per call."""
@@ -5347,7 +5347,7 @@ async def premium_wallet_intelligence(address: str):
 
 
 @endpoint("/premium/wallet-token-audit/{address}", "$0.20",
-          "Audit a Base wallet's holdings: every curated token position with live liquidity and risk flags. $0.20 USDC per call.",
+          "Audit a Base wallet's holdings: every curated token position with live liquidity and risk flags. Use when a complete wallet token audit is needed in one response instead of assembling the component data from separate endpoints. $0.20 USDC per call.",
           "premium", ["premium", "wallet", "audit", "risk", "base"], "premium-wallet-token-audit")
 async def premium_wallet_token_audit(address: str):
     """Audit a Base wallet's holdings with per-token risk flags. $0.20 USDC per call."""
@@ -5387,7 +5387,7 @@ async def premium_wallet_token_audit(address: str):
 
 
 @endpoint("/premium/new-token-radar", "$0.20",
-          "Radar of the newest pools on Base: token, pair age, liquidity, volume and price change for the freshest launches (GeckoTerminal). $0.20 USDC per call.",
+          "Radar of the newest pools on Base: token, pair age, liquidity, volume and price change for the freshest launches (GeckoTerminal). Use when a complete new token radar is needed in one response instead of assembling the component data from separate endpoints. $0.20 USDC per call.",
           "premium", ["premium", "token", "new", "radar", "base"], "premium-new-token-radar")
 async def premium_new_token_radar():
     """Newest Base pools with age, liquidity and volume. $0.20 USDC per call."""
@@ -5434,7 +5434,7 @@ async def premium_new_token_radar():
 
 
 @endpoint("/premium/token-flow/{token_address}", "$0.15",
-          "Order-flow report for a Base token: buys vs sells and volume across every pair and timeframe, with buy-pressure percentages. $0.15 USDC per call.",
+          "Order-flow report for a Base token: buys vs sells and volume across every pair and timeframe, with buy-pressure percentages. Use when a complete token flow report is needed in one response instead of assembling the component data from separate endpoints. $0.15 USDC per call.",
           "premium", ["premium", "token", "flow", "order-flow", "base"], "premium-token-flow")
 async def premium_token_flow(token_address: str):
     """Order-flow report for a Base token across all pairs. $0.15 USDC per call."""
@@ -5460,7 +5460,7 @@ async def premium_token_flow(token_address: str):
 
 
 @endpoint("/premium/pair-analysis/{pair}", "$0.15",
-          "Deep analysis of one Base DEX pair: price action, liquidity, volume, buy/sell counts and pair age. $0.15 USDC per call.",
+          "Deep analysis of one Base DEX pair: price action, liquidity, volume, buy/sell counts and pair age. Use when a complete pair analysis report is needed in one response instead of assembling the component data from separate endpoints. $0.15 USDC per call.",
           "premium", ["premium", "pair", "dex", "analysis", "base"], "premium-pair-analysis")
 async def premium_pair_analysis(pair: str):
     """Deep analysis of one Base DEX pair. $0.15 USDC per call."""
@@ -5503,7 +5503,7 @@ async def _base_yield_pools():
 
 
 @endpoint("/premium/base-yields", "$0.15",
-          "Top yield opportunities on Base right now: pools with at least $100k TVL ranked by APY (DeFiLlama). $0.15 USDC per call.",
+          "Top yield opportunities on Base right now: pools with at least $100k TVL ranked by APY (DeFiLlama). Use when a complete Base yield report is needed in one response instead of assembling the component data from separate endpoints. $0.15 USDC per call.",
           "premium", ["premium", "yields", "defi", "apy", "base"], "premium-base-yields")
 async def premium_base_yields():
     """Top Base yield pools by APY with a TVL floor. $0.15 USDC per call."""
@@ -5525,7 +5525,7 @@ async def premium_base_yields():
 
 
 @endpoint("/premium/market-snapshot", "$0.10",
-          "One-call market snapshot: ETH price, Base gas, Base TVL, Fear & Greed and trending tokens. $0.10 USDC per call.",
+          "One-call market snapshot: ETH price, Base gas, Base TVL, Fear & Greed and trending tokens. Use when a complete market snapshot is needed in one response instead of assembling the component data from separate endpoints. $0.10 USDC per call.",
           "premium", ["premium", "market", "snapshot", "base"], "premium-market-snapshot")
 async def premium_market_snapshot():
     """One-call Base market snapshot. $0.10 USDC per call."""
@@ -5565,7 +5565,7 @@ async def premium_market_snapshot():
 
 
 @endpoint("/premium/token-compare/{token_a}/{token_b}", "$0.10",
-          "Head-to-head comparison of two Base tokens: price, market cap, liquidity and volume, with ratios. $0.10 USDC per call.",
+          "Head-to-head comparison of two Base tokens: price, market cap, liquidity and volume, with ratios. Use when a complete token comparison is needed in one response instead of assembling the component data from separate endpoints. $0.10 USDC per call.",
           "premium", ["premium", "token", "compare", "base"], "premium-token-compare")
 async def premium_token_compare(token_a: str, token_b: str):
     """Head-to-head comparison of two Base tokens. $0.10 USDC per call."""
@@ -5589,7 +5589,7 @@ async def premium_token_compare(token_a: str, token_b: str):
 
 
 @endpoint("/premium/liquidity-map/{token_address}", "$0.10",
-          "Liquidity map for a Base token: every DEX pair ranked by liquidity with its share of the total. $0.10 USDC per call.",
+          "Liquidity map for a Base token: every DEX pair ranked by liquidity with its share of the total. Use when a complete liquidity map is needed in one response instead of assembling the component data from separate endpoints. $0.10 USDC per call.",
           "premium", ["premium", "token", "liquidity", "dex", "base"], "premium-liquidity-map")
 async def premium_liquidity_map(token_address: str):
     """Liquidity map for a Base token across all pairs. $0.10 USDC per call."""
