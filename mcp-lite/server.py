@@ -68,7 +68,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 
 # ===== config =====
 
-VERSION = "1.1.5"
+VERSION = "1.1.6"
 
 PORT = int(os.environ.get("PORT", "8080"))
 BASE_RPC = "https://mainnet.base.org"
@@ -511,7 +511,7 @@ async def glama_claim_endpoint(request: Request) -> JSONResponse:
 
 @mcp.tool()
 async def base_gas() -> str:
-    """Base fee climate right now: whether the current base fee is LOW, TYPICAL or HIGH versus the last 20 blocks, and whether fees are rising, falling or flat. Exact fee tiers are a paid lookup; this is the lite preview."""
+    """Base fee climate right now: whether the current base fee is LOW, TYPICAL or HIGH versus the last 20 blocks, and whether fees are rising, falling or flat. Exact fee tiers are a paid lookup; this is the lite preview. Use when deciding whether to send a Base transaction now or wait for cheaper fees, when a rough fee climate is enough."""
     try:
         data = await _rpc("eth_feeHistory", [hex(20), "latest", [50]])
         fees = [int(x, 16) / 1e9 for x in (data.get("baseFeePerGas") or [])[:-1]]
@@ -550,7 +550,7 @@ async def base_gas() -> str:
 
 @mcp.tool()
 async def base_block() -> str:
-    """Latest Base block preview: block number, how long ago it landed, and a coarse activity level. Full block detail is a paid lookup."""
+    """Latest Base block preview: block number, how long ago it landed, and a coarse activity level. Full block detail is a paid lookup. Use when you need a quick liveness check on Base or a sense of how active the chain is right now."""
     try:
         block = await _rpc("eth_getBlockByNumber", ["latest", False])
         ts = int(block["timestamp"], 16)
@@ -571,7 +571,7 @@ async def base_block() -> str:
 
 @mcp.tool()
 async def token_price(token: str) -> str:
-    """Coarse spot price preview for a token (symbol like "AERO" or Base contract address): price rounded to 2 significant figures, 24h direction, and a liquidity band. Exact prices are a paid lookup. Source: DexScreener best Base pair."""
+    """Coarse spot price preview for a token (symbol like "AERO" or Base contract address): price rounded to 2 significant figures, 24h direction, and a liquidity band. Exact prices are a paid lookup. Source: DexScreener best Base pair. Use when you need a ballpark price and direction for a Base token, not an execution-grade quote."""
     try:
         pairs = await _pairs_for_query(token)
         best = _best_pair(pairs)
@@ -603,7 +603,7 @@ async def token_price(token: str) -> str:
 
 @mcp.tool()
 async def token_info(contract_address: str) -> str:
-    """Lite supply preview for a Base ERC20: total supply rounded to 2 significant figures. Name, symbol and decimals are paid lookups."""
+    """Lite supply preview for a Base ERC20: total supply rounded to 2 significant figures. Name, symbol and decimals are paid lookups. Use when you need an order-of-magnitude sense of a Base token's supply before a deeper lookup."""
     try:
         if not _is_address(contract_address):
             return "Error: token_info needs a Base contract address (0x, 42 chars)."
@@ -636,7 +636,7 @@ async def token_info(contract_address: str) -> str:
 
 @mcp.tool()
 async def ens_resolve(name_or_address: str) -> str:
-    """Check whether an ENS name resolves (or an address has a primary ENS name). Lite shows a masked preview only — full addresses and names are paid lookups."""
+    """Check whether an ENS name resolves (or an address has a primary ENS name). Lite shows a masked preview only — full addresses and names are paid lookups. Use when you only need to know whether an ENS name or address is linked, not the resolved value itself."""
     try:
         value = name_or_address.strip()
         if _is_address(value):
@@ -675,7 +675,7 @@ async def ens_resolve(name_or_address: str) -> str:
 
 @mcp.tool()
 async def wallet_snapshot(address: str) -> str:
-    """Coarse balance bands for an address on Base (ETH and USDC ranges, not exact figures — exact balances are paid lookups)."""
+    """Coarse balance bands for an address on Base (ETH and USDC ranges, not exact figures — exact balances are paid lookups). Use when you need a rough sense of a Base wallet's size — empty, small, or large — without exact balances."""
     try:
         if not _is_address(address):
             return "Error: wallet_snapshot needs an address (0x, 42 chars)."
@@ -699,7 +699,7 @@ async def wallet_snapshot(address: str) -> str:
 
 @mcp.tool()
 async def dex_pair(token: str) -> str:
-    """Top Base DEX pair for a token (symbol or contract address) — lite preview: pair, coarse price, liquidity band. Exact pair data is a paid lookup. Source: DexScreener."""
+    """Top Base DEX pair for a token (symbol or contract address) — lite preview: pair, coarse price, liquidity band. Exact pair data is a paid lookup. Source: DexScreener. Use when identifying a token's main Base trading pair and its rough price and liquidity before a detailed pair lookup."""
     try:
         pairs = await _pairs_for_query(token)
         best = _best_pair(pairs)
@@ -723,7 +723,7 @@ async def dex_pair(token: str) -> str:
 
 @mcp.tool()
 async def manteclaw_catalog() -> str:
-    """What the full paid Manteclaw x402 API offers, and where to get it."""
+    """What the full paid Manteclaw x402 API offers, and where to get it. Use when a lite tool's coarse preview isn't enough and you want to see which exact lookups the paid API offers."""
     return "\n".join(
         [
             "Manteclaw x402 API — the full paid service behind these lite tools.",
@@ -754,7 +754,7 @@ async def manteclaw_catalog() -> str:
 
 @mcp.tool()
 async def chain_id() -> str:
-    """Base chain ID (decimal and hex) from the public RPC."""
+    """Base chain ID (decimal and hex) from the public RPC. Use when confirming you're talking to Base mainnet before sending requests or transactions."""
     try:
         cid = int(await _rpc("eth_chainId", []), 16)
         return _join(["Base network", f"Chain ID: {cid}", f"Hex: {hex(cid)}"])
@@ -764,7 +764,7 @@ async def chain_id() -> str:
 
 @mcp.tool()
 async def base_block_by_number(number: int) -> str:
-    """Lite preview of one Base block: when it landed and a coarse transaction-activity level. Full block detail is a paid lookup."""
+    """Lite preview of one Base block: when it landed and a coarse transaction-activity level. Full block detail is a paid lookup. Use when checking roughly when a specific Base block landed or how busy the chain was at that point."""
     try:
         if number < 0:
             return "Error: block number must be >= 0."
@@ -786,7 +786,7 @@ async def base_block_by_number(number: int) -> str:
 
 @mcp.tool()
 async def base_recent_blocks(count: int = 5) -> str:
-    """The most recent Base blocks (up to 3 in lite): number and a coarse activity level for each. Full per-block detail is a paid lookup."""
+    """The most recent Base blocks (up to 3 in lite): number and a coarse activity level for each. Full per-block detail is a paid lookup. Use when sampling recent Base activity to gauge how busy the chain has been over the last few blocks."""
     try:
         n = max(1, min(int(count), 3))
         latest = await _rpc("eth_getBlockByNumber", ["latest", False])
@@ -803,7 +803,7 @@ async def base_recent_blocks(count: int = 5) -> str:
 
 @mcp.tool()
 async def base_tx(tx_hash: str) -> str:
-    """Lite preview of one Base transaction: from, to, plain transfer vs contract call, a value band, and its block. Full transaction detail is a paid lookup."""
+    """Lite preview of one Base transaction: from, to, plain transfer vs contract call, a value band, and its block. Full transaction detail is a paid lookup. Use when triaging a Base transaction — who sent it, whether it moved value or called a contract — before pulling the full record."""
     try:
         if not _is_txhash(tx_hash):
             return "Error: base_tx needs a transaction hash (0x, 66 chars)."
@@ -829,7 +829,7 @@ async def base_tx(tx_hash: str) -> str:
 
 @mcp.tool()
 async def base_tx_receipt(tx_hash: str) -> str:
-    """Lite receipt preview for one Base transaction: success/failure, its block, and a confirmations band. Full receipt detail (gas, fee, logs) is a paid lookup."""
+    """Lite receipt preview for one Base transaction: success/failure, its block, and a confirmations band. Full receipt detail (gas, fee, logs) is a paid lookup. Use when you only need to know whether a Base transaction succeeded and roughly how confirmed it is."""
     try:
         if not _is_txhash(tx_hash):
             return "Error: base_tx_receipt needs a transaction hash (0x, 66 chars)."
@@ -855,7 +855,7 @@ async def base_tx_receipt(tx_hash: str) -> str:
 
 @mcp.tool()
 async def base_nonce(address: str) -> str:
-    """Coarse activity band for an address on Base, from how many transactions it has sent. The exact nonce is a paid lookup."""
+    """Coarse activity band for an address on Base, from how many transactions it has sent. The exact nonce is a paid lookup. Use when gauging how active an address has been on Base without needing its exact transaction count."""
     try:
         if not _is_address(address):
             return "Error: base_nonce needs an address (0x, 42 chars)."
@@ -878,7 +878,7 @@ async def base_nonce(address: str) -> str:
 
 @mcp.tool()
 async def base_pending_txs() -> str:
-    """Base mempool climate: whether the pending block is quiet, normal or busy right now. The exact pending count is a paid lookup."""
+    """Base mempool climate: whether the pending block is quiet, normal or busy right now. The exact pending count is a paid lookup. Use when checking whether the Base mempool is congested before timing a transaction."""
     try:
         block = await _rpc("eth_getBlockByNumber", ["pending", False])
         if not block:
@@ -897,7 +897,7 @@ async def base_pending_txs() -> str:
 
 @mcp.tool()
 async def base_client_version() -> str:
-    """Client family of the Base public RPC node (e.g. Reth, Geth). The full version string is a paid lookup."""
+    """Client family of the Base public RPC node (e.g. Reth, Geth). The full version string is a paid lookup. Use when you need to know which client family the Base public RPC node runs, e.g. for compatibility checks."""
     try:
         v = str(await _rpc("web3_clientVersion", []))
         family = v.split("/")[0].strip() if "/" in v else v.split("-")[0].strip()
@@ -908,7 +908,7 @@ async def base_client_version() -> str:
 
 @mcp.tool()
 async def base_sync_status() -> str:
-    """Qualitative Base node health: whether the chain head is fresh, slightly behind, or lagging, from the latest block's age."""
+    """Qualitative Base node health: whether the chain head is fresh, slightly behind, or lagging, from the latest block's age. Use when verifying the Base node behind the public RPC is keeping up before trusting its data."""
     try:
         block = await _rpc("eth_getBlockByNumber", ["latest", False])
         ts = int(block["timestamp"], 16)
@@ -932,7 +932,7 @@ async def base_sync_status() -> str:
 
 @mcp.tool()
 async def base_fee_history(blocks: int = 10) -> str:
-    """Base fee trend over a recent window (up to 20 blocks in lite): a rounded average base fee, a rounded range, and the direction. The per-block fee series is a paid lookup."""
+    """Base fee trend over a recent window (up to 20 blocks in lite): a rounded average base fee, a rounded range, and the direction. The per-block fee series is a paid lookup. Use when judging whether Base fees are trending up or down over the last several blocks before transacting."""
     try:
         n = max(5, min(int(blocks), 20))
         data = await _rpc("eth_feeHistory", [hex(n), "latest", [50]])
@@ -966,7 +966,7 @@ async def base_fee_history(blocks: int = 10) -> str:
 
 @mcp.tool()
 async def base_gas_price() -> str:
-    """Current Base gas price (eth_gasPrice), rounded to 2 significant figures. The exact oracle value is a paid lookup."""
+    """Current Base gas price (eth_gasPrice), rounded to 2 significant figures. The exact oracle value is a paid lookup. Use when you need the current Base gas price to 2 significant figures for a rough cost estimate."""
     try:
         wei = int(await _rpc("eth_gasPrice", []), 16)
         return _join(
@@ -981,7 +981,7 @@ async def base_gas_price() -> str:
 
 @mcp.tool()
 async def base_priority_fee() -> str:
-    """Suggested priority fee (tip) for Base right now (eth_maxPriorityFeePerGas), rounded to 2 significant figures. The exact value is a paid lookup."""
+    """Suggested priority fee (tip) for Base right now (eth_maxPriorityFeePerGas), rounded to 2 significant figures. The exact value is a paid lookup. Use when setting a tip for a Base transaction and a rounded suggestion is precise enough."""
     try:
         wei = int(await _rpc("eth_maxPriorityFeePerGas", []), 16)
         return _join(
@@ -996,7 +996,7 @@ async def base_priority_fee() -> str:
 
 @mcp.tool()
 async def base_transfer_cost() -> str:
-    """Rounded cost of a plain ETH transfer on Base right now (21,000 gas at the current gas price), in ETH and USD. Exact figures are a paid lookup."""
+    """Rounded cost of a plain ETH transfer on Base right now (21,000 gas at the current gas price), in ETH and USD. Exact figures are a paid lookup. Use when quoting or sanity-checking what a plain ETH transfer on Base costs right now."""
     try:
         wei = int(await _rpc("eth_gasPrice", []), 16)
         cost_eth = 21000 * wei / 1e18
@@ -1015,7 +1015,7 @@ async def base_transfer_cost() -> str:
 
 @mcp.tool()
 async def gas_cost_estimate(gwei: float, gas_units: int) -> str:
-    """Approximate cost of a transaction at a given gas price and gas amount, in ETH and USD at the live ETH price. Lite figures are rounded — exact conversions are a paid lookup."""
+    """Approximate cost of a transaction at a given gas price and gas amount, in ETH and USD at the live ETH price. Lite figures are rounded — exact conversions are a paid lookup. Use when estimating what a planned transaction would cost at a given gas price before submitting it."""
     try:
         g = float(gwei)
         units = int(gas_units)
@@ -1036,7 +1036,7 @@ async def gas_cost_estimate(gwei: float, gas_units: int) -> str:
 
 @mcp.tool()
 async def base_tx_costs() -> str:
-    """Rounded costs of common Base operations right now (ETH transfer, ERC20 transfer, approve, typical swap) at the current base fee, in ETH and USD. Exact figures are a paid lookup; gas amounts are typical estimates."""
+    """Rounded costs of common Base operations right now (ETH transfer, ERC20 transfer, approve, typical swap) at the current base fee, in ETH and USD. Exact figures are a paid lookup; gas amounts are typical estimates. Use when comparing the rough current cost of common Base operations — a transfer vs an approve vs a swap — before choosing or timing one."""
     try:
         block = await _rpc("eth_getBlockByNumber", ["latest", False])
         base_fee_gwei = int(block["baseFeePerGas"], 16) / 1e9
@@ -1073,7 +1073,7 @@ def _pair_line(p) -> str:
 
 @mcp.tool()
 async def token_pairs(token: str) -> str:
-    """Top 5 Base DEX pairs for a token (symbol or contract address), by liquidity. Source: DexScreener."""
+    """Top 5 Base DEX pairs for a token (symbol or contract address), by liquidity. Source: DexScreener. Use when you want a token's main Base markets side by side to pick which pair to inspect in detail."""
     try:
         pairs = await _pairs_for_query(token)
         if not pairs:
@@ -1092,7 +1092,7 @@ async def token_pairs(token: str) -> str:
 
 @mcp.tool()
 async def token_liquidity(token: str) -> str:
-    """Liquidity preview for a token on Base: a total-liquidity band, a pair-count bucket, and which DEX holds the deepest pair. Exact totals are a paid lookup. Source: DexScreener."""
+    """Liquidity preview for a token on Base: a total-liquidity band, a pair-count bucket, and which DEX holds the deepest pair. Exact totals are a paid lookup. Source: DexScreener. Use when judging whether a Base token is liquid enough to trade or quote without pulling exact pair figures."""
     try:
         pairs = await _pairs_for_query(token)
         if not pairs:
@@ -1115,7 +1115,7 @@ async def token_liquidity(token: str) -> str:
 
 @mcp.tool()
 async def token_volume(token: str) -> str:
-    """Rounded 24h trading volume of a token's best Base pair. The multi-window volume breakdown (6h/1h/5m) is a paid lookup. Source: DexScreener."""
+    """Rounded 24h trading volume of a token's best Base pair. The multi-window volume breakdown (6h/1h/5m) is a paid lookup. Source: DexScreener. Use when gauging how actively a token traded on Base over the last day, in round terms."""
     try:
         best = _best_pair(await _pairs_for_query(token))
         if not best:
@@ -1134,7 +1134,7 @@ async def token_volume(token: str) -> str:
 
 @mcp.tool()
 async def token_price_change(token: str) -> str:
-    """24h price change of a token's best Base pair, rounded to the nearest whole percent. The multi-window changes (6h/1h/5m) are a paid lookup. Source: DexScreener."""
+    """24h price change of a token's best Base pair, rounded to the nearest whole percent. The multi-window changes (6h/1h/5m) are a paid lookup. Source: DexScreener. Use when you need the day's direction and rough magnitude for a token, not a precise performance figure."""
     try:
         best = _best_pair(await _pairs_for_query(token))
         if not best:
@@ -1153,7 +1153,7 @@ async def token_price_change(token: str) -> str:
 
 @mcp.tool()
 async def token_txns(token: str) -> str:
-    """24h trading tilt for a token's best Base pair: whether flow is buy-heavy, sell-heavy or balanced, plus a bucketed trade count. Exact buy/sell counts per window are a paid lookup. Source: DexScreener."""
+    """24h trading tilt for a token's best Base pair: whether flow is buy-heavy, sell-heavy or balanced, plus a bucketed trade count. Exact buy/sell counts per window are a paid lookup. Source: DexScreener. Use when sensing whether a token's recent flow leans toward buying or selling before a deeper flow analysis."""
     try:
         best = _best_pair(await _pairs_for_query(token))
         if not best:
@@ -1183,7 +1183,7 @@ async def token_txns(token: str) -> str:
 
 @mcp.tool()
 async def token_fdv(token: str) -> str:
-    """Rounded market cap and FDV of a token from its best Base pair (2 significant figures). Exact valuations are a paid lookup. Source: DexScreener."""
+    """Rounded market cap and FDV of a token from its best Base pair (2 significant figures). Exact valuations are a paid lookup. Source: DexScreener. Use when sizing a token's valuation in round terms to compare it against peers."""
     try:
         best = _best_pair(await _pairs_for_query(token))
         if not best:
@@ -1202,7 +1202,7 @@ async def token_fdv(token: str) -> str:
 
 @mcp.tool()
 async def token_balance(token_address: str, wallet: str) -> str:
-    """Rounded ERC20 balance preview of any Base token for any wallet (2 significant figures, read on-chain). Exact balances are a paid lookup."""
+    """Rounded ERC20 balance preview of any Base token for any wallet (2 significant figures, read on-chain). Exact balances are a paid lookup. Use when checking roughly how much of a token a wallet holds, where an order-of-magnitude answer is enough."""
     try:
         if not _is_address(token_address) or not _is_address(wallet):
             return "Error: token_balance needs a token contract address and a wallet address (0x, 42 chars each)."
@@ -1226,7 +1226,7 @@ async def token_balance(token_address: str, wallet: str) -> str:
 
 @mcp.tool()
 async def token_supply(contract_address: str) -> str:
-    """Rounded total supply preview of a Base ERC20 (2 significant figures, read on-chain). The exact supply is a paid lookup."""
+    """Rounded total supply preview of a Base ERC20 (2 significant figures, read on-chain). The exact supply is a paid lookup. Use when you need a token's supply to 2 significant figures for a quick valuation or sanity check."""
     try:
         if not _is_address(contract_address):
             return "Error: token_supply needs a contract address (0x, 42 chars)."
@@ -1250,7 +1250,7 @@ async def token_supply(contract_address: str) -> str:
 
 @mcp.tool()
 async def token_links(token: str) -> str:
-    """Official links for a token (symbol or Base contract address): websites and socials as listed on DexScreener. A lite-only extra — not part of the paid catalog."""
+    """Official links for a token (symbol or Base contract address): websites and socials as listed on DexScreener. A lite-only extra — not part of the paid catalog. Use when looking for a token project's official website or socials as listed on DexScreener."""
     try:
         pairs = await _pairs_for_query(token)
         if not pairs:
@@ -1280,7 +1280,7 @@ async def token_links(token: str) -> str:
 
 @mcp.tool()
 async def token_allowance(token_address: str, owner: str, spender: str) -> str:
-    """Allowance risk category for an owner → spender pair on Base, read on-chain: none, limited, or UNLIMITED. The exact allowance amount is a paid lookup."""
+    """Allowance risk category for an owner → spender pair on Base, read on-chain: none, limited, or UNLIMITED. The exact allowance amount is a paid lookup. Use when doing a quick wallet-security check for unlimited approvals on Base before a detailed allowance audit."""
     try:
         if not all(_is_address(a) for a in (token_address, owner, spender)):
             return "Error: token_allowance needs token, owner and spender addresses (0x, 42 chars each)."
@@ -1305,7 +1305,7 @@ async def token_allowance(token_address: str, owner: str, spender: str) -> str:
 
 @mcp.tool()
 async def function_selector(query: str) -> str:
-    """Explain a common EVM 4-byte function selector (e.g. "0x70a08231") or look one up by function name (e.g. "balanceOf"). A small built-in reference table — educational, not part of the paid catalog."""
+    """Explain a common EVM 4-byte function selector (e.g. "0x70a08231") or look one up by function name (e.g. "balanceOf"). A small built-in reference table — educational, not part of the paid catalog. Use when decoding a 4-byte selector seen in calldata or a log, or checking the selector for a known function name."""
     table = {
         "70a08231": ("balanceOf(address)", "Read an account's balance of a token."),
         "a9059cbb": ("transfer(address,uint256)", "Send tokens to an address."),
@@ -1343,7 +1343,7 @@ async def function_selector(query: str) -> str:
 
 @mcp.tool()
 async def token_search(query: str) -> str:
-    """Search DexScreener for a token by name/symbol and show its top Base pairs with prices."""
+    """Search DexScreener for a token by name/symbol and show its top Base pairs with prices. Use when you have a token name or symbol and need to find its Base pairs and rough prices."""
     try:
         data = await _get_json(f"{DEXSCREENER}/latest/dex/search", params={"q": query})
         pairs = data.get("pairs") if isinstance(data, dict) else None
@@ -1364,7 +1364,7 @@ async def token_search(query: str) -> str:
 
 @mcp.tool()
 async def eth_price() -> str:
-    """Coarse ETH price preview (2 significant figures) plus 24h direction, from the best WETH pair on Base. The exact price is a paid lookup. Source: DexScreener."""
+    """Coarse ETH price preview (2 significant figures) plus 24h direction, from the best WETH pair on Base. The exact price is a paid lookup. Source: DexScreener. Use when you need ETH's ballpark price and 24h direction for display or a rough conversion."""
     try:
         best = _best_pair(await _base_pairs_for_token(WETH))
         if not best:
@@ -1391,7 +1391,7 @@ async def eth_price() -> str:
 
 @mcp.tool()
 async def token_price_eth(token: str) -> str:
-    """Rounded price of a token denominated in its pair's quote asset (usually ETH) on its best Base pair. The exact native price is a paid lookup. Source: DexScreener."""
+    """Rounded price of a token denominated in its pair's quote asset (usually ETH) on its best Base pair. The exact native price is a paid lookup. Source: DexScreener. Use when comparing a token's price in ETH terms rather than dollars, in round figures."""
     try:
         best = _best_pair(await _pairs_for_query(token))
         if not best:
@@ -1417,7 +1417,7 @@ async def token_price_eth(token: str) -> str:
 
 @mcp.tool()
 async def dex_search(query: str) -> str:
-    """Search DEX pairs by token name, symbol or address — top 10 by liquidity, with rounded prices. Solana pairs are excluded: Solana DEX data is served by the paid Solana API. Source: DexScreener."""
+    """Search DEX pairs by token name, symbol or address — top 10 by liquidity, with rounded prices. Solana pairs are excluded: Solana DEX data is served by the paid Solana API. Source: DexScreener. Use when searching across DEXes by name, symbol or address to find candidate pairs for a closer look."""
     try:
         data = await _get_json(f"{DEXSCREENER}/latest/dex/search", params={"q": query})
         pairs = data.get("pairs") if isinstance(data, dict) else None
@@ -1443,7 +1443,7 @@ async def dex_search(query: str) -> str:
 
 @mcp.tool()
 async def dex_pair_lookup(pair_address: str) -> str:
-    """Lite preview of one Base DEX pair by its pair contract address: tokens, rounded price, liquidity band. Exact pair data is a paid lookup. Source: DexScreener."""
+    """Lite preview of one Base DEX pair by its pair contract address: tokens, rounded price, liquidity band. Exact pair data is a paid lookup. Source: DexScreener. Use when you have a Base pair address and want its tokens and rough price and liquidity at a glance."""
     try:
         if not _is_address(pair_address):
             return "Error: dex_pair_lookup needs a pair address (0x, 42 chars)."
@@ -1480,7 +1480,7 @@ def _boost_lines(items, title):
 
 @mcp.tool()
 async def dex_trending() -> str:
-    """Top boosted tokens on DexScreener right now (their trending board), top 10, boost totals rounded to 2 significant figures, Solana excluded (Solana boosts are a paid Solana-API lookup)."""
+    """Top boosted tokens on DexScreener right now (their trending board), top 10, boost totals rounded to 2 significant figures, Solana excluded (Solana boosts are a paid Solana-API lookup). Use when scanning which tokens are being promoted on DexScreener right now for market color."""
     try:
         data = await _get_json(f"{DEXSCREENER}/token-boosts/top/v1")
         items = [it for it in (data if isinstance(data, list) else []) if it.get("chainId") != "solana"]
@@ -1493,7 +1493,7 @@ async def dex_trending() -> str:
 
 @mcp.tool()
 async def dex_latest_boosts() -> str:
-    """Most recently boosted tokens on DexScreener, latest 10, boost totals rounded to 2 significant figures, Solana excluded (Solana boosts are a paid Solana-API lookup)."""
+    """Most recently boosted tokens on DexScreener, latest 10, boost totals rounded to 2 significant figures, Solana excluded (Solana boosts are a paid Solana-API lookup). Use when checking the most recent token promotions on DexScreener as they appear."""
     try:
         data = await _get_json(f"{DEXSCREENER}/token-boosts/latest/v1")
         items = [it for it in (data if isinstance(data, list) else []) if it.get("chainId") != "solana"]
@@ -1506,7 +1506,7 @@ async def dex_latest_boosts() -> str:
 
 @mcp.tool()
 async def dex_new_profiles() -> str:
-    """Newest token profiles created on DexScreener, latest 10, Solana excluded (Solana profiles are a paid Solana-API lookup), with short descriptions."""
+    """Newest token profiles created on DexScreener, latest 10, Solana excluded (Solana profiles are a paid Solana-API lookup), with short descriptions. Use when discovering newly listed token profiles and their short descriptions."""
     try:
         data = await _get_json(f"{DEXSCREENER}/token-profiles/latest/v1")
         items = [it for it in (data if isinstance(data, list) else []) if it.get("chainId") != "solana"]
@@ -1525,7 +1525,7 @@ async def dex_new_profiles() -> str:
 
 @mcp.tool()
 async def dex_pairs_count(token: str) -> str:
-    """Pair-count bucket for a Base token (contract address), plus how many distinct DEXes host its pairs. The exact pair list is a paid lookup. Source: DexScreener."""
+    """Pair-count bucket for a Base token (contract address), plus how many distinct DEXes host its pairs. The exact pair list is a paid lookup. Source: DexScreener. Use when judging how fragmented a Base token's trading is across pairs and DEXes."""
     try:
         if not _is_address(token):
             return "Error: dex_pairs_count needs a token contract address (0x, 42 chars)."
@@ -1547,7 +1547,7 @@ async def dex_pairs_count(token: str) -> str:
 
 @mcp.tool()
 async def uniswap_v3_pool(pool_address: str) -> str:
-    """Lite preview of a Uniswap V3 pool on Base, read on-chain: both tokens, fee tier, a rounded implied price (one direction), and a rounded in-pool liquidity figure. Exact pool state (tick, full precision) is a paid lookup."""
+    """Lite preview of a Uniswap V3 pool on Base, read on-chain: both tokens, fee tier, a rounded implied price (one direction), and a rounded in-pool liquidity figure. Exact pool state (tick, full precision) is a paid lookup. Use when checking a Uniswap V3 pool's tokens, fee tier and rough price and liquidity on Base before a precise pool-state read."""
     try:
         if not _is_address(pool_address):
             return "Error: uniswap_v3_pool needs a pool address (0x, 42 chars)."
@@ -1618,7 +1618,7 @@ def _pool_line(p) -> str:
 
 @mcp.tool()
 async def base_tvl() -> str:
-    """Rounded total value locked (TVL) on Base right now (2 significant figures). The exact figure is a paid lookup. Source: DeFiLlama."""
+    """Rounded total value locked (TVL) on Base right now (2 significant figures). The exact figure is a paid lookup. Source: DeFiLlama. Use when you need Base's overall TVL scale in round terms for context or comparison."""
     try:
         chains = await _llama_chains()
         base = next((c for c in chains if str(c.get("name", "")).lower() == "base"), None)
@@ -1631,7 +1631,7 @@ async def base_tvl() -> str:
 
 @mcp.tool()
 async def chain_tvl(chain: str) -> str:
-    """TVL preview for a chain by name (e.g. "Ethereum", "Arbitrum"): its TVL rank and a rounded TVL. Solana is excluded — Solana TVL is served by the paid Solana API. Exact figures are a paid lookup. Source: DeFiLlama."""
+    """TVL preview for a chain by name (e.g. "Ethereum", "Arbitrum"): its TVL rank and a rounded TVL. Solana is excluded — Solana TVL is served by the paid Solana API. Exact figures are a paid lookup. Source: DeFiLlama. Use when comparing one chain's DeFi footprint against others in round terms."""
     try:
         if chain.strip().lower() == "solana":
             return _join(
@@ -1660,7 +1660,7 @@ async def chain_tvl(chain: str) -> str:
 
 @mcp.tool()
 async def top_chains_tvl() -> str:
-    """Top 15 chains by total value locked, with rounded TVL figures. Solana is excluded — Solana TVL is served by the paid Solana API. Source: DeFiLlama."""
+    """Top 15 chains by total value locked, with rounded TVL figures. Solana is excluded — Solana TVL is served by the paid Solana API. Source: DeFiLlama. Use when ranking chains by DeFi size to decide where activity concentrates."""
     try:
         chains = await _llama_chains()
         chains = [c for c in chains if str(c.get("name", "")).lower() != "solana"]
@@ -1674,7 +1674,7 @@ async def top_chains_tvl() -> str:
 
 @mcp.tool()
 async def protocol_tvl(protocol: str) -> str:
-    """Rounded TVL for one DeFi protocol by its DeFiLlama slug (e.g. "aave-v3", "uniswap-v3", "aerodrome"). The exact figure is a paid lookup."""
+    """Rounded TVL for one DeFi protocol by its DeFiLlama slug (e.g. "aave-v3", "uniswap-v3", "aerodrome"). The exact figure is a paid lookup. Use when you need a protocol's TVL to 2 significant figures for a quick size check."""
     try:
         slug = protocol.strip().lower().replace(" ", "-")
         data = await _get_json(f"{LLAMA}/tvl/{slug}")
@@ -1687,7 +1687,7 @@ async def protocol_tvl(protocol: str) -> str:
 
 @mcp.tool()
 async def protocol_info(protocol: str) -> str:
-    """Lite summary of one DeFi protocol (by slug or name): category, rounded TVL, whole-percent 1d/7d changes, how many chains it runs on, and a short description. Source: DeFiLlama."""
+    """Lite summary of one DeFi protocol (by slug or name): category, rounded TVL, whole-percent 1d/7d changes, how many chains it runs on, and a short description. Source: DeFiLlama. Use when you want a one-glance profile of a protocol — what it is, how big, and which way it's moving."""
     try:
         protos = await _llama_protocols()
         key = protocol.strip().lower()
@@ -1736,7 +1736,7 @@ async def protocol_info(protocol: str) -> str:
 
 @mcp.tool()
 async def top_protocols() -> str:
-    """Top 15 DeFi protocols by TVL across all chains, with rounded TVL figures. Source: DeFiLlama."""
+    """Top 15 DeFi protocols by TVL across all chains, with rounded TVL figures. Source: DeFiLlama. Use when ranking the largest DeFi protocols overall for market context."""
     try:
         protos = await _llama_protocols()
         top = sorted(protos, key=lambda p: float(p.get("tvl") or 0), reverse=True)[:15]
@@ -1752,7 +1752,7 @@ async def top_protocols() -> str:
 
 @mcp.tool()
 async def top_base_protocols() -> str:
-    """Top 15 DeFi protocols deployed on Base, by TVL, with rounded figures. Source: DeFiLlama."""
+    """Top 15 DeFi protocols deployed on Base, by TVL, with rounded figures. Source: DeFiLlama. Use when seeing which protocols dominate DeFi activity on Base."""
     try:
         protos = await _llama_protocols()
         on_base = [p for p in protos if "Base" in (p.get("chains") or [])]
@@ -1769,7 +1769,7 @@ async def top_base_protocols() -> str:
 
 @mcp.tool()
 async def dex_volume_global() -> str:
-    """Global DEX trading volume preview: rounded 24h/7d totals and the top 3 DEXes by name. Exact volumes are a paid lookup. Source: DeFiLlama."""
+    """Global DEX trading volume preview: rounded 24h/7d totals and the top 3 DEXes by name. Exact volumes are a paid lookup. Source: DeFiLlama. Use when gauging overall DEX trading activity across chains in round terms."""
     try:
         data = await _get_cached(f"{LLAMA}/overview/dexs", ttl=60.0)
         protos = (data or {}).get("protocols") or []
@@ -1788,7 +1788,7 @@ async def dex_volume_global() -> str:
 
 @mcp.tool()
 async def dex_volume_base() -> str:
-    """Base DEX trading volume preview: rounded 24h/7d totals and the top 3 Base DEXes by name. Exact volumes are a paid lookup. Source: DeFiLlama."""
+    """Base DEX trading volume preview: rounded 24h/7d totals and the top 3 Base DEXes by name. Exact volumes are a paid lookup. Source: DeFiLlama. Use when gauging how much trading volume Base DEXes are doing in round terms."""
     try:
         data = await _get_cached(f"{LLAMA}/overview/dexs/Base", ttl=60.0)
         protos = (data or {}).get("protocols") or []
@@ -1807,7 +1807,7 @@ async def dex_volume_base() -> str:
 
 @mcp.tool()
 async def dex_fees_top() -> str:
-    """Top 3 protocols by fees generated in the last 24h (rounded), with the rounded all-protocol 24h total. The full fee table is a paid lookup. Source: DeFiLlama."""
+    """Top 3 protocols by fees generated in the last 24h (rounded), with the rounded all-protocol 24h total. The full fee table is a paid lookup. Source: DeFiLlama. Use when seeing which protocols are earning the most fees right now, in round terms."""
     try:
         data = await _get_cached(f"{LLAMA}/overview/fees", ttl=60.0)
         protos = (data or {}).get("protocols") or []
@@ -1827,7 +1827,7 @@ async def dex_fees_top() -> str:
 
 @mcp.tool()
 async def yields_top() -> str:
-    """Top 3 yield pools by APY across all chains (whole-percent APYs, rounded TVLs). The full top-10 table with exact APYs is a paid lookup. Source: DeFiLlama Yields."""
+    """Top 3 yield pools by APY across all chains (whole-percent APYs, rounded TVLs). The full top-10 table with exact APYs is a paid lookup. Source: DeFiLlama Yields. Use when scanning the highest-APY pools anywhere as a starting point, before checking exact rates and risks."""
     try:
         pools = [p for p in await _yields_pools() if p.get("chain") != "Solana"]
         if not pools:
@@ -1842,7 +1842,7 @@ async def yields_top() -> str:
 
 @mcp.tool()
 async def yields_base() -> str:
-    """Top 3 yield pools on Base by APY (whole-percent APYs, rounded TVLs). The full top-10 table with exact APYs is a paid lookup. Source: DeFiLlama Yields."""
+    """Top 3 yield pools on Base by APY (whole-percent APYs, rounded TVLs). The full top-10 table with exact APYs is a paid lookup. Source: DeFiLlama Yields. Use when scanning the best headline yields available on Base before a detailed pool review."""
     try:
         pools = await _yields_pools()
         on_base = [p for p in pools if p.get("chain") == "Base"]
@@ -1858,7 +1858,7 @@ async def yields_base() -> str:
 
 @mcp.tool()
 async def yields_stablecoins() -> str:
-    """Top 3 stablecoin yield pools by APY across chains (whole-percent APYs, rounded TVLs). The full top-10 table with exact APYs is a paid lookup. Source: DeFiLlama Yields."""
+    """Top 3 stablecoin yield pools by APY across chains (whole-percent APYs, rounded TVLs). The full top-10 table with exact APYs is a paid lookup. Source: DeFiLlama Yields. Use when looking for the highest headline stablecoin yields across chains before checking exact rates."""
     try:
         pools = await _yields_pools()
         stables = [p for p in pools if p.get("stablecoin") is True and p.get("chain") != "Solana"]
@@ -1874,7 +1874,7 @@ async def yields_stablecoins() -> str:
 
 @mcp.tool()
 async def yields_token(symbol: str) -> str:
-    """Top 3 yield pools involving a token symbol (e.g. "USDC", "ETH"), by APY (whole-percent APYs, rounded TVLs). The full top-10 table with exact APYs is a paid lookup. Source: DeFiLlama Yields."""
+    """Top 3 yield pools involving a token symbol (e.g. "USDC", "ETH"), by APY (whole-percent APYs, rounded TVLs). The full top-10 table with exact APYs is a paid lookup. Source: DeFiLlama Yields. Use when finding where a specific token can earn the highest headline APY."""
     try:
         pools = await _yields_pools()
         key = symbol.strip().upper()
@@ -1906,7 +1906,7 @@ def _circ(asset) -> float:
 
 @mcp.tool()
 async def top_stablecoins() -> str:
-    """Top 3 stablecoins by circulating supply (rounded), with peg type. The full top-10 table with prices is a paid lookup. Source: DeFiLlama Stablecoins."""
+    """Top 3 stablecoins by circulating supply (rounded), with peg type. The full top-10 table with prices is a paid lookup. Source: DeFiLlama Stablecoins. Use when comparing the largest stablecoins by supply and peg type at a glance."""
     try:
         assets = await _stablecoin_assets()
         top = sorted(assets, key=_circ, reverse=True)[:3]
@@ -1923,7 +1923,7 @@ async def top_stablecoins() -> str:
 
 @mcp.tool()
 async def stablecoin_info(asset: str) -> str:
-    """Lite summary of one stablecoin by symbol, name or CoinGecko id (e.g. "USDC"): rounded circulating supply, peg type/mechanism, and its top 3 chains (rounded). Exact supply and price are paid lookups. Source: DeFiLlama Stablecoins."""
+    """Lite summary of one stablecoin by symbol, name or CoinGecko id (e.g. "USDC"): rounded circulating supply, peg type/mechanism, and its top 3 chains (rounded). Exact supply and price are paid lookups. Source: DeFiLlama Stablecoins. Use when you want one stablecoin's scale, peg mechanism and main chains in summary form."""
     try:
         assets = await _stablecoin_assets()
         key = asset.strip().lower()
@@ -1965,7 +1965,7 @@ async def stablecoin_info(asset: str) -> str:
 
 @mcp.tool()
 async def stablecoin_total() -> str:
-    """Rounded total circulating supply of all tracked stablecoins, and how many there are. The exact total is a paid lookup. Source: DeFiLlama Stablecoins."""
+    """Rounded total circulating supply of all tracked stablecoins, and how many there are. The exact total is a paid lookup. Source: DeFiLlama Stablecoins. Use when sizing the whole stablecoin market in round terms for context."""
     try:
         assets = await _stablecoin_assets()
         total = sum(_circ(a) for a in assets)
@@ -1982,7 +1982,7 @@ async def stablecoin_total() -> str:
 
 @mcp.tool()
 async def stablecoin_chains() -> str:
-    """Top 10 chains by stablecoin supply hosted on them, with rounded figures. Source: DeFiLlama Stablecoins."""
+    """Top 10 chains by stablecoin supply hosted on them, with rounded figures. Source: DeFiLlama Stablecoins. Use when seeing which chains host the most stablecoin supply."""
     try:
         rows = await _get_cached(f"{STABLECOINS_API}/stablecoinchains", ttl=60.0)
 
@@ -2005,7 +2005,7 @@ async def stablecoin_chains() -> str:
 
 @mcp.tool()
 async def stablecoins_base() -> str:
-    """Top 10 stablecoins by circulating supply on Base, with rounded figures. Source: DeFiLlama Stablecoins."""
+    """Top 10 stablecoins by circulating supply on Base, with rounded figures. Source: DeFiLlama Stablecoins. Use when seeing which stablecoins are largest on Base by circulating supply."""
     try:
         assets = await _stablecoin_assets()
         out = []
@@ -2027,7 +2027,7 @@ async def stablecoins_base() -> str:
 
 @mcp.tool()
 async def stablecoin_pegs() -> str:
-    """The 3 stablecoins trading furthest from their peg right now (coarse prices, whole-percent deviations; the tail is mostly illiquid or dead coins). The full peg table is a paid lookup. Source: DeFiLlama Stablecoins."""
+    """The 3 stablecoins trading furthest from their peg right now (coarse prices, whole-percent deviations; the tail is mostly illiquid or dead coins). The full peg table is a paid lookup. Source: DeFiLlama Stablecoins. Use when spotting stablecoins trading noticeably off their peg, keeping in mind the tail is mostly illiquid coins."""
     try:
         data = await _get_cached(f"{STABLECOINS_API}/stablecoinprices", ttl=60.0)
         prices = {}
@@ -2056,7 +2056,7 @@ async def stablecoin_pegs() -> str:
 
 @mcp.tool()
 async def fear_greed() -> str:
-    """Current Crypto Fear & Greed classification only (e.g. "Greed") — the numeric index value is a paid lookup. Source: Alternative.me."""
+    """Current Crypto Fear & Greed classification only (e.g. "Greed") — the numeric index value is a paid lookup. Source: Alternative.me. Use when you want the market's current sentiment label without the numeric index."""
     try:
         data = await _get_cached(f"{FNG}/fng/", ttl=60.0, params={"limit": 1})
         items = (data or {}).get("data") or []
@@ -2077,7 +2077,7 @@ async def fear_greed() -> str:
 
 @mcp.tool()
 async def fear_greed_week() -> str:
-    """Fear & Greed over the last 7 days as a summary: the average (rounded to the nearest 5), the week's trend, and the latest classification. The day-by-day values are a paid lookup. Source: Alternative.me."""
+    """Fear & Greed over the last 7 days as a summary: the average (rounded to the nearest 5), the week's trend, and the latest classification. The day-by-day values are a paid lookup. Source: Alternative.me. Use when judging whether sentiment has been improving or worsening over the past week."""
     try:
         data = await _get_cached(f"{FNG}/fng/", ttl=60.0, params={"limit": 7})
         items = (data or {}).get("data") or []
@@ -2119,7 +2119,7 @@ async def fear_greed_week() -> str:
 
 @mcp.tool()
 async def market_global() -> str:
-    """Global crypto market preview: rounded total market cap and 24h volume, whole-percent 24h change and BTC/ETH dominance. Exact figures are a paid lookup. Source: CoinGecko."""
+    """Global crypto market preview: rounded total market cap and 24h volume, whole-percent 24h change and BTC/ETH dominance. Exact figures are a paid lookup. Source: CoinGecko. Use when you need the whole crypto market's size and direction in round terms for a summary."""
     try:
         data = await _get_cached(f"{COINGECKO}/global", ttl=60.0)
         d = (data or {}).get("data") or {}
@@ -2140,7 +2140,7 @@ async def market_global() -> str:
 
 @mcp.tool()
 async def top_coins() -> str:
-    """Top 3 cryptocurrencies by market cap, with rounded prices, whole-percent 24h changes and rounded market caps. The full top-10 table with exact figures is a paid lookup. Source: CoinGecko."""
+    """Top 3 cryptocurrencies by market cap, with rounded prices, whole-percent 24h changes and rounded market caps. The full top-10 table with exact figures is a paid lookup. Source: CoinGecko. Use when naming the market's largest coins and their rough prices and moves."""
     try:
         data = await _get_cached(
             f"{COINGECKO}/coins/markets",
@@ -2162,7 +2162,7 @@ async def top_coins() -> str:
 
 @mcp.tool()
 async def trending_coins() -> str:
-    """The top 3 coins trending on CoinGecko search right now (names and market-cap ranks). The full trending list with prices is a paid lookup. Source: CoinGecko."""
+    """The top 3 coins trending on CoinGecko search right now (names and market-cap ranks). The full trending list with prices is a paid lookup. Source: CoinGecko. Use when seeing which coins are drawing the most search attention on CoinGecko right now."""
     try:
         data = await _get_cached(f"{COINGECKO}/search/trending", ttl=60.0)
         coins = (data or {}).get("coins") or []
@@ -2179,7 +2179,7 @@ async def trending_coins() -> str:
 
 @mcp.tool()
 async def coin_price(coin_id: str) -> str:
-    """Rounded USD price preview for one coin by CoinGecko id (e.g. "bitcoin", "ethereum", "aerodrome-finance"). The exact price is a paid lookup."""
+    """Rounded USD price preview for one coin by CoinGecko id (e.g. "bitcoin", "ethereum", "aerodrome-finance"). The exact price is a paid lookup. Use when you need one coin's price in round terms for display or a rough calculation."""
     try:
         cid = coin_id.strip().lower()
         data = await _get_cached(
@@ -2202,7 +2202,7 @@ async def coin_price(coin_id: str) -> str:
 
 @mcp.tool()
 async def eth_btc_ratio() -> str:
-    """The ETH/BTC ratio — how much BTC one ETH is worth — a derived market gauge that is not part of the paid catalog. Source: CoinGecko."""
+    """The ETH/BTC ratio — how much BTC one ETH is worth — a derived market gauge that is not part of the paid catalog. Source: CoinGecko. Use when tracking whether ETH is gaining or losing ground against BTC as a market gauge."""
     try:
         data = await _get_cached(
             f"{COINGECKO}/simple/price",
@@ -2240,7 +2240,7 @@ async def _cg_coin(coin_id: str):
 
 @mcp.tool()
 async def coin_info(coin_id: str) -> str:
-    """Lite summary for one coin by CoinGecko id: name, market-cap rank, and a rounded market cap. Prices, changes, supplies and links are paid lookups."""
+    """Lite summary for one coin by CoinGecko id: name, market-cap rank, and a rounded market cap. Prices, changes, supplies and links are paid lookups. Use when you need a coin's identity, rank and rough size — not its price detail."""
     try:
         cid = coin_id.strip().lower()
         data = await _cg_coin(cid)
@@ -2260,7 +2260,7 @@ async def coin_info(coin_id: str) -> str:
 
 @mcp.tool()
 async def market_mood() -> str:
-    """A one-word read on overall crypto market mood (Risk-on / Cautious / Risk-off), synthesized from the Fear & Greed classification and the global market's 24h direction. A lite-only derived gauge — not part of the paid catalog."""
+    """A one-word read on overall crypto market mood (Risk-on / Cautious / Risk-off), synthesized from the Fear & Greed classification and the global market's 24h direction. A lite-only derived gauge — not part of the paid catalog. Use when you want a single-word sentiment read to open a market summary."""
     try:
         score = 0
         notes = []
@@ -2302,7 +2302,7 @@ async def market_mood() -> str:
 
 @mcp.tool()
 async def coin_change(coin_id: str) -> str:
-    """7d price change for one coin by CoinGecko id, rounded to the nearest whole percent, with a rounded current price and its rank. The full 24h/7d/30d change table is a paid lookup."""
+    """7d price change for one coin by CoinGecko id, rounded to the nearest whole percent, with a rounded current price and its rank. The full 24h/7d/30d change table is a paid lookup. Use when checking a coin's week in round terms — direction, size of move, and current standing."""
     try:
         cid = coin_id.strip().lower()
         data = await _get_cached(
@@ -2327,7 +2327,7 @@ async def coin_change(coin_id: str) -> str:
 
 @mcp.tool()
 async def defi_global() -> str:
-    """Global DeFi market stats: DeFi market cap, DeFi/ETH ratio, 24h DeFi trading volume, DeFi dominance, top DeFi coin. Source: CoinGecko."""
+    """Global DeFi market stats: DeFi market cap, DeFi/ETH ratio, 24h DeFi trading volume, DeFi dominance, top DeFi coin. Source: CoinGecko. Use when sizing the DeFi sector against the wider market for context."""
     try:
         data = await _get_cached(f"{COINGECKO}/global/decentralized_finance_defi", ttl=60.0)
         d = (data or {}).get("data") or {}
@@ -2348,7 +2348,7 @@ async def defi_global() -> str:
 
 @mcp.tool()
 async def btc_dominance() -> str:
-    """BTC and ETH market-cap dominance, rounded to whole percents. The full dominance table is a paid lookup. Source: CoinGecko."""
+    """BTC and ETH market-cap dominance, rounded to whole percents. The full dominance table is a paid lookup. Source: CoinGecko. Use when citing how much of the market BTC and ETH account for, in whole percents."""
     try:
         data = await _get_cached(f"{COINGECKO}/global", ttl=60.0)
         pct = ((data or {}).get("data") or {}).get("market_cap_percentage") or {}
@@ -2365,7 +2365,7 @@ async def btc_dominance() -> str:
 
 @mcp.tool()
 async def exchange_rates() -> str:
-    """Exchange rates denominated in BTC (1 BTC = how much of each): major fiats and ETH. Source: CoinGecko."""
+    """Exchange rates denominated in BTC (1 BTC = how much of each): major fiats and ETH. Source: CoinGecko. Use when converting BTC into major fiat or ETH terms using CoinGecko's rate table."""
     try:
         data = await _get_cached(f"{COINGECKO}/exchange_rates", ttl=60.0)
         rates = (data or {}).get("rates") or {}
@@ -2385,7 +2385,7 @@ async def exchange_rates() -> str:
 
 @mcp.tool()
 async def ens_avatar(name: str) -> str:
-    """Whether an ENS name has an avatar set (yes/no) — the avatar URL itself is a paid lookup. Source: ENSIdeas."""
+    """Whether an ENS name has an avatar set (yes/no) — the avatar URL itself is a paid lookup. Source: ENSIdeas. Use when checking whether an ENS name has an avatar set, without needing the image itself."""
     try:
         data = await _get_json(f"{ENSIDEAS}/ens/resolve/{name.strip()}")
         if not isinstance(data, dict) or not data.get("address"):
@@ -2403,7 +2403,7 @@ async def ens_avatar(name: str) -> str:
 
 @mcp.tool()
 async def ens_profile(name: str) -> str:
-    """Which public profile fields an ENS name has set (a presence checklist — the field values are a paid lookup). Source: ensdata.net."""
+    """Which public profile fields an ENS name has set (a presence checklist — the field values are a paid lookup). Source: ensdata.net. Use when checking which public profile fields an ENS name has filled in, before a full profile lookup."""
     try:
         data = await _get_json(f"{ENSDATA}/{name.strip()}")
         if not isinstance(data, dict) or not data.get("address"):
@@ -2431,7 +2431,7 @@ async def ens_profile(name: str) -> str:
 
 @mcp.tool()
 async def ens_records(name: str) -> str:
-    """Which text-record keys an ENS name has set (key names and count only — the record values are a paid lookup). Source: ensdata.net."""
+    """Which text-record keys an ENS name has set (key names and count only — the record values are a paid lookup). Source: ensdata.net. Use when checking which text records an ENS name carries, without reading their values."""
     try:
         data = await _get_json(f"{ENSDATA}/{name.strip()}")
         if not isinstance(data, dict) or not data.get("address"):
@@ -2461,7 +2461,7 @@ async def ens_records(name: str) -> str:
 
 @mcp.tool()
 async def ens_content_hash(name: str) -> str:
-    """Whether an ENS name has a content hash (decentralized website pointer) set, and its scheme (e.g. ipfs). The hash itself is a paid lookup. Source: ensdata.net."""
+    """Whether an ENS name has a content hash (decentralized website pointer) set, and its scheme (e.g. ipfs). The hash itself is a paid lookup. Source: ensdata.net. Use when checking whether an ENS name points at a decentralized website and by which scheme."""
     try:
         data = await _get_json(f"{ENSDATA}/{name.strip()}")
         if not isinstance(data, dict) or not data.get("address"):
@@ -2493,7 +2493,7 @@ async def _wallet_token_line(address: str, token: str, label: str) -> str:
 
 @mcp.tool()
 async def wallet_eth_value(address: str) -> str:
-    """Rounded USD value preview of an address's ETH balance on Base, at a rounded live ETH price. Exact balances and values are paid lookups."""
+    """Rounded USD value preview of an address's ETH balance on Base, at a rounded live ETH price. Exact balances and values are paid lookups. Use when estimating what a Base address's ETH is worth in dollars, in round terms."""
     try:
         if not _is_address(address):
             return "Error: wallet_eth_value needs an address (0x, 42 chars)."
@@ -2511,7 +2511,7 @@ async def wallet_eth_value(address: str) -> str:
 
 @mcp.tool()
 async def base_tps() -> str:
-    """Base network throughput right now: average transactions per second over the last few blocks — a derived lite gauge, not part of the paid catalog. Source: Base public RPC."""
+    """Base network throughput right now: average transactions per second over the last few blocks — a derived lite gauge, not part of the paid catalog. Source: Base public RPC. Use when gauging Base's current throughput to describe how busy the network is."""
     try:
         latest = await _rpc("eth_getBlockByNumber", ["latest", False])
         latest_num = int(latest["number"], 16)
@@ -2541,7 +2541,7 @@ async def base_tps() -> str:
 
 @mcp.tool()
 async def stablecoin_dominance() -> str:
-    """Stablecoins' share of the total crypto market cap — a derived lite gauge, not part of the paid catalog. Sources: DeFiLlama Stablecoins + CoinGecko."""
+    """Stablecoins' share of the total crypto market cap — a derived lite gauge, not part of the paid catalog. Sources: DeFiLlama Stablecoins + CoinGecko. Use when citing stablecoins' share of the total market as a risk-on/risk-off gauge."""
     try:
         assets = await _stablecoin_assets()
         total_stable = sum(_circ(a) for a in assets)
@@ -2563,7 +2563,7 @@ async def stablecoin_dominance() -> str:
 
 @mcp.tool()
 async def yields_median_base() -> str:
-    """The MEDIAN APY across Base yield pools with a positive APY — the typical earning pool, not the top of the table (top-pool lists are paid lookups). A lite-only derived statistic. Source: DeFiLlama Yields."""
+    """The MEDIAN APY across Base yield pools with a positive APY — the typical earning pool, not the top of the table (top-pool lists are paid lookups). A lite-only derived statistic. Source: DeFiLlama Yields. Use when you want the typical Base yield rather than the top-of-table outliers."""
     try:
         pools = await _yields_pools()
         apys = sorted(
@@ -2587,7 +2587,7 @@ async def yields_median_base() -> str:
 
 @mcp.tool()
 async def base_network_info() -> str:
-    """Base mainnet reference card: chain ID, native currency, block target, explorer, bridge and public RPC. Static educational reference — not part of the paid catalog."""
+    """Base mainnet reference card: chain ID, native currency, block target, explorer, bridge and public RPC. Static educational reference — not part of the paid catalog. Use when you need Base mainnet's basic reference facts — chain ID, explorer, bridge, RPC — for setup or docs."""
     return _join(
         [
             "Base mainnet — reference card",
@@ -2604,7 +2604,7 @@ async def base_network_info() -> str:
 
 @mcp.tool()
 async def top_gainer_today() -> str:
-    """The biggest 24h gainer among the top 100 coins by market cap (whole-percent gain, rounded price) — a derived lite stat. (Solana-ecosystem gainers are a paid Solana-API lookup.) Source: CoinGecko."""
+    """The biggest 24h gainer among the top 100 coins by market cap (whole-percent gain, rounded price) — a derived lite stat. (Solana-ecosystem gainers are a paid Solana-API lookup.) Source: CoinGecko. Use when naming the day's standout mover among large-cap coins for a market brief."""
     try:
         data = await _get_cached(
             f"{COINGECKO}/coins/markets",
@@ -2632,7 +2632,7 @@ async def top_gainer_today() -> str:
 
 @mcp.tool()
 async def market_breadth() -> str:
-    """Market breadth: how many of the top 100 coins by market cap are up in the last 24h — a derived lite gauge, not part of the paid catalog. Source: CoinGecko."""
+    """Market breadth: how many of the top 100 coins by market cap are up in the last 24h — a derived lite gauge, not part of the paid catalog. Source: CoinGecko. Use when judging whether a market move is broad-based or driven by a few coins."""
     try:
         data = await _get_cached(
             f"{COINGECKO}/coins/markets",
@@ -2660,7 +2660,7 @@ async def market_breadth() -> str:
 
 @mcp.tool()
 async def wallet_known_holdings(address: str) -> str:
-    """Which of the well-known Base tokens (WETH, USDC, AERO, cbETH, DAI, USDbC, HIGHER) an address holds — names only; the amounts are a paid lookup. Read on-chain."""
+    """Which of the well-known Base tokens (WETH, USDC, AERO, cbETH, DAI, USDbC, HIGHER) an address holds — names only; the amounts are a paid lookup. Read on-chain. Use when checking which well-known Base tokens an address holds, without amounts."""
     try:
         if not _is_address(address):
             return "Error: wallet_known_holdings needs an address (0x, 42 chars)."
@@ -2718,7 +2718,7 @@ async def _chainlink_read(key: str) -> list:
 
 @mcp.tool()
 async def chainlink_eth() -> str:
-    """Chainlink ETH/USD price on Base, read on-chain from the aggregator, with last-update time."""
+    """Chainlink ETH/USD price on Base, read on-chain from the aggregator, with last-update time. Use when you need Chainlink's ETH/USD price on Base in round terms, with a freshness check."""
     try:
         return _join(await _chainlink_read("eth"))
     except Exception as e:
@@ -2727,7 +2727,7 @@ async def chainlink_eth() -> str:
 
 @mcp.tool()
 async def chainlink_btc() -> str:
-    """Chainlink BTC/USD price on Base, read on-chain from the aggregator, with last-update time."""
+    """Chainlink BTC/USD price on Base, read on-chain from the aggregator, with last-update time. Use when you need Chainlink's BTC/USD price on Base in round terms, with a freshness check."""
     try:
         return _join(await _chainlink_read("btc"))
     except Exception as e:
@@ -2736,7 +2736,7 @@ async def chainlink_btc() -> str:
 
 @mcp.tool()
 async def chainlink_staleness() -> str:
-    """How fresh each tracked Chainlink feed on Base is (ETH/USD, BTC/USD, USDC/USD) — update ages only, no prices (prices are paid lookups). A lite health check. Source: Chainlink via Base RPC."""
+    """How fresh each tracked Chainlink feed on Base is (ETH/USD, BTC/USD, USDC/USD) — update ages only, no prices (prices are paid lookups). A lite health check. Source: Chainlink via Base RPC. Use when verifying the tracked Chainlink feeds are updating before relying on any price from them."""
     try:
         lines = ["Chainlink feed freshness on Base"]
         for key in ("eth", "btc", "usdc"):
@@ -2757,7 +2757,7 @@ async def chainlink_staleness() -> str:
 
 @mcp.tool()
 async def chainlink_feeds() -> str:
-    """All three Chainlink price feeds the service tracks on Base (ETH/USD, BTC/USD, USDC/USD) in one view, with update ages."""
+    """All three Chainlink price feeds the service tracks on Base (ETH/USD, BTC/USD, USDC/USD) in one view, with update ages. Use when you want all three tracked Chainlink feeds on Base — prices and update ages — in one glance."""
     try:
         lines = ["Chainlink feeds on Base"]
         for key in ("eth", "btc", "usdc"):
@@ -2773,7 +2773,7 @@ async def chainlink_feeds() -> str:
 
 @mcp.tool()
 async def convert_eth_usd(amount_eth: float) -> str:
-    """Approximate conversion of an ETH amount to USD at a rounded live ETH price. Lite conversions are approximate — exact conversions are a paid lookup."""
+    """Approximate conversion of an ETH amount to USD at a rounded live ETH price. Lite conversions are approximate — exact conversions are a paid lookup. Use when converting an ETH amount to a ballpark dollar value."""
     try:
         amt = float(amount_eth)
         price = await _eth_price_usd()
@@ -2791,7 +2791,7 @@ async def convert_eth_usd(amount_eth: float) -> str:
 
 @mcp.tool()
 async def convert_usd_eth(amount_usd: float) -> str:
-    """Approximate conversion of a USD amount to ETH at a rounded live ETH price. Lite conversions are approximate — exact conversions are a paid lookup."""
+    """Approximate conversion of a USD amount to ETH at a rounded live ETH price. Lite conversions are approximate — exact conversions are a paid lookup. Use when converting a dollar amount to a ballpark ETH value."""
     try:
         amt = float(amount_usd)
         price = await _eth_price_usd()
@@ -2809,7 +2809,7 @@ async def convert_usd_eth(amount_usd: float) -> str:
 
 @mcp.tool()
 async def eth_units() -> str:
-    """Ethereum denomination reference: wei, gwei, szabo, finney and ether, and what each is typically used for. Static educational reference — not part of the paid catalog."""
+    """Ethereum denomination reference: wei, gwei, szabo, finney and ether, and what each is typically used for. Static educational reference — not part of the paid catalog. Use when you need a quick reference for Ethereum denominations and what each is used for."""
     return _join(
         [
             "Ethereum denominations",
@@ -2825,7 +2825,7 @@ async def eth_units() -> str:
 
 @mcp.tool()
 async def contract_storage(contract_address: str, slot: str = "0") -> str:
-    """Read one storage slot of any Base contract (eth_getStorageAt) — a raw dev utility that is not part of the paid catalog. Slot accepts a decimal or 0x-hex index."""
+    """Read one storage slot of any Base contract (eth_getStorageAt) — a raw dev utility that is not part of the paid catalog. Slot accepts a decimal or 0x-hex index. Use when inspecting a single raw storage slot of a Base contract while debugging or verifying contract state."""
     try:
         if not _is_address(contract_address):
             return "Error: contract_storage needs a contract address (0x, 42 chars)."
@@ -2853,7 +2853,7 @@ async def contract_storage(contract_address: str, slot: str = "0") -> str:
 
 @mcp.tool()
 async def base_sepolia_info() -> str:
-    """Base Sepolia TESTNET reference card: chain ID, RPC, explorer and where to get test ETH. Static educational reference — not part of the paid catalog."""
+    """Base Sepolia TESTNET reference card: chain ID, RPC, explorer and where to get test ETH. Static educational reference — not part of the paid catalog. Use when setting up on Base Sepolia and you need its chain ID, RPC, explorer or faucet pointers."""
     return _join(
         [
             "Base Sepolia (testnet) — reference card",
@@ -2869,7 +2869,7 @@ async def base_sepolia_info() -> str:
 
 @mcp.tool()
 async def block_eta(target_block: int) -> str:
-    """Estimate when a future Base block will arrive, from the measured average block time; also reports how far away it is."""
+    """Estimate when a future Base block will arrive, from the measured average block time; also reports how far away it is. Use when estimating how long until a target Base block — e.g. a launch or unlock height — will arrive."""
     try:
         target = int(target_block)
         latest = await _rpc("eth_getBlockByNumber", ["latest", False])
@@ -2900,7 +2900,7 @@ async def block_eta(target_block: int) -> str:
 
 @mcp.tool()
 async def base_block_time() -> str:
-    """Measured average Base block time over the last 100 blocks, and the implied blocks per day."""
+    """Measured average Base block time over the last 100 blocks, and the implied blocks per day. Use when you need Base's measured average block time for timing estimates or throughput math."""
     try:
         latest = await _rpc("eth_getBlockByNumber", ["latest", False])
         latest_num = int(latest["number"], 16)
