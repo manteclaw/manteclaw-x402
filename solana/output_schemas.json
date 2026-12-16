@@ -1242,7 +1242,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "Activation state of one Solana stake account, computed from its on-chain delegation epochs (the legacy getStakeActivation RPC was removed). $0.01 USDC per call.",
+   "description": "Activation state of one Solana stake account, computed from its on-chain delegation epochs (the legacy getStakeActivation RPC was removed). Use when checking whether a stake account is activating, active, deactivating, or inactive. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -6186,7 +6186,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "pump.fun coins closest to graduation: still on the bonding curve (not complete), ranked by market cap. $0.02 USDC per call.",
+   "description": "pump.fun coins closest to graduation: still on the bonding curve (not complete), ranked by market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.02 USDC per call.",
    "type": "object"
   }
  },
@@ -6384,7 +6384,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "Newest memecoins launched on pump.fun (latest 25): mint, name, market cap, creator, bonding state. $0.01 USDC per call.",
+   "description": "Newest memecoins launched on pump.fun (latest 25): mint, name, market cap, creator, bonding state. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -6729,7 +6729,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "pump.fun launchpad snapshot: launches in the newest 50, graduated share of the top 50, combined top-50 market cap. $0.01 USDC per call.",
+   "description": "pump.fun launchpad snapshot: launches in the newest 50, graduated share of the top 50, combined top-50 market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -6737,7 +6737,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "Biggest memecoins on pump.fun by market cap (top 25): the trending board. $0.01 USDC per call.",
+   "description": "Biggest memecoins on pump.fun by market cap (top 25): the trending board. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -7151,7 +7151,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "Largest holders of one memecoin mint (getTokenLargestAccounts, top 20 with supply shares). $0.01 USDC per call.",
+   "description": "Largest holders of one memecoin mint (getTokenLargestAccounts, top 20 with supply shares). Use when reviewing a token’s holder base before assessing distribution or concentration. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -7442,7 +7442,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "One Solana NFT collection's Magic Eden profile: name, description, image and social links. $0.01 USDC per call.",
+   "description": "One Solana NFT collection's Magic Eden profile: name, description, image and social links. Use when reviewing an NFT collection’s profile or statistics before selecting an item for a detailed lookup. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -7506,7 +7506,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "All token accounts holding a balance of one mint (for an NFT this is the single holder account). $0.01 USDC per call.",
+   "description": "All token accounts holding a balance of one mint (for an NFT this is the single holder account). Use when reviewing a token’s holder base before assessing distribution or concentration. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -7514,7 +7514,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "Current holder of one NFT mint: the largest token account and its owner (an NFT has exactly one holder of 1 unit). $0.01 USDC per call.",
+   "description": "Current holder of one NFT mint: the largest token account and its owner (an NFT has exactly one holder of 1 unit). Use when reviewing a token’s holder base before assessing distribution or concentration. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -12713,7 +12713,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "Holder concentration of one SPL token: share of supply held by the top 1, 5, 10 and 20 accounts. $0.02 USDC per call.",
+   "description": "Holder concentration of one SPL token: share of supply held by the top 1, 5, 10 and 20 accounts. Use when checking whether token ownership is concentrated before assessing holder risk. $0.02 USDC per call.",
    "type": "object"
   }
  },
@@ -12941,7 +12941,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "Largest accounts holding one SPL token (getTokenLargestAccounts): top 20 token accounts with balances and share of supply. $0.01 USDC per call.",
+   "description": "Largest accounts holding one SPL token (getTokenLargestAccounts): top 20 token accounts with balances and share of supply. Use when checking whether token ownership is concentrated before assessing holder risk. $0.01 USDC per call.",
    "type": "object"
   }
  },

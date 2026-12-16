@@ -1581,7 +1581,7 @@ def endpoint(path, price, description, category, tags, eid):
 # ===== SERVICE STATUS =====
 
 @endpoint("/mcp/status", "$0.01",
-          "MCP server status for the Solana x402 service. $0.01 USDC per call.",
+          "MCP server status for the Solana x402 service. Use when checking whether this service is online before routing calls to it. $0.01 USDC per call.",
           "status", ["status", "mcp", "solana"], "mcp-status")
 async def mcp_status():
     return {"status": "online", "version": "5.0", "endpoints": len(REGISTRY) + 1,
@@ -1589,7 +1589,7 @@ async def mcp_status():
 
 
 @endpoint("/mcp/tools", "$0.01",
-          "MCP tools list for the Solana x402 service. $0.01 USDC per call.",
+          "MCP tools list for the Solana x402 service. Use when discovering which MCP tools this service exposes before selecting one. $0.01 USDC per call.",
           "status", ["tools", "mcp", "solana"], "mcp-tools")
 async def mcp_tools():
     # Generated from the registry at request time, so it always matches
@@ -1608,7 +1608,7 @@ async def mcp_tools():
 # ===== CHAIN (Solana RPC) =====
 
 @endpoint("/chain/slot", "$0.01",
-          "Current Solana slot (finalized). $0.01 USDC per call.",
+          "Current Solana slot (finalized). Use when inspecting chain timing, blocks, or ledgers before selecting a narrower lookup. $0.01 USDC per call.",
           "chain", ["chain", "slot", "solana"], "chain-slot")
 async def chain_slot():
     slot = await _rpc("getSlot", [{"commitment": "finalized"}])
@@ -1620,7 +1620,7 @@ async def chain_slot():
 
 
 @endpoint("/chain/block/latest", "$0.01",
-          "Latest finalized Solana block summary: hash, height, time, transaction count. $0.01 USDC per call.",
+          "Latest finalized Solana block summary: hash, height, time, transaction count. Use when anchoring a workflow to the chain’s current block or ledger state. $0.01 USDC per call.",
           "chain", ["chain", "block", "solana"], "chain-block-latest")
 async def chain_block_latest():
     slot = await _rpc("getSlot", [{"commitment": "finalized"}])
@@ -1647,7 +1647,7 @@ async def chain_block_latest():
 
 
 @endpoint("/chain/block/{slot}", "$0.01",
-          "One Solana block by slot: hash, height, time, parent, transaction count and sample signatures. $0.01 USDC per call.",
+          "One Solana block by slot: hash, height, time, parent, transaction count and sample signatures. Use when retrieving a block or ledger already identified by its number or slot. $0.01 USDC per call.",
           "chain", ["chain", "block", "solana"], "chain-block")
 async def chain_block(slot: int):
     block = await _rpc("getBlock", [slot, {"encoding": "json",
@@ -1673,7 +1673,7 @@ async def chain_block(slot: int):
 
 
 @endpoint("/chain/block/{slot}/signatures", "$0.01",
-          "Transaction signatures included in one Solana block (first 50 plus total count). $0.01 USDC per call.",
+          "Transaction signatures included in one Solana block (first 50 plus total count). Use when listing the transaction signatures recorded in a known block before fetching individual transactions. $0.01 USDC per call.",
           "chain", ["chain", "block", "signatures"], "chain-block-signatures")
 async def chain_block_signatures(slot: int):
     block = await _rpc("getBlock", [slot, {"encoding": "json",
@@ -1689,7 +1689,7 @@ async def chain_block_signatures(slot: int):
 
 
 @endpoint("/chain/block-time/{slot}", "$0.01",
-          "Estimated Unix timestamp of one Solana slot (getBlockTime). $0.01 USDC per call.",
+          "Estimated Unix timestamp of one Solana slot (getBlockTime). Use when translating a chain slot or block reference into wall-clock time for reporting or scheduling. $0.01 USDC per call.",
           "chain", ["chain", "block", "time"], "chain-block-time")
 async def chain_block_time(slot: int):
     t = await _rpc("getBlockTime", [slot])
@@ -1700,7 +1700,7 @@ async def chain_block_time(slot: int):
 
 
 @endpoint("/chain/blocks/recent", "$0.01",
-          "The most recent slots that produced blocks on Solana (getBlocksWithLimit). $0.01 USDC per call.",
+          "The most recent slots that produced blocks on Solana (getBlocksWithLimit). Use when reviewing the most recent blocks before selecting one for a detailed lookup. $0.01 USDC per call.",
           "chain", ["chain", "blocks", "recent"], "chain-blocks-recent")
 async def chain_blocks_recent():
     slot = await _rpc("getSlot", [{"commitment": "finalized"}])
@@ -1715,7 +1715,7 @@ async def chain_blocks_recent():
 
 
 @endpoint("/chain/block-production", "$0.01",
-          "Solana block production for the current epoch: validator count, blocks produced, leader slots, top producers. $0.01 USDC per call.",
+          "Solana block production for the current epoch: validator count, blocks produced, leader slots, top producers. Use when reviewing which validators produced blocks during the current epoch. $0.01 USDC per call.",
           "chain", ["chain", "validators", "blocks"], "chain-block-production")
 async def chain_block_production():
     res = await _rpc("getBlockProduction", [])
@@ -1737,7 +1737,7 @@ async def chain_block_production():
 
 
 @endpoint("/chain/block-production/{identity}", "$0.01",
-          "Block production of one Solana validator identity in the current epoch. $0.01 USDC per call.",
+          "Block production of one Solana validator identity in the current epoch. Use when reviewing which validators produced blocks during the current epoch. $0.01 USDC per call.",
           "chain", ["chain", "validators", "blocks"], "chain-block-production-validator")
 async def chain_block_production_validator(identity: str):
     if not _is_sol_address(identity):
@@ -1757,7 +1757,7 @@ async def chain_block_production_validator(identity: str):
 
 
 @endpoint("/chain/epoch/info", "$0.01",
-          "Current Solana epoch info: epoch, absolute slot, slot index, slots in epoch, block height, transaction count. $0.01 USDC per call.",
+          "Current Solana epoch info: epoch, absolute slot, slot index, slots in epoch, block height, transaction count. Use when reviewing the timing, activity, and stake figures recorded for an epoch. $0.01 USDC per call.",
           "chain", ["chain", "epoch", "solana"], "chain-epoch-info")
 async def chain_epoch_info():
     info = await _rpc("getEpochInfo", [])
@@ -1769,7 +1769,7 @@ async def chain_epoch_info():
 
 
 @endpoint("/chain/epoch/schedule", "$0.01",
-          "Solana epoch schedule: slots per epoch, leader schedule offset, warmup, first normal epoch/slot. $0.01 USDC per call.",
+          "Solana epoch schedule: slots per epoch, leader schedule offset, warmup, first normal epoch/slot. Use when checking which validators are scheduled to lead slots in an epoch. $0.01 USDC per call.",
           "chain", ["chain", "epoch", "schedule"], "chain-epoch-schedule")
 async def chain_epoch_schedule():
     sched = await _rpc("getEpochSchedule", [])
@@ -1781,7 +1781,7 @@ async def chain_epoch_schedule():
 
 
 @endpoint("/chain/epoch/progress", "$0.01",
-          "Progress through the current Solana epoch: percent complete, slots remaining, estimated time to epoch end. $0.01 USDC per call.",
+          "Progress through the current Solana epoch: percent complete, slots remaining, estimated time to epoch end. Use when estimating how far the current epoch has progressed and how much remains. $0.01 USDC per call.",
           "chain", ["chain", "epoch", "progress"], "chain-epoch-progress")
 async def chain_epoch_progress():
     info = await _rpc("getEpochInfo", [])
@@ -1811,7 +1811,7 @@ async def chain_epoch_progress():
 
 
 @endpoint("/chain/leader-schedule/{epoch}", "$0.01",
-          "Leader schedule summary for one Solana epoch: validator count, total leader slots, top leaders. $0.01 USDC per call.",
+          "Leader schedule summary for one Solana epoch: validator count, total leader slots, top leaders. Use when reviewing the leader schedule summary for one Solana epoch before checking which validators lead its slots. $0.01 USDC per call.",
           "chain", ["chain", "epoch", "leaders"], "chain-leader-schedule")
 async def chain_leader_schedule(epoch: int):
     sched = await _rpc("getEpochSchedule", [])
@@ -1838,7 +1838,7 @@ async def chain_leader_schedule(epoch: int):
 
 
 @endpoint("/chain/slot-leaders/{start}/{limit}", "$0.01",
-          "Solana slot leaders starting at a slot (limit capped at 100). $0.01 USDC per call.",
+          "Solana slot leaders starting at a slot (limit capped at 100). Use when checking which validators are scheduled to lead slots in an epoch. $0.01 USDC per call.",
           "chain", ["chain", "leaders", "slots"], "chain-slot-leaders")
 async def chain_slot_leaders(start: int, limit: int):
     limit = max(1, min(limit, 100))
@@ -1850,7 +1850,7 @@ async def chain_slot_leaders(start: int, limit: int):
 
 
 @endpoint("/chain/supply", "$0.01",
-          "Solana supply: total, circulating and non-circulating SOL (non-circulating account list replaced by its count). $0.01 USDC per call.",
+          "Solana supply: total, circulating and non-circulating SOL (non-circulating account list replaced by its count). Use when checking Solana’s supply figures for a supply report rather than a single token’s supply. $0.01 USDC per call.",
           "chain", ["chain", "supply", "sol"], "chain-supply")
 async def chain_supply():
     res = await _rpc("getSupply", [{"excludeNonCirculatingAccountsList": True}])
@@ -1877,7 +1877,7 @@ async def chain_supply():
 
 
 @endpoint("/chain/supply/circulating", "$0.01",
-          "Circulating SOL supply with its USD value at the live SOL price. $0.01 USDC per call.",
+          "Circulating SOL supply with its USD value at the live SOL price. Use when checking Solana’s supply figures for a supply report rather than a single token’s supply. $0.01 USDC per call.",
           "chain", ["chain", "supply", "circulating"], "chain-supply-circulating")
 async def chain_supply_circulating():
     res = await _rpc("getSupply", [{"excludeNonCirculatingAccountsList": True}])
@@ -1897,7 +1897,7 @@ async def chain_supply_circulating():
 
 
 @endpoint("/chain/inflation", "$0.01",
-          "Current Solana inflation rate: total, validator and foundation percentages for the current epoch. $0.01 USDC per call.",
+          "Current Solana inflation rate: total, validator and foundation percentages for the current epoch. Use when checking Solana’s current inflation rate for a supply or staking report. $0.01 USDC per call.",
           "chain", ["chain", "inflation", "sol"], "chain-inflation")
 async def chain_inflation():
     rate = await _rpc("getInflationRate", [])
@@ -1909,7 +1909,7 @@ async def chain_inflation():
 
 
 @endpoint("/chain/inflation/governor", "$0.01",
-          "Solana inflation governor parameters: initial, terminal, taper, foundation percent and term. $0.01 USDC per call.",
+          "Solana inflation governor parameters: initial, terminal, taper, foundation percent and term. Use when checking the parameters that govern Solana’s inflation schedule. $0.01 USDC per call.",
           "chain", ["chain", "inflation", "governor"], "chain-inflation-governor")
 async def chain_inflation_governor():
     gov = await _rpc("getInflationGovernor", [])
@@ -1921,7 +1921,7 @@ async def chain_inflation_governor():
 
 
 @endpoint("/chain/performance", "$0.01",
-          "Latest Solana performance sample: transactions per second over the most recent sample window. $0.01 USDC per call.",
+          "Latest Solana performance sample: transactions per second over the most recent sample window. Use when checking recent Solana performance samples and average TPS before assessing current network load. $0.01 USDC per call.",
           "chain", ["chain", "performance", "tps"], "chain-performance")
 async def chain_performance():
     samples = await _rpc("getRecentPerformanceSamples", [1])
@@ -1944,7 +1944,7 @@ async def chain_performance():
 
 
 @endpoint("/chain/performance/{limit}", "$0.01",
-          "Recent Solana performance samples with average TPS (limit capped at 60). $0.01 USDC per call.",
+          "Recent Solana performance samples with average TPS (limit capped at 60). Use when checking recent Solana performance samples and average TPS before assessing current network load. $0.01 USDC per call.",
           "chain", ["chain", "performance", "tps"], "chain-performance-history")
 async def chain_performance_history(limit: int):
     limit = max(1, min(limit, 60))
@@ -1971,7 +1971,7 @@ async def chain_performance_history(limit: int):
 
 
 @endpoint("/chain/version", "$0.01",
-          "Solana cluster software version and feature set of the RPC node. $0.01 USDC per call.",
+          "Solana cluster software version and feature set of the RPC node. Use when identifying the Solana cluster software version and feature set reported by the RPC node. $0.01 USDC per call.",
           "chain", ["chain", "version", "node"], "chain-version")
 async def chain_version():
     v = await _rpc("getVersion", [])
@@ -1982,7 +1982,7 @@ async def chain_version():
 
 
 @endpoint("/chain/cluster-nodes", "$0.01",
-          "Solana cluster nodes summary: node count, nodes with RPC, version histogram, sample nodes. $0.01 USDC per call.",
+          "Solana cluster nodes summary: node count, nodes with RPC, version histogram, sample nodes. Use when reviewing the Solana cluster nodes summary before assessing node coverage or software distribution. $0.01 USDC per call.",
           "chain", ["chain", "nodes", "cluster"], "chain-cluster-nodes")
 async def chain_cluster_nodes():
     nodes = await _rpc("getClusterNodes", [])
@@ -2005,7 +2005,7 @@ async def chain_cluster_nodes():
 
 
 @endpoint("/chain/vote-accounts", "$0.01",
-          "Solana validator vote accounts summary: current and delinquent counts, total activated stake, largest validator share. $0.01 USDC per call.",
+          "Solana validator vote accounts summary: current and delinquent counts, total activated stake, largest validator share. Use when counting validators or stake positions before a detailed staking review. $0.01 USDC per call.",
           "chain", ["chain", "validators", "stake"], "chain-vote-accounts")
 async def chain_vote_accounts():
     res = await _rpc("getVoteAccounts", [])
@@ -2030,7 +2030,7 @@ async def chain_vote_accounts():
 
 
 @endpoint("/chain/vote-accounts/current", "$0.01",
-          "Top 20 current Solana validators by activated stake: vote account, node identity, stake, commission, last vote. $0.01 USDC per call.",
+          "Top 20 current Solana validators by activated stake: vote account, node identity, stake, commission, last vote. Use when counting validators or stake positions before a detailed staking review. $0.01 USDC per call.",
           "chain", ["chain", "validators", "stake"], "chain-vote-accounts-current")
 async def chain_vote_accounts_current():
     res = await _rpc("getVoteAccounts", [])
@@ -2053,7 +2053,7 @@ async def chain_vote_accounts_current():
 
 
 @endpoint("/chain/vote-accounts/delinquent", "$0.01",
-          "Delinquent Solana validators: count and the 20 with the most stake at risk. $0.01 USDC per call.",
+          "Delinquent Solana validators: count and the 20 with the most stake at risk. Use when counting validators or stake positions before a detailed staking review. $0.01 USDC per call.",
           "chain", ["chain", "validators", "delinquent"], "chain-vote-accounts-delinquent")
 async def chain_vote_accounts_delinquent():
     res = await _rpc("getVoteAccounts", [])
@@ -2075,7 +2075,7 @@ async def chain_vote_accounts_delinquent():
 
 
 @endpoint("/chain/block-commitment/{slot}", "$0.01",
-          "Block commitment for one Solana slot: per-cluster stake commitment levels and total active stake. $0.01 USDC per call.",
+          "Block commitment for one Solana slot: per-cluster stake commitment levels and total active stake. Use when checking the stake commitment behind a slot before assessing its confirmation status. $0.01 USDC per call.",
           "chain", ["chain", "block", "commitment"], "chain-block-commitment")
 async def chain_block_commitment(slot: int):
     res = await _rpc("getBlockCommitment", [slot])
@@ -2093,7 +2093,7 @@ async def chain_block_commitment(slot: int):
 
 
 @endpoint("/chain/prioritization-fees", "$0.01",
-          "Recent Solana prioritization fees (micro-lamports per compute unit): min, median, p75, p90, max across recent slots. $0.01 USDC per call.",
+          "Recent Solana prioritization fees (micro-lamports per compute unit): min, median, p75, p90, max across recent slots. Use when estimating the priority fee for a Solana transaction at current network conditions. $0.01 USDC per call.",
           "chain", ["chain", "fees", "priority"], "chain-prioritization-fees")
 async def chain_prioritization_fees():
     fees = await _rpc("getRecentPrioritizationFees", [])
@@ -2118,7 +2118,7 @@ async def chain_prioritization_fees():
 
 
 @endpoint("/chain/prioritization-fees/{address}", "$0.01",
-          "Recent prioritization fees for transactions writing to one Solana account: median, p90 and max. $0.01 USDC per call.",
+          "Recent prioritization fees for transactions writing to one Solana account: median, p90 and max. Use when estimating priority fees for transactions writing to one Solana account. $0.01 USDC per call.",
           "chain", ["chain", "fees", "priority"], "chain-prioritization-fees-account")
 async def chain_prioritization_fees_account(address: str):
     if not _is_sol_address(address):
@@ -2140,7 +2140,7 @@ async def chain_prioritization_fees_account(address: str):
 
 
 @endpoint("/chain/minimum-ledger-slot", "$0.01",
-          "Minimum ledger slot still available on the Solana RPC node. $0.01 USDC per call.",
+          "Minimum ledger slot still available on the Solana RPC node. Use when checking the oldest ledger slot the Solana RPC node can still serve before requesting historical data. $0.01 USDC per call.",
           "chain", ["chain", "ledger", "slot"], "chain-minimum-ledger-slot")
 async def chain_minimum_ledger_slot():
     slot = await _rpc("minimumLedgerSlot", [])
@@ -2150,7 +2150,7 @@ async def chain_minimum_ledger_slot():
 
 
 @endpoint("/chain/genesis-hash", "$0.01",
-          "Solana mainnet genesis hash. $0.01 USDC per call.",
+          "Solana mainnet genesis hash. Use when confirming the network identity of the chain before comparing it with another cluster or deployment. $0.01 USDC per call.",
           "chain", ["chain", "genesis"], "chain-genesis-hash")
 async def chain_genesis_hash():
     h = await _rpc("getGenesisHash", [])
@@ -2160,7 +2160,7 @@ async def chain_genesis_hash():
 
 
 @endpoint("/chain/identity", "$0.01",
-          "Identity public key of the Solana RPC node answering. $0.01 USDC per call.",
+          "Identity public key of the Solana RPC node answering. Use when identifying the RPC node before recording which node supplied a chain read. $0.01 USDC per call.",
           "chain", ["chain", "node", "identity"], "chain-identity")
 async def chain_identity():
     res = await _rpc("getIdentity", [])
@@ -2170,7 +2170,7 @@ async def chain_identity():
 
 
 @endpoint("/chain/health", "$0.01",
-          "Solana cluster health as reported by the RPC node (getHealth). $0.01 USDC per call.",
+          "Solana cluster health as reported by the RPC node (getHealth). Use when checking service or network health before relying on time-sensitive reads. $0.01 USDC per call.",
           "chain", ["chain", "health", "node"], "chain-health")
 async def chain_health():
     h = await _rpc("getHealth", [])
@@ -2180,7 +2180,7 @@ async def chain_health():
 
 
 @endpoint("/chain/snapshot-slot", "$0.01",
-          "Highest full and incremental snapshot slots on the Solana RPC node. $0.01 USDC per call.",
+          "Highest full and incremental snapshot slots on the Solana RPC node. Use when checking the highest snapshot slot available from the RPC node for state-recovery work. $0.01 USDC per call.",
           "chain", ["chain", "snapshot", "node"], "chain-snapshot-slot")
 async def chain_snapshot_slot():
     res = await _rpc("getHighestSnapshotSlot", [])
@@ -2191,7 +2191,7 @@ async def chain_snapshot_slot():
 
 
 @endpoint("/chain/transaction-count", "$0.01",
-          "Total transaction count processed by the Solana cluster. $0.01 USDC per call.",
+          "Total transaction count processed by the Solana cluster. Use when checking the cumulative Solana transaction count as a chain activity indicator. $0.01 USDC per call.",
           "chain", ["chain", "transactions", "count"], "chain-transaction-count")
 async def chain_transaction_count():
     n = await _rpc("getTransactionCount", [])
@@ -2201,7 +2201,7 @@ async def chain_transaction_count():
 
 
 @endpoint("/chain/stake-activation/{address}", "$0.01",
-          "Activation state of one Solana stake account, computed from its on-chain delegation epochs (the legacy getStakeActivation RPC was removed). $0.01 USDC per call.",
+          "Activation state of one Solana stake account, computed from its on-chain delegation epochs (the legacy getStakeActivation RPC was removed). Use when checking whether a stake account is activating, active, deactivating, or inactive. $0.01 USDC per call.",
           "chain", ["chain", "stake", "activation"], "chain-stake-activation")
 async def chain_stake_activation(address: str):
     if not _is_sol_address(address):
@@ -2254,7 +2254,7 @@ async def chain_stake_activation(address: str):
 
 
 @endpoint("/chain/rent/{size}", "$0.01",
-          "Minimum balance for rent exemption for a Solana account of the given data size in bytes. $0.01 USDC per call.",
+          "Minimum balance for rent exemption for a Solana account of the given data size in bytes. Use when calculating the minimum balance for rent exemption before creating a Solana account of a given data size. $0.01 USDC per call.",
           "chain", ["chain", "rent", "lamports"], "chain-rent")
 async def chain_rent(size: int):
     lamports = await _rpc("getMinimumBalanceForRentExemption", [size])
@@ -2267,7 +2267,7 @@ async def chain_rent(size: int):
 # ===== TOKENS (SPL mints + Jupiter + Dexscreener + GeckoTerminal) =====
 
 @endpoint("/tokens/{mint}/supply", "$0.01",
-          "Live SPL token supply for one Solana mint (getTokenSupply): raw amount, decimals, formatted supply. $0.01 USDC per call.",
+          "Live SPL token supply for one Solana mint (getTokenSupply): raw amount, decimals, formatted supply. Use when checking supply as part of a token’s market or contract profile. $0.01 USDC per call.",
           "token", ["token", "supply", "spl"], "token-supply")
 async def token_supply(mint: str):
     if not _is_sol_address(mint):
@@ -2287,7 +2287,7 @@ async def token_supply(mint: str):
 
 
 @endpoint("/tokens/{mint}/info", "$0.01",
-          "SPL mint account info: decimals, supply, mint authority, freeze authority, token program. $0.01 USDC per call.",
+          "SPL mint account info: decimals, supply, mint authority, freeze authority, token program. Use when checking who can mint or freeze a token before assessing its control risks. $0.01 USDC per call.",
           "token", ["token", "mint", "spl"], "token-info")
 async def token_info(mint: str):
     if not _is_sol_address(mint):
@@ -2313,7 +2313,7 @@ async def token_info(mint: str):
 
 
 @endpoint("/tokens/{mint}/decimals", "$0.01",
-          "Decimals and initialization state of one SPL mint. $0.01 USDC per call.",
+          "Decimals and initialization state of one SPL mint. Use when resolving a token’s decimal places before converting or displaying its raw amounts. $0.01 USDC per call.",
           "token", ["token", "decimals", "spl"], "token-decimals")
 async def token_decimals(mint: str):
     if not _is_sol_address(mint):
@@ -2326,7 +2326,7 @@ async def token_decimals(mint: str):
 
 
 @endpoint("/tokens/{mint}/authorities", "$0.01",
-          "Mint and freeze authorities of one SPL token (null means the authority is revoked). $0.01 USDC per call.",
+          "Mint and freeze authorities of one SPL token (null means the authority is revoked). Use when checking who can mint or freeze a token before assessing its control risks. $0.01 USDC per call.",
           "token", ["token", "authority", "spl"], "token-authorities")
 async def token_authorities(mint: str):
     if not _is_sol_address(mint):
@@ -2346,7 +2346,7 @@ async def token_authorities(mint: str):
 
 
 @endpoint("/tokens/{mint}/largest-accounts", "$0.01",
-          "Largest accounts holding one SPL token (getTokenLargestAccounts): top 20 token accounts with balances and share of supply. $0.01 USDC per call.",
+          "Largest accounts holding one SPL token (getTokenLargestAccounts): top 20 token accounts with balances and share of supply. Use when checking whether token ownership is concentrated before assessing holder risk. $0.01 USDC per call.",
           "token", ["token", "holders", "spl"], "token-largest-accounts")
 async def token_largest_accounts(mint: str):
     if not _is_sol_address(mint):
@@ -2373,7 +2373,7 @@ async def token_largest_accounts(mint: str):
 
 
 @endpoint("/tokens/{mint}/holders/concentration", "$0.02",
-          "Holder concentration of one SPL token: share of supply held by the top 1, 5, 10 and 20 accounts. $0.02 USDC per call.",
+          "Holder concentration of one SPL token: share of supply held by the top 1, 5, 10 and 20 accounts. Use when checking whether token ownership is concentrated before assessing holder risk. $0.02 USDC per call.",
           "token", ["token", "holders", "concentration"], "token-holder-concentration")
 async def token_holder_concentration(mint: str):
     if not _is_sol_address(mint):
@@ -2406,7 +2406,7 @@ async def token_holder_concentration(mint: str):
 
 
 @endpoint("/tokens/{mint}/price", "$0.01",
-          "Live USD price of one Solana token from Jupiter price v3, with 24h change and Jupiter-side liquidity. $0.01 USDC per call.",
+          "Live USD price of one Solana token from Jupiter price v3, with 24h change and Jupiter-side liquidity. Use when a current price is needed for valuation, comparison, or display. $0.01 USDC per call.",
           "token", ["token", "price", "jupiter"], "token-price")
 async def token_price(mint: str):
     if not _is_sol_address(mint):
@@ -2429,7 +2429,7 @@ async def token_price(mint: str):
 
 
 @endpoint("/tokens/{mint}/price/dexscreener", "$0.01",
-          "USD price of one Solana token from its deepest Dexscreener pair (token as base asset). $0.01 USDC per call.",
+          "USD price of one Solana token from its deepest Dexscreener pair (token as base asset). Use when a current price is needed for valuation, comparison, or display. $0.01 USDC per call.",
           "token", ["token", "price", "dexscreener"], "token-price-dexscreener")
 async def token_price_dexscreener(mint: str):
     if not _is_sol_address(mint):
@@ -2453,7 +2453,7 @@ async def token_price_dexscreener(mint: str):
 
 
 @endpoint("/tokens/{mint}/pairs", "$0.01",
-          "All Solana DEX pairs where the token is the BASE asset, deepest first (Dexscreener, quote-side pairs excluded). $0.01 USDC per call.",
+          "All Solana DEX pairs where the token is the BASE asset, deepest first (Dexscreener, quote-side pairs excluded). Use when identifying the two assets in a pool before analysing the pool itself. $0.01 USDC per call.",
           "token", ["token", "dex", "pairs"], "token-pairs")
 async def token_pairs(mint: str):
     if not _is_sol_address(mint):
@@ -2467,7 +2467,7 @@ async def token_pairs(mint: str):
 
 
 @endpoint("/tokens/{mint}/best-pair", "$0.01",
-          "Deepest Solana DEX pair for one token (as base asset): price, liquidity, volume, market cap. $0.01 USDC per call.",
+          "Deepest Solana DEX pair for one token (as base asset): price, liquidity, volume, market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "token", ["token", "dex", "pairs"], "token-best-pair")
 async def token_best_pair(mint: str):
     if not _is_sol_address(mint):
@@ -2485,7 +2485,7 @@ async def token_best_pair(mint: str):
 
 
 @endpoint("/tokens/{mint}/liquidity", "$0.01",
-          "Total liquidity across a token's Solana pairs (as base asset), pair count, and the deepest pair. $0.01 USDC per call.",
+          "Total liquidity across a token's Solana pairs (as base asset), pair count, and the deepest pair. Use when checking how much liquidity supports an asset or pair before relying on its quoted price. $0.01 USDC per call.",
           "token", ["token", "liquidity", "dex"], "token-liquidity")
 async def token_liquidity(mint: str):
     if not _is_sol_address(mint):
@@ -2505,7 +2505,7 @@ async def token_liquidity(mint: str):
 
 
 @endpoint("/tokens/{mint}/volume", "$0.01",
-          "Trading volume of one Solana token: total 24h volume across its base-asset pairs plus the best pair's volume windows. $0.01 USDC per call.",
+          "Trading volume of one Solana token: total 24h volume across its base-asset pairs plus the best pair's volume windows. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "token", ["token", "volume", "dex"], "token-volume")
 async def token_volume(mint: str):
     if not _is_sol_address(mint):
@@ -2526,7 +2526,7 @@ async def token_volume(mint: str):
 
 
 @endpoint("/tokens/{mint}/volume/cross-dex", "$0.01",
-          "24h volume of one Solana token broken down by DEX across its base-asset pairs. $0.01 USDC per call.",
+          "24h volume of one Solana token broken down by DEX across its base-asset pairs. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "token", ["token", "volume", "dex"], "token-volume-cross-dex")
 async def token_volume_cross_dex(mint: str):
     if not _is_sol_address(mint):
@@ -2545,7 +2545,7 @@ async def token_volume_cross_dex(mint: str):
 
 
 @endpoint("/tokens/{mint}/price-change", "$0.01",
-          "Price changes (5m, 1h, 6h, 24h) of one Solana token on its deepest pair. $0.01 USDC per call.",
+          "Price changes (5m, 1h, 6h, 24h) of one Solana token on its deepest pair. Use when checking how a price moved across the stated time windows before describing its momentum. $0.01 USDC per call.",
           "token", ["token", "price", "change"], "token-price-change")
 async def token_price_change(mint: str):
     if not _is_sol_address(mint):
@@ -2567,7 +2567,7 @@ async def token_price_change(mint: str):
 
 
 @endpoint("/tokens/{mint}/txns", "$0.01",
-          "Buy/sell transaction counts (5m, 1h, 6h, 24h) for one Solana token on its deepest pair. $0.01 USDC per call.",
+          "Buy/sell transaction counts (5m, 1h, 6h, 24h) for one Solana token on its deepest pair. Use when gauging buying and selling activity around an asset or pool over the stated windows. $0.01 USDC per call.",
           "token", ["token", "transactions", "dex"], "token-txns")
 async def token_txns(mint: str):
     if not _is_sol_address(mint):
@@ -2588,7 +2588,7 @@ async def token_txns(mint: str):
 
 
 @endpoint("/tokens/{mint}/fdv", "$0.01",
-          "Fully diluted valuation and market cap of one Solana token from its deepest pair. $0.01 USDC per call.",
+          "Fully diluted valuation and market cap of one Solana token from its deepest pair. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "token", ["token", "fdv", "market-cap"], "token-fdv")
 async def token_fdv(mint: str):
     if not _is_sol_address(mint):
@@ -2610,7 +2610,7 @@ async def token_fdv(mint: str):
 
 
 @endpoint("/tokens/{mint}/market", "$0.02",
-          "Combined market snapshot for one Solana token: Jupiter price, on-chain supply, computed market cap, DEX liquidity, volume and FDV. $0.02 USDC per call.",
+          "Combined market snapshot for one Solana token: Jupiter price, on-chain supply, computed market cap, DEX liquidity, volume and FDV. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.02 USDC per call.",
           "token", ["token", "market", "snapshot"], "token-market")
 async def token_market(mint: str):
     if not _is_sol_address(mint):
@@ -2646,7 +2646,7 @@ async def token_market(mint: str):
 
 
 @endpoint("/tokens/{mint}/links", "$0.01",
-          "Websites and social links for one Solana token from its deepest pair's Dexscreener profile. $0.01 USDC per call.",
+          "Websites and social links for one Solana token from its deepest pair's Dexscreener profile. Use when finding a token’s published links before opening its project or trading pages. $0.01 USDC per call.",
           "token", ["token", "links", "socials"], "token-links")
 async def token_links(mint: str):
     if not _is_sol_address(mint):
@@ -2669,7 +2669,7 @@ async def token_links(mint: str):
 
 
 @endpoint("/tokens/{mint}/first-pair", "$0.01",
-          "Earliest known DEX pair for one Solana token: when it first traded, on which DEX. $0.01 USDC per call.",
+          "Earliest known DEX pair for one Solana token: when it first traded, on which DEX. Use when checking how long a token has been trading before assessing its track record. $0.01 USDC per call.",
           "token", ["token", "dex", "age"], "token-first-pair")
 async def token_first_pair(mint: str):
     if not _is_sol_address(mint):
@@ -2692,7 +2692,7 @@ async def token_first_pair(mint: str):
 
 
 @endpoint("/tokens/{mint}/reserves", "$0.01",
-          "Pool reserves of a token's deepest Solana pair: base and quote amounts held in the pool. $0.01 USDC per call.",
+          "Pool reserves of a token's deepest Solana pair: base and quote amounts held in the pool. Use when checking the reserves behind a pool or market before relying on its reported value. $0.01 USDC per call.",
           "token", ["token", "liquidity", "reserves"], "token-reserves")
 async def token_reserves(mint: str):
     if not _is_sol_address(mint):
@@ -2718,7 +2718,7 @@ async def token_reserves(mint: str):
 
 
 @endpoint("/tokens/{mint}/pools", "$0.01",
-          "GeckoTerminal pools for one Solana token, top 10 by reserve. $0.01 USDC per call.",
+          "GeckoTerminal pools for one Solana token, top 10 by reserve. Use when finding the pools that trade a Solana token before selecting one for price or liquidity analysis. $0.01 USDC per call.",
           "token", ["token", "pools", "geckoterminal"], "token-pools-gt")
 async def token_pools_gt(mint: str):
     if not _is_sol_address(mint):
@@ -2732,7 +2732,7 @@ async def token_pools_gt(mint: str):
 
 
 @endpoint("/tokens/{mint}/info/geckoterminal", "$0.01",
-          "GeckoTerminal token info for one Solana mint: name, symbol, decimals, supply, price, FDV, volume. $0.01 USDC per call.",
+          "GeckoTerminal token info for one Solana mint: name, symbol, decimals, supply, price, FDV, volume. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "token", ["token", "info", "geckoterminal"], "token-info-gt")
 async def token_info_gt(mint: str):
     if not _is_sol_address(mint):
@@ -2760,7 +2760,7 @@ async def token_info_gt(mint: str):
 
 
 @endpoint("/tokens/{mint}/info/jupiter", "$0.01",
-          "Jupiter token metadata for one Solana mint: name, tags, holder count, organic score, liquidity, FDV. $0.01 USDC per call.",
+          "Jupiter token metadata for one Solana mint: name, tags, holder count, organic score, liquidity, FDV. Use when checking how much liquidity supports an asset or pair before relying on its quoted price. $0.01 USDC per call.",
           "token", ["token", "info", "jupiter"], "token-info-jupiter")
 async def token_info_jupiter(mint: str):
     if not _is_sol_address(mint):
@@ -2777,7 +2777,7 @@ async def token_info_jupiter(mint: str):
 
 
 @endpoint("/tokens/{mint}/coingecko", "$0.01",
-          "CoinGecko market data for one Solana token by contract: price, market cap rank, volume, 24h range. $0.01 USDC per call.",
+          "CoinGecko market data for one Solana token by contract: price, market cap rank, volume, 24h range. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "token", ["token", "coingecko", "market"], "token-coingecko")
 async def token_coingecko(mint: str):
     if not _is_sol_address(mint):
@@ -2806,7 +2806,7 @@ async def token_coingecko(mint: str):
 
 
 @endpoint("/tokens/{mint}/ath", "$0.01",
-          "All-time high and low for one Solana token from CoinGecko (by contract address). $0.01 USDC per call.",
+          "All-time high and low for one Solana token from CoinGecko (by contract address). Use when comparing a current price with an asset’s historical extremes. $0.01 USDC per call.",
           "token", ["token", "ath", "coingecko"], "token-ath")
 async def token_ath(mint: str):
     if not _is_sol_address(mint):
@@ -2832,7 +2832,7 @@ async def token_ath(mint: str):
 
 
 @endpoint("/tokens/{mint}/sentiment", "$0.01",
-          "CoinGecko community sentiment for one Solana token: watchlist count and up/down vote split. $0.01 USDC per call.",
+          "CoinGecko community sentiment for one Solana token: watchlist count and up/down vote split. Use when checking reported market sentiment for a token alongside price and volume data. $0.01 USDC per call.",
           "token", ["token", "sentiment", "coingecko"], "token-sentiment")
 async def token_sentiment(mint: str):
     if not _is_sol_address(mint):
@@ -2856,7 +2856,7 @@ async def token_sentiment(mint: str):
 
 
 @endpoint("/tokens/{mint}/ohlcv/{timeframe}", "$0.01",
-          "OHLCV candles for a Solana token's top GeckoTerminal pool (timeframe: day, hour or minute). $0.01 USDC per call.",
+          "OHLCV candles for a Solana token's top GeckoTerminal pool (timeframe: day, hour or minute). Use when reviewing price candles over the stated window to assess trend and volatility rather than relying on a spot price. $0.01 USDC per call.",
           "token", ["token", "ohlcv", "geckoterminal"], "token-ohlcv")
 async def token_ohlcv(mint: str, timeframe: str):
     if not _is_sol_address(mint):
@@ -2885,7 +2885,7 @@ async def token_ohlcv(mint: str, timeframe: str):
 
 
 @endpoint("/tokens/{mint}/top-pool/trades", "$0.01",
-          "Recent trades in a Solana token's top GeckoTerminal pool (latest 20). $0.01 USDC per call.",
+          "Recent trades in a Solana token's top GeckoTerminal pool (latest 20). Use when gauging buying and selling activity around an asset or pool over the stated windows. $0.01 USDC per call.",
           "token", ["token", "trades", "geckoterminal"], "token-top-pool-trades")
 async def token_top_pool_trades(mint: str):
     if not _is_sol_address(mint):
@@ -2918,7 +2918,7 @@ async def token_top_pool_trades(mint: str):
 
 
 @endpoint("/tokens/prices/{mints}", "$0.01",
-          "Batch USD prices for up to 30 Solana mints in one Jupiter call (comma-separated mint list). $0.01 USDC per call.",
+          "Batch USD prices for up to 30 Solana mints in one Jupiter call (comma-separated mint list). Use when pricing several tokens in one call for a portfolio or market comparison. $0.01 USDC per call.",
           "token", ["token", "price", "batch"], "token-prices-batch")
 async def token_prices_batch(mints: str):
     mint_list = [m.strip() for m in mints.split(",") if m.strip()][:30]
@@ -2938,7 +2938,7 @@ async def token_prices_batch(mints: str):
 
 
 @endpoint("/tokens/majors/prices", "$0.01",
-          "USD prices and 24h changes for the Solana majors: SOL, USDC, USDT, JUP, JTO, PYTH, WIF, BONK, RAY (Jupiter). $0.01 USDC per call.",
+          "USD prices and 24h changes for the Solana majors: SOL, USDC, USDT, JUP, JTO, PYTH, WIF, BONK, RAY (Jupiter). Use when a current price is needed for valuation, comparison, or display. $0.01 USDC per call.",
           "token", ["token", "price", "majors"], "token-majors-prices")
 async def token_majors_prices():
     data = await _jupiter_prices(list(MAJOR_MINTS.values()))
@@ -2957,7 +2957,7 @@ async def token_majors_prices():
 
 
 @endpoint("/tokens/search/{query}", "$0.01",
-          "Search Solana DEX pairs by token name or symbol (Dexscreener, Solana only, top 10 by liquidity). $0.01 USDC per call.",
+          "Search Solana DEX pairs by token name or symbol (Dexscreener, Solana only, top 10 by liquidity). Use when you have a name, symbol, or partial identifier and need to find matching tokens before a detailed lookup. $0.01 USDC per call.",
           "token", ["token", "search", "dex"], "token-search")
 async def token_search(query: str):
     pairs = await _ds_search(query)
@@ -2969,7 +2969,7 @@ async def token_search(query: str):
 
 
 @endpoint("/tokens/search/jupiter/{query}", "$0.01",
-          "Search Jupiter's Solana token index by name, symbol or mint: metadata, tags, holder counts, scores. $0.01 USDC per call.",
+          "Search Jupiter's Solana token index by name, symbol or mint: metadata, tags, holder counts, scores. Use when you have a name, symbol, or partial identifier and need to find matching tokens before a detailed lookup. $0.01 USDC per call.",
           "token", ["token", "search", "jupiter"], "token-search-jupiter")
 async def token_search_jupiter(query: str):
     results = await _jupiter_search(query)
@@ -2981,7 +2981,7 @@ async def token_search_jupiter(query: str):
 
 
 @endpoint("/tokens/top/volume", "$0.01",
-          "Solana tokens with the highest 24h volume right now, from GeckoTerminal's top pools. $0.01 USDC per call.",
+          "Solana tokens with the highest 24h volume right now, from GeckoTerminal's top pools. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "token", ["token", "volume", "top"], "token-top-volume")
 async def token_top_volume():
     data = await _gt("/networks/solana/pools?page=1")
@@ -3017,7 +3017,7 @@ async def _wallet_token_accounts(owner):
 
 
 @endpoint("/wallets/{address}/balance", "$0.01",
-          "SOL balance of one Solana wallet (lamports and SOL). $0.01 USDC per call.",
+          "SOL balance of one Solana wallet (lamports and SOL). Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
           "wallet", ["wallet", "balance", "sol"], "wallet-balance")
 async def wallet_balance(address: str):
     if not _is_sol_address(address):
@@ -3031,7 +3031,7 @@ async def wallet_balance(address: str):
 
 
 @endpoint("/wallets/{address}/balance/usd", "$0.01",
-          "SOL balance of one wallet with its current USD value. $0.01 USDC per call.",
+          "SOL balance of one wallet with its current USD value. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
           "wallet", ["wallet", "balance", "usd"], "wallet-balance-usd")
 async def wallet_balance_usd(address: str):
     if not _is_sol_address(address):
@@ -3052,7 +3052,7 @@ async def wallet_balance_usd(address: str):
 
 
 @endpoint("/wallets/{address}/account", "$0.01",
-          "Raw account info for one Solana address: lamports, owner program, executable flag, data size. $0.01 USDC per call.",
+          "Raw account info for one Solana address: lamports, owner program, executable flag, data size. Use when inspecting the raw account state behind an address before choosing a more specific lookup. $0.01 USDC per call.",
           "wallet", ["wallet", "account", "info"], "wallet-account")
 async def wallet_account(address: str):
     if not _is_sol_address(address):
@@ -3084,7 +3084,7 @@ async def wallet_account(address: str):
 
 
 @endpoint("/wallets/{address}/tokens", "$0.01",
-          "All SPL token accounts of one wallet (both token programs): mint, balance, decimals, state — sorted by balance. $0.01 USDC per call.",
+          "All SPL token accounts of one wallet (both token programs): mint, balance, decimals, state — sorted by balance. Use when inventorying the token balances held by a wallet before valuing or analysing them. $0.01 USDC per call.",
           "wallet", ["wallet", "tokens", "spl"], "wallet-tokens")
 async def wallet_tokens(address: str):
     if not _is_sol_address(address):
@@ -3098,7 +3098,7 @@ async def wallet_tokens(address: str):
 
 
 @endpoint("/wallets/{address}/tokens/count", "$0.01",
-          "Token account counts for one wallet: total accounts, non-zero balances, split by token program. $0.01 USDC per call.",
+          "Token account counts for one wallet: total accounts, non-zero balances, split by token program. Use when counting how many tracked tokens a wallet holds before a fuller portfolio lookup. $0.01 USDC per call.",
           "wallet", ["wallet", "tokens", "count"], "wallet-tokens-count")
 async def wallet_tokens_count(address: str):
     if not _is_sol_address(address):
@@ -3117,7 +3117,7 @@ async def wallet_tokens_count(address: str):
 
 
 @endpoint("/wallets/{address}/token/{mint}", "$0.01",
-          "One wallet's balance of one SPL token, summed across all its token accounts for that mint. $0.01 USDC per call.",
+          "One wallet's balance of one SPL token, summed across all its token accounts for that mint. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
           "wallet", ["wallet", "token", "balance"], "wallet-token-balance")
 async def wallet_token_balance(address: str, mint: str):
     if not _is_sol_address(address):
@@ -3153,7 +3153,7 @@ async def wallet_token_balance(address: str, mint: str):
 
 
 @endpoint("/wallets/{address}/token/{mint}/accounts", "$0.01",
-          "Every token account one wallet holds for one mint (usually one — more means fragmented holdings). $0.01 USDC per call.",
+          "Every token account one wallet holds for one mint (usually one — more means fragmented holdings). Use when checking one token position inside a wallet before valuing or reporting it. $0.01 USDC per call.",
           "wallet", ["wallet", "token", "accounts"], "wallet-token-accounts")
 async def wallet_token_accounts(address: str, mint: str):
     if not _is_sol_address(address):
@@ -3171,7 +3171,7 @@ async def wallet_token_accounts(address: str, mint: str):
 
 
 @endpoint("/wallets/{address}/token/{mint}/usd", "$0.01",
-          "One wallet's balance of one token with its USD value at the Jupiter price. $0.01 USDC per call.",
+          "One wallet's balance of one token with its USD value at the Jupiter price. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
           "wallet", ["wallet", "token", "usd"], "wallet-token-usd")
 async def wallet_token_usd(address: str, mint: str):
     base = await wallet_token_balance(address, mint)
@@ -3192,7 +3192,7 @@ async def wallet_token_usd(address: str, mint: str):
 
 
 @endpoint("/wallets/{address}/portfolio", "$0.02",
-          "Full wallet portfolio: SOL plus every SPL holding priced in USD via Jupiter, with total portfolio value. $0.02 USDC per call.",
+          "Full wallet portfolio: SOL plus every SPL holding priced in USD via Jupiter, with total portfolio value. Use when building a current wallet or account profile before analysing its holdings or activity. $0.02 USDC per call.",
           "wallet", ["wallet", "portfolio", "usd"], "wallet-portfolio")
 async def wallet_portfolio(address: str):
     if not _is_sol_address(address):
@@ -3246,7 +3246,7 @@ async def wallet_portfolio(address: str):
 
 
 @endpoint("/wallets/{address}/nfts", "$0.01",
-          "NFT-style holdings of one wallet: token accounts with 0 decimals and a balance of at least 1 (the on-chain NFT shape). $0.01 USDC per call.",
+          "NFT-style holdings of one wallet: token accounts with 0 decimals and a balance of at least 1 (the on-chain NFT shape). Use when verifying how many NFTs from a collection a wallet holds. $0.01 USDC per call.",
           "wallet", ["wallet", "nfts", "spl"], "wallet-nfts")
 async def wallet_nfts(address: str):
     if not _is_sol_address(address):
@@ -3266,7 +3266,7 @@ async def wallet_nfts(address: str):
 
 
 @endpoint("/wallets/{address}/signatures", "$0.01",
-          "Latest 25 transaction signatures for one address: slot, time, status, memo. $0.01 USDC per call.",
+          "Latest 25 transaction signatures for one address: slot, time, status, memo. Use when tracing an account’s recent activity or locating a transaction involving it. $0.01 USDC per call.",
           "wallet", ["wallet", "signatures", "history"], "wallet-signatures")
 async def wallet_signatures(address: str):
     if not _is_sol_address(address):
@@ -3279,7 +3279,7 @@ async def wallet_signatures(address: str):
 
 
 @endpoint("/wallets/{address}/signatures/{limit}", "$0.01",
-          "Recent transaction signatures for one address with a custom limit (capped at 100). $0.01 USDC per call.",
+          "Recent transaction signatures for one address with a custom limit (capped at 100). Use when tracing an account’s recent activity or locating a transaction involving it. $0.01 USDC per call.",
           "wallet", ["wallet", "signatures", "history"], "wallet-signatures-limit")
 async def wallet_signatures_limit(address: str, limit: int):
     if not _is_sol_address(address):
@@ -3293,7 +3293,7 @@ async def wallet_signatures_limit(address: str, limit: int):
 
 
 @endpoint("/wallets/{address}/signatures/failed", "$0.01",
-          "Failed transactions among an address's latest 100 signatures, with error summaries. $0.01 USDC per call.",
+          "Failed transactions among an address's latest 100 signatures, with error summaries. Use when finding a wallet’s failed transactions before diagnosing why they did not execute. $0.01 USDC per call.",
           "wallet", ["wallet", "signatures", "failed"], "wallet-signatures-failed")
 async def wallet_signatures_failed(address: str):
     if not _is_sol_address(address):
@@ -3313,7 +3313,7 @@ async def wallet_signatures_failed(address: str):
 
 
 @endpoint("/wallets/{address}/activity", "$0.01",
-          "Activity profile of one address from its latest 100 signatures: success rate, first/last activity in window, busiest day. $0.01 USDC per call.",
+          "Activity profile of one address from its latest 100 signatures: success rate, first/last activity in window, busiest day. Use when tracing an account’s recent activity or locating a transaction involving it. $0.01 USDC per call.",
           "wallet", ["wallet", "activity", "analytics"], "wallet-activity")
 async def wallet_activity(address: str):
     if not _is_sol_address(address):
@@ -3380,7 +3380,7 @@ async def _stake_accounts_for(owner):
 
 
 @endpoint("/wallets/{address}/stake-accounts", "$0.01",
-          "Stake accounts controlled by one wallet (as staker or withdrawer): delegation, voter, epochs, balances. $0.01 USDC per call.",
+          "Stake accounts controlled by one wallet (as staker or withdrawer): delegation, voter, epochs, balances. Use when reviewing an address’s staking positions or delegated stake before summarising them. $0.01 USDC per call.",
           "wallet", ["wallet", "stake", "validators"], "wallet-stake-accounts")
 async def wallet_stake_accounts(address: str):
     if not _is_sol_address(address):
@@ -3393,7 +3393,7 @@ async def wallet_stake_accounts(address: str):
 
 
 @endpoint("/wallets/{address}/stake/total", "$0.01",
-          "Total SOL one wallet has delegated across all its stake accounts. $0.01 USDC per call.",
+          "Total SOL one wallet has delegated across all its stake accounts. Use when reviewing an address’s staking positions or delegated stake before summarising them. $0.01 USDC per call.",
           "wallet", ["wallet", "stake", "total"], "wallet-stake-total")
 async def wallet_stake_total(address: str):
     if not _is_sol_address(address):
@@ -3413,7 +3413,7 @@ async def wallet_stake_total(address: str):
 
 
 @endpoint("/wallets/{address}/validator", "$0.01",
-          "Validator lookup for one address: matches it as a vote account or node identity in the live validator set. $0.01 USDC per call.",
+          "Validator lookup for one address: matches it as a vote account or node identity in the live validator set. Use when checking whether a wallet is associated with a validator and which one it is. $0.01 USDC per call.",
           "wallet", ["wallet", "validator", "stake"], "wallet-validator")
 async def wallet_validator(address: str):
     if not _is_sol_address(address):
@@ -3440,7 +3440,7 @@ async def wallet_validator(address: str):
 
 
 @endpoint("/wallets/{address}/inflation-rewards", "$0.01",
-          "Inflation reward earned by one address in the most recent completed epoch (null reward means none). $0.01 USDC per call.",
+          "Inflation reward earned by one address in the most recent completed epoch (null reward means none). Use when reviewing rewards earned by a stake account before summarising its staking history. $0.01 USDC per call.",
           "wallet", ["wallet", "rewards", "inflation"], "wallet-inflation-rewards")
 async def wallet_inflation_rewards(address: str):
     if not _is_sol_address(address):
@@ -3469,7 +3469,7 @@ async def wallet_inflation_rewards(address: str):
 
 
 @endpoint("/wallets/{address}/largest-token", "$0.01",
-          "A wallet's largest token holding by USD value (Jupiter-priced), with its share of the portfolio. $0.01 USDC per call.",
+          "A wallet's largest token holding by USD value (Jupiter-priced), with its share of the portfolio. Use when building a current account or address profile before analysing its holdings, state, or activity. $0.01 USDC per call.",
           "wallet", ["wallet", "token", "largest"], "wallet-largest-token")
 async def wallet_largest_token(address: str):
     if not _is_sol_address(address):
@@ -3508,7 +3508,7 @@ async def wallet_largest_token(address: str):
 
 
 @endpoint("/wallets/{address}/token-rent", "$0.01",
-          "SOL locked as rent inside a wallet's token accounts (sum of token-account lamports). $0.01 USDC per call.",
+          "SOL locked as rent inside a wallet's token accounts (sum of token-account lamports). Use when building a current account or address profile before analysing its holdings, state, or activity. $0.01 USDC per call.",
           "wallet", ["wallet", "rent", "tokens"], "wallet-token-rent")
 async def wallet_token_rent(address: str):
     if not _is_sol_address(address):
@@ -3527,7 +3527,7 @@ async def wallet_token_rent(address: str):
 
 
 @endpoint("/wallets/{address}/associated-token-account/{mint}", "$0.01",
-          "The associated token account (ATA) address for a wallet + mint: derived PDA, whether it exists, and its balance. $0.01 USDC per call.",
+          "The associated token account (ATA) address for a wallet + mint: derived PDA, whether it exists, and its balance. Use when locating the associated token account for a wallet and mint before checking its balance. $0.01 USDC per call.",
           "wallet", ["wallet", "ata", "token"], "wallet-ata")
 async def wallet_ata(address: str, mint: str):
     if not _is_sol_address(address):
@@ -3568,7 +3568,7 @@ async def wallet_ata(address: str, mint: str):
 
 
 @endpoint("/wallets/{address}/summary", "$0.01",
-          "One-call wallet summary: SOL balance, token and NFT counts, delegated stake, last activity, validator flag. $0.01 USDC per call.",
+          "One-call wallet summary: SOL balance, token and NFT counts, delegated stake, last activity, validator flag. Use when building a current wallet or account profile before analysing its holdings or activity. $0.01 USDC per call.",
           "wallet", ["wallet", "summary", "profile"], "wallet-summary")
 async def wallet_summary(address: str):
     if not _is_sol_address(address):
@@ -3597,7 +3597,7 @@ async def wallet_summary(address: str):
 # ===== TRANSACTIONS =====
 
 @endpoint("/transactions/{signature}", "$0.01",
-          "One Solana transaction: slot, time, fee, status, compute units, programs involved and SOL balance changes. $0.01 USDC per call.",
+          "One Solana transaction: slot, time, fee, status, compute units, programs involved and SOL balance changes. Use when tracing what a known transaction did after its hash or signature is available. $0.01 USDC per call.",
           "transaction", ["transaction", "detail"], "transaction-detail")
 async def transaction_detail(signature: str):
     tx = await _rpc("getTransaction", [signature, {"encoding": "jsonParsed",
@@ -3640,7 +3640,7 @@ async def transaction_detail(signature: str):
 
 
 @endpoint("/transactions/{signature}/status", "$0.01",
-          "Confirmation status of one Solana transaction: finalized/confirmed status, slot, error. $0.01 USDC per call.",
+          "Confirmation status of one Solana transaction: finalized/confirmed status, slot, error. Use when verifying whether a known transaction has confirmed or finalised. $0.01 USDC per call.",
           "transaction", ["transaction", "status"], "transaction-status")
 async def transaction_status(signature: str):
     res = await _rpc("getSignatureStatuses", [[signature], {"searchTransactionHistory": True}])
@@ -3662,7 +3662,7 @@ async def transaction_status(signature: str):
 
 
 @endpoint("/transactions/{signature}/balances", "$0.01",
-          "Pre/post balances for one transaction: SOL changes per account and SPL token balance changes. $0.01 USDC per call.",
+          "Pre/post balances for one transaction: SOL changes per account and SPL token balance changes. Use when verifying the amount held by a wallet before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
           "transaction", ["transaction", "balances"], "transaction-balances")
 async def transaction_balances(signature: str):
     tx = await _rpc("getTransaction", [signature, {"encoding": "jsonParsed",
@@ -3702,7 +3702,7 @@ async def transaction_balances(signature: str):
 
 
 @endpoint("/transactions/{signature}/fee", "$0.01",
-          "Fee breakdown of one Solana transaction: fee in lamports/SOL/USD, compute units consumed and cost units. $0.01 USDC per call.",
+          "Fee breakdown of one Solana transaction: fee in lamports/SOL/USD, compute units consumed and cost units. Use when reconciling the actual network or transaction cost after a transaction has executed. $0.01 USDC per call.",
           "transaction", ["transaction", "fee"], "transaction-fee")
 async def transaction_fee(signature: str):
     tx = await _rpc("getTransaction", [signature, {"encoding": "json",
@@ -3726,7 +3726,7 @@ async def transaction_fee(signature: str):
 
 
 @endpoint("/transactions/{signature}/programs", "$0.01",
-          "Programs invoked by one Solana transaction: program ids, instruction counts and log size. $0.01 USDC per call.",
+          "Programs invoked by one Solana transaction: program ids, instruction counts and log size. Use when identifying which programs a transaction invoked during debugging or analysis. $0.01 USDC per call.",
           "transaction", ["transaction", "programs"], "transaction-programs")
 async def transaction_programs(signature: str):
     tx = await _rpc("getTransaction", [signature, {"encoding": "jsonParsed",
@@ -3757,7 +3757,7 @@ async def transaction_programs(signature: str):
 
 
 @endpoint("/transactions/block/{slot}", "$0.01",
-          "All transaction signatures in one Solana block (first 100 plus total count). $0.01 USDC per call.",
+          "All transaction signatures in one Solana block (first 100 plus total count). Use when tracing what a known transaction did after its hash or signature is available. $0.01 USDC per call.",
           "transaction", ["transaction", "block"], "transactions-block")
 async def transactions_block(slot: int):
     block = await _rpc("getBlock", [slot, {"encoding": "json",
@@ -3776,7 +3776,7 @@ async def transactions_block(slot: int):
 # ===== DEX (Dexscreener pairs + GeckoTerminal pools) =====
 
 @endpoint("/dex/pair/{pair_address}", "$0.01",
-          "One Solana DEX pair by address (Dexscreener): tokens, price, liquidity, volume, market cap. $0.01 USDC per call.",
+          "One Solana DEX pair by address (Dexscreener): tokens, price, liquidity, volume, market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "dex", ["dex", "pair", "dexscreener"], "dex-pair")
 async def dex_pair(pair_address: str):
     if not _is_sol_address(pair_address):
@@ -3793,7 +3793,7 @@ async def dex_pair(pair_address: str):
 
 
 @endpoint("/dex/pair/{pair_address}/info", "$0.01",
-          "Profile info of one Solana pair: websites, socials and image from Dexscreener. $0.01 USDC per call.",
+          "Profile info of one Solana pair: websites, socials and image from Dexscreener. Use when checking a Solana pair’s public profile — websites, socials, and image — before presenting it. $0.01 USDC per call.",
           "dex", ["dex", "pair", "info"], "dex-pair-info")
 async def dex_pair_info(pair_address: str):
     if not _is_sol_address(pair_address):
@@ -3818,7 +3818,7 @@ async def dex_pair_info(pair_address: str):
 
 
 @endpoint("/dex/pair/{pair_address}/age", "$0.01",
-          "Age of one Solana DEX pair: creation timestamp and seconds since it opened. $0.01 USDC per call.",
+          "Age of one Solana DEX pair: creation timestamp and seconds since it opened. Use when checking how long a Solana DEX pair has existed before treating its history as established. $0.01 USDC per call.",
           "dex", ["dex", "pair", "age"], "dex-pair-age")
 async def dex_pair_age(pair_address: str):
     if not _is_sol_address(pair_address):
@@ -3838,7 +3838,7 @@ async def dex_pair_age(pair_address: str):
 
 
 @endpoint("/dex/trending", "$0.01",
-          "Trending Solana pools on GeckoTerminal right now (top 10). $0.01 USDC per call.",
+          "Trending Solana pools on GeckoTerminal right now (top 10). Use when screening currently promoted or active DEX listings before a detailed review. $0.01 USDC per call.",
           "dex", ["dex", "trending", "geckoterminal"], "dex-trending")
 async def dex_trending():
     data = await _gt("/networks/solana/trending_pools?page=1")
@@ -3850,7 +3850,7 @@ async def dex_trending():
 
 
 @endpoint("/dex/new-pools", "$0.01",
-          "Newest Solana pools on GeckoTerminal (top 10 by creation). $0.01 USDC per call.",
+          "Newest Solana pools on GeckoTerminal (top 10 by creation). Use when screening new DEX pools or pairs before selecting one for a detailed review. $0.01 USDC per call.",
           "dex", ["dex", "new", "pools"], "dex-new-pools")
 async def dex_new_pools():
     data = await _gt("/networks/solana/new_pools?page=1")
@@ -3862,7 +3862,7 @@ async def dex_new_pools():
 
 
 @endpoint("/dex/pools/top", "$0.01",
-          "Top Solana pools on GeckoTerminal (top 10 by their ranking: reserves and activity). $0.01 USDC per call.",
+          "Top Solana pools on GeckoTerminal (top 10 by their ranking: reserves and activity). Use when screening pools by reported activity before selecting one for a detailed review. $0.01 USDC per call.",
           "dex", ["dex", "pools", "top"], "dex-pools-top")
 async def dex_pools_top():
     data = await _gt("/networks/solana/pools?page=1")
@@ -3874,7 +3874,7 @@ async def dex_pools_top():
 
 
 @endpoint("/dex/pools/{pool_address}", "$0.01",
-          "One Solana pool on GeckoTerminal: prices, reserves, volume and transaction windows. $0.01 USDC per call.",
+          "One Solana pool on GeckoTerminal: prices, reserves, volume and transaction windows. Use when inspecting one Solana pool’s detail before relying on its price, liquidity, or volume figures. $0.01 USDC per call.",
           "dex", ["dex", "pool", "geckoterminal"], "dex-pool")
 async def dex_pool(pool_address: str):
     if not _is_sol_address(pool_address):
@@ -3891,7 +3891,7 @@ async def dex_pool(pool_address: str):
 
 
 @endpoint("/dex/pools/{pool_address}/trades", "$0.01",
-          "Recent trades in one Solana pool (GeckoTerminal, latest 20): kind, size in USD, price, maker. $0.01 USDC per call.",
+          "Recent trades in one Solana pool (GeckoTerminal, latest 20): kind, size in USD, price, maker. Use when gauging buying and selling activity around an asset or pool over the stated windows. $0.01 USDC per call.",
           "dex", ["dex", "pool", "trades"], "dex-pool-trades")
 async def dex_pool_trades(pool_address: str):
     if not _is_sol_address(pool_address):
@@ -3915,7 +3915,7 @@ async def dex_pool_trades(pool_address: str):
 
 
 @endpoint("/dex/pools/{pool_address}/ohlcv/{timeframe}", "$0.01",
-          "OHLCV candles for one Solana pool (GeckoTerminal; timeframe: day, hour or minute; latest 48). $0.01 USDC per call.",
+          "OHLCV candles for one Solana pool (GeckoTerminal; timeframe: day, hour or minute; latest 48). Use when reviewing price candles over the stated window to assess trend and volatility rather than relying on a spot price. $0.01 USDC per call.",
           "dex", ["dex", "pool", "ohlcv"], "dex-pool-ohlcv")
 async def dex_pool_ohlcv(pool_address: str, timeframe: str):
     if not _is_sol_address(pool_address):
@@ -3936,7 +3936,7 @@ async def dex_pool_ohlcv(pool_address: str, timeframe: str):
 
 
 @endpoint("/dex/pools/{pool_address}/tokens", "$0.01",
-          "The two tokens of one Solana pool with their GeckoTerminal token data (price, FDV, supply). $0.01 USDC per call.",
+          "The two tokens of one Solana pool with their GeckoTerminal token data (price, FDV, supply). Use when identifying the two assets in a pool before analysing the pool itself. $0.01 USDC per call.",
           "dex", ["dex", "pool", "tokens"], "dex-pool-tokens")
 async def dex_pool_tokens(pool_address: str):
     if not _is_sol_address(pool_address):
@@ -3970,7 +3970,7 @@ async def dex_pool_tokens(pool_address: str):
 
 
 @endpoint("/dex/{dex_id}/pools", "$0.01",
-          "Top pools of one Solana DEX on GeckoTerminal (dex id e.g. raydium, orca, meteora, pump-fun). $0.01 USDC per call.",
+          "Top pools of one Solana DEX on GeckoTerminal (dex id e.g. raydium, orca, meteora, pump-fun). Use when screening the top pools on one Solana DEX before selecting one for a detailed review. $0.01 USDC per call.",
           "dex", ["dex", "pools", "geckoterminal"], "dex-pools-by-dex")
 async def dex_pools_by_dex(dex_id: str):
     data = await _gt(f"/networks/solana/dexes/{dex_id}/pools?page=1")
@@ -3982,7 +3982,7 @@ async def dex_pools_by_dex(dex_id: str):
 
 
 @endpoint("/dex/{dex_id}/new-pools", "$0.01",
-          "Newest pools of one Solana DEX on GeckoTerminal. $0.01 USDC per call.",
+          "Newest pools of one Solana DEX on GeckoTerminal. Use when screening new DEX pools or pairs before selecting one for a detailed review. $0.01 USDC per call.",
           "dex", ["dex", "new", "pools"], "dex-new-pools-by-dex")
 async def dex_new_pools_by_dex(dex_id: str):
     # GeckoTerminal has no per-dex new_pools route (it 404s) and its
@@ -4009,7 +4009,7 @@ async def dex_new_pools_by_dex(dex_id: str):
 
 
 @endpoint("/dex/list", "$0.01",
-          "All DEXes trading on Solana according to GeckoTerminal. $0.01 USDC per call.",
+          "All DEXes trading on Solana according to GeckoTerminal. Use when discovering which DEX venues are covered before selecting one for a detailed review. $0.01 USDC per call.",
           "dex", ["dex", "list", "geckoterminal"], "dex-list")
 async def dex_list():
     data = await _gt("/networks/solana/dexes?page=1", ttl=300)
@@ -4021,7 +4021,7 @@ async def dex_list():
 
 
 @endpoint("/dex/search/{query}", "$0.01",
-          "Search Solana DEX pairs by name or symbol (Dexscreener, Solana only, top 10). $0.01 USDC per call.",
+          "Search Solana DEX pairs by name or symbol (Dexscreener, Solana only, top 10). Use when you have a name, symbol, or partial identifier and need to find matching DEX pairs before a detailed lookup. $0.01 USDC per call.",
           "dex", ["dex", "search", "dexscreener"], "dex-search")
 async def dex_search(query: str):
     pairs = await _ds_search(query)
@@ -4033,7 +4033,7 @@ async def dex_search(query: str):
 
 
 @endpoint("/dex/boosts/top", "$0.01",
-          "Top boosted tokens on Dexscreener right now, Solana only. $0.01 USDC per call.",
+          "Top boosted tokens on Dexscreener right now, Solana only. Use when screening promoted tokens or pairs before selecting one for a detailed review. $0.01 USDC per call.",
           "dex", ["dex", "boosts", "trending"], "dex-boosts-top")
 async def dex_boosts_top():
     items = await _ds_boosts("top")
@@ -4044,7 +4044,7 @@ async def dex_boosts_top():
 
 
 @endpoint("/dex/boosts/latest", "$0.01",
-          "Most recently boosted tokens on Dexscreener, Solana only. $0.01 USDC per call.",
+          "Most recently boosted tokens on Dexscreener, Solana only. Use when screening promoted tokens or pairs before selecting one for a detailed review. $0.01 USDC per call.",
           "dex", ["dex", "boosts", "latest"], "dex-boosts-latest")
 async def dex_boosts_latest():
     items = await _ds_boosts("latest")
@@ -4055,7 +4055,7 @@ async def dex_boosts_latest():
 
 
 @endpoint("/dex/profiles/latest", "$0.01",
-          "Newest token profiles created on Dexscreener, Solana only. $0.01 USDC per call.",
+          "Newest token profiles created on Dexscreener, Solana only. Use when discovering newly listed token profiles before selecting one for a detailed review. $0.01 USDC per call.",
           "dex", ["dex", "profiles", "new"], "dex-profiles-latest")
 async def dex_profiles_latest():
     data = await _get_json(f"{DEXSCREENER}/token-profiles/latest/v1", ttl=30)
@@ -4076,7 +4076,7 @@ async def dex_profiles_latest():
 
 
 @endpoint("/dex/volume/top-pools", "$0.01",
-          "Aggregate 24h volume and reserves across GeckoTerminal's top Solana pools. $0.01 USDC per call.",
+          "Aggregate 24h volume and reserves across GeckoTerminal's top Solana pools. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "dex", ["dex", "volume", "aggregate"], "dex-volume-top-pools")
 async def dex_volume_top_pools():
     data = await _gt("/networks/solana/pools?page=1")
@@ -4098,7 +4098,7 @@ async def dex_volume_top_pools():
 # ===== DEFI (DeFiLlama, Solana-filtered) =====
 
 @endpoint("/defi/tvl", "$0.01",
-          "Total value locked on Solana right now (DeFiLlama), with Solana's rank among all chains. $0.01 USDC per call.",
+          "Total value locked on Solana right now (DeFiLlama), with Solana's rank among all chains. Use when comparing protocol or chain traction using total value locked rather than price alone. $0.01 USDC per call.",
           "defi", ["defi", "tvl", "solana"], "defi-tvl")
 async def defi_tvl():
     chains = await _llama_chains()
@@ -4120,7 +4120,7 @@ async def defi_tvl():
 
 
 @endpoint("/defi/tvl/history", "$0.01",
-          "Solana TVL history summary: latest value, 7d/30d-ago values, all-time high and its date. $0.01 USDC per call.",
+          "Solana TVL history summary: latest value, 7d/30d-ago values, all-time high and its date. Use when comparing a current price with an asset’s historical extremes. $0.01 USDC per call.",
           "defi", ["defi", "tvl", "history"], "defi-tvl-history")
 async def defi_tvl_history():
     data = await _get_json(f"{LLAMA}/v2/historicalChainTvl/Solana", ttl=300)
@@ -4156,7 +4156,7 @@ async def defi_tvl_history():
 
 
 @endpoint("/defi/tvl/change", "$0.01",
-          "Solana TVL percent changes over 1, 7 and 30 days (DeFiLlama history). $0.01 USDC per call.",
+          "Solana TVL percent changes over 1, 7 and 30 days (DeFiLlama history). Use when reviewing how Solana TVL percent changes over 1, 7 and 30 days (DeFiLlama history) changed over time rather than relying on a current snapshot. $0.01 USDC per call.",
           "defi", ["defi", "tvl", "change"], "defi-tvl-change")
 async def defi_tvl_change():
     data = await _get_json(f"{LLAMA}/v2/historicalChainTvl/Solana", ttl=300)
@@ -4187,7 +4187,7 @@ async def defi_tvl_change():
 
 
 @endpoint("/defi/tvl/dominance", "$0.01",
-          "Solana's share of total cross-chain DeFi TVL and its rank (DeFiLlama). $0.01 USDC per call.",
+          "Solana's share of total cross-chain DeFi TVL and its rank (DeFiLlama). Use when comparing protocol or chain traction using total value locked rather than price alone. $0.01 USDC per call.",
           "defi", ["defi", "tvl", "dominance"], "defi-tvl-dominance")
 async def defi_tvl_dominance():
     chains = await _llama_chains()
@@ -4210,7 +4210,7 @@ async def defi_tvl_dominance():
 
 
 @endpoint("/defi/protocols", "$0.01",
-          "Top 25 protocols on Solana by TVL (DeFiLlama), with category and 1d/7d change. $0.01 USDC per call.",
+          "Top 25 protocols on Solana by TVL (DeFiLlama), with category and 1d/7d change. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers. $0.01 USDC per call.",
           "defi", ["defi", "protocols", "tvl"], "defi-protocols")
 async def defi_protocols():
     protocols = await _llama_protocols()
@@ -4222,7 +4222,7 @@ async def defi_protocols():
 
 
 @endpoint("/defi/protocols/count", "$0.01",
-          "How many DeFiLlama protocols hold TVL on Solana, and their combined Solana TVL. $0.01 USDC per call.",
+          "How many DeFiLlama protocols hold TVL on Solana, and their combined Solana TVL. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers. $0.01 USDC per call.",
           "defi", ["defi", "protocols", "count"], "defi-protocols-count")
 async def defi_protocols_count():
     protocols = await _llama_protocols()
@@ -4235,7 +4235,7 @@ async def defi_protocols_count():
 
 
 @endpoint("/defi/protocol/{slug}", "$0.01",
-          "One DeFiLlama protocol (by slug): category, chains, and its Solana TVL position. $0.01 USDC per call.",
+          "One DeFiLlama protocol (by slug): category, chains, and its Solana TVL position. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers. $0.01 USDC per call.",
           "defi", ["defi", "protocol", "tvl"], "defi-protocol")
 async def defi_protocol(slug: str):
     data = await _get_json(f"{LLAMA}/protocol/{slug}", ttl=300)
@@ -4256,7 +4256,7 @@ async def defi_protocol(slug: str):
 
 
 @endpoint("/defi/protocol/{slug}/tvl", "$0.01",
-          "One protocol's Solana TVL over time: current value plus 7d and 30d changes from its chain history. $0.01 USDC per call.",
+          "One protocol's Solana TVL over time: current value plus 7d and 30d changes from its chain history. Use when reviewing how protocol's Solana TVL over time changed over time rather than relying on a current snapshot. $0.01 USDC per call.",
           "defi", ["defi", "protocol", "tvl"], "defi-protocol-tvl")
 async def defi_protocol_tvl(slug: str):
     data = await _get_json(f"{LLAMA}/protocol/{slug}", ttl=300)
@@ -4292,7 +4292,7 @@ async def defi_protocol_tvl(slug: str):
 
 
 @endpoint("/defi/categories", "$0.01",
-          "Solana DeFi TVL by protocol category (lending, DEX, liquid staking, ...), top 15. $0.01 USDC per call.",
+          "Solana DeFi TVL by protocol category (lending, DEX, liquid staking, ...), top 15. Use when discovering which DeFi categories are represented before narrowing to a protocol. $0.01 USDC per call.",
           "defi", ["defi", "categories", "tvl"], "defi-categories")
 async def defi_categories():
     protocols = await _llama_protocols()
@@ -4312,7 +4312,7 @@ async def defi_categories():
 
 
 @endpoint("/defi/liquid-staking", "$0.01",
-          "Liquid staking protocols on Solana by TVL (DeFiLlama category filter): Sanctum, Jito, Marinade and peers. $0.01 USDC per call.",
+          "Liquid staking protocols on Solana by TVL (DeFiLlama category filter): Sanctum, Jito, Marinade and peers. Use when screening liquid-staking protocols and their reported value or yields. $0.01 USDC per call.",
           "defi", ["defi", "liquid-staking", "lst"], "defi-liquid-staking")
 async def defi_liquid_staking():
     protocols = await _llama_protocols()
@@ -4325,7 +4325,7 @@ async def defi_liquid_staking():
 
 
 @endpoint("/defi/dex/volume", "$0.01",
-          "Solana DEX volume totals (DeFiLlama): 24h, 7d, 30d volumes and day/week/month changes. $0.01 USDC per call.",
+          "Solana DEX volume totals (DeFiLlama): 24h, 7d, 30d volumes and day/week/month changes. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "defi", ["defi", "dex", "volume"], "defi-dex-volume")
 async def defi_dex_volume():
     data = await _get_json(f"{LLAMA}/overview/dexs/Solana", ttl=120)
@@ -4344,7 +4344,7 @@ async def defi_dex_volume():
 
 
 @endpoint("/defi/dex/volume/top", "$0.01",
-          "Top Solana DEXes by 24h volume (DeFiLlama overview breakdown). $0.01 USDC per call.",
+          "Top Solana DEXes by 24h volume (DeFiLlama overview breakdown). Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "defi", ["defi", "dex", "volume"], "defi-dex-volume-top")
 async def defi_dex_volume_top():
     data = await _get_json(f"{LLAMA}/overview/dexs/Solana", ttl=120)
@@ -4355,7 +4355,7 @@ async def defi_dex_volume_top():
 
 
 @endpoint("/defi/dex/volume/history", "$0.01",
-          "Solana DEX volume for the last 14 days (DeFiLlama daily totals). $0.01 USDC per call.",
+          "Solana DEX volume for the last 14 days (DeFiLlama daily totals). Use when reviewing how Solana DEX volume for the last 14 days (DeFiLlama daily totals) changed over time rather than relying on a current snapshot. $0.01 USDC per call.",
           "defi", ["defi", "dex", "volume"], "defi-dex-volume-history")
 async def defi_dex_volume_history():
     data = await _get_json(f"{LLAMA}/overview/dexs/Solana",
@@ -4369,7 +4369,7 @@ async def defi_dex_volume_history():
 
 
 @endpoint("/defi/fees", "$0.01",
-          "Solana protocol fees totals (DeFiLlama): 24h, 7d, 30d fees and changes. $0.01 USDC per call.",
+          "Solana protocol fees totals (DeFiLlama): 24h, 7d, 30d fees and changes. Use when comparing protocols by fees or revenue rather than by locked value. $0.01 USDC per call.",
           "defi", ["defi", "fees", "solana"], "defi-fees")
 async def defi_fees():
     data = await _get_json(f"{LLAMA}/overview/fees/Solana", ttl=120)
@@ -4387,7 +4387,7 @@ async def defi_fees():
 
 
 @endpoint("/defi/fees/top", "$0.01",
-          "Top fee-earning protocols on Solana in the last 24h (DeFiLlama overview breakdown). $0.01 USDC per call.",
+          "Top fee-earning protocols on Solana in the last 24h (DeFiLlama overview breakdown). Use when comparing protocols by fees or revenue rather than by locked value. $0.01 USDC per call.",
           "defi", ["defi", "fees", "top"], "defi-fees-top")
 async def defi_fees_top():
     data = await _get_json(f"{LLAMA}/overview/fees/Solana", ttl=120)
@@ -4398,7 +4398,7 @@ async def defi_fees_top():
 
 
 @endpoint("/defi/fees/history", "$0.01",
-          "Solana protocol fees for the last 14 days (DeFiLlama daily totals). $0.01 USDC per call.",
+          "Solana protocol fees for the last 14 days (DeFiLlama daily totals). Use when reviewing how Solana protocol fees for the last 14 days (DeFiLlama daily totals) changed over time rather than relying on a current snapshot. $0.01 USDC per call.",
           "defi", ["defi", "fees", "history"], "defi-fees-history")
 async def defi_fees_history():
     data = await _get_json(f"{LLAMA}/overview/fees/Solana",
@@ -4419,7 +4419,7 @@ async def _solana_yield_pools():
 
 
 @endpoint("/defi/yields", "$0.01",
-          "Highest-APY yield pools on Solana right now (DeFiLlama yields, minimum $100k TVL, top 15). $0.01 USDC per call.",
+          "Highest-APY yield pools on Solana right now (DeFiLlama yields, minimum $100k TVL, top 15). Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review. $0.01 USDC per call.",
           "defi", ["defi", "yields", "apy"], "defi-yields")
 async def defi_yields():
     pools = await _solana_yield_pools()
@@ -4433,7 +4433,7 @@ async def defi_yields():
 
 
 @endpoint("/defi/yields/top-tvl", "$0.01",
-          "Largest yield pools on Solana by TVL (DeFiLlama yields, top 15) with their APYs. $0.01 USDC per call.",
+          "Largest yield pools on Solana by TVL (DeFiLlama yields, top 15) with their APYs. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review. $0.01 USDC per call.",
           "defi", ["defi", "yields", "tvl"], "defi-yields-top-tvl")
 async def defi_yields_top_tvl():
     pools = await _solana_yield_pools()
@@ -4445,7 +4445,7 @@ async def defi_yields_top_tvl():
 
 
 @endpoint("/defi/yields/stablecoins", "$0.01",
-          "Best stablecoin yields on Solana (DeFiLlama yields, stablecoin pools, minimum $100k TVL). $0.01 USDC per call.",
+          "Best stablecoin yields on Solana (DeFiLlama yields, stablecoin pools, minimum $100k TVL). Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review. $0.01 USDC per call.",
           "defi", ["defi", "yields", "stablecoins"], "defi-yields-stablecoins")
 async def defi_yields_stablecoins():
     pools = await _solana_yield_pools()
@@ -4460,7 +4460,7 @@ async def defi_yields_stablecoins():
 
 
 @endpoint("/defi/yields/sol", "$0.01",
-          "Best yields for SOL and liquid-staked SOL pools on Solana (symbol contains SOL). $0.01 USDC per call.",
+          "Best yields for SOL and liquid-staked SOL pools on Solana (symbol contains SOL). Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review. $0.01 USDC per call.",
           "defi", ["defi", "yields", "sol"], "defi-yields-sol")
 async def defi_yields_sol():
     pools = await _solana_yield_pools()
@@ -4475,7 +4475,7 @@ async def defi_yields_sol():
 
 
 @endpoint("/defi/yields/usdc", "$0.01",
-          "Best USDC yields on Solana (DeFiLlama yields, symbol contains USDC, minimum $50k TVL). $0.01 USDC per call.",
+          "Best USDC yields on Solana (DeFiLlama yields, symbol contains USDC, minimum $50k TVL). Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review. $0.01 USDC per call.",
           "defi", ["defi", "yields", "usdc"], "defi-yields-usdc")
 async def defi_yields_usdc():
     pools = await _solana_yield_pools()
@@ -4490,7 +4490,7 @@ async def defi_yields_usdc():
 
 
 @endpoint("/defi/yields/project/{project}", "$0.01",
-          "Yield pools of one project on Solana (DeFiLlama project id, e.g. kamino, jito-liquid-staking): pools, TVL, best APY. $0.01 USDC per call.",
+          "Yield pools of one project on Solana (DeFiLlama project id, e.g. kamino, jito-liquid-staking): pools, TVL, best APY. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review. $0.01 USDC per call.",
           "defi", ["defi", "yields", "project"], "defi-yields-project")
 async def defi_yields_project(project: str):
     pools = await _solana_yield_pools()
@@ -4512,7 +4512,7 @@ async def defi_yields_project(project: str):
 
 
 @endpoint("/defi/yields/pool/{pool_id}", "$0.01",
-          "One DeFiLlama yield pool's recent history: latest APY/TVL and 30-day average APY. $0.01 USDC per call.",
+          "One DeFiLlama yield pool's recent history: latest APY/TVL and 30-day average APY. Use when reviewing how DeFiLlama yield pool's recent history changed over time rather than relying on a current snapshot. $0.01 USDC per call.",
           "defi", ["defi", "yields", "pool"], "defi-yields-pool")
 async def defi_yields_pool(pool_id: str):
     data = await _get_json(f"{YIELDS}/chart/{pool_id}", ttl=300)
@@ -4535,7 +4535,7 @@ async def defi_yields_pool(pool_id: str):
 
 
 @endpoint("/defi/solana/summary", "$0.02",
-          "Solana DeFi in one call: TVL, DEX volume, protocol fees, stablecoin value on Solana, protocol count and median yield. $0.02 USDC per call.",
+          "Solana DeFi in one call: TVL, DEX volume, protocol fees, stablecoin value on Solana, protocol count and median yield. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.02 USDC per call.",
           "defi", ["defi", "summary", "solana"], "defi-solana-summary")
 async def defi_solana_summary():
     chains = await _llama_chains()
@@ -4585,7 +4585,7 @@ async def defi_solana_summary():
 # CoinGecko — the sources that do answer for free.
 
 @endpoint("/oracles/pyth/feeds", "$0.01",
-          "Pyth price-feed directory (crypto): total feed count and the first 50 feeds with ids and symbols. $0.01 USDC per call.",
+          "Pyth price-feed directory (crypto): total feed count and the first 50 feeds with ids and symbols. Use when discovering which oracle feeds are available before requesting a specific feed. $0.01 USDC per call.",
           "oracle", ["oracle", "pyth", "feeds"], "oracle-pyth-feeds")
 async def oracle_pyth_feeds():
     feeds = await _pyth_feeds()
@@ -4598,7 +4598,7 @@ async def oracle_pyth_feeds():
 
 
 @endpoint("/oracles/pyth/feeds/search/{query}", "$0.01",
-          "Search the Pyth feed directory (e.g. SOL, BTC/USD, JUP): matching feeds with their feed ids. $0.01 USDC per call.",
+          "Search the Pyth feed directory (e.g. SOL, BTC/USD, JUP): matching feeds with their feed ids. Use when you have a name, symbol, or partial identifier and need to find oracle price feeds before a detailed lookup. $0.01 USDC per call.",
           "oracle", ["oracle", "pyth", "search"], "oracle-pyth-feeds-search")
 async def oracle_pyth_feeds_search(query: str):
     feeds = await _pyth_feeds(query=query)
@@ -4610,7 +4610,7 @@ async def oracle_pyth_feeds_search(query: str):
 
 
 @endpoint("/oracles/pyth/feed/{symbol}", "$0.01",
-          "One Pyth feed by symbol (e.g. SOL/USD): feed id, base, quote, display symbol, market hours. $0.01 USDC per call.",
+          "One Pyth feed by symbol (e.g. SOL/USD): feed id, base, quote, display symbol, market hours. Use when identifying the oracle feed for a symbol before requesting its price data. $0.01 USDC per call.",
           "oracle", ["oracle", "pyth", "feed"], "oracle-pyth-feed")
 async def oracle_pyth_feed(symbol: str):
     feeds = await _pyth_feeds(query=symbol)
@@ -4669,7 +4669,7 @@ async def _cross_source_price(mint, coingecko_id=None):
 
 
 @endpoint("/oracles/price/{mint}", "$0.01",
-          "Cross-source USD price check for one Solana mint: Jupiter vs Dexscreener, median and max deviation. $0.01 USDC per call.",
+          "Cross-source USD price check for one Solana mint: Jupiter vs Dexscreener, median and max deviation. Use when checking whether independent price sources agree before using a price in a report or calculation. $0.01 USDC per call.",
           "oracle", ["oracle", "price", "cross-source"], "oracle-price")
 async def oracle_price(mint: str):
     if not _is_sol_address(mint):
@@ -4678,7 +4678,7 @@ async def oracle_price(mint: str):
 
 
 @endpoint("/oracles/sol", "$0.02",
-          "Cross-source SOL price check: Jupiter, Dexscreener and CoinGecko compared, with median and max deviation. $0.02 USDC per call.",
+          "Cross-source SOL price check: Jupiter, Dexscreener and CoinGecko compared, with median and max deviation. Use when checking whether independent price sources agree before using a price in a report or calculation. $0.02 USDC per call.",
           "oracle", ["oracle", "sol", "price"], "oracle-sol")
 async def oracle_sol():
     out = await _cross_source_price(WSOL, coingecko_id="solana")
@@ -4687,7 +4687,7 @@ async def oracle_sol():
 
 
 @endpoint("/oracles/btc", "$0.01",
-          "Cross-source BTC price check on Solana (cbBTC mint): Jupiter vs Dexscreener vs CoinGecko bitcoin. $0.01 USDC per call.",
+          "Cross-source BTC price check on Solana (cbBTC mint): Jupiter vs Dexscreener vs CoinGecko bitcoin. Use when checking whether independent price sources agree before using a price in a report or calculation. $0.01 USDC per call.",
           "oracle", ["oracle", "btc", "price"], "oracle-btc")
 async def oracle_btc():
     results = await _jupiter_search("cbBTC")
@@ -4704,7 +4704,7 @@ async def oracle_btc():
 
 
 @endpoint("/oracles/eth", "$0.01",
-          "Cross-source ETH price check on Solana (bridged ETH mint): Jupiter vs Dexscreener vs CoinGecko ethereum. $0.01 USDC per call.",
+          "Cross-source ETH price check on Solana (bridged ETH mint): Jupiter vs Dexscreener vs CoinGecko ethereum. Use when checking whether independent price sources agree before using a price in a report or calculation. $0.01 USDC per call.",
           "oracle", ["oracle", "eth", "price"], "oracle-eth")
 async def oracle_eth():
     mint = "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs"  # Wormhole-wrapped ETH
@@ -4714,7 +4714,7 @@ async def oracle_eth():
 
 
 @endpoint("/oracles/usdc", "$0.01",
-          "USDC peg check on Solana: Jupiter, Dexscreener and CoinGecko prices compared against the $1 peg. $0.01 USDC per call.",
+          "USDC peg check on Solana: Jupiter, Dexscreener and CoinGecko prices compared against the $1 peg. Use when checking whether independent price sources agree before using a price in a report or calculation. $0.01 USDC per call.",
           "oracle", ["oracle", "usdc", "peg"], "oracle-usdc")
 async def oracle_usdc():
     out = await _cross_source_price(SOLANA_USDC, coingecko_id="usd-coin")
@@ -4725,7 +4725,7 @@ async def oracle_usdc():
 
 
 @endpoint("/oracles/deviation/{mint}", "$0.01",
-          "Price deviation between Jupiter and Dexscreener for one Solana mint (percent, with both prices). $0.01 USDC per call.",
+          "Price deviation between Jupiter and Dexscreener for one Solana mint (percent, with both prices). Use when checking whether independent price sources agree before using a price in a report or calculation. $0.01 USDC per call.",
           "oracle", ["oracle", "deviation", "price"], "oracle-deviation")
 async def oracle_deviation(mint: str):
     if not _is_sol_address(mint):
@@ -4741,7 +4741,7 @@ async def oracle_deviation(mint: str):
 
 
 @endpoint("/oracles/jupiter/{mint}", "$0.01",
-          "Jupiter's oracle-grade price detail for one mint: price, 24h change, liquidity, last-update block. $0.01 USDC per call.",
+          "Jupiter's oracle-grade price detail for one mint: price, 24h change, liquidity, last-update block. Use when an oracle or reference price is needed for valuation, comparison, or a protocol check. $0.01 USDC per call.",
           "oracle", ["oracle", "jupiter", "price"], "oracle-jupiter")
 async def oracle_jupiter(mint: str):
     if not _is_sol_address(mint):
@@ -4765,7 +4765,7 @@ async def oracle_jupiter(mint: str):
 
 
 @endpoint("/oracles/dexscreener/{mint}", "$0.01",
-          "Dexscreener's price view of one Solana mint from its deepest base-asset pair. $0.01 USDC per call.",
+          "Dexscreener's price view of one Solana mint from its deepest base-asset pair. Use when an oracle or reference price is needed for valuation, comparison, or a protocol check. $0.01 USDC per call.",
           "oracle", ["oracle", "dexscreener", "price"], "oracle-dexscreener")
 async def oracle_dexscreener(mint: str):
     if not _is_sol_address(mint):
@@ -4788,7 +4788,7 @@ async def oracle_dexscreener(mint: str):
 
 
 @endpoint("/oracles/coingecko/{mint}", "$0.01",
-          "CoinGecko's price view of one Solana mint by contract address. $0.01 USDC per call.",
+          "CoinGecko's price view of one Solana mint by contract address. Use when an oracle or reference price is needed for valuation, comparison, or a protocol check. $0.01 USDC per call.",
           "oracle", ["oracle", "coingecko", "price"], "oracle-coingecko")
 async def oracle_coingecko(mint: str):
     if not _is_sol_address(mint):
@@ -4840,7 +4840,7 @@ async def _pump_coins(params, ttl=20):
 
 
 @endpoint("/memecoins/new", "$0.01",
-          "Newest memecoins launched on pump.fun (latest 25): mint, name, market cap, creator, bonding state. $0.01 USDC per call.",
+          "Newest memecoins launched on pump.fun (latest 25): mint, name, market cap, creator, bonding state. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "memecoin", ["memecoins", "pumpfun", "new"], "memecoins-new")
 async def memecoins_new():
     data = await _pump_coins({"offset": 0, "limit": 25, "sort": "created_timestamp",
@@ -4853,7 +4853,7 @@ async def memecoins_new():
 
 
 @endpoint("/memecoins/trending", "$0.01",
-          "Biggest memecoins on pump.fun by market cap (top 25): the trending board. $0.01 USDC per call.",
+          "Biggest memecoins on pump.fun by market cap (top 25): the trending board. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "memecoin", ["memecoins", "pumpfun", "trending"], "memecoins-trending")
 async def memecoins_trending():
     data = await _pump_coins({"offset": 0, "limit": 25, "sort": "market_cap",
@@ -4866,7 +4866,7 @@ async def memecoins_trending():
 
 
 @endpoint("/memecoins/graduating", "$0.02",
-          "pump.fun coins closest to graduation: still on the bonding curve (not complete), ranked by market cap. $0.02 USDC per call.",
+          "pump.fun coins closest to graduation: still on the bonding curve (not complete), ranked by market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.02 USDC per call.",
           "memecoin", ["memecoins", "pumpfun", "graduating"], "memecoins-graduating")
 async def memecoins_graduating():
     data = await _pump_coins({"offset": 0, "limit": 50, "sort": "market_cap",
@@ -4884,7 +4884,7 @@ async def memecoins_graduating():
 
 
 @endpoint("/memecoins/{mint}", "$0.01",
-          "Memecoin profile for one mint: deepest pair data, price, liquidity, links (Dexscreener). $0.01 USDC per call.",
+          "Memecoin profile for one mint: deepest pair data, price, liquidity, links (Dexscreener). Use when checking how much liquidity supports an asset or pair before relying on its quoted price. $0.01 USDC per call.",
           "memecoin", ["memecoins", "profile", "dex"], "memecoin-profile")
 async def memecoin_profile(mint: str):
     if not _is_sol_address(mint):
@@ -4910,7 +4910,7 @@ async def memecoin_profile(mint: str):
 
 
 @endpoint("/memecoins/{mint}/price", "$0.01",
-          "Price of one memecoin: Dexscreener best pair first, GeckoTerminal top pool as fallback. $0.01 USDC per call.",
+          "Price of one memecoin: Dexscreener best pair first, GeckoTerminal top pool as fallback. Use when a current price is needed for valuation, comparison, or display. $0.01 USDC per call.",
           "memecoin", ["memecoins", "price"], "memecoin-price")
 async def memecoin_price(mint: str):
     if not _is_sol_address(mint):
@@ -4934,7 +4934,7 @@ async def memecoin_price(mint: str):
 
 
 @endpoint("/memecoins/{mint}/holders", "$0.01",
-          "Largest holders of one memecoin mint (getTokenLargestAccounts, top 20 with supply shares). $0.01 USDC per call.",
+          "Largest holders of one memecoin mint (getTokenLargestAccounts, top 20 with supply shares). Use when reviewing a token’s holder base before assessing distribution or concentration. $0.01 USDC per call.",
           "memecoin", ["memecoins", "holders"], "memecoin-holders")
 async def memecoin_holders(mint: str):
     if not _is_sol_address(mint):
@@ -4959,7 +4959,7 @@ async def memecoin_holders(mint: str):
 
 
 @endpoint("/memecoins/{mint}/trades", "$0.01",
-          "Recent trades of one memecoin in its top GeckoTerminal pool (latest 20). $0.01 USDC per call.",
+          "Recent trades of one memecoin in its top GeckoTerminal pool (latest 20). Use when gauging buying and selling activity around an asset or pool over the stated windows. $0.01 USDC per call.",
           "memecoin", ["memecoins", "trades"], "memecoin-trades")
 async def memecoin_trades(mint: str):
     if not _is_sol_address(mint):
@@ -5013,7 +5013,7 @@ async def _token_safety_stamp(slot=None):
 
 
 @endpoint("/memecoins/{mint}/risk", "$0.01",
-          "Memecoin risk snapshot for one mint: mint/freeze authority status, top-10 holder share, deepest-pair liquidity. $0.01 USDC per call.",
+          "Memecoin risk snapshot for one mint: mint/freeze authority status, top-10 holder share, deepest-pair liquidity. Use when checking how much liquidity supports an asset or pair before relying on its quoted price. $0.01 USDC per call.",
           "memecoin", ["memecoins", "risk", "safety"], "memecoin-risk")
 async def memecoin_risk(mint: str):
     if not _is_sol_address(mint):
@@ -5061,7 +5061,7 @@ async def memecoin_risk(mint: str):
 
 
 @endpoint("/memecoins/search/{query}", "$0.01",
-          "Search Solana memecoin pairs by name or symbol (Dexscreener, top 10 by liquidity). $0.01 USDC per call.",
+          "Search Solana memecoin pairs by name or symbol (Dexscreener, top 10 by liquidity). Use when you have a name, symbol, or partial identifier and need to find matching tokens before a detailed lookup. $0.01 USDC per call.",
           "memecoin", ["memecoins", "search"], "memecoin-search")
 async def memecoin_search(query: str):
     pairs = await _ds_search(query)
@@ -5073,7 +5073,7 @@ async def memecoin_search(query: str):
 
 
 @endpoint("/memecoins/pools", "$0.01",
-          "Top pump.fun AMM pools on GeckoTerminal (graduated memecoins trade here). $0.01 USDC per call.",
+          "Top pump.fun AMM pools on GeckoTerminal (graduated memecoins trade here). Use when screening the top AMM pools for graduated memecoins before a detailed review. $0.01 USDC per call.",
           "memecoin", ["memecoins", "pools", "pumpfun"], "memecoin-pools")
 async def memecoin_pools():
     data = await _gt("/networks/solana/dexes/pump-fun/pools?page=1")
@@ -5085,7 +5085,7 @@ async def memecoin_pools():
 
 
 @endpoint("/memecoins/trending/pools", "$0.01",
-          "Trending Solana pools (GeckoTerminal) — the memecoin-heavy board, top 10 with 24h changes. $0.01 USDC per call.",
+          "Trending Solana pools (GeckoTerminal) — the memecoin-heavy board, top 10 with 24h changes. Use when screening pools by reported activity before selecting one for a detailed review. $0.01 USDC per call.",
           "memecoin", ["memecoins", "trending", "pools"], "memecoin-trending-pools")
 async def memecoin_trending_pools():
     data = await _gt("/networks/solana/trending_pools?page=1")
@@ -5097,7 +5097,7 @@ async def memecoin_trending_pools():
 
 
 @endpoint("/memecoins/movers", "$0.01",
-          "Biggest memecoin movers among trending Solana pools, ranked by absolute 24h price change. $0.01 USDC per call.",
+          "Biggest memecoin movers among trending Solana pools, ranked by absolute 24h price change. Use when checking how a price moved across the stated time windows before describing its momentum. $0.01 USDC per call.",
           "memecoin", ["memecoins", "movers", "gainers"], "memecoin-movers")
 async def memecoin_movers():
     rows = []
@@ -5116,7 +5116,7 @@ async def memecoin_movers():
 
 
 @endpoint("/memecoins/stats", "$0.01",
-          "pump.fun launchpad snapshot: launches in the newest 50, graduated share of the top 50, combined top-50 market cap. $0.01 USDC per call.",
+          "pump.fun launchpad snapshot: launches in the newest 50, graduated share of the top 50, combined top-50 market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "memecoin", ["memecoins", "stats", "pumpfun"], "memecoin-stats")
 async def memecoin_stats():
     newest = await _pump_coins({"offset": 0, "limit": 50, "sort": "created_timestamp",
@@ -5176,7 +5176,7 @@ def _stablecoin_chain_amount(asset, chain="Solana"):
 
 
 @endpoint("/stablecoins/top", "$0.01",
-          "Top 12 stablecoins by market cap with prices and peg types (DeFiLlama). $0.01 USDC per call.",
+          "Top 12 stablecoins by market cap with prices and peg types (DeFiLlama). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "stablecoin", ["stablecoins", "top"], "stablecoins-top")
 async def stablecoins_top():
     assets = await _llama_stablecoins()
@@ -5189,7 +5189,7 @@ async def stablecoins_top():
 
 
 @endpoint("/stablecoins/{asset}", "$0.01",
-          "One stablecoin in detail (by symbol or DeFiLlama id): supply, price, peg mechanism, and its Solana-chain amount. $0.01 USDC per call.",
+          "One stablecoin in detail (by symbol or DeFiLlama id): supply, price, peg mechanism, and its Solana-chain amount. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution. $0.01 USDC per call.",
           "stablecoin", ["stablecoins", "detail"], "stablecoin-detail")
 async def stablecoin_detail(asset: str):
     assets = await _llama_stablecoins()
@@ -5205,7 +5205,7 @@ async def stablecoin_detail(asset: str):
 
 
 @endpoint("/stablecoins/usdc", "$0.01",
-          "USDC in detail: global supply, price, and how much USDC circulates on Solana. $0.01 USDC per call.",
+          "USDC in detail: global supply, price, and how much USDC circulates on Solana. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution. $0.01 USDC per call.",
           "stablecoin", ["stablecoins", "usdc"], "stablecoin-usdc")
 async def stablecoin_usdc():
     assets = await _llama_stablecoins()
@@ -5224,7 +5224,7 @@ async def stablecoin_usdc():
 
 
 @endpoint("/stablecoins/usdt", "$0.01",
-          "USDT in detail: global supply, price, and how much USDT circulates on Solana. $0.01 USDC per call.",
+          "USDT in detail: global supply, price, and how much USDT circulates on Solana. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution. $0.01 USDC per call.",
           "stablecoin", ["stablecoins", "usdt"], "stablecoin-usdt")
 async def stablecoin_usdt():
     assets = await _llama_stablecoins()
@@ -5243,7 +5243,7 @@ async def stablecoin_usdt():
 
 
 @endpoint("/stablecoins/pyusd", "$0.01",
-          "PYUSD (PayPal USD) in detail: global supply and its Solana-chain amount. $0.01 USDC per call.",
+          "PYUSD (PayPal USD) in detail: global supply and its Solana-chain amount. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution. $0.01 USDC per call.",
           "stablecoin", ["stablecoins", "pyusd"], "stablecoin-pyusd")
 async def stablecoin_pyusd():
     assets = await _llama_stablecoins()
@@ -5259,7 +5259,7 @@ async def stablecoin_pyusd():
 
 
 @endpoint("/stablecoins/solana", "$0.01",
-          "Stablecoin value circulating on Solana: chain total plus the top stablecoins' Solana amounts. $0.01 USDC per call.",
+          "Stablecoin value circulating on Solana: chain total plus the top stablecoins' Solana amounts. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution. $0.01 USDC per call.",
           "stablecoin", ["stablecoins", "solana", "chain"], "stablecoins-solana")
 async def stablecoins_solana():
     chains = await _get_json(f"{STABLECOINS_API}/stablecoinchains", ttl=300)
@@ -5289,7 +5289,7 @@ async def stablecoins_solana():
 
 
 @endpoint("/stablecoins/chains", "$0.01",
-          "Stablecoin value by chain (DeFiLlama stablecoinchains), top 15 — Solana highlighted by rank. $0.01 USDC per call.",
+          "Stablecoin value by chain (DeFiLlama stablecoinchains), top 15 — Solana highlighted by rank. Use when comparing stablecoin supply across chains or within one chain. $0.01 USDC per call.",
           "stablecoin", ["stablecoins", "chains"], "stablecoins-chains")
 async def stablecoins_chains():
     chains = await _get_json(f"{STABLECOINS_API}/stablecoinchains", ttl=300)
@@ -5306,7 +5306,7 @@ async def stablecoins_chains():
 
 
 @endpoint("/stablecoins/pegs", "$0.01",
-          "Stablecoins trading furthest from their peg right now (DeFiLlama prices, top 10 by absolute deviation). $0.01 USDC per call.",
+          "Stablecoins trading furthest from their peg right now (DeFiLlama prices, top 10 by absolute deviation). Use when finding stablecoins trading away from their peg before investigating one in detail. $0.01 USDC per call.",
           "stablecoin", ["stablecoins", "pegs", "deviation"], "stablecoins-pegs")
 async def stablecoins_pegs():
     assets = await _llama_stablecoins()
@@ -5332,7 +5332,7 @@ async def stablecoins_pegs():
 # ===== MARKETS (CoinGecko, Solana-focused + global context) =====
 
 @endpoint("/markets/global", "$0.01",
-          "Global crypto market snapshot (CoinGecko): total market cap, volume, BTC/ETH dominance, active coins. $0.01 USDC per call.",
+          "Global crypto market snapshot (CoinGecko): total market cap, volume, BTC/ETH dominance, active coins. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "market", ["markets", "global", "coingecko"], "markets-global")
 async def markets_global():
     data = await _get_json(f"{COINGECKO}/global", ttl=60)
@@ -5352,7 +5352,7 @@ async def markets_global():
 
 
 @endpoint("/markets/sol", "$0.01",
-          "SOL market data (CoinGecko): price, market cap and rank, volume, ATH, 24h/7d/30d changes. $0.01 USDC per call.",
+          "SOL market data (CoinGecko): price, market cap and rank, volume, ATH, 24h/7d/30d changes. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "market", ["markets", "sol", "coingecko"], "markets-sol")
 async def markets_sol():
     data = await _get_json(f"{COINGECKO}/coins/solana",
@@ -5381,7 +5381,7 @@ async def markets_sol():
 
 
 @endpoint("/markets/sol/price", "$0.01",
-          "SOL simple price (CoinGecko): USD price, market cap, 24h volume and 24h change in one light call. $0.01 USDC per call.",
+          "SOL simple price (CoinGecko): USD price, market cap, 24h volume and 24h change in one light call. Use when a current price is needed for valuation, comparison, or display. $0.01 USDC per call.",
           "market", ["markets", "sol", "price"], "markets-sol-price")
 async def markets_sol_price():
     data = await _get_json(f"{COINGECKO}/simple/price",
@@ -5403,7 +5403,7 @@ async def markets_sol_price():
 
 
 @endpoint("/markets/sol/history/{days}", "$0.01",
-          "SOL price history summary for N days (CoinGecko market chart): start/end, high, low, change. $0.01 USDC per call.",
+          "SOL price history summary for N days (CoinGecko market chart): start/end, high, low, change. Use when reviewing how SOL price history summary for N days (CoinGecko market chart) changed over time rather than relying on a current snapshot. $0.01 USDC per call.",
           "market", ["markets", "sol", "history"], "markets-sol-history")
 async def markets_sol_history(days: int):
     days = max(1, min(days, 365))
@@ -5429,7 +5429,7 @@ async def markets_sol_history(days: int):
 
 
 @endpoint("/markets/sol/ohlc/{days}", "$0.01",
-          "SOL OHLC candles from CoinGecko (days: 1, 7, 14, 30, 90, 180 or 365; latest 40 candles). $0.01 USDC per call.",
+          "SOL OHLC candles from CoinGecko (days: 1, 7, 14, 30, 90, 180 or 365; latest 40 candles). Use when reviewing price candles over the stated window to assess trend and volatility rather than relying on a spot price. $0.01 USDC per call.",
           "market", ["markets", "sol", "ohlc"], "markets-sol-ohlc")
 async def markets_sol_ohlc(days: int):
     if days not in (1, 7, 14, 30, 90, 180, 365):
@@ -5470,7 +5470,7 @@ def _trim_cg_market(c):
 
 
 @endpoint("/markets/ecosystem", "$0.01",
-          "Top Solana-ecosystem tokens by market cap (CoinGecko category): price, volume, 24h change. $0.01 USDC per call.",
+          "Top Solana-ecosystem tokens by market cap (CoinGecko category): price, volume, 24h change. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "market", ["markets", "ecosystem", "solana"], "markets-ecosystem")
 async def markets_ecosystem():
     data = await _cg_ecosystem_markets()
@@ -5482,7 +5482,7 @@ async def markets_ecosystem():
 
 
 @endpoint("/markets/ecosystem/gainers", "$0.01",
-          "Biggest 24h gainers in the Solana ecosystem category (CoinGecko, top 10). $0.01 USDC per call.",
+          "Biggest 24h gainers in the Solana ecosystem category (CoinGecko, top 10). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "market", ["markets", "ecosystem", "gainers"], "markets-ecosystem-gainers")
 async def markets_ecosystem_gainers():
     data = await _cg_ecosystem_markets()
@@ -5495,7 +5495,7 @@ async def markets_ecosystem_gainers():
 
 
 @endpoint("/markets/ecosystem/losers", "$0.01",
-          "Biggest 24h losers in the Solana ecosystem category (CoinGecko, top 10). $0.01 USDC per call.",
+          "Biggest 24h losers in the Solana ecosystem category (CoinGecko, top 10). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "market", ["markets", "ecosystem", "losers"], "markets-ecosystem-losers")
 async def markets_ecosystem_losers():
     data = await _cg_ecosystem_markets()
@@ -5508,7 +5508,7 @@ async def markets_ecosystem_losers():
 
 
 @endpoint("/markets/trending", "$0.01",
-          "Trending coins on CoinGecko search right now (global list, Solana names included when trending). $0.01 USDC per call.",
+          "Trending coins on CoinGecko search right now (global list, Solana names included when trending). Use when you have a name, symbol, or partial identifier and need to find matching markets before a detailed lookup. $0.01 USDC per call.",
           "market", ["markets", "trending", "coingecko"], "markets-trending")
 async def markets_trending():
     data = await _get_json(f"{COINGECKO}/search/trending", ttl=120)
@@ -5529,7 +5529,7 @@ async def markets_trending():
 
 
 @endpoint("/markets/fear-greed", "$0.01",
-          "Crypto Fear & Greed index: current value, classification and timestamp (Alternative.me). $0.01 USDC per call.",
+          "Crypto Fear & Greed index: current value, classification and timestamp (Alternative.me). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
           "market", ["markets", "fear-greed", "sentiment"], "markets-fear-greed")
 async def markets_fear_greed():
     data = await _get_json(f"{FNG}/fng/", params={"limit": 1}, ttl=120)
@@ -5544,7 +5544,7 @@ async def markets_fear_greed():
 
 
 @endpoint("/markets/fear-greed/history", "$0.01",
-          "Fear & Greed index for the last 7 days with the weekly average (Alternative.me). $0.01 USDC per call.",
+          "Fear & Greed index for the last 7 days with the weekly average (Alternative.me). Use when reviewing how the Crypto Fear and Greed Index has moved over the stated period instead of relying on a current snapshot. $0.01 USDC per call.",
           "market", ["markets", "fear-greed", "history"], "markets-fear-greed-history")
 async def markets_fear_greed_history():
     data = await _get_json(f"{FNG}/fng/", params={"limit": 7}, ttl=120)
@@ -5563,7 +5563,7 @@ async def markets_fear_greed_history():
 # error rather than invented data.
 
 @endpoint("/nfts/collections", "$0.01",
-          "Solana NFT collections on Magic Eden (first page of 20): symbol, name, image, description. $0.01 USDC per call.",
+          "Solana NFT collections on Magic Eden (first page of 20): symbol, name, image, description. Use when reviewing an NFT collection’s profile or statistics before selecting an item for a detailed lookup. $0.01 USDC per call.",
           "nft", ["nfts", "collections", "magiceden"], "nft-collections")
 async def nft_collections():
     data = await _get_json(f"{MAGICEDEN}/collections",
@@ -5587,7 +5587,7 @@ async def nft_collections():
 
 
 @endpoint("/nfts/collections/{symbol}/stats", "$0.01",
-          "Magic Eden stats for one Solana NFT collection: floor price, listed count, average sale prices, volumes. $0.01 USDC per call.",
+          "Magic Eden stats for one Solana NFT collection: floor price, listed count, average sale prices, volumes. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "nft", ["nfts", "collections", "stats"], "nft-collection-stats")
 async def nft_collection_stats(symbol: str):
     data = await _get_json(f"{MAGICEDEN}/collections/{symbol}/stats", ttl=60)
@@ -5607,7 +5607,7 @@ async def nft_collection_stats(symbol: str):
 
 
 @endpoint("/nfts/collections/{symbol}", "$0.01",
-          "One Solana NFT collection's Magic Eden profile: name, description, image and social links. $0.01 USDC per call.",
+          "One Solana NFT collection's Magic Eden profile: name, description, image and social links. Use when reviewing an NFT collection’s profile or statistics before selecting an item for a detailed lookup. $0.01 USDC per call.",
           "nft", ["nfts", "collections", "magiceden"], "nft-collection")
 async def nft_collection(symbol: str):
     data = await _get_json(f"{MAGICEDEN}/collections/{symbol}", ttl=120)
@@ -5627,7 +5627,7 @@ async def nft_collection(symbol: str):
 
 
 @endpoint("/nfts/{mint}/owner", "$0.01",
-          "Current holder of one NFT mint: the largest token account and its owner (an NFT has exactly one holder of 1 unit). $0.01 USDC per call.",
+          "Current holder of one NFT mint: the largest token account and its owner (an NFT has exactly one holder of 1 unit). Use when reviewing a token’s holder base before assessing distribution or concentration. $0.01 USDC per call.",
           "nft", ["nfts", "owner", "rpc"], "nft-owner")
 async def nft_owner(mint: str):
     if not _is_sol_address(mint):
@@ -5657,7 +5657,7 @@ async def nft_owner(mint: str):
 
 
 @endpoint("/nfts/{mint}/accounts", "$0.01",
-          "All token accounts holding a balance of one mint (for an NFT this is the single holder account). $0.01 USDC per call.",
+          "All token accounts holding a balance of one mint (for an NFT this is the single holder account). Use when reviewing a token’s holder base before assessing distribution or concentration. $0.01 USDC per call.",
           "nft", ["nfts", "accounts", "rpc"], "nft-accounts")
 async def nft_accounts(mint: str):
     if not _is_sol_address(mint):
@@ -5675,7 +5675,7 @@ async def nft_accounts(mint: str):
 # ===== UTILITIES (pure/local + light RPC) =====
 
 @endpoint("/utils/convert/lamports/{amount}", "$0.01",
-          "Convert lamports to SOL (and USD at the live price). $0.01 USDC per call.",
+          "Convert lamports to SOL (and USD at the live price). Use when a value is in lamports and a workflow needs it expressed in SOL (and USD. $0.01 USDC per call.",
           "utils", ["utils", "convert", "lamports"], "utils-convert-lamports")
 async def utils_convert_lamports(amount: int):
     sol = _sol(amount)
@@ -5685,7 +5685,7 @@ async def utils_convert_lamports(amount: int):
 
 
 @endpoint("/utils/convert/sol/{amount}", "$0.01",
-          "Convert a SOL amount to lamports and USD at the live price. $0.01 USDC per call.",
+          "Convert a SOL amount to lamports and USD at the live price. Use when a value is in a SOL amount and a workflow needs it expressed in lamports and USD. $0.01 USDC per call.",
           "utils", ["utils", "convert", "sol"], "utils-convert-sol")
 async def utils_convert_sol(amount: float):
     price = await _sol_price_usd()
@@ -5694,7 +5694,7 @@ async def utils_convert_sol(amount: float):
 
 
 @endpoint("/utils/convert/usd-sol/{amount}", "$0.01",
-          "Convert a USD amount to SOL at the live Jupiter price. $0.01 USDC per call.",
+          "Convert a USD amount to SOL at the live Jupiter price. Use when a value is in a USD amount and a workflow needs it expressed in SOL. $0.01 USDC per call.",
           "utils", ["utils", "convert", "usd"], "utils-convert-usd-sol")
 async def utils_convert_usd_sol(amount: float):
     price = await _sol_price_usd()
@@ -5705,7 +5705,7 @@ async def utils_convert_usd_sol(amount: float):
 
 
 @endpoint("/utils/convert/sol-usd/{amount}", "$0.01",
-          "Convert a SOL amount to USD at the live Jupiter price. $0.01 USDC per call.",
+          "Convert a SOL amount to USD at the live Jupiter price. Use when a value is in a SOL amount and a workflow needs it expressed in uSD. $0.01 USDC per call.",
           "utils", ["utils", "convert", "usd"], "utils-convert-sol-usd")
 async def utils_convert_sol_usd(amount: float):
     price = await _sol_price_usd()
@@ -5716,7 +5716,7 @@ async def utils_convert_sol_usd(amount: float):
 
 
 @endpoint("/utils/address/{address}/validate", "$0.01",
-          "Validate a Solana address: base58 format, 32-byte length, and whether it is on the ed25519 curve (off-curve means a PDA). $0.01 USDC per call.",
+          "Validate a Solana address: base58 format, 32-byte length, and whether it is on the ed25519 curve (off-curve means a PDA). Use when checking an address or identifier’s format before using it in a lookup or workflow. $0.01 USDC per call.",
           "utils", ["utils", "address", "validate"], "utils-address-validate")
 async def utils_address_validate(address: str):
     valid = _is_sol_address(address)
@@ -5731,7 +5731,7 @@ async def utils_address_validate(address: str):
 
 
 @endpoint("/utils/address/{address}/type", "$0.01",
-          "Classify one Solana address by its owner program: wallet, mint, token account, stake account, vote account, program or unknown. $0.01 USDC per call.",
+          "Classify one Solana address by its owner program: wallet, mint, token account, stake account, vote account, program or unknown. Use when identifying what kind of account an address represents before choosing a follow-up lookup. $0.01 USDC per call.",
           "utils", ["utils", "address", "type"], "utils-address-type")
 async def utils_address_type(address: str):
     if not _is_sol_address(address):
@@ -5776,7 +5776,7 @@ async def utils_address_type(address: str):
 
 
 @endpoint("/utils/slot/time/{slot}", "$0.01",
-          "Estimated wall-clock time of one slot: exact getBlockTime when the node has it, otherwise an estimate from average slot duration. $0.01 USDC per call.",
+          "Estimated wall-clock time of one slot: exact getBlockTime when the node has it, otherwise an estimate from average slot duration. Use when translating between a slot and its estimated wall-clock time for reporting or scheduling. $0.01 USDC per call.",
           "utils", ["utils", "slot", "time"], "utils-slot-time")
 async def utils_slot_time(slot: int):
     t = await _rpc("getBlockTime", [slot])
@@ -5798,7 +5798,7 @@ async def utils_slot_time(slot: int):
 
 
 @endpoint("/utils/time/slot/{timestamp}", "$0.01",
-          "Estimated slot at a given Unix timestamp, extrapolated from the current slot and average slot duration. $0.01 USDC per call.",
+          "Estimated slot at a given Unix timestamp, extrapolated from the current slot and average slot duration. Use when translating between a slot and its estimated wall-clock time for reporting or scheduling. $0.01 USDC per call.",
           "utils", ["utils", "time", "slot"], "utils-time-slot")
 async def utils_time_slot(timestamp: int):
     current = await _rpc("getSlot", [{"commitment": "finalized"}])
@@ -5818,7 +5818,7 @@ async def utils_time_slot(timestamp: int):
 
 
 @endpoint("/utils/epoch/{epoch}/slots", "$0.01",
-          "Slot range of one Solana epoch from the epoch schedule: first slot, last slot, and estimated start/end times. $0.01 USDC per call.",
+          "Slot range of one Solana epoch from the epoch schedule: first slot, last slot, and estimated start/end times. Use when finding the slot range and estimated timing of a specific epoch. $0.01 USDC per call.",
           "utils", ["utils", "epoch", "slots"], "utils-epoch-slots")
 async def utils_epoch_slots(epoch: int):
     sched = await _rpc("getEpochSchedule", [])
@@ -5859,7 +5859,7 @@ async def utils_epoch_slots(epoch: int):
 
 
 @endpoint("/utils/fees/priority", "$0.01",
-          "Current priority-fee estimate for a simple Solana transfer: median network prioritization fee plus the 5,000-lamport base fee. $0.01 USDC per call.",
+          "Current priority-fee estimate for a simple Solana transfer: median network prioritization fee plus the 5,000-lamport base fee. Use when budgeting the current network cost of a transfer before preparing it. $0.01 USDC per call.",
           "utils", ["utils", "fees", "estimate"], "utils-fees-priority")
 async def utils_fees_priority():
     fees = await _rpc("getRecentPrioritizationFees", [])
@@ -5982,7 +5982,7 @@ async def _token_market_profile(mint):
 
 
 @endpoint("/premium/token-deep-dive/{token}", "$0.25",
-          "Premium deep dive on one Solana token: mint metadata and supply, Jupiter price, DEX pair liquidity/volume/flow, holder concentration and risk flags in one call. $0.25 USDC per call.",
+          "Premium deep dive on one Solana token: mint metadata and supply, Jupiter price, DEX pair liquidity/volume/flow, holder concentration and risk flags in one call. Use when a complete token deep dive is needed in one response instead of assembling the component data from separate endpoints. $0.25 USDC per call.",
           "premium", ["premium", "token", "deep-dive", "risk"], "premium-token-deep-dive")
 async def premium_token_deep_dive(token: str):
     if not _is_sol_address(token):
@@ -6098,7 +6098,7 @@ async def premium_token_deep_dive(token: str):
 
 
 @endpoint("/premium/wallet-intelligence/{address}", "$0.25",
-          "Premium intelligence on one Solana wallet: full portfolio in exact USD, signature-history activity stats, stake position and on-chain account state in one call. $0.25 USDC per call.",
+          "Premium intelligence on one Solana wallet: full portfolio in exact USD, signature-history activity stats, stake position and on-chain account state in one call. Use when a complete wallet intelligence is needed in one response instead of assembling the component data from separate endpoints. $0.25 USDC per call.",
           "premium", ["premium", "wallet", "intelligence", "portfolio"], "premium-wallet-intelligence")
 async def premium_wallet_intelligence(address: str):
     if not _is_sol_address(address):
@@ -6183,7 +6183,7 @@ async def premium_wallet_intelligence(address: str):
 
 
 @endpoint("/premium/wallet-token-audit/{address}", "$0.20",
-          "Premium audit of one wallet's token holdings: every holding crossed with its mint's DEX liquidity and mint/freeze authority flags. $0.20 USDC per call.",
+          "Premium audit of one wallet's token holdings: every holding crossed with its mint's DEX liquidity and mint/freeze authority flags. Use when a complete wallet token audit is needed in one response instead of assembling the component data from separate endpoints. $0.20 USDC per call.",
           "premium", ["premium", "wallet", "audit", "risk"], "premium-wallet-token-audit")
 async def premium_wallet_token_audit(address: str):
     if not _is_sol_address(address):
@@ -6283,7 +6283,7 @@ async def premium_wallet_token_audit(address: str):
 
 
 @endpoint("/premium/new-token-radar", "$0.20",
-          "Premium radar of the newest Solana pools (GeckoTerminal, two pages): age, liquidity, volume and FDV for every fresh pool. $0.20 USDC per call.",
+          "Premium radar of the newest Solana pools (GeckoTerminal, two pages): age, liquidity, volume and FDV for every fresh pool. Use when a complete new token radar is needed in one response instead of assembling the component data from separate endpoints. $0.20 USDC per call.",
           "premium", ["premium", "dex", "new", "radar"], "premium-new-token-radar")
 async def premium_new_token_radar():
     pools = []
@@ -6304,7 +6304,7 @@ async def premium_new_token_radar():
 
 
 @endpoint("/premium/token-flow/{token}", "$0.15",
-          "Premium order flow for one Solana token: exact buy/sell counts and buy-share percent across ALL its base-asset pairs in the 5m, 1h, 6h and 24h windows. $0.15 USDC per call.",
+          "Premium order flow for one Solana token: exact buy/sell counts and buy-share percent across ALL its base-asset pairs in the 5m, 1h, 6h and 24h windows. Use when a complete token flow report is needed in one response instead of assembling the component data from separate endpoints. $0.15 USDC per call.",
           "premium", ["premium", "token", "flow", "order-flow"], "premium-token-flow")
 async def premium_token_flow(token: str):
     if not _is_sol_address(token):
@@ -6346,7 +6346,7 @@ async def premium_token_flow(token: str):
 
 
 @endpoint("/premium/pair-analysis/{pair}", "$0.15",
-          "Premium full analysis of one Solana pair: price, reserves, volume and buy/sell flow in every window, age, profile links and the GeckoTerminal cross-check. $0.15 USDC per call.",
+          "Premium full analysis of one Solana pair: price, reserves, volume and buy/sell flow in every window, age, profile links and the GeckoTerminal cross-check. Use when a complete pair analysis report is needed in one response instead of assembling the component data from separate endpoints. $0.15 USDC per call.",
           "premium", ["premium", "dex", "pair", "analysis"], "premium-pair-analysis")
 async def premium_pair_analysis(pair: str):
     if not _is_sol_address(pair):
@@ -6396,7 +6396,7 @@ async def premium_pair_analysis(pair: str):
 
 
 @endpoint("/premium/solana-yields", "$0.15",
-          "Premium Solana yield board: top pools by exact APY and by TVL (DeFiLlama yields, $10k minimum TVL) with aggregate stats. $0.15 USDC per call.",
+          "Premium Solana yield board: top pools by exact APY and by TVL (DeFiLlama yields, $10k minimum TVL) with aggregate stats. Use when a complete Solana yield report is needed in one response instead of assembling the component data from separate endpoints. $0.15 USDC per call.",
           "premium", ["premium", "defi", "yields", "apy"], "premium-solana-yields")
 async def premium_solana_yields():
     pools = await _solana_yield_pools()
@@ -6419,7 +6419,7 @@ async def premium_solana_yields():
 
 
 @endpoint("/premium/market-snapshot", "$0.10",
-          "Premium exact market snapshot: SOL price, Solana TVL, Solana DEX volume, the numeric Fear & Greed index and CoinGecko trending coins in one call. $0.10 USDC per call.",
+          "Premium exact market snapshot: SOL price, Solana TVL, Solana DEX volume, the numeric Fear & Greed index and CoinGecko trending coins in one call. Use when a complete market snapshot is needed in one response instead of assembling the component data from separate endpoints. $0.10 USDC per call.",
           "premium", ["premium", "market", "snapshot", "sentiment"], "premium-market-snapshot")
 async def premium_market_snapshot():
     prices = await _jupiter_prices([WSOL])
@@ -6475,7 +6475,7 @@ async def premium_market_snapshot():
 
 
 @endpoint("/premium/token-compare/{token_a}/{token_b}", "$0.10",
-          "Premium head-to-head of two Solana tokens: exact price, market cap, liquidity and volume for both, with A-per-B ratios. $0.10 USDC per call.",
+          "Premium head-to-head of two Solana tokens: exact price, market cap, liquidity and volume for both, with A-per-B ratios. Use when a complete token comparison is needed in one response instead of assembling the component data from separate endpoints. $0.10 USDC per call.",
           "premium", ["premium", "token", "compare"], "premium-token-compare")
 async def premium_token_compare(token_a: str, token_b: str):
     if not _is_sol_address(token_a):
@@ -6504,7 +6504,7 @@ async def premium_token_compare(token_a: str, token_b: str):
 
 
 @endpoint("/premium/liquidity-map/{token}", "$0.10",
-          "Premium liquidity map for one Solana token: every base-asset pair ranked by exact liquidity with each pair's share of the total. $0.10 USDC per call.",
+          "Premium liquidity map for one Solana token: every base-asset pair ranked by exact liquidity with each pair's share of the total. Use when a complete liquidity map is needed in one response instead of assembling the component data from separate endpoints. $0.10 USDC per call.",
           "premium", ["premium", "token", "liquidity", "dex"], "premium-liquidity-map")
 async def premium_liquidity_map(token: str):
     if not _is_sol_address(token):
