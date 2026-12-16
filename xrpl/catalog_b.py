@@ -346,7 +346,7 @@ async def network_ping():
     if res.get('status') is not None: out['status'] = res['status']
     return out
 
-@endpoint('/network/random', 'XRPL Random', 'Random 256-bit hex string from the XRPL node (random RPC).', '2000', '0.005')
+@endpoint('/network/random', 'XRPL Random', 'Random 256-bit hex string from the XRPL node (random RPC). Use when you need a fresh random-looking value for non-security purposes — test fixtures, sample data, or a correlation ID — and not as a key, seed, or anything that needs guaranteed unpredictability.', '2000', '0.005')
 async def network_random():
     params = {}
     res = await _xrpl_rpc('random', params)
