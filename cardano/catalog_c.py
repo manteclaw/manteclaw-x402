@@ -162,7 +162,7 @@ def _circ_value(asset, field):
 # ===== Composite reports /premium/* (20) =====
 
 @endpoint("/premium/cardano-network-report", "Cardano Network Report",
-          "Composite Cardano network report combining tip, epoch, totals, protocol parameters, ADA price and Cardano TVL.", 4.0)
+          "Composite Cardano network report combining tip, epoch, totals, protocol parameters, ADA price and Cardano TVL. Use when a complete Cardano network report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_cardano_network_report():
     tip, epoch, totals, params, price, chains = await _gather(
         _koios_get("/tip"),
@@ -183,7 +183,7 @@ async def premium_cardano_network_report():
 
 
 @endpoint("/premium/ada-market-report", "ADA Market Report",
-          "Composite ADA market report with coin detail, 30-day price statistics, top tickers and global market data.", 4.0)
+          "Composite ADA market report with coin detail, 30-day price statistics, top tickers and global market data. Use when a complete ADA market report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_ada_market_report():
     detail, chart, tickers, glob = await _gather(
         _cg("/coins/cardano", params={"localization": "false", "tickers": "false",
@@ -212,7 +212,7 @@ async def premium_ada_market_report():
 
 
 @endpoint("/premium/cardano-defi-report", "Cardano DeFi Report",
-          "Composite Cardano DeFi report with chain TVL, top protocols, top yields and DEX volume totals.", 4.0)
+          "Composite Cardano DeFi report with chain TVL, top protocols, top yields and DEX volume totals. Use when a complete Cardano DeFi report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_cardano_defi_report():
     chains, protocols, yields_data, dexs = await _gather(
         _llama("/v2/chains"),
@@ -247,7 +247,7 @@ async def premium_cardano_defi_report():
 
 
 @endpoint("/premium/pool-report", "Stake Pool Report",
-          "Composite stake pool report with pool info, recent history, recent blocks and delegator summary.", 4.0)
+          "Composite stake pool report with pool info, recent history, recent blocks and delegator summary. Use when a complete stake pool report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_pool_report(pool: str):
     info, history, blocks, delegators = await _gather(
         _koios_post("/pool_info", {"_pool_bech32_ids": [pool]}),
@@ -271,7 +271,7 @@ async def premium_pool_report(pool: str):
 
 
 @endpoint("/premium/address-report", "Address Report",
-          "Composite address report with address info and, when a stake address is present, account info and recent rewards.", 4.0)
+          "Composite address report with address info and, when a stake address is present, account info and recent rewards. Use when a complete address report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_address_report(address: str):
     info = await _koios_post("/address_info", {"_addresses": [address]})
     result = {"report": "Address Report", "generated_at": _now(),
@@ -290,7 +290,7 @@ async def premium_address_report(address: str):
 
 
 @endpoint("/premium/asset-report", "Native Asset Report",
-          "Composite native asset report with asset info, summary, recent history and holder summary.", 4.0)
+          "Composite native asset report with asset info, summary, recent history and holder summary. Use when a complete native asset report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_asset_report(policy: str, name: str = ""):
     params = {"_asset_policy": policy, "_asset_name": name}
     info, summary, history, holders = await _gather(
@@ -313,7 +313,7 @@ async def premium_asset_report(policy: str, name: str = ""):
 
 
 @endpoint("/premium/tx-report", "Transaction Report",
-          "Composite transaction report combining transaction info, UTxOs and confirmation status for one hash.", 2.0)
+          "Composite transaction report combining transaction info, UTxOs and confirmation status for one hash. Use when a complete transaction report is needed in one response instead of assembling the component data from separate endpoints.", 2.0)
 async def premium_tx_report(tx: str):
     info, utxos, status = await _gather(
         _koios_post("/tx_info", {"_tx_hashes": [tx]}),
@@ -326,7 +326,7 @@ async def premium_tx_report(tx: str):
 
 
 @endpoint("/premium/gov-report", "Governance Report",
-          "Composite Cardano governance report with proposal counts by status and type, committee info and DRep totals.", 4.0)
+          "Composite Cardano governance report with proposal counts by status and type, committee info and DRep totals. Use when a complete governance report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_gov_report():
     proposals, committee, dreps = await _gather(
         _koios_get("/proposal_list"),
@@ -364,7 +364,7 @@ async def premium_gov_report():
 
 
 @endpoint("/premium/epoch-report", "Epoch Report",
-          "Composite epoch report with epoch info, protocol parameters, block protocol distribution and epoch totals.", 4.0)
+          "Composite epoch report with epoch info, protocol parameters, block protocol distribution and epoch totals. Use when a complete epoch report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_epoch_report(epoch: int | None = None):
     params = {} if epoch is None else {"_epoch_no": epoch}
     info, eparams, block_proto, totals = await _gather(
@@ -388,7 +388,7 @@ async def premium_epoch_report(epoch: int | None = None):
 
 
 @endpoint("/premium/token-diligence", "Token Diligence Report",
-          "Composite token diligence report aggregating DexScreener pairs, liquidity, volume and pair age for a token on any chain.", 4.0)
+          "Composite token diligence report aggregating DexScreener pairs, liquidity, volume and pair age for a token on any chain. Use when a complete token diligence report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_token_diligence(chain: str, token: str):
     tokens, pairs_data = await _gather(
         _ds(f"/tokens/v1/{chain}/{token}"),
@@ -430,7 +430,7 @@ async def premium_token_diligence(chain: str, token: str):
 
 
 @endpoint("/premium/market-overview", "Market Overview Report",
-          "Composite market overview with global totals, trending coins, the fear and greed index and the top ten coins.", 4.0)
+          "Composite market overview with global totals, trending coins, the fear and greed index and the top ten coins. Use when a complete market overview report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_market_overview():
     glob, trending, fng, markets = await _gather(
         _cg("/global"),
@@ -451,7 +451,7 @@ async def premium_market_overview():
 
 
 @endpoint("/premium/stablecoin-report", "Stablecoin Report",
-          "Composite stablecoin report with the top stablecoins by circulating supply and on-chain USDM supply data.", 4.0)
+          "Composite stablecoin report with the top stablecoins by circulating supply and on-chain USDM supply data. Use when a complete stablecoin report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_stablecoin_report():
     stables, summary, info = await _gather(
         _stables("/stablecoins"),
@@ -479,7 +479,7 @@ async def premium_stablecoin_report():
 
 
 @endpoint("/premium/yields-report", "Yields Report",
-          "Composite yields report with the highest-APY global pools above one million dollars TVL and the top Cardano pools.", 4.0)
+          "Composite yields report with the highest-APY global pools above one million dollars TVL and the top Cardano pools. Use when a complete yield report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_yields_report():
     data = await _yields("/pools")
     if _is_err(data):
@@ -495,7 +495,7 @@ async def premium_yields_report():
 
 
 @endpoint("/premium/dex-report", "DEX Report",
-          "Composite DEX report with the latest DexScreener token profiles, top boosts and latest community takeovers.", 4.0)
+          "Composite DEX report with the latest DexScreener token profiles, top boosts and latest community takeovers. Use when a complete DEX report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_dex_report():
     profiles, boosts, takeovers = await _gather(
         _ds("/token-profiles/latest/v1"),
@@ -511,7 +511,7 @@ async def premium_dex_report():
 
 
 @endpoint("/premium/staking-report", "Staking Report",
-          "Composite staking report with latest epoch stake figures, reward and treasury totals and a stake pool list sample.", 4.0)
+          "Composite staking report with latest epoch stake figures, reward and treasury totals and a stake pool list sample. Use when a complete staking report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_staking_report():
     epoch, totals, pools = await _gather(
         _koios_get("/epoch_info"),
@@ -540,7 +540,7 @@ async def premium_staking_report():
 
 
 @endpoint("/premium/ada-supply-report", "ADA Supply Report",
-          "Composite ADA supply report deriving issued supply from Koios totals with a CoinGecko price and market cap cross-check.", 4.0)
+          "Composite ADA supply report deriving issued supply from Koios totals with a CoinGecko price and market cap cross-check. Use when a complete ADA supply report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_ada_supply_report():
     totals, markets = await _gather(
         _koios_get("/totals"),
@@ -560,7 +560,7 @@ async def premium_ada_supply_report():
 
 
 @endpoint("/premium/chains-comparison", "Chains Comparison Report",
-          "Composite chains comparison ranking the top chains by TVL, highlighting Cardano, with prices for ADA, ETH, SOL, BTC and XRP.", 4.0)
+          "Composite chains comparison ranking the top chains by TVL, highlighting Cardano, with prices for ADA, ETH, SOL, BTC and XRP. Use when a complete cross-chain comparison report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_chains_comparison():
     chains, prices = await _gather(
         _llama("/v2/chains"),
@@ -579,7 +579,7 @@ async def premium_chains_comparison():
 
 
 @endpoint("/premium/drep-report", "DRep Report",
-          "Composite DRep report with DRep info, recent votes and the total registered DRep count for context.", 4.0)
+          "Composite DRep report with DRep info, recent votes and the total registered DRep count for context. Use when a complete DRep report is needed in one response instead of assembling the component data from separate endpoints.", 4.0)
 async def premium_drep_report(drep: str):
     info, votes, drep_list = await _gather(
         _koios_post("/drep_info", {"_drep_ids": [drep]}),
@@ -594,7 +594,7 @@ async def premium_drep_report(drep: str):
 
 
 @endpoint("/premium/epoch-digest", "Epoch Digest",
-          "Derived digest of the latest epoch with transaction count, block count, total fees in ADA and active stake.", 2.0)
+          "Derived digest of the latest epoch with transaction count, block count, total fees in ADA and active stake. Use when a complete epoch digest is needed in one response instead of assembling the component data from separate endpoints.", 2.0)
 async def premium_epoch_digest():
     data = await _koios_get("/epoch_info")
     if _is_err(data):
@@ -614,7 +614,7 @@ async def premium_epoch_digest():
 
 
 @endpoint("/premium/everything-cardano", "Everything Cardano Report",
-          "Flagship composite report combining trimmed Cardano network, ADA market, DeFi and governance sections in one response.", 8.0)
+          "Flagship composite report combining trimmed Cardano network, ADA market, DeFi and governance sections in one response. Use when a single combined Cardano report is needed instead of assembling separate network, market, DeFi, staking, and governance calls.", 8.0)
 async def premium_everything_cardano():
     (tip, epoch, totals, params, price, chains, detail, protocols,
      yields_data, dexs, proposals, committee, dreps) = await _gather(
@@ -663,7 +663,7 @@ async def premium_everything_cardano():
 # ===== Deep analytics & utilities (32) =====
 
 @endpoint("/analytics/pair", "DEX Pair Analytics",
-          "DexScreener pair detail with computed liquidity to volume ratio, buy to sell ratio and price change summary.", 2.0)
+          "DexScreener pair detail with computed liquidity to volume ratio, buy to sell ratio and price change summary. Use when checking how a price moved across the stated time windows before describing its momentum.", 2.0)
 async def analytics_pair(chain: str, pair: str):
     data = await _ds(f"/latest/dex/pairs/{chain}/{pair}")
     if _is_err(data):
@@ -688,7 +688,7 @@ async def analytics_pair(chain: str, pair: str):
 
 
 @endpoint("/analytics/token-holders", "Token Holder Analytics",
-          "Holder concentration analytics for a Cardano native asset with the top 25 holders and top-ten share of observed supply.", 4.0)
+          "Holder concentration analytics for a Cardano native asset with the top 25 holders and top-ten share of observed supply. Use when reviewing a token’s holder base before assessing distribution or concentration.", 4.0)
 async def analytics_token_holders(policy: str, name: str = ""):
     data = await _koios_get("/asset_addresses",
                             params={"_asset_policy": policy, "_asset_name": name})
@@ -708,7 +708,7 @@ async def analytics_token_holders(policy: str, name: str = ""):
 
 
 @endpoint("/analytics/token-security", "Token Policy Profile",
-          "On-chain policy profile for a Cardano native asset covering mint count, creation, minting transaction and supply; this is not a security audit.", 2.0)
+          "On-chain policy profile for a Cardano native asset covering mint count, creation, minting transaction and supply; this is not a security audit. Use when reviewing a Cardano native asset’s on-chain policy profile — mint count, creation, minting transaction, and supply; this is not a security audit.", 2.0)
 async def analytics_token_security(policy: str, name: str = ""):
     data = await _koios_get("/asset_info",
                             params={"_asset_policy": policy, "_asset_name": name})
@@ -732,7 +732,7 @@ async def analytics_token_security(policy: str, name: str = ""):
 
 
 @endpoint("/analytics/ath", "All-Time High Analytics",
-          "All-time high and low analytics for a CoinGecko coin including distance from the all-time high and market cap rank.", 2.0)
+          "All-time high and low analytics for a CoinGecko coin including distance from the all-time high and market cap rank. Use when comparing a current price with an asset’s historical extremes.", 2.0)
 async def analytics_ath(id: str = "cardano"):
     data = await _cg(f"/coins/{id}", params={"localization": "false", "tickers": "false",
                                              "market_data": "true", "community_data": "false",
@@ -758,7 +758,7 @@ async def analytics_ath(id: str = "cardano"):
 
 
 @endpoint("/analytics/supply-history", "Supply History Analytics",
-          "Market cap history for a CoinGecko coin over a chosen window with first, last and change statistics.", 2.0)
+          "Market cap history for a CoinGecko coin over a chosen window with first, last and change statistics. Use when reviewing how market cap history for a CoinGecko coin over a chosen window with first, last and change statistics changed over time rather than relying on a current snapshot.", 2.0)
 async def analytics_supply_history(id: str = "cardano", days: int = 365):
     data = await _cg(f"/coins/{id}/market_chart",
                      params={"vs_currency": "usd", "days": days})
@@ -778,7 +778,7 @@ async def analytics_supply_history(id: str = "cardano", days: int = 365):
 
 
 @endpoint("/analytics/protocol-revenue", "Protocol Revenue Analytics",
-          "DeFiLlama fee and revenue overview for a protocol with 24-hour, 7-day and 30-day totals and the recent daily chart.", 2.0)
+          "DeFiLlama fee and revenue overview for a protocol with 24-hour, 7-day and 30-day totals and the recent daily chart. Use when comparing a protocol’s fees and revenue across 24-hour, 7-day, and 30-day windows.", 2.0)
 async def analytics_protocol_revenue(protocol: str):
     data = await _llama(f"/overview/fees/{protocol}")
     if _is_err(data):
@@ -796,7 +796,7 @@ async def analytics_protocol_revenue(protocol: str):
 
 
 @endpoint("/analytics/yield-history", "Yield History Analytics",
-          "Full yield history for a DeFiLlama yield pool with maximum, average and current APY statistics.", 2.0)
+          "Full yield history for a DeFiLlama yield pool with maximum, average and current APY statistics. Use when reviewing how full yield history for a DeFiLlama yield pool with maximum, average and current APY statistics changed over time rather than relying on a current snapshot.", 2.0)
 async def analytics_yield_history(pool: str):
     data = await _yields(f"/chart/{pool}")
     if _is_err(data):
@@ -814,7 +814,7 @@ async def analytics_yield_history(pool: str):
 
 
 @endpoint("/analytics/stablecoin-chains", "Stablecoin Chains Analytics",
-          "Stablecoin circulating supply broken down by chain from DeFiLlama, trimmed to one hundred rows.", 2.0)
+          "Stablecoin circulating supply broken down by chain from DeFiLlama, trimmed to one hundred rows. Use when comparing stablecoin supply across chains or within one chain.", 2.0)
 async def analytics_stablecoin_chains():
     data = await _stables("/stablecoinchains")
     if _is_err(data):
@@ -824,7 +824,7 @@ async def analytics_stablecoin_chains():
 
 
 @endpoint("/analytics/ada-dominance", "ADA Dominance Analytics",
-          "ADA share of total crypto market capitalization derived from CoinGecko global and market data.", 2.0)
+          "ADA share of total crypto market capitalization derived from CoinGecko global and market data. Use when measuring an asset’s share of total crypto market value.", 2.0)
 async def analytics_ada_dominance():
     glob, markets = await _gather(
         _cg("/global"),
@@ -853,7 +853,7 @@ async def analytics_ada_dominance():
 
 
 @endpoint("/analytics/ada-exchange-volume", "ADA Exchange Volume Analytics",
-          "ADA trading volume aggregated by exchange from CoinGecko tickers, ranked with the top fifteen markets.", 2.0)
+          "ADA trading volume aggregated by exchange from CoinGecko tickers, ranked with the top fifteen markets. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.", 2.0)
 async def analytics_ada_exchange_volume():
     data = await _cg("/coins/cardano/tickers")
     if _is_err(data):
@@ -878,7 +878,7 @@ async def analytics_ada_exchange_volume():
 
 
 @endpoint("/analytics/category-performance", "Category Performance Analytics",
-          "CoinGecko coin categories ranked by 24-hour market cap change with the top and bottom ten.", 2.0)
+          "CoinGecko coin categories ranked by 24-hour market cap change with the top and bottom ten. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.", 2.0)
 async def analytics_category_performance():
     data = await _cg("/coins/categories")
     if _is_err(data):
@@ -891,7 +891,7 @@ async def analytics_category_performance():
 
 
 @endpoint("/analytics/staking-ratio", "Staking Ratio Analytics",
-          "Share of circulating ADA supply that is actively staked, derived from Koios epoch and totals data with inputs stated.", 2.0)
+          "Share of circulating ADA supply that is actively staked, derived from Koios epoch and totals data with inputs stated. Use when reviewing validator or staking state before selecting a pool, validator, or checkpoint for a detailed lookup.", 2.0)
 async def analytics_staking_ratio():
     epoch, totals = await _gather(_koios_get("/epoch_info"), _koios_get("/totals"))
     epoch_row = _first(epoch)
@@ -917,7 +917,7 @@ async def analytics_staking_ratio():
 
 
 @endpoint("/analytics/epoch-rewards", "Epoch Rewards Analytics",
-          "Change in the rewards and treasury pots between the latest two Koios totals epochs, where both epochs are fetchable.", 4.0)
+          "Change in the rewards and treasury pots between the latest two Koios totals epochs, where both epochs are fetchable. Use when inspecting chain timing, blocks, or ledgers before selecting a narrower lookup.", 4.0)
 async def analytics_epoch_rewards():
     latest_data = await _koios_get("/totals")
     if _is_err(latest_data):
@@ -950,7 +950,7 @@ async def analytics_epoch_rewards():
 
 
 @endpoint("/analytics/gov-participation", "Governance Participation Analytics",
-          "Governance participation proxies from proposal, recent vote and registered DRep counts with the method stated.", 4.0)
+          "Governance participation proxies from proposal, recent vote and registered DRep counts with the method stated. Use when measuring how a pool or group participated across the available governance proposals.", 4.0)
 async def analytics_gov_participation():
     proposals, votes, dreps = await _gather(
         _koios_get("/proposal_list"), _koios_get("/vote_list"), _koios_get("/drep_list"))
@@ -961,7 +961,7 @@ async def analytics_gov_participation():
 
 
 @endpoint("/analytics/pool-epoch-rewards", "Pool Epoch Rewards Analytics",
-          "Single-epoch stake pool history row with fees, delegator count, active stake and reward fields as reported by Koios.", 2.0)
+          "Single-epoch stake pool history row with fees, delegator count, active stake and reward fields as reported by Koios. Use when reviewing one epoch of a Cardano stake pool’s fees, delegator count, active stake, and rewards.", 2.0)
 async def analytics_pool_epoch_rewards(pool: str, epoch: int):
     data = await _koios_get("/pool_history",
                             params={"_pool_bech32": pool, "_epoch_no": epoch})
@@ -979,7 +979,7 @@ async def analytics_pool_epoch_rewards(pool: str, epoch: int):
 
 
 @endpoint("/analytics/yields-cardano-top", "Cardano Yield Pools Analytics",
-          "Top Cardano yield pools from DeFiLlama ranked by total value locked, limited to ten pools.", 2.0)
+          "Top Cardano yield pools from DeFiLlama ranked by total value locked, limited to ten pools. Use when screening the top Cardano yield pools by TVL before selecting one for a detailed review.", 2.0)
 async def analytics_yields_cardano_top():
     data = await _yields("/pools")
     if _is_err(data):
@@ -990,7 +990,7 @@ async def analytics_yields_cardano_top():
 
 
 @endpoint("/analytics/stablecoin-flows", "Stablecoin Flow Analytics",
-          "Aggregate stablecoin circulating supply changes over one day, seven days and thirty days with the top movers.", 2.0)
+          "Aggregate stablecoin circulating supply changes over one day, seven days and thirty days with the top movers. Use when reviewing stablecoin supply movements across chains or over time.", 2.0)
 async def analytics_stablecoin_flows():
     data = await _stables("/stablecoins")
     if _is_err(data):
@@ -1021,7 +1021,7 @@ async def analytics_stablecoin_flows():
 
 
 @endpoint("/analytics/dex-rankings-cardano", "Cardano DEX Rankings Analytics",
-          "Cardano DEX protocols ranked by 24-hour volume from the DeFiLlama DEX overview for Cardano.", 2.0)
+          "Cardano DEX protocols ranked by 24-hour volume from the DeFiLlama DEX overview for Cardano. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.", 2.0)
 async def analytics_dex_rankings_cardano():
     data = await _llama("/overview/dexs/Cardano")
     if _is_err(data):
@@ -1040,7 +1040,7 @@ async def analytics_dex_rankings_cardano():
 
 
 @endpoint("/util/convert", "Currency Converter",
-          "Convert between ADA, USD and USDM at the live ADA price, with USDM treated as one US dollar.", 1.2)
+          "Convert between ADA, USD and USDM at the live ADA price, with USDM treated as one US dollar. Use when a value is in ADA, USD and a workflow needs it expressed in uSDM.", 1.2)
 async def util_convert(amount: float, from_ccy: str = "ADA", to_ccy: str = "USD"):
     await refresh_ada_price()
     price = ada_price_usd_sync()
@@ -1064,7 +1064,7 @@ async def util_convert(amount: float, from_ccy: str = "ADA", to_ccy: str = "USD"
 
 
 @endpoint("/util/slot-time", "Slot Time Converter",
-          "Convert a Cardano mainnet slot number to its UTC time using genesis parameters with a tip cross-check.", 1.2)
+          "Convert a Cardano mainnet slot number to its UTC time using genesis parameters with a tip cross-check. Use when converting a Cardano slot number to its corresponding UTC time for reporting or scheduling.", 1.2)
 async def util_slot_time(slot: int):
     genesis, tip = await _gather(_koios_get("/genesis"), _koios_get("/tip"))
     gen = _first(genesis)
@@ -1102,7 +1102,7 @@ async def util_slot_time(slot: int):
 
 
 @endpoint("/util/epoch-countdown", "Epoch Countdown",
-          "Time remaining in the current Cardano epoch from the Koios tip, with slots remaining and estimated end time.", 1.2)
+          "Time remaining in the current Cardano epoch from the Koios tip, with slots remaining and estimated end time. Use when timing work around the end of the current epoch.", 1.2)
 async def util_epoch_countdown():
     data = await _koios_get("/tip")
     if _is_err(data):
@@ -1181,7 +1181,7 @@ def _convertbits(data, frombits, tobits, pad=True):
 
 
 @endpoint("/util/address-validate", "Address Validator",
-          "Validate a Cardano bech32 address locally and report its network and address type guess without any network call.", 1.2)
+          "Validate a Cardano bech32 address locally and report its network and address type guess without any network call. Use when checking an address or identifier’s format before using it in a lookup or workflow.", 1.2)
 async def util_address_validate(address: str):
     result = {"address": address, "valid": False, "network": None, "type_guess": None}
     try:
@@ -1238,7 +1238,7 @@ async def util_address_validate(address: str):
 
 
 @endpoint("/util/policy-id", "Policy ID Calculator",
-          "Compute a Cardano native script policy ID from script CBOR hex by hashing the type byte prefix plus script bytes with blake2b-224.", 2.0)
+          "Compute a Cardano native script policy ID from script CBOR hex by hashing the type byte prefix plus script bytes with blake2b-224. Use when deriving a Cardano policy ID from a native script before using that ID in an asset or policy lookup.", 2.0)
 async def util_policy_id(script_cbor: str):
     try:
         raw = bytes.fromhex(script_cbor.strip())
@@ -1250,7 +1250,7 @@ async def util_policy_id(script_cbor: str):
 
 
 @endpoint("/util/unit-decode", "Asset Unit Decoder",
-          "Decode a Cardano asset unit into its policy ID, asset name hex, UTF-8 name and CIP-67 label candidate.", 1.2)
+          "Decode a Cardano asset unit into its policy ID, asset name hex, UTF-8 name and CIP-67 label candidate. Use when breaking a Cardano asset unit into its policy and asset-name parts before an asset lookup.", 1.2)
 async def util_unit_decode(unit: str):
     unit = unit.strip()
     policy = unit[:56]
@@ -1278,7 +1278,7 @@ async def util_unit_decode(unit: str):
 
 
 @endpoint("/util/tx-size", "Transaction Size Estimator",
-          "Estimate the minimum fee for a Cardano transaction from its CBOR hex size using current protocol fee parameters.", 2.0)
+          "Estimate the minimum fee for a Cardano transaction from its CBOR hex size using current protocol fee parameters. Use when estimating the minimum fee for a Cardano transaction from its encoded size before finalising its inputs.", 2.0)
 async def util_tx_size(tx_cbor: str):
     try:
         raw = bytes.fromhex(tx_cbor.strip())
@@ -1293,7 +1293,7 @@ async def util_tx_size(tx_cbor: str):
 
 
 @endpoint("/cardano/epoch/countdown", "Epoch Countdown (Chain View)",
-          "Current Cardano epoch countdown framed as chain data with epoch, slot and block height from the Koios tip.", 1.2)
+          "Current Cardano epoch countdown framed as chain data with epoch, slot and block height from the Koios tip. Use when timing work around the end of the current epoch.", 1.2)
 async def cardano_epoch_countdown():
     data = await _koios_get("/tip")
     if _is_err(data):
@@ -1314,7 +1314,7 @@ async def cardano_epoch_countdown():
 
 
 @endpoint("/cardano/blocks/stats", "Block Statistics",
-          "Statistics over the latest Koios blocks page including transaction totals, size totals and average transactions per block.", 2.0)
+          "Statistics over the latest Koios blocks page including transaction totals, size totals and average transactions per block. Use when reviewing the most recent blocks before selecting one for a detailed lookup.", 2.0)
 async def cardano_blocks_stats():
     data = await _koios_get("/blocks")
     if _is_err(data):
@@ -1341,7 +1341,7 @@ async def cardano_blocks_stats():
 
 
 @endpoint("/ada/supply-schedule", "ADA Supply Schedule",
-          "ADA issuance schedule derived from Koios totals with maximum supply, reserves, treasury, rewards, deposits and circulation estimates.", 4.0)
+          "ADA issuance schedule derived from Koios totals with maximum supply, reserves, treasury, rewards, deposits and circulation estimates. Use when reviewing ADA’s issuance schedule and circulation estimates derived from current chain totals.", 4.0)
 async def ada_supply_schedule():
     totals, markets = await _gather(
         _koios_get("/totals"),
@@ -1368,7 +1368,7 @@ async def ada_supply_schedule():
 
 
 @endpoint("/defi/cardano/stablecoin-tvl", "Cardano Stablecoin TVL",
-          "Stablecoins with a Cardano balance presence from DeFiLlama, with per-asset Cardano circulating amounts and the total.", 2.0)
+          "Stablecoins with a Cardano balance presence from DeFiLlama, with per-asset Cardano circulating amounts and the total. Use when comparing protocol or chain traction using total value locked rather than price alone.", 2.0)
 async def defi_cardano_stablecoin_tvl():
     data = await _stables("/stablecoins")
     if _is_err(data):
@@ -1403,7 +1403,7 @@ async def defi_cardano_stablecoin_tvl():
 
 
 @endpoint("/market/coin/mcap-history", "Coin Market Cap History",
-          "Market cap history for any CoinGecko coin over a chosen window with first, last and change statistics.", 2.0)
+          "Market cap history for any CoinGecko coin over a chosen window with first, last and change statistics. Use when reviewing how market cap history for any CoinGecko coin over a chosen window with first, last and change statistics changed over time rather than relying on a current snapshot.", 2.0)
 async def market_coin_mcap_history(id: str, days: int = 90):
     data = await _cg(f"/coins/{id}/market_chart",
                      params={"vs_currency": "usd", "days": days})
@@ -1423,7 +1423,7 @@ async def market_coin_mcap_history(id: str, days: int = 90):
 
 
 @endpoint("/premium/whale-pools", "Whale Pools Report",
-          "Report ranking the first twenty-five pools from the Koios pool list sample by live stake with fees and saturation context.", 8.0)
+          "Report ranking the first twenty-five pools from the Koios pool list sample by live stake with fees and saturation context. Use when a complete whale pools report is needed in one response instead of assembling the component data from separate endpoints.", 8.0)
 async def premium_whale_pools():
     pool_list, epoch = await _gather(_koios_get("/pool_list"), _koios_get("/epoch_info"))
     if _is_err(pool_list):
@@ -1468,7 +1468,7 @@ async def premium_whale_pools():
 
 
 @endpoint("/premium/full-audit-token", "Full Token Audit Report",
-          "Combined factual audit-style report for a Cardano native asset covering supply, mint history, holder concentration, market presence and registry metadata.", 8.0)
+          "Combined factual audit-style report for a Cardano native asset covering supply, mint history, holder concentration, market presence and registry metadata. Use when a complete full token audit report is needed in one response instead of assembling the component data from separate endpoints.", 8.0)
 async def premium_full_audit_token(policy: str, name: str = ""):
     unit = policy + name
     params = {"_asset_policy": policy, "_asset_name": name}

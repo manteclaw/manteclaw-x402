@@ -165,7 +165,7 @@ def _hex_int(v):
 # =====================================================================
 
 @endpoint("/ada/price", "ADA Price",
-          "Current ADA price in USD, EUR, BTC and ETH with 24h change, volume and market cap from CoinGecko.",
+          "Current ADA price in USD, EUR, BTC and ETH with 24h change, volume and market cap from CoinGecko. Use when a current price is needed for valuation, comparison, or display.",
           1.2)
 async def ada_price():
     data = await _cg("/simple/price", params={
@@ -176,7 +176,7 @@ async def ada_price():
 
 
 @endpoint("/ada/market", "ADA Market Row",
-          "Full CoinGecko market row for Cardano with 1h, 24h, 7d and 30d price changes and a 7-day sparkline.",
+          "Full CoinGecko market row for Cardano with 1h, 24h, 7d and 30d price changes and a 7-day sparkline. Use when checking how a price moved across the stated time windows before describing its momentum.",
           1.2)
 async def ada_market():
     data = await _cg("/coins/markets", params={
@@ -191,7 +191,7 @@ async def ada_market():
 
 
 @endpoint("/ada/detail", "ADA Detail",
-          "Detailed Cardano coin profile from CoinGecko with market, community and developer data.",
+          "Detailed Cardano coin profile from CoinGecko with market, community and developer data. Use when building a detailed Cardano coin profile — market, community, and developer data — before a narrower market review.",
           2.0)
 async def ada_detail():
     data = await _cg("/coins/cardano", params={
@@ -202,7 +202,7 @@ async def ada_detail():
 
 
 @endpoint("/ada/history", "ADA Price History",
-          "ADA price, market-cap and volume history from CoinGecko for a configurable number of days.",
+          "ADA price, market-cap and volume history from CoinGecko for a configurable number of days. Use when reviewing how ADA price, market-cap and volume history changed over time rather than relying on a current snapshot.",
           2.0)
 async def ada_history(days: int = 30):
     data = await _cg("/coins/cardano/market_chart",
@@ -211,7 +211,7 @@ async def ada_history(days: int = 30):
 
 
 @endpoint("/ada/chart/7d", "ADA Chart 7d",
-          "ADA USD price points over the last 7 days from CoinGecko.",
+          "ADA USD price points over the last 7 days from CoinGecko. Use when reviewing how ADA USD price points over the last 7 days changed over time rather than relying on a current snapshot.",
           1.2)
 async def ada_chart_7d():
     data = await _cg("/coins/cardano/market_chart",
@@ -220,7 +220,7 @@ async def ada_chart_7d():
 
 
 @endpoint("/ada/chart/30d", "ADA Chart 30d",
-          "ADA USD price points over the last 30 days from CoinGecko.",
+          "ADA USD price points over the last 30 days from CoinGecko. Use when reviewing how ADA USD price points over the last 30 days changed over time rather than relying on a current snapshot.",
           1.2)
 async def ada_chart_30d():
     data = await _cg("/coins/cardano/market_chart",
@@ -229,7 +229,7 @@ async def ada_chart_30d():
 
 
 @endpoint("/ada/chart/90d", "ADA Chart 90d",
-          "ADA USD price points over the last 90 days from CoinGecko.",
+          "ADA USD price points over the last 90 days from CoinGecko. Use when reviewing how ADA USD price points over the last 90 days changed over time rather than relying on a current snapshot.",
           2.0)
 async def ada_chart_90d():
     data = await _cg("/coins/cardano/market_chart",
@@ -238,7 +238,7 @@ async def ada_chart_90d():
 
 
 @endpoint("/ada/chart/365d", "ADA Chart 365d",
-          "ADA USD price points over the last 365 days from CoinGecko.",
+          "ADA USD price points over the last 365 days from CoinGecko. Use when reviewing how ADA USD price points over the last 365 days changed over time rather than relying on a current snapshot.",
           2.0)
 async def ada_chart_365d():
     data = await _cg("/coins/cardano/market_chart",
@@ -247,7 +247,7 @@ async def ada_chart_365d():
 
 
 @endpoint("/ada/ohlc", "ADA OHLC",
-          "ADA OHLC candlestick data from CoinGecko for a configurable number of days.",
+          "ADA OHLC candlestick data from CoinGecko for a configurable number of days. Use when reviewing price candles over the stated window to assess trend and volatility rather than relying on a spot price.",
           2.0)
 async def ada_ohlc(days: int = 30):
     data = await _cg("/coins/cardano/ohlc",
@@ -258,7 +258,7 @@ async def ada_ohlc(days: int = 30):
 
 
 @endpoint("/ada/multi-price", "ADA Multi-Currency Price",
-          "ADA price quoted in USD, EUR, GBP, JPY, BTC, ETH, SOL and XRP from CoinGecko.",
+          "ADA price quoted in USD, EUR, GBP, JPY, BTC, ETH, SOL and XRP from CoinGecko. Use when pricing ADA in several currencies for a report or comparison.",
           1.2)
 async def ada_multi_price():
     data = await _cg("/simple/price", params={
@@ -268,7 +268,7 @@ async def ada_multi_price():
 
 
 @endpoint("/ada/tickers", "ADA Exchange Tickers",
-          "ADA trading tickers across exchanges from CoinGecko with USD-converted prices and trust scores.",
+          "ADA trading tickers across exchanges from CoinGecko with USD-converted prices and trust scores. Use when finding where ADA trades and how its exchange tickers and trust scores compare.",
           2.0)
 async def ada_tickers():
     data = await _cg("/coins/cardano/tickers")
@@ -293,7 +293,7 @@ async def ada_tickers():
 
 
 @endpoint("/market/global", "Global Market Stats",
-          "Global crypto market statistics from CoinGecko including total market cap, volume and dominance.",
+          "Global crypto market statistics from CoinGecko including total market cap, volume and dominance. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           1.2)
 async def market_global():
     data = await _cg("/global")
@@ -310,7 +310,7 @@ async def market_global():
 
 
 @endpoint("/market/trending", "Trending Coins & NFTs",
-          "Trending coins and NFT collections from CoinGecko search data.",
+          "Trending coins and NFT collections from CoinGecko search data. Use when you have a name, symbol, or partial identifier and need to find matching markets before a detailed lookup.",
           1.2)
 async def market_trending():
     data = await _cg("/search/trending")
@@ -341,7 +341,7 @@ async def market_trending():
 
 
 @endpoint("/market/top-coins", "Top 100 Coins",
-          "Top 100 cryptocurrencies by market cap from CoinGecko with 24h and 7d price changes.",
+          "Top 100 cryptocurrencies by market cap from CoinGecko with 24h and 7d price changes. Use when checking how a price moved across the stated time windows before describing its momentum.",
           2.0)
 async def market_top_coins():
     data = await _cg("/coins/markets", params={
@@ -352,7 +352,7 @@ async def market_top_coins():
 
 
 @endpoint("/market/categories", "Coin Categories",
-          "CoinGecko market categories with market cap, 24h change and volume.",
+          "CoinGecko market categories with market cap, 24h change and volume. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           2.0)
 async def market_categories():
     data = await _cg("/coins/categories")
@@ -367,7 +367,7 @@ async def market_categories():
 
 
 @endpoint("/market/category", "Coins by Category",
-          "Top coins in a given CoinGecko category, ordered by market cap.",
+          "Top coins in a given CoinGecko category, ordered by market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           2.0)
 async def market_category(category: str):
     data = await _cg("/coins/markets", params={
@@ -378,7 +378,7 @@ async def market_category(category: str):
 
 
 @endpoint("/market/search", "Market Search",
-          "Search CoinGecko for coins and exchanges matching a query string.",
+          "Search CoinGecko for coins and exchanges matching a query string. Use when you have a name, symbol, or partial identifier and need to find matching markets before a detailed lookup.",
           1.2)
 async def market_search(query: str):
     data = await _cg("/search", params={"query": query})
@@ -397,7 +397,7 @@ async def market_search(query: str):
 
 
 @endpoint("/market/fear-greed", "Fear & Greed Index",
-          "Current Crypto Fear and Greed Index value and classification from Alternative.me.",
+          "Current Crypto Fear and Greed Index value and classification from Alternative.me. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           1.2)
 async def market_fear_greed():
     data = await _get_json("https://api.alternative.me/fng/")
@@ -410,7 +410,7 @@ async def market_fear_greed():
 
 
 @endpoint("/market/fear-greed/history", "Fear & Greed History",
-          "Historical Crypto Fear and Greed Index values from Alternative.me.",
+          "Historical Crypto Fear and Greed Index values from Alternative.me. Use when reviewing how the Crypto Fear and Greed Index has moved over the stated period instead of relying on a current snapshot.",
           1.2)
 async def market_fear_greed_history(limit: int = 30):
     limit = max(1, min(int(limit), 365))
@@ -428,7 +428,7 @@ async def market_fear_greed_history(limit: int = 30):
 
 
 @endpoint("/market/stablecoin-share", "Stablecoin Market Share",
-          "Estimated share of total crypto market cap held by the top 20 stablecoins, derived from CoinGecko data.",
+          "Estimated share of total crypto market cap held by the top 20 stablecoins, derived from CoinGecko data. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           1.2)
 async def market_stablecoin_share():
     glob = await _cg("/global")
@@ -465,7 +465,7 @@ async def market_stablecoin_share():
 
 
 @endpoint("/market/altcoin-season", "Altcoin Season Gauge",
-          "Altcoin-season gauge measuring how many top-100 coins outperform Bitcoin over 24h and 7d, derived from CoinGecko data.",
+          "Altcoin-season gauge measuring how many top-100 coins outperform Bitcoin over 24h and 7d, derived from CoinGecko data. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           2.0)
 async def market_altcoin_season():
     data = await _cg("/coins/markets", params={
@@ -524,7 +524,7 @@ async def market_altcoin_season():
 
 
 @endpoint("/exchanges", "Crypto Exchanges",
-          "Top 50 crypto exchanges from CoinGecko with trust scores and 24h BTC volume.",
+          "Top 50 crypto exchanges from CoinGecko with trust scores and 24h BTC volume. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           2.0)
 async def exchanges_list():
     data = await _cg("/exchanges", params={"per_page": 50, "page": 1})
@@ -544,7 +544,7 @@ async def exchanges_list():
 # =====================================================================
 
 @endpoint("/defi/cardano/tvl", "Cardano TVL",
-          "Current total value locked on Cardano from DeFiLlama chain data.",
+          "Current total value locked on Cardano from DeFiLlama chain data. Use when comparing protocol or chain traction using total value locked rather than price alone.",
           1.2)
 async def defi_cardano_tvl():
     data = await _llama("/v2/chains")
@@ -559,7 +559,7 @@ async def defi_cardano_tvl():
 
 
 @endpoint("/defi/cardano/tvl/history", "Cardano TVL History",
-          "Full historical total value locked series for Cardano from DeFiLlama.",
+          "Full historical total value locked series for Cardano from DeFiLlama. Use when reviewing how full historical total value locked series for Cardano changed over time rather than relying on a current snapshot.",
           2.0)
 async def defi_cardano_tvl_history():
     data = await _llama("/v2/historicalChainTvl/Cardano")
@@ -573,7 +573,7 @@ async def defi_cardano_tvl_history():
 
 
 @endpoint("/defi/cardano/protocols", "Cardano DeFi Protocols",
-          "DeFi protocols with value locked on Cardano from DeFiLlama, with 1d and 7d TVL changes.",
+          "DeFi protocols with value locked on Cardano from DeFiLlama, with 1d and 7d TVL changes. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers.",
           2.0)
 async def defi_cardano_protocols():
     data = await _llama("/protocols")
@@ -602,7 +602,7 @@ async def defi_cardano_protocols():
 
 
 @endpoint("/defi/cardano/protocol", "Cardano Protocol Detail",
-          "DeFiLlama detail for one protocol with its Cardano TVL and recent Cardano TVL series.",
+          "DeFiLlama detail for one protocol with its Cardano TVL and recent Cardano TVL series. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers.",
           2.0)
 async def defi_cardano_protocol(slug: str):
     data = await _llama(f"/protocol/{slug}")
@@ -637,7 +637,7 @@ async def defi_cardano_protocol(slug: str):
 
 
 @endpoint("/defi/protocols", "Top DeFi Protocols",
-          "Top 100 DeFi protocols by total value locked across all chains from DeFiLlama.",
+          "Top 100 DeFi protocols by total value locked across all chains from DeFiLlama. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers.",
           2.0)
 async def defi_protocols():
     data = await _llama("/protocols")
@@ -653,7 +653,7 @@ async def defi_protocols():
 
 
 @endpoint("/defi/protocol", "Protocol Detail",
-          "DeFiLlama detail for one protocol including TVL by chain and methodology.",
+          "DeFiLlama detail for one protocol including TVL by chain and methodology. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers.",
           2.0)
 async def defi_protocol(slug: str):
     data = await _llama(f"/protocol/{slug}")
@@ -667,7 +667,7 @@ async def defi_protocol(slug: str):
 
 
 @endpoint("/defi/chains", "DeFi Chains",
-          "All chains tracked by DeFiLlama with their total value locked.",
+          "All chains tracked by DeFiLlama with their total value locked. Use when comparing DeFi value across chains before selecting one for a detailed review.",
           1.2)
 async def defi_chains():
     data = await _llama("/v2/chains")
@@ -688,7 +688,7 @@ def _trim_pool(p):
 
 
 @endpoint("/defi/yields/cardano", "Cardano Yield Pools",
-          "Yield pools on Cardano from DeFiLlama with base, reward and total APY.",
+          "Yield pools on Cardano from DeFiLlama with base, reward and total APY. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
           2.0)
 async def defi_yields_cardano():
     data = await _yields("/pools")
@@ -702,7 +702,7 @@ async def defi_yields_cardano():
 
 
 @endpoint("/defi/yields/top", "Top Yield Pools",
-          "Top 50 yield pools with at least $1M TVL across all chains, ranked by APY, from DeFiLlama.",
+          "Top 50 yield pools with at least $1M TVL across all chains, ranked by APY, from DeFiLlama. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
           2.0)
 async def defi_yields_top():
     data = await _yields("/pools")
@@ -719,7 +719,7 @@ async def defi_yields_top():
 
 
 @endpoint("/defi/yields/pool", "Yield Pool History",
-          "Historical TVL and APY series for one DeFiLlama yield pool.",
+          "Historical TVL and APY series for one DeFiLlama yield pool. Use when screening yield pools by APY, asset, project, or chain before selecting one for a detailed review.",
           2.0)
 async def defi_yields_pool(pool: str):
     data = await _yields(f"/chart/{pool}")
@@ -734,7 +734,7 @@ async def defi_yields_pool(pool: str):
 
 
 @endpoint("/defi/stablecoins", "Stablecoins Overview",
-          "Top stablecoins from DeFiLlama with peg type, price and circulating supply.",
+          "Top stablecoins from DeFiLlama with peg type, price and circulating supply. Use when comparing top stablecoins by peg type, price, and circulating supply before selecting one for a detailed review.",
           2.0)
 async def defi_stablecoins():
     data = await _stables("/stablecoins", params={"includePrices": "true"})
@@ -755,7 +755,7 @@ async def defi_stablecoins():
 
 
 @endpoint("/defi/stablecoin", "Stablecoin Detail",
-          "Detail for one stablecoin from DeFiLlama including per-chain balances and token contracts.",
+          "Detail for one stablecoin from DeFiLlama including per-chain balances and token contracts. Use when inspecting one stablecoin’s per-chain balances and token contracts.",
           2.0)
 async def defi_stablecoin(id: int):
     data = await _stables(f"/stablecoin/{id}")
@@ -791,7 +791,7 @@ async def defi_stablecoin(id: int):
 
 
 @endpoint("/defi/dex/cardano", "Cardano DEX Overview",
-          "Cardano DEX volume overview from DeFiLlama with recent daily volume and top protocols.",
+          "Cardano DEX volume overview from DeFiLlama with recent daily volume and top protocols. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           2.0)
 async def defi_dex_cardano():
     data = await _llama("/overview/dexs/Cardano", params={
@@ -801,7 +801,7 @@ async def defi_dex_cardano():
 
 
 @endpoint("/defi/dex/global", "Global DEX Overview",
-          "Global DEX volume overview across all chains from DeFiLlama with top protocols.",
+          "Global DEX volume overview across all chains from DeFiLlama with top protocols. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           2.0)
 async def defi_dex_global():
     data = await _llama("/overview/dexs", params={
@@ -811,7 +811,7 @@ async def defi_dex_global():
 
 
 @endpoint("/defi/fees/cardano", "Cardano Fees Overview",
-          "Cardano protocol fees overview from DeFiLlama with recent daily fees and top protocols.",
+          "Cardano protocol fees overview from DeFiLlama with recent daily fees and top protocols. Use when comparing protocols by fees or revenue rather than by locked value.",
           2.0)
 async def defi_fees_cardano():
     data = await _llama("/overview/fees/Cardano", params={
@@ -821,7 +821,7 @@ async def defi_fees_cardano():
 
 
 @endpoint("/defi/fees/global", "Global Fees Overview",
-          "Global protocol fees overview across all chains from DeFiLlama with top protocols.",
+          "Global protocol fees overview across all chains from DeFiLlama with top protocols. Use when comparing protocols by fees or revenue rather than by locked value.",
           2.0)
 async def defi_fees_global():
     data = await _llama("/overview/fees", params={
@@ -831,7 +831,7 @@ async def defi_fees_global():
 
 
 @endpoint("/defi/bridges/cardano", "Cardano Bridges",
-          "Bridges connected to Cardano from DeFiLlama with recent Cardano bridge volumes.",
+          "Bridges connected to Cardano from DeFiLlama with recent Cardano bridge volumes. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           2.0)
 async def defi_bridges_cardano():
     bridges = await _bridges("/bridges")
@@ -863,7 +863,7 @@ async def defi_bridges_cardano():
 
 
 @endpoint("/defi/cardano/tvl/30d", "Cardano TVL 30d",
-          "Cardano TVL over the last 30 days from DeFiLlama with change, minimum and maximum for the window.",
+          "Cardano TVL over the last 30 days from DeFiLlama with change, minimum and maximum for the window. Use when comparing protocol or chain traction using total value locked rather than price alone.",
           1.2)
 async def defi_cardano_tvl_30d():
     data = await _llama("/v2/historicalChainTvl/Cardano")
@@ -908,7 +908,7 @@ _CARDANO_MAJORS = (
 
 
 @endpoint("/dex/cardano/token", "Cardano Token Pairs (by Unit)",
-          "DexScreener pairs for a Cardano token identified by its unit (policy id plus asset name hex).",
+          "DexScreener pairs for a Cardano token identified by its unit (policy id plus asset name hex). Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.",
           1.2)
 async def dex_cardano_token(unit: str):
     data = await _ds(f"/tokens/v1/cardano/{unit}")
@@ -916,7 +916,7 @@ async def dex_cardano_token(unit: str):
 
 
 @endpoint("/dex/cardano/token-pairs", "Cardano Token Pairs List",
-          "All DexScreener pairs for a Cardano token identified by its unit.",
+          "All DexScreener pairs for a Cardano token identified by its unit. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.",
           1.2)
 async def dex_cardano_token_pairs(unit: str):
     data = await _ds(f"/token-pairs/v1/cardano/{unit}")
@@ -924,7 +924,7 @@ async def dex_cardano_token_pairs(unit: str):
 
 
 @endpoint("/dex/cardano/pair", "Cardano Pair Detail",
-          "Full DexScreener detail for one Cardano DEX pair by pair address.",
+          "Full DexScreener detail for one Cardano DEX pair by pair address. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.",
           1.2)
 async def dex_cardano_pair(pair: str):
     data = await _ds(f"/latest/dex/pairs/cardano/{pair}")
@@ -937,7 +937,7 @@ async def dex_cardano_pair(pair: str):
 
 
 @endpoint("/dex/cardano/majors", "Cardano Major Tokens Snapshot",
-          "Snapshot of major Cardano tokens (USDM, MIN, SUNDAE, IAG) with the most liquid DexScreener pair for each.",
+          "Snapshot of major Cardano tokens (USDM, MIN, SUNDAE, IAG) with the most liquid DexScreener pair for each. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.",
           2.0)
 async def dex_cardano_majors():
     out = []
@@ -955,7 +955,7 @@ async def dex_cardano_majors():
 
 
 @endpoint("/dex/cardano/usdm-pairs", "USDM Pairs",
-          "DexScreener pairs for the USDM stablecoin on Cardano.",
+          "DexScreener pairs for the USDM stablecoin on Cardano. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.",
           1.2)
 async def dex_cardano_usdm_pairs():
     data = await _ds(f"/token-pairs/v1/cardano/{_USDM_UNIT}")
@@ -963,7 +963,7 @@ async def dex_cardano_usdm_pairs():
 
 
 @endpoint("/dex/search", "DEX Pair Search",
-          "Search DexScreener pairs by token name, symbol or address across all chains.",
+          "Search DexScreener pairs by token name, symbol or address across all chains. Use when you have a name, symbol, or partial identifier and need to find matching DEX pairs before a detailed lookup.",
           1.2)
 async def dex_search(q: str):
     data = await _ds("/latest/dex/search", params={"q": q})
@@ -971,7 +971,7 @@ async def dex_search(q: str):
 
 
 @endpoint("/dex/token", "Token Pairs by Chain",
-          "DexScreener pairs for a token on any supported chain.",
+          "DexScreener pairs for a token on any supported chain. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.",
           1.2)
 async def dex_token(chain: str, token: str):
     data = await _ds(f"/tokens/v1/{chain}/{token}")
@@ -979,7 +979,7 @@ async def dex_token(chain: str, token: str):
 
 
 @endpoint("/dex/token-pairs", "Token Pairs List by Chain",
-          "All DexScreener pairs for a token on any supported chain.",
+          "All DexScreener pairs for a token on any supported chain. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.",
           1.2)
 async def dex_token_pairs(chain: str, token: str):
     data = await _ds(f"/token-pairs/v1/{chain}/{token}")
@@ -987,7 +987,7 @@ async def dex_token_pairs(chain: str, token: str):
 
 
 @endpoint("/dex/pair", "Pair Detail by Chain",
-          "Full DexScreener detail for one DEX pair on any supported chain.",
+          "Full DexScreener detail for one DEX pair on any supported chain. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.",
           1.2)
 async def dex_pair(chain: str, pair: str):
     data = await _ds(f"/latest/dex/pairs/{chain}/{pair}")
@@ -1005,7 +1005,7 @@ def _trim_profile(p):
 
 
 @endpoint("/dex/profiles/latest", "Latest Token Profiles",
-          "Latest token profiles listed on DexScreener across all chains.",
+          "Latest token profiles listed on DexScreener across all chains. Use when discovering newly listed token profiles before selecting one for a detailed review.",
           1.2)
 async def dex_profiles_latest():
     data = await _ds("/token-profiles/latest/v1")
@@ -1024,7 +1024,7 @@ def _trim_boost(b):
 
 
 @endpoint("/dex/boosts/latest", "Latest Token Boosts",
-          "Most recently boosted tokens on DexScreener across all chains.",
+          "Most recently boosted tokens on DexScreener across all chains. Use when screening promoted tokens or pairs before selecting one for a detailed review.",
           1.2)
 async def dex_boosts_latest():
     data = await _ds("/token-boosts/latest/v1")
@@ -1037,7 +1037,7 @@ async def dex_boosts_latest():
 
 
 @endpoint("/dex/boosts/top", "Top Token Boosts",
-          "Tokens with the most active boosts on DexScreener across all chains.",
+          "Tokens with the most active boosts on DexScreener across all chains. Use when screening promoted tokens or pairs before selecting one for a detailed review.",
           1.2)
 async def dex_boosts_top():
     data = await _ds("/token-boosts/top/v1")
@@ -1050,7 +1050,7 @@ async def dex_boosts_top():
 
 
 @endpoint("/dex/orders", "Token Orders",
-          "Paid DexScreener orders (profiles, boosts and takeovers) for a token on a given chain.",
+          "Paid DexScreener orders (profiles, boosts and takeovers) for a token on a given chain. Use when reviewing reported DEX orders before tracing an individual market.",
           1.2)
 async def dex_orders(chain: str, token: str):
     data = await _ds(f"/orders/v1/{chain}/{token}")
@@ -1062,7 +1062,7 @@ async def dex_orders(chain: str, token: str):
 
 
 @endpoint("/dex/community-takeovers", "Community Takeovers",
-          "Latest community takeover listings on DexScreener across all chains.",
+          "Latest community takeover listings on DexScreener across all chains. Use when screening tokens reported as community takeovers before a detailed review.",
           2.0)
 async def dex_community_takeovers():
     data = await _ds("/community-takeovers/latest/v1")
@@ -1075,7 +1075,7 @@ async def dex_community_takeovers():
 
 
 @endpoint("/dex/trending", "DEX Trending",
-          "Trending DexScreener tokens combining the latest token profiles and the top boosted tokens.",
+          "Trending DexScreener tokens combining the latest token profiles and the top boosted tokens. Use when screening currently promoted or active DEX listings before a detailed review.",
           2.0)
 async def dex_trending():
     profiles = await _ds("/token-profiles/latest/v1")
@@ -1092,7 +1092,7 @@ async def dex_trending():
 
 
 @endpoint("/dex/new-pairs", "New Token Profiles",
-          "Newest token profiles on DexScreener in API order, as a proxy feed for newly listed pairs.",
+          "Newest token profiles on DexScreener in API order, as a proxy feed for newly listed pairs. Use when screening new DEX pools or pairs before selecting one for a detailed review.",
           2.0)
 async def dex_new_pairs():
     data = await _ds("/token-profiles/latest/v1")
@@ -1120,28 +1120,28 @@ async def _simple_price(coin_id):
 
 
 @endpoint("/btc/price", "Bitcoin Price",
-          "Current Bitcoin price in USD, EUR, BTC and ETH with 24h change, volume and market cap from CoinGecko.",
+          "Current Bitcoin price in USD, EUR, BTC and ETH with 24h change, volume and market cap from CoinGecko. Use when a current price is needed for valuation, comparison, or display.",
           1.2)
 async def btc_price():
     return await _simple_price("bitcoin")
 
 
 @endpoint("/eth/price", "Ethereum Price",
-          "Current Ethereum price in USD, EUR, BTC and ETH with 24h change, volume and market cap from CoinGecko.",
+          "Current Ethereum price in USD, EUR, BTC and ETH with 24h change, volume and market cap from CoinGecko. Use when a current price is needed for valuation, comparison, or display.",
           1.2)
 async def eth_price():
     return await _simple_price("ethereum")
 
 
 @endpoint("/sol/price", "Solana Price",
-          "Current Solana price in USD, EUR, BTC and ETH with 24h change, volume and market cap from CoinGecko.",
+          "Current Solana price in USD, EUR, BTC and ETH with 24h change, volume and market cap from CoinGecko. Use when a current price is needed for valuation, comparison, or display.",
           1.2)
 async def sol_price():
     return await _simple_price("solana")
 
 
 @endpoint("/xrp/price", "XRP Price",
-          "Current XRP price in USD, EUR, BTC and ETH with 24h change, volume and market cap from CoinGecko.",
+          "Current XRP price in USD, EUR, BTC and ETH with 24h change, volume and market cap from CoinGecko. Use when a current price is needed for valuation, comparison, or display.",
           1.2)
 async def xrp_price():
     return await _simple_price("ripple")
@@ -1167,21 +1167,21 @@ async def _gainers_losers(reverse):
 
 
 @endpoint("/coins/gainers", "Top Gainers",
-          "Top 20 gaining coins among the 100 largest by market cap over 24h, derived from CoinGecko data.",
+          "Top 20 gaining coins among the 100 largest by market cap over 24h, derived from CoinGecko data. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           2.0)
 async def coins_gainers():
     return await _gainers_losers(reverse=True)
 
 
 @endpoint("/coins/losers", "Top Losers",
-          "Top 20 losing coins among the 100 largest by market cap over 24h, derived from CoinGecko data.",
+          "Top 20 losing coins among the 100 largest by market cap over 24h, derived from CoinGecko data. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           2.0)
 async def coins_losers():
     return await _gainers_losers(reverse=False)
 
 
 @endpoint("/coins/market", "Coin Market Row",
-          "CoinGecko market row for any coin by its CoinGecko id.",
+          "CoinGecko market row for any coin by its CoinGecko id. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           1.2)
 async def coins_market(id: str):
     data = await _cg("/coins/markets", params={
@@ -1199,7 +1199,7 @@ async def coins_market(id: str):
 
 
 @endpoint("/coins/detail", "Coin Detail",
-          "Detailed coin profile for any CoinGecko coin id with market, community and developer data.",
+          "Detailed coin profile for any CoinGecko coin id with market, community and developer data. Use when building a detailed coin or exchange profile before a narrower market review.",
           2.0)
 async def coins_detail(id: str):
     data = await _cg(f"/coins/{id}", params={
@@ -1210,7 +1210,7 @@ async def coins_detail(id: str):
 
 
 @endpoint("/coins/history", "Coin Price History",
-          "Price, market-cap and volume history for any CoinGecko coin id over a configurable number of days.",
+          "Price, market-cap and volume history for any CoinGecko coin id over a configurable number of days. Use when reviewing how price, market-cap and volume history for any CoinGecko coin id over a configurable number of days changed over time rather than relying on a current snapshot.",
           2.0)
 async def coins_history(id: str, days: int = 30):
     data = await _cg(f"/coins/{id}/market_chart",
@@ -1219,7 +1219,7 @@ async def coins_history(id: str, days: int = 30):
 
 
 @endpoint("/coins/ohlc", "Coin OHLC",
-          "OHLC candlestick data for any CoinGecko coin id over a configurable number of days.",
+          "OHLC candlestick data for any CoinGecko coin id over a configurable number of days. Use when reviewing price candles over the stated window to assess trend and volatility rather than relying on a spot price.",
           2.0)
 async def coins_ohlc(id: str, days: int = 30):
     data = await _cg(f"/coins/{id}/ohlc",
@@ -1230,7 +1230,7 @@ async def coins_ohlc(id: str, days: int = 30):
 
 
 @endpoint("/coins/compare", "Compare Two Coins",
-          "Side-by-side CoinGecko market rows for two coins with computed price and market-cap ratios.",
+          "Side-by-side CoinGecko market rows for two coins with computed price and market-cap ratios. Use when comparing two or more coins side by side before selecting one for a detailed review.",
           2.0)
 async def coins_compare(a: str, b: str):
     data = await _cg("/coins/markets", params={
@@ -1256,7 +1256,7 @@ async def coins_compare(a: str, b: str):
 
 
 @endpoint("/coins/sparkline", "Coin 7d Sparkline",
-          "Compact 7-day USD price sparkline for any CoinGecko coin id with first, last, minimum and maximum.",
+          "Compact 7-day USD price sparkline for any CoinGecko coin id with first, last, minimum and maximum. Use when adding a compact price path to a coin summary or comparison.",
           1.2)
 async def coins_sparkline(id: str):
     data = await _cg(f"/coins/{id}/market_chart",
@@ -1281,7 +1281,7 @@ async def coins_sparkline(id: str):
 
 
 @endpoint("/exchanges/detail", "Exchange Detail",
-          "Detail for one exchange from CoinGecko including trust score, BTC volume and top tickers.",
+          "Detail for one exchange from CoinGecko including trust score, BTC volume and top tickers. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
           2.0)
 async def exchanges_detail(id: str):
     data = await _cg(f"/exchanges/{id}")
@@ -1333,14 +1333,14 @@ async def _gas(rpc_url):
 
 
 @endpoint("/gas/ethereum", "Ethereum Gas Price",
-          "Current Ethereum gas price and latest block base fee in gwei from a public Ethereum RPC.",
+          "Current Ethereum gas price and latest block base fee in gwei from a public Ethereum RPC. Use when checking current transaction fees before preparing or timing a transaction.",
           1.2)
 async def gas_ethereum():
     return await _gas("https://ethereum-rpc.publicnode.com")
 
 
 @endpoint("/gas/base", "Base Gas Price",
-          "Current Base gas price and latest block base fee in gwei from the public Base RPC.",
+          "Current Base gas price and latest block base fee in gwei from the public Base RPC. Use when checking current transaction fees before preparing or timing a transaction.",
           1.2)
 async def gas_base():
     return await _gas("https://mainnet.base.org")
@@ -1365,21 +1365,21 @@ async def _latest_block(rpc_url):
 
 
 @endpoint("/block/ethereum", "Latest Ethereum Block",
-          "Latest Ethereum block summary from a public Ethereum RPC.",
+          "Latest Ethereum block summary from a public Ethereum RPC. Use when inspecting chain timing, blocks, or ledgers before selecting a narrower lookup.",
           1.2)
 async def block_ethereum():
     return await _latest_block("https://ethereum-rpc.publicnode.com")
 
 
 @endpoint("/block/base", "Latest Base Block",
-          "Latest Base block summary from the public Base RPC.",
+          "Latest Base block summary from the public Base RPC. Use when inspecting chain timing, blocks, or ledgers before selecting a narrower lookup.",
           1.2)
 async def block_base():
     return await _latest_block("https://mainnet.base.org")
 
 
 @endpoint("/solana/status", "Solana Status",
-          "Solana mainnet health and current slot from the public Solana RPC.",
+          "Solana mainnet health and current slot from the public Solana RPC. Use when checking Solana’s health and current slot from this service before using a Solana-dependent comparison.",
           1.2)
 async def solana_status():
     health = await _rpc("https://api.mainnet-beta.solana.com",
@@ -1394,7 +1394,7 @@ async def solana_status():
 
 
 @endpoint("/market/trending/nfts", "Trending NFTs",
-          "Trending NFT collections from CoinGecko search data with native-currency floor prices.",
+          "Trending NFT collections from CoinGecko search data with native-currency floor prices. Use when you have a name, symbol, or partial identifier and need to find matching markets before a detailed lookup.",
           1.2)
 async def market_trending_nfts():
     data = await _cg("/search/trending")
@@ -1415,7 +1415,7 @@ async def market_trending_nfts():
 
 
 @endpoint("/market/derivatives", "Derivatives Contracts",
-          "Top derivatives contracts from CoinGecko with funding rates, open interest and 24h volume.",
+          "Top derivatives contracts from CoinGecko with funding rates, open interest and 24h volume. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           2.0)
 async def market_derivatives():
     data = await _cg("/derivatives", params={"per_page": 50, "page": 1})

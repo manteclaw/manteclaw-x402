@@ -50,7 +50,7 @@ app = FastAPI(title="Manteclaw x402 — Cardano", version="1.0.0")
 # ===== service endpoints (registered first, like the other rails) =====
 
 @endpoint('/status', 'Service Status',
-          'Status of this Cardano x402 service: network, payTo, endpoint count, live ADA price.',
+          'Status of this Cardano x402 service: network, payTo, endpoint count, live ADA price. Use when checking whether this service is online and which network and payment settings it reports before routing calls to it.',
           1.2)
 async def service_status():
     return {"status": "online", "service": "manteclaw-x402-cardano",
@@ -63,7 +63,7 @@ async def service_status():
 
 @endpoint('/tools', 'Endpoint List',
           'Full list of paid endpoints on this service with prices in '
-          'every accepted asset (' + ", ".join(_ASSET_NAMES) + ').',
+          'every accepted asset (' + ", ".join(_ASSET_NAMES) + ') Use when discovering the paid endpoints and prices available from this service before selecting a call.',
           1.2)
 async def tools_list():
     rate = ada_price_usd_sync()
@@ -1160,7 +1160,7 @@ def _catalog_page():
             )
     example_402 = (
         '{\n  "x402Version": 2,\n  "resource": {"url": "manteclaw-x402-cardano:/cardano/tip",\n'
-        '    "description": "Latest Cardano chain tip from Koios: epoch, block height, absolute slot, hash, block time.",\n'
+        '    "description": "Latest Cardano chain tip from Koios: epoch, block height, absolute slot, hash, block time. Use when anchoring a workflow to the chain’s current block or ledger state.",\n'
         '    "mimeType": "application/json"},\n  "accepts": [\n'
         + ",\n".join(accepts)
         + '\n  ],\n  "error": "PAYMENT-SIGNATURE header is required"\n}'

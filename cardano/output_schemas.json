@@ -6626,7 +6626,7 @@
   "input_example": {},
   "output_example": null,
   "output_schema": {
-   "description": "ADA trading volume aggregated by exchange from CoinGecko tickers, ranked with the top fifteen markets.",
+   "description": "ADA trading volume aggregated by exchange from CoinGecko tickers, ranked with the top fifteen markets. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
    "type": "object"
   },
   "source": "fallback"
@@ -8168,7 +8168,7 @@
   },
   "output_example": null,
   "output_schema": {
-   "description": "On-chain policy profile for a Cardano native asset covering mint count, creation, minting transaction and supply; this is not a security audit.",
+   "description": "On-chain policy profile for a Cardano native asset covering mint count, creation, minting transaction and supply; this is not a security audit. Use when reviewing a Cardano native asset’s on-chain policy profile — mint count, creation, minting transaction, and supply; this is not a security audit.",
    "type": "object"
   },
   "source": "fallback"
@@ -10369,7 +10369,7 @@
   },
   "output_example": null,
   "output_schema": {
-   "description": "Summary for a Cardano native asset from Koios: total supply, holder count, transaction count. Query: policy, name (optional).",
+   "description": "Summary for a Cardano native asset from Koios: total supply, holder count, transaction count. Query: policy, name (optional). Use when reviewing a token’s holder base before assessing distribution or concentration.",
    "type": "object"
   },
   "source": "fallback"
@@ -10860,7 +10860,7 @@
   "input_example": {},
   "output_example": null,
   "output_schema": {
-   "description": "Transactions involving a Cardano payment credential from Koios. Query: credential (payment key/script hash, hex).",
+   "description": "Transactions involving a Cardano payment credential from Koios. Query: credential (payment key/script hash, hex). Use when tracing an account’s recent activity or locating a transaction involving it.",
    "type": "object"
   },
   "source": "fallback"
@@ -10871,7 +10871,7 @@
   },
   "output_example": null,
   "output_schema": {
-   "description": "Datum contents for a Cardano datum hash from Koios. Query: hash (datum hash).",
+   "description": "Datum contents for a Cardano datum hash from Koios. Query: hash (datum hash). Use when resolving the contents behind a datum hash encountered in a Cardano transaction or UTxO.",
    "type": "object"
   },
   "source": "fallback"
@@ -11664,7 +11664,7 @@
   "input_example": {},
   "output_example": null,
   "output_schema": {
-   "description": "Move-instantaneous-rewards (MIR) certificates from Koios.",
+   "description": "Move-instantaneous-rewards (MIR) certificates from Koios. Use when reviewing governance activity before summarising a proposal, voter, or decision.",
    "type": "object"
   },
   "source": "fallback"
@@ -16214,7 +16214,7 @@
   },
   "output_example": null,
   "output_schema": {
-   "description": "Inputs and outputs of a Cardano transaction from Koios. Query: tx (transaction hash).",
+   "description": "Inputs and outputs of a Cardano transaction from Koios. Query: tx (transaction hash). Use when inspecting the inputs and outputs of a Cardano transaction before analysing its value flow.",
    "type": "object"
   },
   "source": "fallback"
@@ -16475,7 +16475,7 @@
   },
   "output_example": null,
   "output_schema": {
-   "description": "Side-by-side CoinGecko market rows for two coins with computed price and market-cap ratios.",
+   "description": "Side-by-side CoinGecko market rows for two coins with computed price and market-cap ratios. Use when comparing two or more coins side by side before selecting one for a detailed review.",
    "type": "object"
   },
   "source": "fallback"
@@ -23078,7 +23078,7 @@
   "input_example": {},
   "output_example": null,
   "output_schema": {
-   "description": "Bridges connected to Cardano from DeFiLlama with recent Cardano bridge volumes.",
+   "description": "Bridges connected to Cardano from DeFiLlama with recent Cardano bridge volumes. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.",
    "type": "object"
   },
   "source": "fallback"
@@ -42665,7 +42665,7 @@
   "input_example": {},
   "output_example": null,
   "output_schema": {
-   "description": "Altcoin-season gauge measuring how many top-100 coins outperform Bitcoin over 24h and 7d, derived from CoinGecko data.",
+   "description": "Altcoin-season gauge measuring how many top-100 coins outperform Bitcoin over 24h and 7d, derived from CoinGecko data. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
    "type": "object"
   },
   "source": "fallback"
@@ -42674,7 +42674,7 @@
   "input_example": {},
   "output_example": null,
   "output_schema": {
-   "description": "CoinGecko market categories with market cap, 24h change and volume.",
+   "description": "CoinGecko market categories with market cap, 24h change and volume. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
    "type": "object"
   },
   "source": "fallback"
@@ -42952,7 +42952,7 @@
   "input_example": {},
   "output_example": null,
   "output_schema": {
-   "description": "Top derivatives contracts from CoinGecko with funding rates, open interest and 24h volume.",
+   "description": "Top derivatives contracts from CoinGecko with funding rates, open interest and 24h volume. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
    "type": "object"
   },
   "source": "fallback"
@@ -43713,7 +43713,7 @@
   "input_example": {},
   "output_example": null,
   "output_schema": {
-   "description": "Estimated share of total crypto market cap held by the top 20 stablecoins, derived from CoinGecko data.",
+   "description": "Estimated share of total crypto market cap held by the top 20 stablecoins, derived from CoinGecko data. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
    "type": "object"
   },
   "source": "fallback"
