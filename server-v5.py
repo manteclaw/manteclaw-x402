@@ -5639,10 +5639,14 @@ PUBLIC_ORIGIN = "https://manteclaw-x402.fly.dev"
 
 
 def _resource_for(path: str) -> str:
-    """v3 convention: the resource is the path up to the first parameter,
-    made absolute with PUBLIC_ORIGIN (CDP Bazaar requires https://)."""
-    idx = path.find("/{")
-    return PUBLIC_ORIGIN + (path if idx == -1 else path[:idx])
+    """The resource is the route's full colon-template path, made
+    absolute with PUBLIC_ORIGIN (CDP Bazaar requires https://).
+    Declaring the full template (e.g. /chain/block/:number) is what
+    lets CDP's Bazaar preflight check bazaar.routeTemplate
+    .matches_resource pass for parameterized routes; truncating at
+    the first parameter (the old v3 convention) failed that check,
+    so the Bazaar never cataloged any parameterized route."""
+    return PUBLIC_ORIGIN + _middleware_pattern(path)
 
 
 # ===== BAZAAR DISCOVERY DECLARATIONS (PayAI catalog) =====
