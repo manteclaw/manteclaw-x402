@@ -995,6 +995,7 @@ def _catalog_page() -> str:
 <p class="sub">{len(REGISTRY)} Polygon-native endpoints · total route
 value ${total:.2f} · pay per call in native USDC on Polygon PoS
 (eip155:137) via x402 v2 · no API keys. Pay to <code>{PAY_TO}</code>.</p>
+<p class="sub">Failed calls are never charged. Your payment is collected only when the call succeeds and returns its result — if a call fails or errors, no payment is taken. A payment can be used once only, so the same payment can never be charged twice, and every settled call comes with a signed receipt. Because failed calls are not charged, there are no refunds: a payment that settled was for a call that succeeded, and it is final.</p>
 <div class="bar">
 <button id="connectBtn">Connect wallet</button>
 <span id="walletAddr" class="status"></span>

@@ -1442,6 +1442,7 @@ def _catalog_page():
     <h2 id="how-h">How paying per call works</h2>
     <p class="sec-sub">x402 is an open payment protocol: the price is in the HTTP exchange itself.
       No accounts, no keys, no monthly bill — you pay for exactly the calls you make.</p>
+    <p class="sec-sub">Failed calls are never charged. Your payment is collected only when the call succeeds and returns its result — if a call fails or errors, no payment is taken. A payment can be used once only, so the same payment can never be charged twice, and every settled call comes with a signed receipt. Because failed calls are not charged, there are no refunds: a payment that settled was for a call that succeeded, and it is final. If the payment step itself is interrupted, we check the chain before retrying the same payment — never a second charge — and if we can't confirm either way, the call stops and tells you not to pay again.</p>
     <div class="steps">
       <div class="step"><span class="n">1</span><h3>Call any endpoint</h3>
         <p>Send a normal GET request to any URL in the catalog below.</p></div>

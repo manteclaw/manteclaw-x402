@@ -319,6 +319,7 @@
   <section aria-labelledby="how-h">
     <h2 id="how-h">How paying per call works</h2>
     <p class="sec-sub">x402 revives the HTTP 402 “Payment Required” status code. There is nothing to sign up for — the payment <em>is</em> the API key, and it settles on Base for each individual call.</p>
+    <p class="sec-sub">Failed calls are never charged. Your payment is collected only when the call succeeds and returns its result — if a call fails or errors, no payment is taken. A payment can be used once only, so the same payment can never be charged twice, and every settled call comes with a signed receipt. Because failed calls are not charged, there are no refunds: a payment that settled was for a call that succeeded, and it is final.</p>
     <div class="steps">
       <div class="step"><div class="n" aria-hidden="true">1</div><p><strong>Request.</strong> Call any endpoint with a normal GET request, like any REST API.</p></div>
       <div class="step"><div class="n" aria-hidden="true">2</div><p><strong>402 reply.</strong> The service answers HTTP 402 with the exact price for that call — never more than $0.02.</p></div>
