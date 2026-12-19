@@ -31,6 +31,24 @@ across deploys — the registry is a fast refusal layer; the payment
 schemes themselves are single-use on-chain, so a replayed payment
 cannot settle twice regardless).
 
+Receipt persistence + retrieval (Dec 19, 2026, advisement item 1):
+the registry record for each settled call also stores the full signed
+receipt (its ``X-MANTECLAW-RECEIPT`` header value), so a caller who
+lost the original response can retrieve the identical receipt from
+``GET /receipt``. Retrieval is keyed by call ID, payment fingerprint
+or settlement hash, and is authenticated from the payer side: the
+caller must present the original payment header, whose SHA-256 is the
+record's fingerprint. The fingerprint alone is a lookup key, never a
+credential.
+
+Call counts (Dec 19, 2026, advisement item 2): first presentations of
+fresh payment fingerprints are noted in ``payment_attempts.jsonl``
+(the "exercised" denominator) and ``counts()`` aggregates exercised /
+settled / receipts-issued per window from the persisted records;
+``GET /receipt-counts`` publishes them. Receipt verification happens
+client-side and is not observable here, so no verified count is
+published.
+
 Canonical form for signing: the receipt object WITHOUT the
 ``signature`` field, serialized as JSON with sorted keys and
 separators (",", ":"), UTF-8 encoded. The signature is Ed25519 over
@@ -150,6 +168,34 @@ def public_material():
             "re-presenting the same payment is refused with HTTP 402 "
             "(error 'payment_replay_detected') and no paid response. "
             "The payment schemes are also single-use on-chain."),
+        "receipt_retrieval": {
+            "endpoint": "GET /receipt",
+            "keys": (
+                "Identify the call with exactly one query parameter: "
+                "call_id, fingerprint, or settlement_hash."),
+            "authentication": (
+                "Present the original payment header (X-PAYMENT or "
+                "PAYMENT-SIGNATURE) on the retrieval request. Its "
+                "SHA-256 must equal the settled record's payment "
+                "fingerprint, which proves you are the payer. The "
+                "fingerprint or call ID alone is a lookup key, never "
+                "a credential, and never suffices on its own."),
+            "returns": (
+                "The identical signed receipt issued with the original "
+                "call (JSON plus its X-MANTECLAW-RECEIPT header "
+                "value). Receipts issued before retrieval existed "
+                "return their settlement record with a note instead: "
+                "the settlement can be confirmed, the original "
+                "receipt cannot be re-issued. Retrieval returns only "
+                "the receipt — never the paid response body."),
+        },
+        "call_counts": (
+            "Exercised / settled / receipts-issued counts per window "
+            "are published at GET /receipt-counts. A receipt is "
+            "issued on every settled call, so settled and "
+            "receipts-issued coincide. Receipt verification is "
+            "client-side and not observable by this service, so no "
+            "verified count is published."),
     }
 
 
@@ -160,7 +206,10 @@ class _Registry:
         self._lock = threading.Lock()
         self._by_fp = {}
         self._by_tx = {}
+        self._by_call = {}
+        self._attempts = {}          # fingerprint -> epoch seconds
         self.path = None
+        self.attempts_path = None
         self.storage = "unavailable"
         here = os.path.dirname(os.path.abspath(__file__))
         candidates = []
@@ -186,9 +235,27 @@ class _Registry:
                             self._by_fp[rec["fingerprint"]] = rec
                             if rec.get("settlement_hash"):
                                 self._by_tx[rec["settlement_hash"]] = rec
+                            if rec.get("call_id"):
+                                self._by_call[rec["call_id"]] = rec
                 with open(path, "a", encoding="utf-8"):
                     pass
                 self.path = path
+                apath = os.path.join(cand, "payment_attempts.jsonl")
+                if os.path.exists(apath):
+                    with open(apath, "r", encoding="utf-8") as f:
+                        for line in f:
+                            line = line.strip()
+                            if not line:
+                                continue
+                            try:
+                                arec = json.loads(line)
+                                self._attempts[arec["fingerprint"]] = \
+                                    arec["epoch"]
+                            except Exception:
+                                continue
+                with open(apath, "a", encoding="utf-8"):
+                    pass
+                self.attempts_path = apath
                 self.storage = ("fly-volume:" + cand if cand == "/data"
                                 or cand == env_dir else
                                 "machine-local:" + cand)
@@ -209,6 +276,8 @@ class _Registry:
             self._by_fp[rec["fingerprint"]] = rec
             if rec.get("settlement_hash"):
                 self._by_tx[rec["settlement_hash"]] = rec
+            if rec.get("call_id"):
+                self._by_call[rec["call_id"]] = rec
             if self.path:
                 try:
                     with open(self.path, "a", encoding="utf-8") as f:
@@ -219,6 +288,43 @@ class _Registry:
                 except Exception:
                     pass
             return True
+
+    def lookup(self, key):
+        """Settled record by payment fingerprint, call ID or
+        settlement hash; None when unknown."""
+        if not key:
+            return None
+        return (self._by_fp.get(key) or self._by_call.get(key)
+                or self._by_tx.get(key))
+
+    def note_attempt(self, fingerprint):
+        """Record the first presentation of a fresh payment
+        fingerprint (the 'exercised' denominator for counts()).
+        Repeat presentations of the same fingerprint count once."""
+        if not fingerprint:
+            return
+        with self._lock:
+            if fingerprint in self._attempts:
+                return
+            epoch = time.time()
+            self._attempts[fingerprint] = epoch
+            if self.attempts_path:
+                try:
+                    with open(self.attempts_path, "a",
+                              encoding="utf-8") as f:
+                        f.write(json.dumps(
+                            {"fingerprint": fingerprint, "epoch": epoch},
+                            separators=(",", ":")) + "\n")
+                        f.flush()
+                        os.fsync(f.fileno())
+                except Exception:
+                    pass
+
+    def attempts(self):
+        return dict(self._attempts)
+
+    def records(self):
+        return list(self._by_fp.values())
 
 
 _REGISTRY = None
@@ -252,6 +358,148 @@ def fingerprint_from_headers(headers):
 
 def is_used(fingerprint):
     return _registry().is_used(fingerprint)
+
+
+def note_attempt(fingerprint):
+    _registry().note_attempt(fingerprint)
+
+
+def retrieve(key, request_headers):
+    """Caller-facing receipt retrieval (advisement item 1).
+
+    ``key`` is a call ID, payment fingerprint or settlement hash.
+    Authentication is from the payer side: the caller presents the
+    original payment header on the retrieval request, and its
+    SHA-256 must equal the settled record's fingerprint. The key
+    alone never suffices. Returns (status, payload) with status one
+    of: ok, legacy, not_found, auth_required, forbidden."""
+    rec = _registry().lookup(key)
+    if rec is None:
+        return "not_found", {
+            "error": "receipt_not_found",
+            "message": (
+                "No settled call matches that call_id, fingerprint "
+                "or settlement_hash on this service."),
+        }
+    presented = fingerprint_from_headers(request_headers)
+    if not presented:
+        return "auth_required", {
+            "error": "payment_header_required",
+            "message": (
+                "Present the original payment header (X-PAYMENT or "
+                "PAYMENT-SIGNATURE) on the retrieval request. Its "
+                "SHA-256 is checked against the settled record's "
+                "payment fingerprint; the lookup key alone is not a "
+                "credential."),
+        }
+    if presented != rec["fingerprint"]:
+        return "forbidden", {
+            "error": "payment_header_mismatch",
+            "message": (
+                "The presented payment header does not match the "
+                "payment that settled this call. Only the payer can "
+                "retrieve a call's receipt."),
+        }
+    if rec.get("receipt"):
+        try:
+            receipt = json.loads(base64.b64decode(rec["receipt"]))
+        except Exception:
+            receipt = None
+        if isinstance(receipt, dict):
+            return "ok", {
+                "receipt": receipt,
+                "receipt_header": rec["receipt"],
+                "receipt_header_name": "X-MANTECLAW-RECEIPT",
+            }
+    return "legacy", {
+        "error": "receipt_not_stored",
+        "message": (
+            "This call settled before receipts were persisted for "
+            "retrieval, so the original signed receipt cannot be "
+            "re-issued. Its settlement record is confirmed below; "
+            "the settlement itself is final on-chain."),
+        "settlement_record": {
+            "call_id": rec.get("call_id"),
+            "settlement_hash": rec.get("settlement_hash"),
+            "payment_fingerprint": rec.get("fingerprint"),
+            "network": rec.get("network"),
+            "resource": rec.get("resource"),
+            "settled_at": rec.get("ts"),
+        },
+    }
+
+
+def _epoch_of(value):
+    """Epoch seconds from an ISO-8601 'Z' string or a number."""
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return datetime.strptime(
+                value, "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=timezone.utc).timestamp()
+        except Exception:
+            return None
+    return None
+
+
+def counts():
+    """Exercised / settled / receipts-issued counts per window
+    (advisement item 2), from the persisted records of THIS rail.
+
+    Exercised = distinct payment fingerprints first presented for a
+    call (noted at presentation time, settled or not). Settled =
+    registry records. Receipts-issued = settled, by construction: a
+    settlement is recorded only after its receipt was issued.
+    Receipt verification is client-side and not observable here, so
+    it is reported as null with the reason, never estimated."""
+    reg = _registry()
+    now = time.time()
+    windows = (("last_24h", 86400), ("last_7d", 7 * 86400),
+               ("last_30d", 30 * 86400), ("all_time", None))
+    attempts = reg.attempts()
+    records = reg.records()
+    out = {}
+    for name, span in windows:
+        cutoff = None if span is None else now - span
+        ex = sum(1 for e in attempts.values()
+                 if cutoff is None or e >= cutoff)
+        st = 0
+        for rec in records:
+            e = _epoch_of(rec.get("ts"))
+            if cutoff is None or (e is not None and e >= cutoff):
+                st += 1
+        out[name] = {
+            "exercised": ex,
+            "settled": st,
+            "receipts_issued": st,
+            "receipts_verified": None,
+        }
+    return {
+        "service": "Manteclaw x402 call counts (this rail)",
+        "generated_at": datetime.fromtimestamp(
+            now, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "windows": out,
+        "notes": [
+            "exercised: distinct payment fingerprints first "
+            "presented for a call in the window, whether or not "
+            "the call settled.",
+            "settled: calls whose payment settled and whose "
+            "settlement was recorded in the used-settlement "
+            "registry.",
+            "receipts_issued: a signed receipt is issued on every "
+            "settled call and a settlement is recorded only after "
+            "issuance, so this equals settled.",
+            "receipts_verified: null — verification is performed "
+            "by callers against the published key and is not "
+            "observable by this service; no number is estimated.",
+            "failed calls are never charged: a call that fails "
+            "settles nothing and records no settlement.",
+            "counts are kept from Dec 19, 2026 for exercised; "
+            "settled counts reach back to the registry's start "
+            "(Dec 14, 2026) on this rail's volume.",
+        ],
+    }
 
 
 def replay_body(fingerprint):
@@ -386,6 +634,7 @@ async def attach(request, response, *, rail_default, network_hint=None,
             "ts": receipt["issued_at"],
             "network": receipt["network"],
             "resource": receipt["resource"],
+            "receipt": header_value(receipt),
         })
         from starlette.responses import Response as _Resp
         headers = {k: v for k, v in response.headers.items()
