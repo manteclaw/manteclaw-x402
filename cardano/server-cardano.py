@@ -451,12 +451,16 @@ async def _x402_middleware(request, call_next):
     # before the payment middleware can verify/settle it again.
     _fp = (_receipts.fingerprint_from_headers(request.headers)
            if _receipts else None)
-    if _fp and _receipts.is_used(_fp):
+    if _fp and _receipts.is_used(_fp) and \
+            request.url.path != "/receipt":
         return JSONResponse(_receipts.replay_body(_fp), status_code=402)
+    if _fp and request.url.path != "/receipt":
+        _receipts.note_attempt(_fp)
     response = await _pay(request, call_next)
     # Signed receipts: attach to settled paid responses (additive —
     # the body is never altered) and record the settlement.
-    if _fp and response.status_code == 200:
+    if _fp and response.status_code == 200 and \
+            request.url.path != "/receipt":
         response = await _receipts.attach(
             request, response, rail_default="cardano",
             network_hint=NETWORK, pay_to_default=PAY_TO)
@@ -918,6 +922,42 @@ async def receipt_key():
             {"error": "signed receipts are not enabled on this service"},
             status_code=503)
     return material
+
+@app.get("/receipt")
+async def receipt_retrieval(request: Request):
+    """GET /receipt - caller-facing retrieval of a settled call's
+    signed receipt (advisement item 1, Dec 19, 2026). Keyed by
+    call_id, fingerprint or settlement_hash; authenticated by
+    presenting the original payment header (receipts.retrieve).
+    Returns only the receipt - never the paid response body."""
+    if _receipts is None:
+        return JSONResponse(
+            {"error": "signed receipts are not enabled on this service"},
+            status_code=503)
+    keys = [request.query_params.get(k) for k in
+            ("call_id", "fingerprint", "settlement_hash")]
+    keys = [k for k in keys if k]
+    if len(keys) != 1:
+        return JSONResponse(
+            {"error": "identify the call with exactly one of "
+                      "call_id, fingerprint, settlement_hash"},
+            status_code=400)
+    status, payload = _receipts.retrieve(keys[0], request.headers)
+    code = {"ok": 200, "legacy": 200, "not_found": 404,
+            "auth_required": 401, "forbidden": 403}[status]
+    return JSONResponse(payload, status_code=code)
+
+
+@app.get("/receipt-counts")
+async def receipt_counts(request: Request):
+    """GET /receipt-counts - exercised / settled / receipts-issued
+    counts per window for this rail (advisement item 2)."""
+    if _receipts is None:
+        return JSONResponse(
+            {"error": "signed receipts are not enabled on this service"},
+            status_code=503)
+    return _receipts.counts()
+
 
 
 @app.get("/.well-known/x402.json")
@@ -1442,7 +1482,11 @@ def _catalog_page():
     <h2 id="how-h">How paying per call works</h2>
     <p class="sec-sub">x402 is an open payment protocol: the price is in the HTTP exchange itself.
       No accounts, no keys, no monthly bill — you pay for exactly the calls you make.</p>
-    <p class="sec-sub">Failed calls are never charged. Your payment is collected only when the call succeeds and returns its result — if a call fails or errors, no payment is taken. A payment can be used once only, so the same payment can never be charged twice, and every settled call comes with a signed receipt. Because failed calls are not charged, there are no refunds: a payment that settled was for a call that succeeded, and it is final. If the payment step itself is interrupted, we check the chain before retrying the same payment — never a second charge — and if we can't confirm either way, the call stops and tells you not to pay again.</p>
+    <p class="sec-sub">Failed calls are never charged. Your payment is collected only when the call succeeds and returns its result — if a call fails or errors, no payment is taken. A payment can be used once only, so the same payment can never be charged twice, and every settled call comes with a signed receipt. Because failed calls are not charged, there are no refunds: a payment that settled was for a call that succeeded, and it is final. If the payment step itself is interrupted, we check the chain before retrying the same payment — never a second charge — and if we can't confirm either way, the call stops and tells you not to pay again. If a call times out after payment, do not resend the payment header; retrieve your receipt at /receipt with your call ID and your original payment header (see /.well-known/receipt-key), or contact us.</p>
+    <p class="sec-sub" id="receipt-counts">Call counts (this catalog): loading… — raw counts at <a href="/receipt-counts">/receipt-counts</a>.</p>
+<script>
+fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=document.getElementById('receipt-counts'),e&&(e.textContent='Call counts (this catalog) — last 24h: '+w.last_24h.exercised+' exercised · '+w.last_24h.settled+' settled · '+w.last_24h.receipts_issued+' receipts issued · last 7 days: '+w.last_7d.exercised+' exercised · '+w.last_7d.settled+' settled · '+w.last_7d.receipts_issued+' receipts issued · last 30 days: '+w.last_30d.exercised+' exercised · '+w.last_30d.settled+' settled · '+w.last_30d.receipts_issued+' receipts issued · all time: '+a.exercised+' exercised · '+a.settled+' settled · '+a.receipts_issued+' receipts issued. Receipt verification is done by callers against the published key and is not observable here, so no verified count is published. Raw counts: /receipt-counts.'))).catch(()=>0);
+</script>
     <div class="steps">
       <div class="step"><span class="n">1</span><h3>Call any endpoint</h3>
         <p>Send a normal GET request to any URL in the catalog below.</p></div>
