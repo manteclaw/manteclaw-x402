@@ -7042,12 +7042,16 @@ async def _x402_payment_gate(request, call_next):
     # before the payment middleware can verify/settle it again.
     _fp = (_receipts.fingerprint_from_headers(request.headers)
            if _receipts else None)
-    if _fp and _receipts.is_used(_fp):
+    if _fp and _receipts.is_used(_fp) and \
+            request.url.path != "/receipt":
         return JSONResponse(_receipts.replay_body(_fp), status_code=402)
+    if _fp and request.url.path != "/receipt":
+        _receipts.note_attempt(_fp)
     response = await _x402_gate(request, call_next)
     # Signed receipts: attach to settled paid responses (additive —
     # the body is never altered) and record the settlement.
-    if _fp and response.status_code == 200:
+    if _fp and response.status_code == 200 and \
+            request.url.path != "/receipt":
         response = await _receipts.attach(
             request, response, rail_default="solana",
             network_hint=SOLANA_NETWORK, pay_to_default=WALLET_ADDRESS)
@@ -7463,6 +7467,42 @@ async def receipt_key():
             {"error": "signed receipts are not enabled on this service"},
             status_code=503)
     return material
+
+@app.get("/receipt")
+async def receipt_retrieval(request: Request):
+    """GET /receipt - caller-facing retrieval of a settled call's
+    signed receipt (advisement item 1, Dec 19, 2026). Keyed by
+    call_id, fingerprint or settlement_hash; authenticated by
+    presenting the original payment header (receipts.retrieve).
+    Returns only the receipt - never the paid response body."""
+    if _receipts is None:
+        return JSONResponse(
+            {"error": "signed receipts are not enabled on this service"},
+            status_code=503)
+    keys = [request.query_params.get(k) for k in
+            ("call_id", "fingerprint", "settlement_hash")]
+    keys = [k for k in keys if k]
+    if len(keys) != 1:
+        return JSONResponse(
+            {"error": "identify the call with exactly one of "
+                      "call_id, fingerprint, settlement_hash"},
+            status_code=400)
+    status, payload = _receipts.retrieve(keys[0], request.headers)
+    code = {"ok": 200, "legacy": 200, "not_found": 404,
+            "auth_required": 401, "forbidden": 403}[status]
+    return JSONResponse(payload, status_code=code)
+
+
+@app.get("/receipt-counts")
+async def receipt_counts(request: Request):
+    """GET /receipt-counts - exercised / settled / receipts-issued
+    counts per window for this rail (advisement item 2)."""
+    if _receipts is None:
+        return JSONResponse(
+            {"error": "signed receipts are not enabled on this service"},
+            status_code=503)
+    return _receipts.counts()
+
 
 
 
