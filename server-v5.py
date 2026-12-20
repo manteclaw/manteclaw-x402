@@ -7558,6 +7558,42 @@ async def receipt_key():
             status_code=503)
     return material
 
+async def receipt_retrieval(request: Request):
+    """GET /receipt - caller-facing retrieval of a settled call's
+    signed receipt (advisement item 1, Dec 19, 2026). Keyed by
+    call_id, fingerprint or settlement_hash; authenticated by
+    presenting the original payment header (receipts.retrieve).
+    Returns only the receipt - never the paid response body."""
+    from fastapi.responses import JSONResponse
+    if _receipts is None:
+        return JSONResponse(
+            {"error": "signed receipts are not enabled on this service"},
+            status_code=503)
+    keys = [request.query_params.get(k) for k in
+            ("call_id", "fingerprint", "settlement_hash")]
+    keys = [k for k in keys if k]
+    if len(keys) != 1:
+        return JSONResponse(
+            {"error": "identify the call with exactly one of "
+                      "call_id, fingerprint, settlement_hash"},
+            status_code=400)
+    status, payload = _receipts.retrieve(keys[0], request.headers)
+    code = {"ok": 200, "legacy": 200, "not_found": 404,
+            "auth_required": 401, "forbidden": 403}[status]
+    return JSONResponse(payload, status_code=code)
+
+
+async def receipt_counts(request: Request):
+    """GET /receipt-counts - exercised / settled / receipts-issued
+    counts per window for this rail (advisement item 2)."""
+    from fastapi.responses import JSONResponse
+    if _receipts is None:
+        return JSONResponse(
+            {"error": "signed receipts are not enabled on this service"},
+            status_code=503)
+    return _receipts.counts()
+
+
 
 # Workstream D+E routes (Dec 10, 2026) — all FREE, registered before
 # the StaticFiles mount so /.well-known/agent.json wins over the mount
@@ -7571,6 +7607,10 @@ app.add_api_route("/.well-known/agent.json", agent_card, methods=["GET"],
 app.add_api_route("/.well-known/agent-card.json", agent_card, methods=["GET"],
                   include_in_schema=False)
 app.add_api_route("/.well-known/receipt-key", receipt_key, methods=["GET"],
+                  include_in_schema=False)
+app.add_api_route("/receipt", receipt_retrieval, methods=["GET"],
+                  include_in_schema=False)
+app.add_api_route("/receipt-counts", receipt_counts, methods=["GET"],
                   include_in_schema=False)
 app.add_api_route("/mcp.json", mcp_descriptor, methods=["GET"], include_in_schema=False)
 app.add_api_route("/x402/nonce", siwx_nonce, methods=["GET"], include_in_schema=False)
@@ -7691,10 +7731,13 @@ async def x402_middleware(request: Request, call_next):
     # before the payment middleware can verify/settle it again.
     _fp = (_receipts.fingerprint_from_headers(request.headers)
            if _receipts else None)
-    if _fp and _receipts.is_used(_fp):
+    if _fp and _receipts.is_used(_fp) and \
+            request.url.path != "/receipt":
         from fastapi.responses import JSONResponse
 
         return JSONResponse(_receipts.replay_body(_fp), status_code=402)
+    if _fp and request.url.path != "/receipt":
+        _receipts.note_attempt(_fp)
     response = await x402_mw(request, call_next)
     # The SDK returns 402s with an EMPTY {} JSON body: the payment terms
     # live only in the base64 `payment-required` header. Body-based
@@ -7733,7 +7776,8 @@ async def x402_middleware(request: Request, call_next):
                 return JSONResponse(content=terms, status_code=402, headers=headers)
     # Signed receipts: attach to settled paid responses (additive —
     # the body is never altered) and record the settlement.
-    if _fp and response.status_code == 200:
+    if _fp and response.status_code == 200 and \
+            request.url.path != "/receipt":
         response = await _receipts.attach(
             request, response, rail_default="base",
             network_hint="eip155:8453", pay_to_default=WALLET_ADDRESS)
