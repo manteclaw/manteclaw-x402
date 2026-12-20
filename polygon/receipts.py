@@ -49,10 +49,21 @@ settled / receipts-issued per window from the persisted records;
 client-side and is not observable here, so no verified count is
 published.
 
-Canonical form for signing: the receipt object WITHOUT the
-``signature`` field, serialized as JSON with sorted keys and
-separators (",", ":"), UTF-8 encoded. The signature is Ed25519 over
-those bytes, base64-encoded in the ``signature`` field.
+Canonical form for signing: receipt v1 used the receipt object
+WITHOUT the ``signature`` field, serialized as JSON with sorted keys
+and separators (",", ":"), UTF-8 encoded. Receipt v2 (Dec 19, 2026,
+advisement items 5+6+7) signs the exact transmitted bytes instead:
+the receipt object without ``signature``, serialized exactly as it
+is transmitted in the header (insertion key order, separators
+(",", ":"), UTF-8) — a verifier removes ``signature`` and
+re-serializes what it received, preserving key order; no sorting or
+re-canonicalization is involved. V2 also normalizes ``amount`` to a
+decimal string, binds the request via ``request_sha256`` (recipe
+``manteclaw-request-digest/v1``, published at
+``/.well-known/receipt-key``), and states its own boundary in
+``not_bound``. The signature is Ed25519 over the signed bytes,
+base64-encoded in the ``signature`` field. V1 receipts remain
+verifiable under the published v1 steps.
 """
 
 import base64
@@ -63,6 +74,7 @@ import threading
 import time
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 
 RECEIPT_HEADER = "x-manteclaw-receipt"
 
@@ -162,6 +174,87 @@ def public_material():
             "Check 'settlement_hash' matches the on-chain settlement "
             "transaction for the payment you made.",
         ],
+        "receipt_v2": {
+            "status": (
+                "Receipts issued from Dec 19, 2026 carry "
+                "'version': 2. Version-1 receipts remain verifiable "
+                "under the steps above."),
+            "canonical_form": (
+                "The v2 signature covers the exact bytes of the "
+                "receipt object without the 'signature' field, "
+                "serialized exactly as transmitted in the header: "
+                "JSON in transmitted key order (do NOT sort keys), "
+                "separators (\",\", \":\"), UTF-8. There is no "
+                "re-canonicalization step: what was sent is what "
+                "was signed."),
+            "amount_form": (
+                "In v2, 'amount' is always a decimal string "
+                "(never a JSON number), in plain (non-exponent) "
+                "notation."),
+            "verify_steps": [
+                "Base64-decode the X-MANTECLAW-RECEIPT response "
+                "header and parse the JSON, preserving key order.",
+                "Remove the 'signature' field and re-serialize "
+                "the rest exactly as received: same key order, "
+                "separators (\",\", \":\"), UTF-8.",
+                "Verify the Ed25519 signature over those bytes "
+                "against this public key.",
+                "Check 'response_sha256' equals SHA-256 of the "
+                "response body bytes you received.",
+                "Check 'request_sha256' by recomputing the "
+                "request digest (recipe below) from the request "
+                "you sent.",
+                "Check 'settlement_hash' matches the on-chain "
+                "settlement transaction for the payment you made.",
+                "Read 'not_bound' for what this receipt does not "
+                "bind (see the reading rule).",
+            ],
+        },
+        "request_digest": {
+            "recipe": "manteclaw-request-digest/v1",
+            "algorithm": "SHA-256",
+            "field": "request_sha256 (bare hex digest)",
+            "covered_bytes": (
+                "The digest is SHA-256 over the UTF-8 encoding of "
+                "four lines joined by '\\n': (1) the request method "
+                "in upper case; (2) the resource path (no scheme, "
+                "host or query); (3) the raw query string with its "
+                "'&'-separated pairs sorted lexicographically as "
+                "raw strings and rejoined with '&' (empty string "
+                "when the request had no query); (4) the lowercase "
+                "hex SHA-256 of the exact request body bytes "
+                "(SHA-256 of the empty byte string when the "
+                "request had no body)."),
+            "excluded": (
+                "All request headers are excluded — in particular "
+                "the payment header is NOT part of the digest (it "
+                "is bound separately as 'payment_fingerprint'), "
+                "and so are scheme, host and fragment."),
+        },
+        "not_bound": {
+            "field": (
+                "V2 receipts carry 'not_bound': a list naming what "
+                "the receipt does NOT bind, even though it is "
+                "signed."),
+            "glossary": {
+                "result_coverage": (
+                    "the completeness of the result set behind "
+                    "the response — e.g. whether an empty result "
+                    "was exhaustive; the receipt binds the bytes "
+                    "returned, not the search behind them."),
+                "response_headers": (
+                    "the response headers (other than this "
+                    "receipt header itself); only the response "
+                    "body bytes are digested."),
+            },
+        },
+        "reading_rule": (
+            "A receipt that lacks the 'not_bound' field — every "
+            "version-1 receipt — or whose version is unknown to "
+            "you, states no boundary: read it as 'boundary not "
+            "stated', never as 'nothing is left unbound'. Only "
+            "the fields present in the receipt and covered by "
+            "its signature are bound."),
         "replay_protection": (
             "Every settled payment is recorded in a used-settlement "
             "registry keyed by the payment's fingerprint; "
@@ -537,9 +630,50 @@ def _accepted_terms(request_headers):
     return {}
 
 
+def _decimal_string(value):
+    """Normalize an amount to a plain decimal string (v2 receipts
+    never carry amounts as JSON numbers). Integers and integer
+    strings pass through unchanged; fractional values lose exponent
+    notation and trailing zeros. Unparseable values pass through as
+    their string form — normalization must never crash issuance."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, int):
+        return str(value)
+    try:
+        d = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError, AttributeError):
+        return str(value)
+    out = format(d, "f")
+    if "." in out:
+        out = out.rstrip("0").rstrip(".")
+    return out if out not in ("", "-0") else "0"
+
+
+def request_digest(method, path, raw_query, body):
+    """manteclaw-request-digest/v1: SHA-256 over METHOD \\n path \\n
+    sorted-raw-query \\n hex sha256(body), UTF-8. Headers (including
+    the payment header) are excluded by construction."""
+    if raw_query:
+        pairs = sorted(p for p in raw_query.split("&") if p != "")
+        sorted_query = "&".join(pairs)
+    else:
+        sorted_query = ""
+    body_hex = hashlib.sha256(body or b"").hexdigest()
+    preimage = "\n".join([(method or "").upper(), path or "",
+                          sorted_query, body_hex])
+    return hashlib.sha256(preimage.encode("utf-8")).hexdigest()
+
+
+# What a v2 receipt does not bind (glossary in public_material()).
+_NOT_BOUND_V2 = ["result_coverage", "response_headers"]
+
+
 def issue_receipt(*, rail_default, network_hint, resource, method,
                   response_body, settle, accepted, fingerprint,
-                  pay_to_default):
+                  pay_to_default, req_digest=None):
     s = _load_signer()
     if not s:
         return None
@@ -548,7 +682,7 @@ def issue_receipt(*, rail_default, network_hint, resource, method,
         or network_hint
     receipt = {
         "type": "manteclaw-x402-receipt",
-        "version": 1,
+        "version": 2,
         "call_id": str(uuid.uuid4()),
         "issued_at": datetime.fromtimestamp(
             time.time(), tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -556,21 +690,26 @@ def issue_receipt(*, rail_default, network_hint, resource, method,
         "network": network,
         "resource": resource,
         "method": method,
-        "amount": settle.get("amount") or accepted.get("amount"),
+        "amount": _decimal_string(
+            settle.get("amount") or accepted.get("amount")),
         "asset": accepted.get("asset"),
         "pay_to": accepted.get("payTo") or accepted.get("pay_to")
         or pay_to_default,
         "payer": settle.get("payer"),
         "settlement_hash": settle.get("transaction"),
+        "request_sha256": req_digest,
         "response_sha256": hashlib.sha256(response_body).hexdigest(),
         "payment_fingerprint": fingerprint,
+        "not_bound": list(_NOT_BOUND_V2),
         "key_id": key_id(),
         "algorithm": "Ed25519",
     }
-    canonical = json.dumps(receipt, sort_keys=True,
-                           separators=(",", ":"),
-                           ensure_ascii=False).encode("utf-8")
-    receipt["signature"] = base64.b64encode(sign(canonical)).decode()
+    # V2 signs the exact transmitted bytes: the receipt serialized
+    # without 'signature', in this (transmitted) key order, with the
+    # same serializer header_value() uses. No sorting.
+    signed_bytes = json.dumps(receipt, separators=(",", ":"),
+                              ensure_ascii=False).encode("utf-8")
+    receipt["signature"] = base64.b64encode(sign(signed_bytes)).decode()
     return receipt
 
 
@@ -620,11 +759,21 @@ async def attach(request, response, *, rail_default, network_hint=None,
             return response
         body = await _read_body(response)
         accepted = _accepted_terms(request.headers)
+        req_body = getattr(request, "_body", None)
+        if req_body is None:
+            try:
+                req_body = await request.body()
+            except Exception:
+                req_body = b""
+        req_digest = request_digest(
+            request.method, request.url.path,
+            request.url.query or "", req_body)
         receipt = issue_receipt(
             rail_default=rail_default, network_hint=network_hint,
             resource=request.url.path, method=request.method,
             response_body=body, settle=settle, accepted=accepted,
-            fingerprint=fingerprint, pay_to_default=pay_to_default)
+            fingerprint=fingerprint, pay_to_default=pay_to_default,
+            req_digest=req_digest)
         if receipt is None:
             return response
         reg.record({
