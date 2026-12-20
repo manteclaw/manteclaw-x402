@@ -72,7 +72,12 @@ also talks to the shared registry service (app
     is found, never who may read it);
   - ``counts()`` merges the local records with the shared ones for
     this rail (``REGISTRY_RAIL``), so published counts are global
-    across the rail's machines, deduplicated by fingerprint.
+    across the rail's machines, deduplicated by fingerprint;
+  - once per process, a background backfill pushes this machine's
+    pre-shared local records and first presentations into the
+    shared registry (insert-or-ignore there, so repeats are
+    harmless), which makes the merged counts genuinely global
+    rather than global-only-since-the-upgrade.
 
 With the REGISTRY_* variables unset the module behaves exactly as
 the per-machine version — a secrets problem can never take a rail
@@ -484,6 +489,7 @@ def registry_storage():
 
 _SHARED_CFG = None            # None=unchecked, False=disabled, else tuple
 _SHARED_Q = None              # write-through queue (lazy)
+_SHARED_BACKFILL_STARTED = False
 _SHARED_USED = set()          # fingerprints the shared registry confirmed
 _SHARED_UNUSED = {}           # fingerprint -> epoch of shared "not used"
 _SHARED_UNUSED_TTL = 60.0
@@ -562,6 +568,7 @@ def _shared_enqueue(item):
     global _SHARED_Q
     if not _shared_cfg():
         return
+    _shared_maybe_backfill()
     try:
         if _SHARED_Q is None:
             _SHARED_Q = queue.Queue()
@@ -575,6 +582,37 @@ def _shared_enqueue(item):
             payload = {"fingerprint": payload["fingerprint"],
                        "rail": rail, "epoch": payload["epoch"]}
         _SHARED_Q.put_nowait((kind, payload))
+    except Exception:
+        pass
+
+
+def _shared_backfill_worker():
+    try:
+        reg = _registry()
+        for rec in reg.records():
+            _shared_call("POST", "/records", rec, timeout=5.0)
+        rail = shared_rail()
+        if rail:
+            for fp, epoch in reg.attempts().items():
+                _shared_call("POST", "/attempts", {
+                    "fingerprint": fp, "rail": rail,
+                    "epoch": epoch}, timeout=5.0)
+    except Exception:
+        pass
+
+
+def _shared_maybe_backfill():
+    """Start the once-per-process backfill of this machine's local
+    records into the shared registry (background thread; the
+    registry's inserts are idempotent). Never blocks, never
+    raises."""
+    global _SHARED_BACKFILL_STARTED
+    if _SHARED_BACKFILL_STARTED or not _shared_cfg():
+        return
+    _SHARED_BACKFILL_STARTED = True
+    try:
+        threading.Thread(target=_shared_backfill_worker,
+                         daemon=True).start()
     except Exception:
         pass
 
@@ -750,6 +788,7 @@ def counts():
         settled_epochs[rec["fingerprint"]] = _epoch_of(rec.get("ts"))
     shared_state = "off"
     if _shared_cfg():
+        _shared_maybe_backfill()
         rail = shared_rail()
         shared_attempts = shared_records = None
         if rail:
