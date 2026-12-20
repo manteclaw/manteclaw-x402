@@ -587,16 +587,28 @@ def _shared_enqueue(item):
 
 
 def _shared_backfill_worker():
+    # Each POST is retried once: a single transient failure must
+    # not silently drop a record from the backfill (observed live
+    # Dec 19, 2026: 7 of 8 Base records landed). Inserts are
+    # idempotent at the registry, so retries are harmless.
     try:
         reg = _registry()
         for rec in reg.records():
-            _shared_call("POST", "/records", rec, timeout=5.0)
+            for _try in range(2):
+                if _shared_call("POST", "/records", rec,
+                                timeout=5.0) is not None:
+                    break
+                time.sleep(1.0)
         rail = shared_rail()
         if rail:
             for fp, epoch in reg.attempts().items():
-                _shared_call("POST", "/attempts", {
-                    "fingerprint": fp, "rail": rail,
-                    "epoch": epoch}, timeout=5.0)
+                for _try in range(2):
+                    if _shared_call("POST", "/attempts", {
+                            "fingerprint": fp, "rail": rail,
+                            "epoch": epoch},
+                            timeout=5.0) is not None:
+                        break
+                    time.sleep(1.0)
     except Exception:
         pass
 
