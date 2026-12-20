@@ -795,13 +795,23 @@ def counts():
     windows = (("last_24h", 86400), ("last_7d", 7 * 86400),
                ("last_30d", 30 * 86400), ("all_time", None))
     attempt_epochs = dict(reg.attempts())
+    # Local settled records are counted for THIS rail only: a
+    # machine's registry file can hold stray cross-rail records
+    # (the multi-rail v5 server recorded an XRPL settlement into
+    # the Base app's registry on Dec 15, 2026), and counting them
+    # here would both inflate this rail's counts and make them
+    # differ per machine. The shared registry files such records
+    # under their own rail, whose counts pick them up there.
+    # Records without a network keep counting (legacy safety).
+    rail = shared_rail() if _shared_cfg() else None
     settled_epochs = {}
     for rec in reg.records():
+        if rail and rail_for_network(rec.get("network"), rail) != rail:
+            continue
         settled_epochs[rec["fingerprint"]] = _epoch_of(rec.get("ts"))
     shared_state = "off"
     if _shared_cfg():
         _shared_maybe_backfill()
-        rail = shared_rail()
         shared_attempts = shared_records = None
         if rail:
             out_a = _shared_call(
