@@ -49,6 +49,35 @@ settled / receipts-issued per window from the persisted records;
 client-side and is not observable here, so no verified count is
 published.
 
+Shared settlement registry (Dec 19, 2026): the local registry above
+is per-machine — each Fly machine of a rail has its own volume — so
+on multi-machine rails a retrieval or replay check could land on a
+machine that never saw the record. When ``REGISTRY_URL`` and
+``REGISTRY_SECRET`` are set (Fly secrets, never files), this module
+also talks to the shared registry service (app
+``manteclaw-x402-registry``, one machine, SQLite on a volume):
+
+  - every locally recorded settlement and first presentation is
+    written through to the shared registry from a background thread
+    (a shared-store failure never fails a paid call — the local
+    record and the on-chain single-use backstop still hold);
+  - ``is_used()`` consults the shared registry on a local miss
+    before allowing a payment (fail-open on shared unreachability,
+    with a short negative cache so fresh payments do not pay the
+    lookup latency twice);
+  - ``retrieve()`` consults the shared registry on a local miss
+    before answering not_found — the payer-side authentication is
+    unchanged (the original payment header must still hash to the
+    record's fingerprint; the shared store changes where the record
+    is found, never who may read it);
+  - ``counts()`` merges the local records with the shared ones for
+    this rail (``REGISTRY_RAIL``), so published counts are global
+    across the rail's machines, deduplicated by fingerprint.
+
+With the REGISTRY_* variables unset the module behaves exactly as
+the per-machine version — a secrets problem can never take a rail
+down.
+
 Canonical form for signing: receipt v1 used the receipt object
 WITHOUT the ``signature`` field, serialized as JSON with sorted keys
 and separators (",", ":"), UTF-8 encoded. Receipt v2 (Dec 19, 2026,
@@ -70,8 +99,12 @@ import base64
 import hashlib
 import json
 import os
+import queue
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -257,10 +290,12 @@ def public_material():
             "its signature are bound."),
         "replay_protection": (
             "Every settled payment is recorded in a used-settlement "
-            "registry keyed by the payment's fingerprint; "
-            "re-presenting the same payment is refused with HTTP 402 "
-            "(error 'payment_replay_detected') and no paid response. "
-            "The payment schemes are also single-use on-chain."),
+            "registry keyed by the payment's fingerprint; the "
+            "registry is shared across all machines of the rail, "
+            "and re-presenting the same payment is refused with "
+            "HTTP 402 (error 'payment_replay_detected') and no "
+            "paid response. The payment schemes are also "
+            "single-use on-chain."),
         "receipt_retrieval": {
             "endpoint": "GET /receipt",
             "keys": (
@@ -380,6 +415,7 @@ class _Registry:
                         os.fsync(f.fileno())
                 except Exception:
                     pass
+            _shared_enqueue(("record", dict(rec)))
             return True
 
     def lookup(self, key):
@@ -412,6 +448,8 @@ class _Registry:
                         os.fsync(f.fileno())
                 except Exception:
                     pass
+            _shared_enqueue(("attempt", {
+                "fingerprint": fingerprint, "epoch": epoch}))
 
     def attempts(self):
         return dict(self._attempts)
@@ -434,6 +472,149 @@ def registry_storage():
     return _registry().storage
 
 
+# ===== shared settlement registry client =====
+#
+# Optional layer over the per-machine registry above; see the module
+# docstring. Configured purely by environment (Fly secrets):
+# REGISTRY_URL (e.g. https://manteclaw-x402-registry.fly.dev),
+# REGISTRY_SECRET (shared with the registry service), REGISTRY_RAIL
+# (this rail's name, for attempt records and counts). Every function
+# here fails soft: any error reads as "shared registry unavailable"
+# and callers fall back to the local registry alone.
+
+_SHARED_CFG = None            # None=unchecked, False=disabled, else tuple
+_SHARED_Q = None              # write-through queue (lazy)
+_SHARED_USED = set()          # fingerprints the shared registry confirmed
+_SHARED_UNUSED = {}           # fingerprint -> epoch of shared "not used"
+_SHARED_UNUSED_TTL = 60.0
+
+
+def _shared_cfg():
+    global _SHARED_CFG
+    if _SHARED_CFG is None:
+        url = os.environ.get("REGISTRY_URL", "").strip().rstrip("/")
+        secret = os.environ.get("REGISTRY_SECRET", "").strip()
+        rail = os.environ.get("REGISTRY_RAIL", "").strip() or None
+        _SHARED_CFG = (url, secret, rail) if url and secret else False
+    return _SHARED_CFG or None
+
+
+def shared_rail():
+    """This rail's name for shared-registry purposes: REGISTRY_RAIL
+    when set, else derived from any local record's network."""
+    cfg = _shared_cfg()
+    if cfg and cfg[2]:
+        return cfg[2]
+    for rec in _registry().records():
+        rail = rail_for_network(rec.get("network"), None)
+        if rail:
+            return rail
+    return None
+
+
+def _shared_call(method, path, payload=None, timeout=2.0):
+    """One authenticated call to the shared registry; parsed JSON
+    dict or None on ANY failure (including 404). Never raises."""
+    cfg = _shared_cfg()
+    if not cfg:
+        return None
+    url, secret, _rail = cfg
+    data = None
+    headers = {"X-Registry-Secret": secret}
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url + path, data=data,
+                                 headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            out = json.loads(resp.read().decode("utf-8"))
+        return out if isinstance(out, dict) else None
+    except Exception:
+        return None
+
+
+def _shared_worker():
+    while True:
+        kind, payload = _SHARED_Q.get()
+        try:
+            for attempt in range(2):
+                if kind == "record":
+                    out = _shared_call("POST", "/records", payload,
+                                       timeout=5.0)
+                else:
+                    out = _shared_call("POST", "/attempts", payload,
+                                       timeout=5.0)
+                if out is not None:
+                    break
+                time.sleep(1.0)
+        except Exception:
+            pass
+        finally:
+            _SHARED_Q.task_done()
+
+
+def _shared_enqueue(item):
+    """Queue a write-through to the shared registry (background
+    thread; failures are dropped after one retry — the local record
+    and the on-chain backstop still hold). Never blocks, never
+    raises."""
+    global _SHARED_Q
+    if not _shared_cfg():
+        return
+    try:
+        if _SHARED_Q is None:
+            _SHARED_Q = queue.Queue()
+            threading.Thread(target=_shared_worker,
+                             daemon=True).start()
+        kind, payload = item
+        if kind == "attempt":
+            rail = shared_rail()
+            if not rail:
+                return
+            payload = {"fingerprint": payload["fingerprint"],
+                       "rail": rail, "epoch": payload["epoch"]}
+        _SHARED_Q.put_nowait((kind, payload))
+    except Exception:
+        pass
+
+
+def _shared_lookup(key):
+    """Settled record from the shared registry by fingerprint, call
+    ID or settlement hash; None when unknown or unreachable."""
+    out = _shared_call(
+        "GET", "/records?key=" + urllib.parse.quote(key, safe=""),
+        timeout=2.0)
+    if out and isinstance(out.get("record"), dict):
+        return out["record"]
+    return None
+
+
+def _shared_is_used(fingerprint):
+    """Shared-registry replay check on a local miss. True only on a
+    positive answer; unreachable reads as False (fail-open — the
+    payment schemes are single-use on-chain)."""
+    if fingerprint in _SHARED_USED:
+        return True
+    now = time.time()
+    seen_at = _SHARED_UNUSED.get(fingerprint)
+    if seen_at is not None and now - seen_at < _SHARED_UNUSED_TTL:
+        return False
+    out = _shared_call(
+        "GET",
+        "/used?fingerprint=" + urllib.parse.quote(fingerprint,
+                                                  safe=""),
+        timeout=1.5)
+    if out is None:
+        return False
+    if out.get("used"):
+        _SHARED_USED.add(fingerprint)
+        _SHARED_UNUSED.pop(fingerprint, None)
+        return True
+    _SHARED_UNUSED[fingerprint] = now
+    return False
+
+
 def fingerprint_from_headers(headers):
     """SHA-256 of the exact payment header value presented. A replay
     re-presents the identical header, so the fingerprint matches; a
@@ -450,7 +631,11 @@ def fingerprint_from_headers(headers):
 
 
 def is_used(fingerprint):
-    return _registry().is_used(fingerprint)
+    if _registry().is_used(fingerprint):
+        return True
+    if _shared_cfg():
+        return _shared_is_used(fingerprint)
+    return False
 
 
 def note_attempt(fingerprint):
@@ -467,6 +652,12 @@ def retrieve(key, request_headers):
     alone never suffices. Returns (status, payload) with status one
     of: ok, legacy, not_found, auth_required, forbidden."""
     rec = _registry().lookup(key)
+    if rec is None and _shared_cfg():
+        # Local miss: the call may have settled on another machine
+        # of this rail. The shared registry holds every machine's
+        # records; the payer-side authentication below is applied
+        # to the shared record exactly as to a local one.
+        rec = _shared_lookup(key)
     if rec is None:
         return "not_found", {
             "error": "receipt_not_found",
@@ -538,7 +729,10 @@ def _epoch_of(value):
 
 def counts():
     """Exercised / settled / receipts-issued counts per window
-    (advisement item 2), from the persisted records of THIS rail.
+    (advisement item 2), from the persisted records of THIS rail —
+    merged across the rail's machines via the shared settlement
+    registry when it is configured and answering (see the module
+    docstring); the notes say which basis the numbers are on.
 
     Exercised = distinct payment fingerprints first presented for a
     call (noted at presentation time, settled or not). Settled =
@@ -550,16 +744,45 @@ def counts():
     now = time.time()
     windows = (("last_24h", 86400), ("last_7d", 7 * 86400),
                ("last_30d", 30 * 86400), ("all_time", None))
-    attempts = reg.attempts()
-    records = reg.records()
+    attempt_epochs = dict(reg.attempts())
+    settled_epochs = {}
+    for rec in reg.records():
+        settled_epochs[rec["fingerprint"]] = _epoch_of(rec.get("ts"))
+    shared_state = "off"
+    if _shared_cfg():
+        rail = shared_rail()
+        shared_attempts = shared_records = None
+        if rail:
+            out_a = _shared_call(
+                "GET", "/attempts-map?rail="
+                + urllib.parse.quote(rail, safe=""), timeout=3.0)
+            if out_a and isinstance(out_a.get("attempts"), dict):
+                shared_attempts = out_a["attempts"]
+            out_s = _shared_call(
+                "GET", "/settlements?rail="
+                + urllib.parse.quote(rail, safe=""), timeout=3.0)
+            if out_s and isinstance(out_s.get("records"), list):
+                shared_records = out_s["records"]
+        if shared_attempts is not None and shared_records is not None:
+            shared_state = "merged"
+            for fp, epoch in shared_attempts.items():
+                if isinstance(epoch, (int, float)):
+                    prev = attempt_epochs.get(fp)
+                    if prev is None or epoch < prev:
+                        attempt_epochs[fp] = epoch
+            for rec in shared_records:
+                fp = rec.get("fingerprint")
+                if fp and fp not in settled_epochs:
+                    settled_epochs[fp] = _epoch_of(rec.get("ts"))
+        else:
+            shared_state = "unreachable"
     out = {}
     for name, span in windows:
         cutoff = None if span is None else now - span
-        ex = sum(1 for e in attempts.values()
+        ex = sum(1 for e in attempt_epochs.values()
                  if cutoff is None or e >= cutoff)
         st = 0
-        for rec in records:
-            e = _epoch_of(rec.get("ts"))
+        for e in settled_epochs.values():
             if cutoff is None or (e is not None and e >= cutoff):
                 st += 1
         out[name] = {
@@ -568,12 +791,7 @@ def counts():
             "receipts_issued": st,
             "receipts_verified": None,
         }
-    return {
-        "service": "Manteclaw x402 call counts (this rail)",
-        "generated_at": datetime.fromtimestamp(
-            now, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "windows": out,
-        "notes": [
+    notes = [
             "exercised: distinct payment fingerprints first "
             "presented for a call in the window, whether or not "
             "the call settled.",
@@ -591,7 +809,24 @@ def counts():
             "counts are kept from Dec 19, 2026 for exercised; "
             "settled counts reach back to the registry's start "
             "(Dec 14, 2026) on this rail's volume.",
-        ],
+        ]
+    if shared_state == "merged":
+        notes.append(
+            "counts are global across this rail's machines: this "
+            "machine's local records merged with the shared "
+            "settlement registry, deduplicated by payment "
+            "fingerprint.")
+    elif shared_state == "unreachable":
+        notes.append(
+            "the shared settlement registry did not answer at "
+            "count time; the counts above are this machine's "
+            "local records only.")
+    return {
+        "service": "Manteclaw x402 call counts (this rail)",
+        "generated_at": datetime.fromtimestamp(
+            now, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "windows": out,
+        "notes": notes,
     }
 
 
