@@ -303,7 +303,7 @@ def public_material():
             "paid response. The payment schemes are also "
             "single-use on-chain."),
         "retrieval_features": {
-            "version": "receipts-1.3.5 (Dec 21, 2026)",
+            "version": "receipts-1.3.6 (Dec 21, 2026)",
             "temporal_metadata": (
                 "Retrieval responses carry 'settlement_time' (the "
                 "settlement timestamp, identical to the record's "
@@ -340,7 +340,17 @@ def public_material():
                 "with the stored record before checking the "
                 "signature with that key. Challenges are consumed "
                 "on first use, success or failure. The original "
-                "payment-header retrieval path is unchanged."),
+                "payment-header retrieval path is unchanged. "
+                "Cardano settlements recorded before receipts-"
+                "1.3.6 carry no payer — the facilitator's settle "
+                "response omits it and it was not captured then — "
+                "so recovery challenges against those records "
+                "answer unsupported_no_payer_recorded and they "
+                "remain retrievable only with the original "
+                "payment header; from 1.3.6 the Cardano rail "
+                "captures the payer from the payment payload at "
+                "settlement time, so new Cardano records support "
+                "recovery like the other rails."),
         },
         "receipt_retrieval": {
             "endpoint": "GET /receipt",
@@ -982,6 +992,87 @@ def payer_from_headers(headers):
                 return str(payer)
         except Exception:
             pass
+        return None
+    except Exception:
+        return None
+
+
+# ===== Cardano payer capture (receipts-1.3.6) =====
+#
+# The Cardano Foundation facilitator's settle response carries no
+# payer (its verify path resolves one — the owner of the payment's
+# nonce UTxO — but the settle JSON omits it), so before 1.3.6 every
+# Cardano settlement was recorded with payer null and payer-bound
+# recovery answered 501 unsupported_no_payer_recorded. From 1.3.6
+# the Cardano rail captures the payer at settlement time from the
+# payment header the buyer presented: the payload's nonce UTxO ref
+# is resolved through Koios /utxo_info — the same definition the
+# facilitator itself uses (payer = owner of the nonce UTxO) — and
+# the owner's bech32 address is what gets stored, the form
+# _cardano_payment_credential reads the blake2b-224 payment
+# credential from. Records settled before the fix are untouched:
+# they keep payer null and keep answering
+# unsupported_no_payer_recorded; a signed receipt is never
+# rewritten. Any failure (undecodable payload, Koios unreachable,
+# unexpected shape) returns None and the settlement records
+# exactly as before — capture can never take a settlement down.
+
+_KOIOS_BASE = os.environ.get(
+    "KOIOS_BASE_URL", "https://api.koios.rest/api/v1").rstrip("/")
+
+
+def _cardano_payer_from_headers(headers):
+    """Payer (bech32 address) for a Cardano payment, captured from
+    the presented payment header: decode the x402 envelope, take
+    the payload's nonce UTxO ref, and resolve its owner address
+    via Koios /utxo_info. Returns None on any failure. Never
+    raises."""
+    try:
+        raw = None
+        for name in ("payment-signature", "x-payment"):
+            try:
+                raw = headers.get(name)
+            except Exception:
+                raw = None
+            if raw:
+                break
+        if not raw:
+            return None
+        envelope = None
+        try:
+            envelope = json.loads(base64.b64decode(raw))
+        except Exception:
+            try:
+                envelope = json.loads(raw)
+            except Exception:
+                envelope = None
+        if not isinstance(envelope, dict):
+            return None
+        payload = envelope.get("payload")
+        if not isinstance(payload, dict):
+            return None
+        nonce = payload.get("nonce")
+        if not isinstance(nonce, str) or "#" not in nonce:
+            return None
+        body = json.dumps({"_utxo_refs": [nonce],
+                           "_extended": False}).encode("utf-8")
+        req = urllib.request.Request(
+            _KOIOS_BASE + "/utxo_info", data=body,
+            headers={"Content-Type": "application/json",
+                     "User-Agent": "manteclaw-x402-receipts/1.3.6"},
+            method="POST")
+        with urllib.request.urlopen(req, timeout=4.0) as resp:
+            rows = json.loads(resp.read().decode("utf-8"))
+        if not isinstance(rows, list) or not rows:
+            return None
+        row = rows[0]
+        addr = row.get("address")
+        if not addr:
+            pa = row.get("payment_addr")
+            if isinstance(pa, dict):
+                addr = pa.get("bech32")
+        if isinstance(addr, str) and addr.startswith("addr1"):
+            return addr
         return None
     except Exception:
         return None
@@ -2290,6 +2381,18 @@ async def attach(request, response, *, rail_default, network_hint=None,
             return response
         body = await _read_body(response)
         accepted = _accepted_terms(request.headers)
+        if not settle.get("payer") and rail_for_network(
+                settle.get("network") or accepted.get("network")
+                or network_hint, rail_default) == "cardano":
+            # receipts-1.3.6: capture the Cardano payer from the
+            # payment header the buyer presented — the
+            # facilitator's settle response carries none.
+            # Fail-soft: no capture, no change (see
+            # _cardano_payer_from_headers).
+            _captured_payer = _cardano_payer_from_headers(
+                request.headers)
+            if _captured_payer:
+                settle = dict(settle, payer=_captured_payer)
         req_body = getattr(request, "_body", None)
         if req_body is None:
             try:
