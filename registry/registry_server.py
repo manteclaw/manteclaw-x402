@@ -98,7 +98,18 @@ class Store:
             "CREATE TABLE IF NOT EXISTS records ("
             " fingerprint TEXT PRIMARY KEY,"
             " settlement_hash TEXT, call_id TEXT, ts TEXT,"
-            " network TEXT, resource TEXT, rail TEXT, receipt TEXT)")
+            " network TEXT, resource TEXT, rail TEXT, receipt TEXT,"
+            " payer TEXT, settlement_time TEXT)")
+        # Additive migration for pre-Dec-21-2026 databases
+        # (receipts 1.3.4, Item 1): settlement_time duplicates ts
+        # explicitly so retrieval can carry temporal metadata;
+        # payer supports payer-bound recovery lookups.
+        for col in ("payer", "settlement_time"):
+            try:
+                self._db.execute(
+                    f"ALTER TABLE records ADD COLUMN {col} TEXT")
+            except Exception:
+                pass  # column already exists
         self._db.execute(
             "CREATE INDEX IF NOT EXISTS idx_records_tx"
             " ON records(settlement_hash)")
@@ -116,11 +127,13 @@ class Store:
             cur = self._db.execute(
                 "INSERT OR IGNORE INTO records (fingerprint,"
                 " settlement_hash, call_id, ts, network, resource,"
-                " rail, receipt) VALUES (?,?,?,?,?,?,?,?)",
+                " rail, receipt, payer, settlement_time)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (rec.get("fingerprint"), rec.get("settlement_hash"),
                  rec.get("call_id"), rec.get("ts"),
                  rec.get("network"), rec.get("resource"), rail,
-                 rec.get("receipt")))
+                 rec.get("receipt"), rec.get("payer"),
+                 rec.get("settlement_time") or rec.get("ts")))
             self._db.commit()
             return cur.rowcount > 0
 
@@ -130,7 +143,8 @@ class Store:
         with self._lock:
             row = self._db.execute(
                 "SELECT fingerprint, settlement_hash, call_id, ts,"
-                " network, resource, rail, receipt FROM records"
+                " network, resource, rail, receipt, payer,"
+                " settlement_time FROM records"
                 " WHERE fingerprint=? OR call_id=? OR settlement_hash=?"
                 " LIMIT 1", (key, key, key)).fetchone()
         if not row:
@@ -139,6 +153,8 @@ class Store:
             "fingerprint": row[0], "settlement_hash": row[1],
             "call_id": row[2], "ts": row[3], "network": row[4],
             "resource": row[5], "rail": row[6], "receipt": row[7],
+            "payer": row[8],
+            "settlement_time": row[9] or row[3],
         }
 
     def is_used(self, fingerprint):

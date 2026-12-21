@@ -7505,6 +7505,66 @@ async def receipt_retrieval(request: Request):
     return JSONResponse(payload, status_code=code)
 
 
+_RECOVERY_CODES = {"ok": 200, "legacy": 200, "not_found": 404,
+                   "challenge_not_found": 404,
+                   "unsupported_on_this_rail": 501,
+                   "unsupported_no_payer": 501,
+                   "rate_limited": 429, "forbidden": 403,
+                   "challenge_expired": 410, "challenge_consumed": 410}
+
+
+@app.post("/receipt-recovery/challenge")
+async def receipt_recovery_challenge(request: Request):
+    """POST /receipt-recovery/challenge — issue a single-use,
+    5-minute payer-bound recovery challenge for a settled call
+    (Dec 21, 2026). Body: exactly one of call_id / fingerprint /
+    settlement_hash."""
+    from fastapi.responses import JSONResponse
+    if _receipts is None:
+        return JSONResponse(
+            {"error": "signed receipts are not enabled on this service"},
+            status_code=503)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    keys = [body.get(k) for k in
+            ("call_id", "fingerprint", "settlement_hash")]
+    keys = [k for k in keys if k]
+    if len(keys) != 1:
+        return JSONResponse(
+            {"error": "identify the call with exactly one of "
+                      "call_id, fingerprint, settlement_hash"},
+            status_code=400)
+    status, payload = _receipts.recovery_challenge(keys[0])
+    return JSONResponse(payload,
+                        status_code=_RECOVERY_CODES.get(status, 400))
+
+
+@app.post("/receipt-recovery/redeem")
+async def receipt_recovery_redeem(request: Request):
+    """POST /receipt-recovery/redeem — redeem a recovery challenge
+    with the payer's signature over the challenge message. The
+    challenge is consumed on first use, success or failure."""
+    from fastapi.responses import JSONResponse
+    if _receipts is None:
+        return JSONResponse(
+            {"error": "signed receipts are not enabled on this service"},
+            status_code=503)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    status, payload = _receipts.recovery_redeem(
+        body.get("challenge_id"), body.get("signature"))
+    return JSONResponse(payload,
+                        status_code=_RECOVERY_CODES.get(status, 400))
+
+
 @app.get("/receipt-counts")
 async def receipt_counts(request: Request):
     """GET /receipt-counts - exercised / settled / receipts-issued

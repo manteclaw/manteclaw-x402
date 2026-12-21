@@ -105,6 +105,7 @@ import hashlib
 import json
 import os
 import queue
+import secrets
 import threading
 import time
 import urllib.error
@@ -301,6 +302,38 @@ def public_material():
             "HTTP 402 (error 'payment_replay_detected') and no "
             "paid response. The payment schemes are also "
             "single-use on-chain."),
+        "retrieval_features": {
+            "version": "receipts-1.3.4 (Dec 21, 2026)",
+            "temporal_metadata": (
+                "Retrieval responses carry 'settlement_time' (the "
+                "settlement timestamp, identical to the record's "
+                "'ts'), 'sync_status' ('synced' when the record is "
+                "confirmed in the shared settlement registry, "
+                "'pending_sync' when it is held locally but not yet "
+                "confirmed there, 'local_only' when no shared "
+                "registry is configured) and "
+                "'shared_registry_confirmed' (boolean). A record "
+                "found neither locally nor in the shared registry "
+                "is still an honest not_found. Receipt bytes, "
+                "signing and verification are unchanged from "
+                "v1.3.3; this is additive response metadata only."),
+            "payer_bound_recovery": (
+                "POST /receipt-recovery/challenge with exactly one "
+                "of call_id / fingerprint / settlement_hash returns "
+                "a single-use challenge (nonce + canonical message, "
+                "5-minute expiry) binding that call. Sign the "
+                "message with the settlement wallet and POST "
+                "/receipt-recovery/redeem {challenge_id, "
+                "signature}: EVM rails verify EIP-191 "
+                "personal_sign recovery against the stored payer; "
+                "Solana verifies Ed25519 against the stored payer "
+                "pubkey. XRPL and Cardano answer "
+                "'unsupported_on_this_rail' (their stored payer is "
+                "a hashed address, not a recoverable public key). "
+                "Challenges are consumed on first use, success or "
+                "failure. The original payment-header retrieval "
+                "path is unchanged."),
+        },
         "receipt_retrieval": {
             "endpoint": "GET /receipt",
             "keys": (
@@ -341,8 +374,11 @@ class _Registry:
         self._by_tx = {}
         self._by_call = {}
         self._attempts = {}          # fingerprint -> epoch seconds
+        self._challenges = {}        # challenge_id -> challenge dict
+        self._recovery_events = []   # (kind, key, epoch) rate limiting
         self.path = None
         self.attempts_path = None
+        self.challenges_path = None
         self.storage = "unavailable"
         here = os.path.dirname(os.path.abspath(__file__))
         candidates = []
@@ -389,6 +425,30 @@ class _Registry:
                 with open(apath, "a", encoding="utf-8"):
                     pass
                 self.attempts_path = apath
+                cpath = os.path.join(
+                    cand, "receipt_recovery_challenges.jsonl")
+                if os.path.exists(cpath):
+                    with open(cpath, "r", encoding="utf-8") as f:
+                        for line in f:
+                            line = line.strip()
+                            if not line:
+                                continue
+                            try:
+                                ev = json.loads(line)
+                            except Exception:
+                                continue
+                            if ev.get("op") == "issue" and \
+                                    isinstance(ev.get("challenge"), dict):
+                                ch = ev["challenge"]
+                                self._challenges[ch["challenge_id"]] = ch
+                            elif ev.get("op") == "consume":
+                                ch = self._challenges.get(
+                                    ev.get("challenge_id"))
+                                if ch is not None:
+                                    ch["used"] = True
+                with open(cpath, "a", encoding="utf-8"):
+                    pass
+                self.challenges_path = cpath
                 self.storage = ("fly-volume:" + cand if cand == "/data"
                                 or cand == env_dir else
                                 "machine-local:" + cand)
@@ -461,6 +521,64 @@ class _Registry:
 
     def records(self):
         return list(self._by_fp.values())
+
+    # -- payer-bound recovery challenges (Dec 21, 2026) --
+    # Persisted as append-only issue/consume events next to the
+    # settlement registry, following the attempts-file pattern.
+    # Signatures are NEVER stored or logged here.
+
+    def _persist_challenge_event(self, ev):
+        if self.challenges_path:
+            try:
+                with open(self.challenges_path, "a",
+                          encoding="utf-8") as f:
+                    f.write(json.dumps(ev, separators=(",", ":"),
+                                       sort_keys=True) + "\n")
+                    f.flush()
+                    os.fsync(f.fileno())
+            except Exception:
+                pass
+
+    def recovery_rate_ok(self, kind, key, limit, window):
+        """Sliding-window rate limit for recovery operations,
+        mirroring the first-presentation counting style of
+        note_attempt(): in-memory events, pruned on check."""
+        now = time.time()
+        with self._lock:
+            self._recovery_events = [
+                e for e in self._recovery_events
+                if now - e[2] < window]
+            n = sum(1 for e in self._recovery_events
+                    if e[0] == kind and e[1] == key)
+            if n >= limit:
+                return False
+            self._recovery_events.append((kind, key, now))
+            return True
+
+    def issue_challenge(self, challenge):
+        with self._lock:
+            self._challenges[challenge["challenge_id"]] = challenge
+            self._persist_challenge_event(
+                {"op": "issue", "challenge": challenge})
+
+    def consume_challenge(self, challenge_id):
+        """Mark a challenge used and return it (or None). Consumption
+        happens BEFORE signature verification, so a challenge is
+        single-use on success AND on failure."""
+        with self._lock:
+            ch = self._challenges.get(challenge_id)
+            if ch is None:
+                return None
+            out = dict(ch)
+            if ch.get("used"):
+                out["replayed"] = True
+                return out
+            ch["used"] = True
+            out["used"] = True
+            out["replayed"] = False
+            self._persist_challenge_event(
+                {"op": "consume", "challenge_id": challenge_id})
+            return out
 
 
 _REGISTRY = None
@@ -702,12 +820,14 @@ def retrieve(key, request_headers):
     alone never suffices. Returns (status, payload) with status one
     of: ok, legacy, not_found, auth_required, forbidden."""
     rec = _registry().lookup(key)
+    source = "local" if rec is not None else None
     if rec is None and _shared_cfg():
         # Local miss: the call may have settled on another machine
         # of this rail. The shared registry holds every machine's
         # records; the payer-side authentication below is applied
         # to the shared record exactly as to a local one.
         rec = _shared_lookup(key)
+        source = "shared" if rec is not None else None
     if rec is None:
         return "not_found", {
             "error": "receipt_not_found",
@@ -734,18 +854,21 @@ def retrieve(key, request_headers):
                 "payment that settled this call. Only the payer can "
                 "retrieve a call's receipt."),
         }
+    temporal = _temporal_fields(rec, source)
     if rec.get("receipt"):
         try:
             receipt = json.loads(base64.b64decode(rec["receipt"]))
         except Exception:
             receipt = None
         if isinstance(receipt, dict):
-            return "ok", {
+            payload = {
                 "receipt": receipt,
                 "receipt_header": rec["receipt"],
                 "receipt_header_name": "X-MANTECLAW-RECEIPT",
             }
-    return "legacy", {
+            payload.update(temporal)
+            return "ok", payload
+    payload = {
         "error": "receipt_not_stored",
         "message": (
             "This call settled before receipts were persisted for "
@@ -761,6 +884,511 @@ def retrieve(key, request_headers):
             "settled_at": rec.get("ts"),
         },
     }
+    payload.update(temporal)
+    payload["settlement_record"]["settlement_time"] = \
+        temporal["settlement_time"]
+    return "legacy", payload
+
+
+def _settlement_time_of(rec):
+    """The settlement timestamp for a record: the explicit
+    settlement_time field when present (records written from
+    Dec 21, 2026), else the record's ts (the receipt's issued_at,
+    which has always been the settlement time)."""
+    return rec.get("settlement_time") or rec.get("ts")
+
+
+def _temporal_fields(rec, source):
+    """Temporal / sync metadata for a found record (Dec 21, 2026,
+    Item 1). Lets a caller distinguish 'settled, write-through /
+    backfill pending' from 'fully synced': a local hit is confirmed
+    against the shared registry; a shared hit is synced by
+    construction; with no shared registry configured the record is
+    local_only. Never raises."""
+    if source == "shared":
+        status, confirmed = "synced", True
+    elif _shared_cfg():
+        shared = _shared_lookup(rec.get("fingerprint") or "")
+        if shared is not None:
+            status, confirmed = "synced", True
+        else:
+            status, confirmed = "pending_sync", False
+    else:
+        status, confirmed = "local_only", False
+    return {
+        "settlement_time": _settlement_time_of(rec),
+        "sync_status": status,
+        "shared_registry_confirmed": confirmed,
+        "last_write_through": (
+            "confirmed" if confirmed else
+            "pending" if status == "pending_sync" else
+            "not_configured"),
+    }
+
+
+def _find_record(key):
+    """(record, source) by fingerprint / call ID / settlement hash:
+    local registry first, then the shared registry. (None, None)
+    when unknown in both."""
+    rec = _registry().lookup(key)
+    if rec is not None:
+        return rec, "local"
+    if _shared_cfg():
+        rec = _shared_lookup(key)
+        if rec is not None:
+            return rec, "shared"
+    return None, None
+
+
+def _receipt_of(rec):
+    if rec and rec.get("receipt"):
+        try:
+            r = json.loads(base64.b64decode(rec["receipt"]))
+            return r if isinstance(r, dict) else None
+        except Exception:
+            return None
+    return None
+
+
+def _payer_of(rec):
+    """The payer identity stored for a settlement: the record's
+    payer field (written from Dec 21, 2026) or, for older records,
+    the payer bound inside the stored signed receipt."""
+    if rec.get("payer"):
+        return rec["payer"]
+    receipt = _receipt_of(rec)
+    return receipt.get("payer") if receipt else None
+
+
+def _rail_of(rec):
+    receipt = _receipt_of(rec)
+    if receipt and receipt.get("rail"):
+        return receipt["rail"]
+    return rail_for_network(rec.get("network"), shared_rail())
+
+
+# ===== payer-bound receipt recovery (Dec 21, 2026, Item 2) =====
+#
+# An ADDITIONAL retrieval auth path; the payment-header path above
+# is untouched. Flow: POST /receipt-recovery/challenge names a
+# settled call (call_id / fingerprint / settlement_hash) and gets a
+# single-use, 5-minute challenge whose canonical message binds that
+# call; the payer signs the message with the settlement wallet;
+# POST /receipt-recovery/redeem verifies the signature against the
+# payer stored in the settlement record and only then returns the
+# receipt. Challenges are consumed on FIRST use — success or
+# failure — and signatures are never stored or logged.
+#
+# Rail support, decided from what the record actually stores:
+#   base / polygon — payer is an EVM address; EIP-191 personal_sign
+#     recovery must equal it (case-insensitive, checksum-normalized).
+#   solana — payer is a base58 Ed25519 pubkey; the signature must
+#     verify against it.
+#   xrpl — payer is a classic address: a HASH of the account's
+#     public key. The record stores no public key, and an address
+#     cannot be reversed to one, so no clean signature check
+#     exists -> unsupported_on_this_rail.
+#   cardano — payer is a bech32 address whose payment credential
+#     is likewise a hash of the payment key; no public key is
+#     stored -> unsupported_on_this_rail.
+
+_RECOVERY_TTL = 300.0          # challenge lifetime, seconds (<=5 min)
+_RECOVERY_RAILS_EVM = ("base", "polygon")
+_RECOVERY_RAILS_SOL = ("solana",)
+_RECOVERY_UNSUPPORTED = ("xrpl", "cardano")
+
+_B58_ALPHABET = \
+    "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def _b58decode(text):
+    n = 0
+    for ch in text.strip():
+        idx = _B58_ALPHABET.find(ch)
+        if idx < 0:
+            raise ValueError("bad base58")
+        n = n * 58 + idx
+    raw = n.to_bytes((n.bit_length() + 7) // 8, "big") if n else b""
+    pad = len(text) - len(text.lstrip("1"))
+    return b"\x00" * pad + raw
+
+
+def _b58encode(raw):
+    pad = len(raw) - len(raw.lstrip(b"\x00"))
+    n = int.from_bytes(raw, "big") if raw.strip(b"\x00") else 0
+    out = ""
+    while n:
+        n, r = divmod(n, 58)
+        out = _B58_ALPHABET[r] + out
+    return "1" * pad + out
+
+
+def _sig_bytes(value):
+    """Decode a client signature given as 0x-hex, hex, base64 or
+    base58. Returns bytes or None."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    v = value.strip()
+    try:
+        if v.startswith(("0x", "0X")):
+            return bytes.fromhex(v[2:])
+        if len(v) % 2 == 0 and all(
+                c in "0123456789abcdefABCDEF" for c in v):
+            return bytes.fromhex(v)
+    except Exception:
+        pass
+    try:
+        return base64.b64decode(v, validate=True)
+    except Exception:
+        pass
+    try:
+        return _b58decode(v)
+    except Exception:
+        return None
+
+
+# -- pure-python Keccak-256 + secp256k1 recovery (fallback when
+# eth-account is unavailable, e.g. the XRPL/Cardano hosts; the EVM
+# hosts use eth-account when importable). Keccak here is the
+# original Keccak padding (0x01), NOT NIST SHA3 (0x06).
+
+_KECCAK_RC = [
+    0x0000000000000001, 0x0000000000008082, 0x800000000000808A,
+    0x8000000080008000, 0x000000000000808B, 0x0000000080000001,
+    0x8000000080008081, 0x8000000000008009, 0x000000000000008A,
+    0x0000000000000088, 0x0000000080008009, 0x000000008000000A,
+    0x000000008000808B, 0x800000000000008B, 0x8000000000008089,
+    0x8000000000008003, 0x8000000000008002, 0x8000000000000080,
+    0x000000000000800A, 0x800000008000000A, 0x8000000080008081,
+    0x8000000000008080, 0x0000000080000001, 0x8000000080008008]
+_KECCAK_R = [
+    [0, 36, 3, 41, 18], [1, 44, 10, 45, 2], [62, 6, 43, 15, 61],
+    [28, 55, 25, 21, 56], [27, 20, 39, 8, 14]]
+_MASK64 = (1 << 64) - 1
+
+
+def _keccak256(data):
+    def rol(x, n):
+        return ((x << n) | (x >> (64 - n))) & _MASK64 if n else x
+
+    rate = 136
+    padded = bytearray(data)
+    padded.append(0x01)
+    while len(padded) % rate != rate - 1:
+        padded.append(0x00)
+    padded.append(0x80)
+    state = [[0] * 5 for _ in range(5)]
+    for off in range(0, len(padded), rate):
+        block = padded[off:off + rate]
+        for i in range(rate // 8):
+            lane = int.from_bytes(block[i * 8:(i + 1) * 8], "little")
+            state[i % 5][i // 5] ^= lane
+        for rc in _KECCAK_RC:
+            c = [state[x][0] ^ state[x][1] ^ state[x][2]
+                 ^ state[x][3] ^ state[x][4] for x in range(5)]
+            d = [c[(x - 1) % 5] ^ rol(c[(x + 1) % 5], 1)
+                 for x in range(5)]
+            for x in range(5):
+                for y in range(5):
+                    state[x][y] ^= d[x]
+            b = [[0] * 5 for _ in range(5)]
+            for x in range(5):
+                for y in range(5):
+                    b[y][(2 * x + 3 * y) % 5] = rol(
+                        state[x][y], _KECCAK_R[x][y])
+            for x in range(5):
+                for y in range(5):
+                    state[x][y] = b[x][y] ^ (
+                        (~b[(x + 1) % 5][y]) & b[(x + 2) % 5][y])
+            state[0][0] ^= rc
+    out = bytearray()
+    for i in range(4):
+        out += state[i % 5][i // 5].to_bytes(8, "little")
+    return bytes(out[:32])
+
+
+_SECP_P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
+_SECP_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+
+
+def _ec_add(p1, p2):
+    if p1 is None:
+        return p2
+    if p2 is None:
+        return p1
+    x1, y1 = p1
+    x2, y2 = p2
+    if x1 == x2 and (y1 + y2) % _SECP_P == 0:
+        return None
+    if p1 == p2:
+        m = (3 * x1 * x1) * pow(2 * y1, -1, _SECP_P) % _SECP_P
+    else:
+        m = (y2 - y1) * pow((x2 - x1) % _SECP_P, -1, _SECP_P) % _SECP_P
+    x3 = (m * m - x1 - x2) % _SECP_P
+    return x3, (m * (x1 - x3) - y1) % _SECP_P
+
+
+def _ec_mul(k, point):
+    result = None
+    addend = point
+    while k:
+        if k & 1:
+            result = _ec_add(result, addend)
+        addend = _ec_add(addend, addend)
+        k >>= 1
+    return result
+
+
+def _checksum_addr(addr_hex_lower):
+    digest = _keccak256(addr_hex_lower.encode("ascii")).hex()
+    out = "0x"
+    for ch, h in zip(addr_hex_lower, digest):
+        out += ch.upper() if int(h, 16) >= 8 else ch
+    return out
+
+
+def _evm_recover_pure(message, sig):
+    if len(sig) != 65:
+        return None
+    r = int.from_bytes(sig[:32], "big")
+    s = int.from_bytes(sig[32:64], "big")
+    v = sig[64]
+    if v >= 27:
+        v -= 27
+    if v not in (0, 1) or not (0 < r < _SECP_N and 0 < s < _SECP_N):
+        return None
+    digest = _keccak256(
+        b"\x19Ethereum Signed Message:\n"
+        + str(len(message)).encode("ascii") + message)
+    z = int.from_bytes(digest, "big")
+    x = r
+    if x >= _SECP_P:
+        return None
+    alpha = (pow(x, 3, _SECP_P) + 7) % _SECP_P
+    beta = pow(alpha, (_SECP_P + 1) // 4, _SECP_P)
+    y = beta if (beta % 2) == v else _SECP_P - beta
+    r_point = (x, y)
+    if _ec_mul(_SECP_N, r_point) is not None:
+        return None
+    r_inv = pow(r, -1, _SECP_N)
+    q = _ec_mul(r_inv, _ec_add(
+        _ec_mul(s, r_point),
+        _ec_mul((-z) % _SECP_N,
+                (0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798,
+                 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8))))
+    if q is None:
+        return None
+    pub = q[0].to_bytes(32, "big") + q[1].to_bytes(32, "big")
+    return _checksum_addr(_keccak256(pub)[-20:].hex())
+
+
+def _evm_recover(message, sig):
+    """Recover the EIP-191 signer address of `message` (bytes) from
+    a 65-byte signature; checksummed address or None."""
+    try:
+        from eth_account import Account
+        from eth_account.messages import encode_defunct
+        return Account.recover_message(
+            encode_defunct(primitive=message),
+            signature=sig)
+    except Exception:
+        pass
+    try:
+        return _evm_recover_pure(message, sig)
+    except Exception:
+        return None
+
+
+def _sol_verify(payer_pubkey_b58, message, sig):
+    if len(sig) != 64:
+        return False
+    try:
+        pub = _b58decode(payer_pubkey_b58)
+    except Exception:
+        return False
+    if len(pub) != 32:
+        return False
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+            Ed25519PublicKey)
+        Ed25519PublicKey.from_public_bytes(pub).verify(sig, message)
+        return True
+    except Exception:
+        pass
+    try:
+        from nacl.signing import VerifyKey
+        VerifyKey(pub).verify(message, sig)
+        return True
+    except Exception:
+        return False
+
+
+def recovery_challenge(key):
+    """Issue a single-use payer-bound recovery challenge for the
+    settled call identified by `key`. Returns (status, payload)
+    with status one of: ok, not_found, unsupported_on_this_rail,
+    unsupported_no_payer, rate_limited."""
+    rec, _source = _find_record(key)
+    if rec is None:
+        return "not_found", {
+            "error": "receipt_not_found",
+            "message": (
+                "No settled call matches that call_id, fingerprint "
+                "or settlement_hash on this service."),
+        }
+    rail = _rail_of(rec)
+    if rail in _RECOVERY_UNSUPPORTED or (
+            rail not in _RECOVERY_RAILS_EVM + _RECOVERY_RAILS_SOL):
+        return "unsupported_on_this_rail", {
+            "error": "unsupported_on_this_rail",
+            "rail": rail,
+            "message": (
+                "Payer-bound signature recovery is not supported on "
+                "this rail: the settlement record stores a hashed "
+                "address, not a recoverable public key, so no "
+                "signature can be checked against it. Use the "
+                "original payment-header retrieval (GET /receipt)."),
+        }
+    payer = _payer_of(rec)
+    if not payer:
+        return "unsupported_no_payer", {
+            "error": "unsupported_no_payer_recorded",
+            "rail": rail,
+            "message": (
+                "This settlement record carries no payer identity, "
+                "so there is nothing to verify a signature against. "
+                "Use the original payment-header retrieval."),
+        }
+    reg = _registry()
+    if not reg.recovery_rate_ok(
+            "challenge", rec["fingerprint"], 5, 600.0):
+        return "rate_limited", {
+            "error": "rate_limited",
+            "message": (
+                "Too many recovery challenges for this call; "
+                "try again later."),
+        }
+    now = time.time()
+    expires = now + _RECOVERY_TTL
+    nonce = secrets.token_hex(32)
+    challenge_id = str(uuid.uuid4())
+    expires_iso = datetime.fromtimestamp(
+        expires, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    message = "\n".join([
+        "manteclaw-receipt-recovery/v1",
+        "rail: " + str(rail),
+        "call_id: " + str(rec.get("call_id")),
+        "payment_fingerprint: " + str(rec.get("fingerprint")),
+        "nonce: " + nonce,
+        "expires_at: " + expires_iso,
+    ])
+    reg.issue_challenge({
+        "challenge_id": challenge_id,
+        "nonce": nonce,
+        "fingerprint": rec.get("fingerprint"),
+        "call_id": rec.get("call_id"),
+        "rail": rail,
+        "payer": payer,
+        "message": message,
+        "expires_epoch": expires,
+        "used": False,
+    })
+    return "ok", {
+        "challenge_id": challenge_id,
+        "nonce": nonce,
+        "message": message,
+        "sign_with": (
+            "personal_sign (EIP-191) over the exact message text"
+            if rail in _RECOVERY_RAILS_EVM else
+            "Ed25519 signature over the exact message bytes (UTF-8)"),
+        "expires_at": expires_iso,
+        "expires_in_seconds": int(_RECOVERY_TTL),
+        "single_use": True,
+    }
+
+
+def recovery_redeem(challenge_id, signature):
+    """Redeem a recovery challenge: the challenge is consumed on
+    first use (success or failure), the signature must verify
+    against the payer stored in the settlement record, and only
+    then is the receipt returned (with the Item-1 temporal
+    metadata). Returns (status, payload)."""
+    reg = _registry()
+    ch = reg.consume_challenge(challenge_id) if challenge_id else None
+    if ch is None:
+        return "challenge_not_found", {
+            "error": "challenge_not_found",
+            "message": "Unknown recovery challenge.",
+        }
+    if ch.get("replayed"):
+        return "challenge_consumed", {
+            "error": "challenge_already_used",
+            "message": (
+                "This challenge was already used. Challenges are "
+                "single-use; request a new one."),
+        }
+    if time.time() > float(ch.get("expires_epoch") or 0):
+        return "challenge_expired", {
+            "error": "challenge_expired",
+            "message": "This recovery challenge has expired.",
+        }
+    rec, source = _find_record(ch.get("fingerprint"))
+    if rec is None:
+        return "not_found", {
+            "error": "receipt_not_found",
+            "message": "The settled record for this challenge "
+                       "could not be found.",
+        }
+    sig = _sig_bytes(signature)
+    payer = ch.get("payer") or ""
+    ok = False
+    if sig is not None:
+        message = (ch.get("message") or "").encode("utf-8")
+        if ch.get("rail") in _RECOVERY_RAILS_EVM:
+            recovered = _evm_recover(message, sig)
+            if recovered:
+                try:
+                    ok = _checksum_addr(
+                        recovered[2:].lower()) == _checksum_addr(
+                        payer[2:].lower())
+                except Exception:
+                    ok = recovered.lower() == payer.lower()
+        elif ch.get("rail") in _RECOVERY_RAILS_SOL:
+            ok = _sol_verify(payer, message, sig)
+    if not ok:
+        return "forbidden", {
+            "error": "signature_mismatch",
+            "message": (
+                "The signature does not match the payer stored in "
+                "the settlement record. Only the payer can recover "
+                "this receipt. The challenge has been consumed."),
+        }
+    receipt = _receipt_of(rec)
+    if receipt is None:
+        return "legacy", {
+            "error": "receipt_not_stored",
+            "message": (
+                "This call settled before receipts were persisted "
+                "for retrieval, so the original signed receipt "
+                "cannot be re-issued."),
+            "settlement_record": {
+                "call_id": rec.get("call_id"),
+                "settlement_hash": rec.get("settlement_hash"),
+                "payment_fingerprint": rec.get("fingerprint"),
+                "network": rec.get("network"),
+                "resource": rec.get("resource"),
+                "settled_at": rec.get("ts"),
+            },
+            **_temporal_fields(rec, source),
+        }
+    payload = {
+        "receipt": receipt,
+        "receipt_header": rec["receipt"],
+        "receipt_header_name": "X-MANTECLAW-RECEIPT",
+        "recovered_via": "payer_signature",
+    }
+    payload.update(_temporal_fields(rec, source))
+    return "ok", payload
 
 
 def _epoch_of(value):
@@ -1077,6 +1705,8 @@ async def attach(request, response, *, rail_default, network_hint=None,
             "settlement_hash": tx_hash,
             "call_id": receipt["call_id"],
             "ts": receipt["issued_at"],
+            "settlement_time": receipt["issued_at"],
+            "payer": receipt.get("payer"),
             "network": receipt["network"],
             "resource": receipt["resource"],
             "receipt": header_value(receipt),
