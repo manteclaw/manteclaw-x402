@@ -7803,6 +7803,19 @@ async def x402_middleware(request: Request, call_next):
         return JSONResponse(_receipts.replay_body(_fp), status_code=402)
     if _fp and request.url.path != "/receipt":
         _receipts.note_attempt(_fp)
+
+    # Attribution invariant (Dec 21, 2026, Item 2): capture the src
+    # tag, then REMOVE it from the request scope before the payment
+    # middleware runs, so nothing downstream (payment-requirements
+    # construction, resource-URL echo, validation, pricing) can
+    # ever see it: a tagged request is processed exactly as an
+    # untagged one.
+    _src_tag = request.query_params.get("src")
+    if _src_tag is not None:
+        _qs = [(k, v) for k, v in
+               request.query_params.multi_items() if k != "src"]
+        from urllib.parse import urlencode as _urlencode
+        request.scope["query_string"] = _urlencode(_qs).encode()
     response = await x402_mw(request, call_next)
 
     # Request-side attribution (Dec 21, 2026, Item 2): log the src
@@ -7814,7 +7827,7 @@ async def x402_middleware(request: Request, call_next):
     if _receipts and request.url.path != "/receipt" and \
             (response.status_code == 402 or _fp):
         _receipts.note_hit(
-            request.query_params.get("src"), request.url.path,
+            _src_tag, request.url.path,
             payer=_receipts.payer_from_headers(request.headers))
     # The SDK returns 402s with an EMPTY {} JSON body: the payment terms
     # live only in the base64 `payment-required` header. Body-based
