@@ -40,6 +40,20 @@ Endpoints (JSON in/out):
   GET  /attempts-map?rail=<rail>   -> {"attempts": {fp: epoch}}
   GET  /counts?rail=<rail>         -> per-window counts, same shape
        as the rails' receipts.counts() windows.
+  POST /events                     -> note an observability event
+       body: {kind, reason, rail, fingerprint} -> {"noted": bool}
+  POST /hits                       -> note a request hit (Item 2
+       attribution, Dec 21, 2026)
+       body: {src, endpoint, payer, rail} -> {"noted": bool}
+  GET  /attribution?hours=<h>&corr_hours=<c>
+                                   -> unpaid hits by src in the
+       window + settlements in the window attributed by payer +
+       endpoint correlation to a preceding tagged hit within
+       corr_hours (default 24), plus the unattributed count.
+  GET  /observability?hours=<h>    -> write-through health (lag from
+       records.received_epoch vs settlement_time; pending_sync
+       observations) + recovery activity (challenges issued /
+       rejected, redeems redeemed / rejected, by reason).
 
 Storage: SQLite at $REGISTRY_DB (default /data/registry.sqlite3,
 falling back to ./.registry/registry.sqlite3). Records are keyed by
@@ -110,12 +124,48 @@ class Store:
                     f"ALTER TABLE records ADD COLUMN {col} TEXT")
             except Exception:
                 pass  # column already exists
+        # Observability (Dec 21, 2026, digest follow-up):
+        # received_epoch is stamped when a record is FIRST stored
+        # here, so write-through lag = received_epoch -
+        # settlement_time epoch. Before this column existed no
+        # write-through timestamp was kept anywhere, so no lag
+        # could be computed; rows stored earlier keep NULL and are
+        # excluded from lag stats, never estimated.
+        try:
+            self._db.execute(
+                "ALTER TABLE records ADD COLUMN received_epoch REAL")
+        except Exception:
+            pass  # column already exists
+        # Observability events reported by the rails: pending_sync
+        # observations (a retrieval found a local record the shared
+        # registry did not hold yet) and payer-bound recovery
+        # activity (challenge issued / rejected, redeem redeemed /
+        # rejected, by reason). Redeem outcomes were previously
+        # returned to the caller only and logged nowhere.
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS events ("
+            " epoch REAL, kind TEXT, reason TEXT, rail TEXT,"
+            " fingerprint TEXT)")
+        for col in ("issued_epoch", "consumed_epoch"):
+            try:
+                self._db.execute(
+                    f"ALTER TABLE challenges ADD COLUMN {col} REAL")
+            except Exception:
+                pass  # column already exists
         self._db.execute(
             "CREATE INDEX IF NOT EXISTS idx_records_tx"
             " ON records(settlement_hash)")
         self._db.execute(
             "CREATE INDEX IF NOT EXISTS idx_records_call"
             " ON records(call_id)")
+        # Request-side attribution (Dec 21, 2026, Item 2): one
+        # row per request to a paid endpoint, as reported by the
+        # rails. payer is present only when the request carried a
+        # payment header the rail could read a payer from.
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS hits ("
+            " epoch REAL, rail TEXT, src TEXT, endpoint TEXT,"
+            " payer TEXT)")
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS attempts ("
             " fingerprint TEXT PRIMARY KEY, rail TEXT, epoch REAL)")
@@ -137,13 +187,15 @@ class Store:
             cur = self._db.execute(
                 "INSERT OR IGNORE INTO records (fingerprint,"
                 " settlement_hash, call_id, ts, network, resource,"
-                " rail, receipt, payer, settlement_time)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                " rail, receipt, payer, settlement_time,"
+                " received_epoch)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (rec.get("fingerprint"), rec.get("settlement_hash"),
                  rec.get("call_id"), rec.get("ts"),
                  rec.get("network"), rec.get("resource"), rail,
                  rec.get("receipt"), rec.get("payer"),
-                 rec.get("settlement_time") or rec.get("ts")))
+                 rec.get("settlement_time") or rec.get("ts"),
+                 time.time()))
             self._db.commit()
             return cur.rowcount > 0
 
@@ -179,11 +231,12 @@ class Store:
             cur = self._db.execute(
                 "INSERT OR IGNORE INTO challenges (challenge_id,"
                 " fingerprint, call_id, rail, payer, message, nonce,"
-                " expires_epoch, used) VALUES (?,?,?,?,?,?,?,?,0)",
+                " expires_epoch, used, issued_epoch)"
+                " VALUES (?,?,?,?,?,?,?,?,0,?)",
                 (ch.get("challenge_id"), ch.get("fingerprint"),
                  ch.get("call_id"), ch.get("rail"), ch.get("payer"),
                  ch.get("message"), ch.get("nonce"),
-                 float(ch.get("expires_epoch") or 0)))
+                 float(ch.get("expires_epoch") or 0), time.time()))
             self._db.commit()
             return cur.rowcount > 0
 
@@ -193,8 +246,9 @@ class Store:
         was already used; (None, False) when unknown."""
         with self._lock:
             cur = self._db.execute(
-                "UPDATE challenges SET used=1"
-                " WHERE challenge_id=? AND used=0", (challenge_id,))
+                "UPDATE challenges SET used=1, consumed_epoch=?"
+                " WHERE challenge_id=? AND used=0",
+                (time.time(), challenge_id))
             self._db.commit()
             row = self._db.execute(
                 "SELECT challenge_id, fingerprint, call_id, rail,"
@@ -255,6 +309,191 @@ class Store:
                 "receipts_issued": st, "receipts_verified": None,
             }
         return out
+
+    # -- request-side attribution (Dec 21, 2026, Item 2) --
+
+    _SRC_TAGS = frozenset({
+        "idx402", "sml", "agentpay", "hive402", "402radar",
+        "market402", "mcp", "direct-catalog", "forum", "unknown",
+        "none"})
+
+    def note_hit(self, src, endpoint, payer, rail):
+        src = str(src or "none")[:32]
+        if src not in self._SRC_TAGS:
+            src = "unknown"
+        if not endpoint:
+            return False
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO hits (epoch, rail, src, endpoint,"
+                " payer) VALUES (?,?,?,?,?)",
+                (time.time(), str(rail)[:32] if rail else None,
+                 src, str(endpoint)[:256],
+                 str(payer)[:128] if payer else None))
+            self._db.commit()
+        return True
+
+    def attribution(self, hours, corr_hours=24.0):
+        """Hits by src + settlement attribution for the last
+        `hours`. A settlement (a records row) is attributed to a
+        src only when a hit with the SAME payer (case-insensitive)
+        on the SAME endpoint and rail precedes it by at most
+        `corr_hours` and not before it; the earliest such hit in
+        the window names the source. This is correlation, not
+        proof: it shows a tagged visit from that payer preceded
+        the settlement, nothing stronger. Hits carrying no payer
+        can never attribute a settlement. Settlements whose payer
+        or resource is missing are unattributed."""
+        cutoff = time.time() - hours * 3600.0
+        corr = corr_hours * 3600.0
+        with self._lock:
+            hit_rows = self._db.execute(
+                "SELECT epoch, rail, src, endpoint, payer FROM hits"
+                " WHERE epoch >= ?", (cutoff,)).fetchall()
+            rec_rows = self._db.execute(
+                "SELECT ts, settlement_time, rail, resource, payer"
+                " FROM records").fetchall()
+        hits_by_src = {}
+        for _e, _r, src, _ep, _p in hit_rows:
+            hits_by_src[src] = hits_by_src.get(src, 0) + 1
+        # Index payer-bearing hits for correlation; hits before
+        # the window can still precede an in-window settlement.
+        with self._lock:
+            corr_rows = self._db.execute(
+                "SELECT epoch, rail, src, endpoint, payer FROM hits"
+                " WHERE payer IS NOT NULL").fetchall()
+        by_key = {}
+        for e, r, src, ep, payer in corr_rows:
+            by_key.setdefault(
+                ((r or "").lower(), (ep or ""),
+                 payer.lower()), []).append((e, src))
+        for v in by_key.values():
+            v.sort()
+        attributed = {}
+        unattributed = 0
+        settled = 0
+        for ts, st, rail, resource, payer in rec_rows:
+            e = _epoch_of(st or ts)
+            if e is None or e < cutoff:
+                continue
+            settled += 1
+            src_found = None
+            if payer and resource:
+                for he, src in by_key.get(
+                        ((rail or "").lower(), resource,
+                         payer.lower()), []):
+                    # 2s tolerance: settlement timestamps are
+                    # second-precision (receipt issued_at) while
+                    # hit epochs are fractional, so a hit in the
+                    # same second as the settlement can sort a
+                    # fraction after it.
+                    if he <= e + 2.0 and e - he <= corr:
+                        src_found = src
+                        break
+                    if he > e + 2.0:
+                        break
+            if src_found:
+                attributed[src_found] = attributed.get(src_found, 0) + 1
+            else:
+                unattributed += 1
+        return {
+            "window_hours": hours,
+            "correlation_window_hours": corr_hours,
+            "hits_by_src": dict(sorted(hits_by_src.items())),
+            "hits_total": len(hit_rows),
+            "settlements_in_window": settled,
+            "attributed_by_src": dict(sorted(attributed.items())),
+            "attributed_total": sum(attributed.values()),
+            "unattributed": unattributed,
+            "basis": ("correlation: a settlement is attributed "
+                      "only when a hit from the same payer on the "
+                      "same endpoint precedes it within the "
+                      "correlation window; not proof of causation"),
+        }
+
+    # -- observability (Dec 21, 2026, digest follow-up) --
+
+    def note_event(self, kind, reason, rail, fingerprint):
+        if not kind:
+            return False
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO events (epoch, kind, reason, rail,"
+                " fingerprint) VALUES (?,?,?,?,?)",
+                (time.time(), str(kind)[:64],
+                 str(reason)[:64] if reason else None,
+                 str(rail)[:32] if rail else None, fingerprint))
+            self._db.commit()
+        return True
+
+    def observability(self, hours):
+        """Write-through health + recovery activity for the last
+        `hours`. Write-through lag is computed only from records
+        whose received_epoch was stamped (records stored before
+        the column existed have none and are counted separately,
+        never estimated). pending_sync counts retrieval-time
+        observations reported by the rails; recovery counts come
+        from the rails' reported challenge/redeem outcomes. All
+        counters start at this feature's deployment — earlier
+        activity was logged nowhere and is not reconstructed."""
+        import statistics
+        cutoff = time.time() - hours * 3600.0
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT settlement_time, ts, received_epoch"
+                " FROM records").fetchall()
+            ev_rows = self._db.execute(
+                "SELECT kind, reason, COUNT(*) FROM events"
+                " WHERE epoch >= ? GROUP BY kind, reason",
+                (cutoff,)).fetchall()
+        total = 0
+        stamped = 0
+        lags = []
+        for st, ts, recv in rows:
+            e = _epoch_of(st or ts)
+            if e is None or e < cutoff:
+                continue
+            total += 1
+            if recv is not None:
+                stamped += 1
+                lag = recv - e
+                if lag >= 0:
+                    lags.append(lag)
+        lag_out = None
+        if lags:
+            lag_out = {
+                "max_seconds": round(max(lags), 1),
+                "median_seconds": round(statistics.median(lags), 1),
+                "mean_seconds": round(
+                    sum(lags) / len(lags), 1),
+                "samples": len(lags),
+            }
+        ev = {(k, r): n for k, r, n in ev_rows}
+
+        def by_reason(kind):
+            return {r: n for (k, r), n in sorted(ev.items())
+                    if k == kind and r}
+
+        return {
+            "window_hours": hours,
+            "write_through": {
+                "settlements_in_window": total,
+                "with_received_stamp": stamped,
+                "lag_seconds": lag_out,
+                "pending_sync_observed": ev.get(
+                    ("pending_sync", None), 0),
+            },
+            "recovery": {
+                "challenges_issued": ev.get(
+                    ("recovery_challenge", "issued"), 0),
+                "challenge_rejected_by_reason": by_reason(
+                    "recovery_challenge_rejected"),
+                "redeemed": ev.get(
+                    ("recovery_redeem", "redeemed"), 0),
+                "redeem_rejected_by_reason": by_reason(
+                    "recovery_redeem_rejected"),
+            },
+        }
 
 
 STORE = None
@@ -336,6 +575,37 @@ class Handler(BaseHTTPRequestHandler):
                     "%Y-%m-%dT%H:%M:%SZ"),
                 "windows": STORE.counts(rail),
             })
+        if path == "/attribution":
+            try:
+                hours = float((qs.get("hours") or ["24"])[0])
+            except Exception:
+                hours = 24.0
+            hours = min(max(hours, 1.0), 24.0 * 90)
+            try:
+                corr = float((qs.get("corr_hours") or ["24"])[0])
+            except Exception:
+                corr = 24.0
+            corr = min(max(corr, 1.0), 24.0 * 30)
+            out = STORE.attribution(hours, corr)
+            out["service"] = ("Manteclaw x402 request attribution"
+                              " (shared registry)")
+            out["generated_at"] = datetime.fromtimestamp(
+                time.time(), tz=timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ")
+            return self._send(200, out)
+        if path == "/observability":
+            try:
+                hours = float((qs.get("hours") or ["24"])[0])
+            except Exception:
+                hours = 24.0
+            hours = min(max(hours, 1.0), 24.0 * 90)
+            out = STORE.observability(hours)
+            out["service"] = ("Manteclaw x402 observability"
+                              " (shared registry)")
+            out["generated_at"] = datetime.fromtimestamp(
+                time.time(), tz=timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ")
+            return self._send(200, out)
         return self._send(404, {"error": "not_found"})
 
     def do_POST(self):
@@ -374,6 +644,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "challenge_not_found"})
             return self._send(200, {
                 "challenge": ch, "replayed": replayed})
+        if path == "/hits":
+            if not obj.get("endpoint"):
+                return self._send(400, {"error": "endpoint_required"})
+            return self._send(200, {
+                "noted": STORE.note_hit(
+                    obj.get("src"), obj.get("endpoint"),
+                    obj.get("payer"), obj.get("rail"))})
+        if path == "/events":
+            if not obj.get("kind"):
+                return self._send(400, {"error": "kind_required"})
+            return self._send(200, {
+                "noted": STORE.note_event(
+                    obj.get("kind"), obj.get("reason"),
+                    obj.get("rail"), obj.get("fingerprint"))})
         return self._send(404, {"error": "not_found"})
 
 
