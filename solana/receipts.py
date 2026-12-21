@@ -669,6 +669,9 @@ def _shared_worker():
                 if kind == "record":
                     out = _shared_call("POST", "/records", payload,
                                        timeout=5.0)
+                elif kind == "event":
+                    out = _shared_call("POST", "/events", payload,
+                                       timeout=5.0)
                 else:
                     out = _shared_call("POST", "/attempts", payload,
                                        timeout=5.0)
@@ -702,9 +705,29 @@ def _shared_enqueue(item):
                 return
             payload = {"fingerprint": payload["fingerprint"],
                        "rail": rail, "epoch": payload["epoch"]}
+        elif kind == "event":
+            # Observability events (Dec 21, 2026): pending_sync
+            # observations and recovery challenge/redeem outcomes,
+            # counted centrally at the shared registry (its
+            # /observability endpoint) for the daily digest. Older
+            # registry deployments answer 404 here; the worker's
+            # retry-then-drop semantics make that harmless.
+            payload = {"kind": payload.get("kind"),
+                       "reason": payload.get("reason"),
+                       "rail": payload.get("rail") or shared_rail(),
+                       "fingerprint": payload.get("fingerprint")}
         _SHARED_Q.put_nowait((kind, payload))
     except Exception:
         pass
+
+
+def _shared_note_event(kind, reason=None, fingerprint=None):
+    """Queue an observability event for the shared registry.
+    Fire-and-forget, following the write-through pattern: never
+    blocks, never raises, silently dropped when no shared
+    registry is configured."""
+    _shared_enqueue(("event", {
+        "kind": kind, "reason": reason, "fingerprint": fingerprint}))
 
 
 def _shared_backfill_worker():
@@ -971,6 +994,12 @@ def _temporal_fields(rec, source):
             status, confirmed = "synced", True
         else:
             status, confirmed = "pending_sync", False
+            # Observability (Dec 21, 2026): a pending_sync state was
+            # previously visible only in this one response and logged
+            # nowhere; count the observation at the shared registry
+            # so the daily digest can report how often it happens.
+            _shared_note_event(
+                "pending_sync", fingerprint=rec.get("fingerprint"))
     else:
         status, confirmed = "local_only", False
     return {
@@ -1281,7 +1310,7 @@ def _sol_verify(payer_pubkey_b58, message, sig):
         return False
 
 
-def recovery_challenge(key):
+def _recovery_challenge_impl(key):
     """Issue a single-use payer-bound recovery challenge for the
     settled call identified by `key`. Returns (status, payload)
     with status one of: ok, not_found, unsupported_on_this_rail,
@@ -1374,7 +1403,22 @@ def recovery_challenge(key):
     }
 
 
-def recovery_redeem(challenge_id, signature):
+def recovery_challenge(key):
+    """Public entry point: _recovery_challenge_impl plus
+    observability counting (Dec 21, 2026). Challenge outcomes —
+    issued, or rejected with the reason — were previously returned
+    to the caller only and logged nowhere; they are now counted
+    at the shared registry for the daily digest. Counting is
+    fire-and-forget and never changes the outcome."""
+    status, payload = _recovery_challenge_impl(key)
+    if status == "ok":
+        _shared_note_event("recovery_challenge", "issued")
+    else:
+        _shared_note_event("recovery_challenge_rejected", status)
+    return status, payload
+
+
+def _recovery_redeem_impl(challenge_id, signature):
     """Redeem a recovery challenge: the challenge is consumed on
     first use (success or failure), the signature must verify
     against the payer stored in the settlement record, and only
@@ -1477,6 +1521,35 @@ def recovery_redeem(challenge_id, signature):
     }
     payload.update(_temporal_fields(rec, source))
     return "ok", payload
+
+
+# Redeem outcome -> observability reason. "ok" and "legacy" both
+# mean the payer proved ownership (legacy: the record predates
+# stored receipts, so the settlement record — not the receipt —
+# is what comes back); every other status is a rejection, counted
+# under a stable reason name.
+_REDEEM_REASONS = {
+    "challenge_not_found": "challenge_not_found",
+    "challenge_consumed": "challenge_already_used",
+    "challenge_expired": "challenge_expired",
+    "not_found": "receipt_not_found",
+    "forbidden": "signature_mismatch",
+}
+
+
+def recovery_redeem(challenge_id, signature):
+    """Public entry point: _recovery_redeem_impl plus observability
+    counting (Dec 21, 2026), same pattern as recovery_challenge:
+    redeemed vs rejected-by-reason, counted at the shared registry,
+    never affecting the outcome."""
+    status, payload = _recovery_redeem_impl(challenge_id, signature)
+    if status in ("ok", "legacy"):
+        _shared_note_event("recovery_redeem", "redeemed")
+    else:
+        _shared_note_event(
+            "recovery_redeem_rejected",
+            _REDEEM_REASONS.get(status, status))
+    return status, payload
 
 
 def _epoch_of(value):
