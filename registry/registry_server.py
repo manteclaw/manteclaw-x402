@@ -119,6 +119,16 @@ class Store:
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS attempts ("
             " fingerprint TEXT PRIMARY KEY, rail TEXT, epoch REAL)")
+        # Payer-bound recovery challenges (receipts 1.3.4, Dec 21,
+        # 2026): the rails are multi-machine, so a challenge issued
+        # on one machine must be redeemable — exactly once — on any
+        # other. Consumption is a single atomic UPDATE here, which
+        # is what makes challenges single-use across machines.
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS challenges ("
+            " challenge_id TEXT PRIMARY KEY, fingerprint TEXT,"
+            " call_id TEXT, rail TEXT, payer TEXT, message TEXT,"
+            " nonce TEXT, expires_epoch REAL, used INTEGER)")
         self._db.commit()
 
     def record(self, rec):
@@ -163,6 +173,43 @@ class Store:
                 "SELECT 1 FROM records WHERE fingerprint=? LIMIT 1",
                 (fingerprint,)).fetchone()
         return row is not None
+
+    def store_challenge(self, ch):
+        with self._lock:
+            cur = self._db.execute(
+                "INSERT OR IGNORE INTO challenges (challenge_id,"
+                " fingerprint, call_id, rail, payer, message, nonce,"
+                " expires_epoch, used) VALUES (?,?,?,?,?,?,?,?,0)",
+                (ch.get("challenge_id"), ch.get("fingerprint"),
+                 ch.get("call_id"), ch.get("rail"), ch.get("payer"),
+                 ch.get("message"), ch.get("nonce"),
+                 float(ch.get("expires_epoch") or 0)))
+            self._db.commit()
+            return cur.rowcount > 0
+
+    def consume_challenge(self, challenge_id):
+        """Atomically consume a challenge. Returns (challenge,
+        replayed): replayed is True when the challenge exists but
+        was already used; (None, False) when unknown."""
+        with self._lock:
+            cur = self._db.execute(
+                "UPDATE challenges SET used=1"
+                " WHERE challenge_id=? AND used=0", (challenge_id,))
+            self._db.commit()
+            row = self._db.execute(
+                "SELECT challenge_id, fingerprint, call_id, rail,"
+                " payer, message, nonce, expires_epoch, used"
+                " FROM challenges WHERE challenge_id=?",
+                (challenge_id,)).fetchone()
+        if not row:
+            return None, False
+        ch = {
+            "challenge_id": row[0], "fingerprint": row[1],
+            "call_id": row[2], "rail": row[3], "payer": row[4],
+            "message": row[5], "nonce": row[6],
+            "expires_epoch": row[7], "used": bool(row[8]),
+        }
+        return ch, cur.rowcount == 0
 
     def note_attempt(self, fingerprint, rail, epoch):
         with self._lock:
@@ -313,6 +360,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {
                 "noted": STORE.note_attempt(
                     fp, obj.get("rail"), epoch)})
+        if path == "/challenges":
+            if not obj.get("challenge_id"):
+                return self._send(400, {"error": "challenge_id_required"})
+            return self._send(200, {
+                "stored": STORE.store_challenge(obj)})
+        if path == "/challenges/consume":
+            cid = obj.get("challenge_id")
+            if not cid:
+                return self._send(400, {"error": "challenge_id_required"})
+            ch, replayed = STORE.consume_challenge(cid)
+            if ch is None:
+                return self._send(404, {"error": "challenge_not_found"})
+            return self._send(200, {
+                "challenge": ch, "replayed": replayed})
         return self._send(404, {"error": "not_found"})
 
 

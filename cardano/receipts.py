@@ -324,7 +324,10 @@ def public_material():
                 "5-minute expiry) binding that call. Sign the "
                 "message with the settlement wallet and POST "
                 "/receipt-recovery/redeem {challenge_id, "
-                "signature}: EVM rails verify EIP-191 "
+                "signature}: challenges are stored in the shared "
+                "settlement registry when configured, so a "
+                "challenge issued on one machine redeems exactly "
+                "once on any machine. EVM rails verify EIP-191 "
                 "personal_sign recovery against the stored payer; "
                 "Solana verifies Ed25519 against the stored payer "
                 "pubkey. XRPL and Cardano answer "
@@ -745,6 +748,61 @@ def _shared_maybe_backfill():
                          daemon=True).start()
     except Exception:
         pass
+
+
+def _shared_call_status(method, path, payload=None, timeout=3.0):
+    """Like _shared_call but returns (http_status, parsed dict);
+    (None, None) on transport failure, so callers can distinguish
+    'registry answered' from 'registry unreachable'."""
+    cfg = _shared_cfg()
+    if not cfg:
+        return None, None
+    url, secret, _rail = cfg
+    data = None
+    headers = {"X-Registry-Secret": secret}
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url + path, data=data,
+                                 headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            out = json.loads(resp.read().decode("utf-8"))
+            return resp.status, out if isinstance(out, dict) else None
+    except urllib.error.HTTPError as e:
+        try:
+            out = json.loads(e.read().decode("utf-8"))
+        except Exception:
+            out = None
+        return e.code, out if isinstance(out, dict) else None
+    except Exception:
+        return None, None
+
+
+def _shared_store_challenge(challenge):
+    """Write a recovery challenge through to the shared registry
+    (the rails are multi-machine; a challenge must be redeemable
+    exactly once on ANY machine). True when the registry stored
+    it. Never raises."""
+    code, out = _shared_call_status(
+        "POST", "/challenges", challenge, timeout=3.0)
+    return bool(out and out.get("stored"))
+
+
+def _shared_consume_challenge(challenge_id):
+    """Atomically consume a challenge in the shared registry.
+    Returns (challenge, replayed), or None when the registry is
+    unreachable (transport failure) — an answered 404 returns
+    (None, False): the registry is authoritative when it answers."""
+    code, out = _shared_call_status(
+        "POST", "/challenges/consume",
+        {"challenge_id": challenge_id}, timeout=3.0)
+    if code is None:
+        return None
+    if code == 404 or not out or not isinstance(
+            out.get("challenge"), dict):
+        return None, False
+    return out["challenge"], bool(out.get("replayed"))
 
 
 def _shared_lookup(key):
@@ -1282,7 +1340,7 @@ def recovery_challenge(key):
         "nonce: " + nonce,
         "expires_at: " + expires_iso,
     ])
-    reg.issue_challenge({
+    challenge = {
         "challenge_id": challenge_id,
         "nonce": nonce,
         "fingerprint": rec.get("fingerprint"),
@@ -1292,7 +1350,15 @@ def recovery_challenge(key):
         "message": message,
         "expires_epoch": expires,
         "used": False,
-    })
+    }
+    reg.issue_challenge(challenge)
+    shared_stored = False
+    if _shared_cfg():
+        # Multi-machine rails: the redeem may land on another
+        # machine, so the challenge must live in the shared
+        # registry too (its consume is atomic and central).
+        shared_stored = _shared_store_challenge(challenge)
+    challenge_stored = "shared" if shared_stored else "local"
     return "ok", {
         "challenge_id": challenge_id,
         "nonce": nonce,
@@ -1304,6 +1370,7 @@ def recovery_challenge(key):
         "expires_at": expires_iso,
         "expires_in_seconds": int(_RECOVERY_TTL),
         "single_use": True,
+        "challenge_store": challenge_stored,
     }
 
 
@@ -1314,7 +1381,28 @@ def recovery_redeem(challenge_id, signature):
     then is the receipt returned (with the Item-1 temporal
     metadata). Returns (status, payload)."""
     reg = _registry()
-    ch = reg.consume_challenge(challenge_id) if challenge_id else None
+    ch = None
+    if challenge_id and _shared_cfg():
+        # The shared registry is the authority when it answers:
+        # its consume is atomic across all machines of all rails.
+        shared = _shared_consume_challenge(challenge_id)
+        if shared is not None:
+            sch, sreplayed = shared
+            if sch is None:
+                return "challenge_not_found", {
+                    "error": "challenge_not_found",
+                    "message": "Unknown recovery challenge.",
+                }
+            ch = dict(sch)
+            ch["replayed"] = sreplayed
+            # Mirror the consumption locally so a later local-only
+            # fallback cannot resurrect this challenge.
+            reg.consume_challenge(challenge_id)
+    if ch is None:
+        # No shared registry, or it is unreachable: fall back to
+        # this machine's local challenge store.
+        ch = reg.consume_challenge(challenge_id) if challenge_id \
+            else None
     if ch is None:
         return "challenge_not_found", {
             "error": "challenge_not_found",
