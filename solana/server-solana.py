@@ -7459,6 +7459,18 @@ async def well_known_agent_catalog():
     return _agent_catalog_document()
 
 
+@app.get("/.well-known/402index-verify.txt")
+async def idx402_verify():
+    """402 Index domain-claim verification: serves only this domain's
+    SHA-256 verification hash (the raw token is never served)."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               "402index-verify.txt")) as _f:
+            return PlainTextResponse(_f.read().strip())
+    except OSError:
+        return PlainTextResponse("not configured", status_code=404)
+
+
 @app.get("/.well-known/receipt-key")
 async def receipt_key():
     material = _receipts.public_material() if _receipts else None
