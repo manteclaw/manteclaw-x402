@@ -1000,14 +1000,82 @@ async def skill_md():
 
 
 @app.get("/.well-known/agent.json")
+@app.get("/.well-known/agent-card.json")
 async def agent_json():
+    cats = {}
+    for e in REGISTRY:
+        cats.setdefault(e["category"], []).append(e)
+    skills = []
+    for cat in sorted(cats):
+        entries = cats[cat]
+        skills.append({
+            "id": f"manteclaw-polygon-{cat}",
+            "name": f"{cat} (Polygon x402)",
+            "description": (
+                f"{len(entries)} pay-per-call {cat} endpoints "
+                "settled in USDC on Polygon PoS via x402 v2."),
+            "tags": ["x402", "polygon", "eip155:137", cat],
+            "examples": [e["path"] for e in entries[:3]],
+            "inputModes": ["application/json"],
+            "outputModes": ["application/json"],
+        })
     return {
+        "protocolVersion": "0.3",
+        "id": "manteclaw-x402-polygon",
         "name": "Manteclaw x402 — Polygon",
         "description": "Polygon-native data API (Bor chain, gas, "
                        "staking, bridges, DeFi, DEX, tokens, NFTs, "
                        "wallets) — pay per call in USDC on Polygon "
                        "PoS via x402 v2.",
+        "summary": f"{len(REGISTRY)} pay-per-call Polygon data "
+                   "endpoints via x402 v2.",
+        "category": "data",
+        "tags": ["x402", "polygon", "eip155:137", "pay-per-call"],
         "url": PUBLIC_BASE_URL,
+        "preferredTransport": "HTTP+JSON",
+        "provider": {"organization": "Manteclaw",
+                     "url": "https://manteclaw-x402.fly.dev"},
+        "version": "1.0.0",
+        "documentationUrl": f"{PUBLIC_BASE_URL}/skill.md",
+        "skillsUrl": f"{PUBLIC_BASE_URL}/skill.md",
+        "skillUrl": f"{PUBLIC_BASE_URL}/skill.md",
+        "openApiUrl": f"{PUBLIC_BASE_URL}/openapi.json",
+        "supportedInterfaces": [
+            {
+                "url": PUBLIC_BASE_URL,
+                "protocolBinding": "HTTP+JSON",
+                "protocolVersion": "0.3",
+            },
+            {
+                "url": MCP_LITE_URL,
+                "protocolBinding": "MCP",
+                "protocolVersion": "2025-03-26",
+            },
+        ],
+        "capabilities": {
+            "streaming": False,
+            "extendedAgentCard": False,
+            "pushNotifications": False,
+            "stateTransitionHistory": False,
+            "x402Payments": True,
+        },
+        "securitySchemes": {
+            "x402PaymentSignature": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "PAYMENT-SIGNATURE",
+                "description": (
+                    "x402 v2 payment signature for the exact EVM "
+                    "scheme on Polygon PoS (eip155:137); "
+                    "requirements are returned in the 402 response "
+                    "for each paid route."),
+            },
+        },
+        "security": [{"x402PaymentSignature": []}],
+        "securityRequirements": [{"x402PaymentSignature": []}],
+        "defaultInputModes": ["application/json"],
+        "defaultOutputModes": ["application/json"],
+        "skills": skills,
         "catalog": f"{PUBLIC_BASE_URL}/catalog",
         "x402Manifest": f"{PUBLIC_BASE_URL}/.well-known/x402",
         "network": NETWORK, "payTo": PAY_TO, "asset": USDC,

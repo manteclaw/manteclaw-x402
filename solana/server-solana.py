@@ -7735,7 +7735,7 @@ def _agent_card_document():
             "outputModes": ["application/json"],
         })
     return {
-        "protocolVersion": "0.2.6",
+        "protocolVersion": "0.3",
         "id": "manteclaw-x402-solana",
         "name": "Manteclaw",
         "description": SERVICE_DESCRIPTION,
@@ -7745,7 +7745,7 @@ def _agent_card_document():
         "category": "data",
         "tags": ["x402", "solana", "data", "pay-per-call"],
         "url": BASE_URL,
-        "preferredTransport": "https",
+        "preferredTransport": "HTTP+JSON",
         "provider": {
             "organization": "Manteclaw",
             "url": "https://manteclaw-x402.fly.dev",
@@ -7755,9 +7755,21 @@ def _agent_card_document():
         "skillsUrl": f"{BASE_URL}/skill.md",
         "skillUrl": f"{BASE_URL}/skill.md",
         "openApiUrl": f"{BASE_URL}/openapi.json",
-        "supportedInterfaces": ["rest", "mcp"],
+        "supportedInterfaces": [
+            {
+                "url": BASE_URL,
+                "protocolBinding": "HTTP+JSON",
+                "protocolVersion": "0.3",
+            },
+            {
+                "url": "https://manteclaw-mcp-lite.fly.dev/mcp",
+                "protocolBinding": "MCP",
+                "protocolVersion": "2025-03-26",
+            },
+        ],
         "capabilities": {
             "streaming": False,
+            "extendedAgentCard": False,
             "pushNotifications": False,
             "x402Payments": True,
             "introDiscount": True,
@@ -7775,6 +7787,7 @@ def _agent_card_document():
             },
         },
         "security": [{"x402PaymentSignature": []}],
+        "securityRequirements": [{"x402PaymentSignature": []}],
         "defaultInputModes": ["application/json"],
         "defaultOutputModes": ["application/json"],
         "skills": skills,
@@ -7838,6 +7851,7 @@ async def skill_md():
 
 
 @app.get("/.well-known/agent.json")
+@app.get("/.well-known/agent-card.json")
 async def well_known_agent_json():
     return _agent_card_document()
 

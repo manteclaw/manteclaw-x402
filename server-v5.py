@@ -7350,7 +7350,7 @@ def _agent_card() -> dict:
             "outputModes": ["application/json"],
         })
     return {
-        "protocolVersion": "0.2.6",
+        "protocolVersion": "0.3",
         "id": "manteclaw-x402-base",
         "name": "Manteclaw",
         # True A2A Registry registration time: the listing was
@@ -7369,16 +7369,28 @@ def _agent_card() -> dict:
         "tags": ["x402", "base", "eip155:8453", "pay-per-call", "defi",
                  "token-data"],
         "url": PUBLIC_ORIGIN,
-        "preferredTransport": "https",
+        "preferredTransport": "HTTP+JSON",
         "provider": {"organization": "Manteclaw", "url": PUBLIC_ORIGIN},
         "version": "5.3.0",
         "documentationUrl": PUBLIC_ORIGIN + "/skill.md",
         "skillsUrl": PUBLIC_ORIGIN + "/skill.md",
         "skillUrl": PUBLIC_ORIGIN + "/skill.md",
         "openApiUrl": PUBLIC_ORIGIN + "/openapi.json",
-        "supportedInterfaces": ["rest", "mcp"],
+        "supportedInterfaces": [
+            {
+                "url": PUBLIC_ORIGIN,
+                "protocolBinding": "HTTP+JSON",
+                "protocolVersion": "0.3",
+            },
+            {
+                "url": "https://manteclaw-mcp-lite.fly.dev/mcp",
+                "protocolBinding": "MCP",
+                "protocolVersion": "2025-03-26",
+            },
+        ],
         "capabilities": {
             "streaming": False,
+            "extendedAgentCard": False,
             "pushNotifications": False,
             "stateTransitionHistory": False,
             "x402": {
@@ -7445,6 +7457,7 @@ def _agent_card() -> dict:
             }
         },
         "security": [{"x402PaymentSignature": []}],
+        "securityRequirements": [{"x402PaymentSignature": []}],
         # Legacy v0.3 registry payment metadata (A2A Registry reads these
         # as a fallback to the v1 extension above).
         "metadata": {

@@ -2296,6 +2296,7 @@ Full machine-readable catalog with per-endpoint prices, accepts, output schemas 
 
 
 @app.get("/.well-known/agent.json")
+@app.get("/.well-known/agent-card.json")
 async def agent_card():
     base = PUBLIC_BASE_URL.rstrip("/")
     skills = []
@@ -2311,7 +2312,7 @@ async def agent_card():
             "outputModes": ["application/json"],
         })
     return {
-        "protocolVersion": "0.2.6",
+        "protocolVersion": "0.3",
         "id": "manteclaw-x402-xrpl",
         "name": "Manteclaw",
         "description": f"Pay-per-call data APIs settled in {_assets_phrase()} on the XRP Ledger via x402: {len(REGISTRY)} endpoints — XRPL network, ledger, account, order-book, AMM, NFT and payment-path data, plus EVM token and DEX market data. No API key; pay per call, or sign in with an XRPL wallet to browse the standard tier free for ~2 hours.",
@@ -2319,15 +2320,27 @@ async def agent_card():
         "category": "data-api",
         "tags": ["x402", "xrpl", "payments", "market-data", "ledger-data"],
         "url": base,
-        "preferredTransport": "https",
+        "preferredTransport": "HTTP+JSON",
         "provider": {"organization": "Manteclaw", "url": "https://manteclaw-x402.fly.dev"},
         "version": "1.2.0",
         "documentationUrl": base + "/skill.md",
         "skillsUrl": base + "/skill.md",
         "skillUrl": base + "/skill.md",
         "openApiUrl": base + "/.well-known/x402",
-        "supportedInterfaces": ["rest", "mcp"],
+        "supportedInterfaces": [
+            {
+                "url": base,
+                "protocolBinding": "HTTP+JSON",
+                "protocolVersion": "0.3",
+            },
+            {
+                "url": "https://manteclaw-mcp-lite.fly.dev/mcp",
+                "protocolBinding": "MCP",
+                "protocolVersion": "2025-03-26",
+            },
+        ],
         "capabilities": {"streaming": False, "pushNotifications": False,
+                         "extendedAgentCard": False,
                          "stateTransitionHistory": False, "x402Payments": True,
                          "browseFreeSession": True},
         "securitySchemes": {
@@ -2337,6 +2350,7 @@ async def agent_card():
             }
         },
         "security": [{"x402PaymentSignature": []}],
+        "securityRequirements": [{"x402PaymentSignature": []}],
         "defaultInputModes": ["application/json"],
         "defaultOutputModes": ["application/json"],
         "skills": skills,

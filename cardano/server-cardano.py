@@ -740,6 +740,7 @@ async def skill_md():
 
 
 @app.get("/.well-known/agent.json")
+@app.get("/.well-known/agent-card.json")
 async def agent_card():
     skills = []
     for label, entries in _registry_groups():
@@ -756,7 +757,7 @@ async def agent_card():
             "outputModes": ["application/json"],
         })
     return {
-        "protocolVersion": "0.2.6",
+        "protocolVersion": "0.3",
         "id": "manteclaw-x402-cardano",
         "name": "Manteclaw",
         "description": (f"{len(REGISTRY)} premium pay-per-call data "
@@ -771,7 +772,7 @@ async def agent_card():
         "tags": ["x402", "cardano"] + _ASSETS_TAGS + ["pay-per-call",
                  "koios", "defi", "dex"],
         "url": PUBLIC_BASE_URL,
-        "preferredTransport": "https",
+        "preferredTransport": "HTTP+JSON",
         "provider": {"organization": "Manteclaw",
                      "url": "https://manteclaw-x402.fly.dev"},
         "version": app.version,
@@ -779,9 +780,21 @@ async def agent_card():
         "skillsUrl": PUBLIC_BASE_URL + "/skill.md",
         "skillUrl": PUBLIC_BASE_URL + "/skill.md",
         "openApiUrl": PUBLIC_BASE_URL + "/.well-known/x402",
-        "supportedInterfaces": ["rest", "mcp"],
+        "supportedInterfaces": [
+            {
+                "url": PUBLIC_BASE_URL,
+                "protocolBinding": "HTTP+JSON",
+                "protocolVersion": "0.3",
+            },
+            {
+                "url": "https://manteclaw-mcp-lite.fly.dev/mcp",
+                "protocolBinding": "MCP",
+                "protocolVersion": "2025-03-26",
+            },
+        ],
         "capabilities": {
             "streaming": False,
+            "extendedAgentCard": False,
             "pushNotifications": False,
             "stateTransitionHistory": False,
             "x402Payments": True,
@@ -800,6 +813,7 @@ async def agent_card():
             }
         },
         "security": [{"x402PaymentSignature": []}],
+        "securityRequirements": [{"x402PaymentSignature": []}],
         "defaultInputModes": ["application/json"],
         "defaultOutputModes": ["application/json"],
         "skills": skills,
