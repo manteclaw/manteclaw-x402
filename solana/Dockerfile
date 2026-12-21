@@ -19,6 +19,9 @@ COPY discount_store.json ./
 # Must be copied explicitly — the Dockerfile lists files, it does not
 # copy the whole repo.
 COPY catalog.html ./
+# 402 Index domain-claim verification hash (served at
+# /.well-known/402index-verify.txt by the server).
+COPY 402index-verify.txt ./
 # Discovery documents naming the Solana payee, network and USDC mint.
 # (The Base service's AiPayGen / 402index domain-verification files are
 # NOT shipped: those verifications belong to the Base service's host.)
