@@ -457,6 +457,18 @@ async def _x402_middleware(request, call_next):
     if _fp and request.url.path != "/receipt":
         _receipts.note_attempt(_fp)
     response = await _pay(request, call_next)
+
+    # Request-side attribution (Dec 21, 2026, Item 2): log the src
+    # tag of every request that reached a paid endpoint (it either
+    # got a 402 challenge or presented a payment). The response is
+    # already produced at this point and logging is fire-and-
+    # forget, so the tag can never affect payment validation,
+    # pricing or the 402 response shape.
+    if _receipts and request.url.path != "/receipt" and \
+            (response.status_code == 402 or _fp):
+        _receipts.note_hit(
+            request.query_params.get("src"), request.url.path,
+            payer=_receipts.payer_from_headers(request.headers))
     # Signed receipts: attach to settled paid responses (additive —
     # the body is never altered) and record the settlement.
     if _fp and response.status_code == 200 and \
@@ -1015,7 +1027,8 @@ async def receipt_recovery_redeem(request: Request):
     if not isinstance(body, dict):
         body = {}
     status, payload = _receipts.recovery_redeem(
-        body.get("challenge_id"), body.get("signature"))
+        body.get("challenge_id"), body.get("signature"),
+        body.get("public_key"))
     return JSONResponse(payload,
                         status_code=_RECOVERY_CODES.get(status, 400))
 
@@ -1555,7 +1568,7 @@ def _catalog_page():
     <p class="sec-sub">x402 is an open payment protocol: the price is in the HTTP exchange itself.
       No accounts, no keys, no monthly bill — you pay for exactly the calls you make.</p>
     <p class="sec-sub">Failed calls are never charged. Your payment is collected only when the call succeeds and returns its result — if a call fails or errors, no payment is taken. A payment can be used once only, so the same payment can never be charged twice, and every settled call comes with a signed receipt. Because failed calls are not charged, there are no refunds: a payment that settled was for a call that succeeded, and it is final. If the payment step itself is interrupted, we check the chain before retrying the same payment — never a second charge — and if we can't confirm either way, the call stops and tells you not to pay again. If a call times out after payment, do not resend the payment header; retrieve your receipt at /receipt with your call ID and your original payment header (see /.well-known/receipt-key), or contact us.</p>
-    <p class="sec-sub">Receipts 1.3.4 — settlement time &amp; sync status: receipt retrieval at /receipt now returns settlement_time and sync_status (synced, pending_sync, or local_only) with the signed receipt, so a settlement still pending sync is distinguishable from one that was never settled — a record found nowhere still returns not_found. Receipt retrieval on this rail is by original payment header only: payer-bound recovery is not supported on this rail by design (the stored payer is a hashed address, not a recoverable public key), so /receipt-recovery/challenge answers 501 unsupported_on_this_rail — keep your original payment header to retrieve your receipt at /receipt.</p>
+    <p class="sec-sub">Receipts 1.3.5 — settlement time &amp; sync status: receipt retrieval at /receipt now returns settlement_time and sync_status (synced, pending_sync, or local_only) with the signed receipt, so a settlement still pending sync is distinguishable from one that was never settled — a record found nowhere still returns not_found. Payer-bound recovery is live on this rail via supplied-key redeem: if you lose your original payment header, POST /receipt-recovery/challenge for a single-use signed challenge (300-second TTL), sign it with the settlement wallet, and redeem it at /receipt-recovery/redeem with your signature and your payment public key (hex) — the server derives the payment key hash (blake2b-224) from the supplied key and requires an exact match with the stored payment credential before verifying the signature, so only the payer can recover the receipt.</p>
     <p class="sec-sub" id="receipt-counts">Call counts (this catalog): loading… — raw counts at <a href="/receipt-counts">/receipt-counts</a>.</p>
 <script>
 fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=document.getElementById('receipt-counts'),e&&(e.textContent='Call counts (this catalog) — last 24h: '+w.last_24h.exercised+' exercised · '+w.last_24h.settled+' settled · '+w.last_24h.receipts_issued+' receipts issued · last 7 days: '+w.last_7d.exercised+' exercised · '+w.last_7d.settled+' settled · '+w.last_7d.receipts_issued+' receipts issued · last 30 days: '+w.last_30d.exercised+' exercised · '+w.last_30d.settled+' settled · '+w.last_30d.receipts_issued+' receipts issued · all time: '+a.exercised+' exercised · '+a.settled+' settled · '+a.receipts_issued+' receipts issued. Receipt verification is done by callers against the published key and is not observable here, so no verified count is published. Raw counts: /receipt-counts.'))).catch(()=>0);
@@ -2111,7 +2124,7 @@ function pendingSettlement(card, txHash, why) {
 }
 
 async function payAndCall(path, filledPath, card, btn) {
-  const url = BASE_URL + filledPath;
+  const url = BASE_URL + filledPath + (filledPath.includes("?") ? "&" : "?") + "src=direct-catalog";
   btn.disabled = true;
   const oldLabel = btn.textContent;
   btn.textContent = "Working…";
