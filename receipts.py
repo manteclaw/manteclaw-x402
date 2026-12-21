@@ -303,7 +303,7 @@ def public_material():
             "paid response. The payment schemes are also "
             "single-use on-chain."),
         "retrieval_features": {
-            "version": "receipts-1.3.4 (Dec 21, 2026)",
+            "version": "receipts-1.3.5 (Dec 21, 2026)",
             "temporal_metadata": (
                 "Retrieval responses carry 'settlement_time' (the "
                 "settlement timestamp, identical to the record's "
@@ -330,12 +330,17 @@ def public_material():
                 "once on any machine. EVM rails verify EIP-191 "
                 "personal_sign recovery against the stored payer; "
                 "Solana verifies Ed25519 against the stored payer "
-                "pubkey. XRPL and Cardano answer "
-                "'unsupported_on_this_rail' (their stored payer is "
-                "a hashed address, not a recoverable public key). "
-                "Challenges are consumed on first use, success or "
-                "failure. The original payment-header retrieval "
-                "path is unchanged."),
+                "pubkey. XRPL and Cardano store only a hashed payer "
+                "identity, so on those rails the redeem call must "
+                "also carry public_key: the server derives the "
+                "payer identity from the supplied key (XRPL: "
+                "HASH160 of the key, encoded as the classic "
+                "address; Cardano: blake2b-224 of the key, the "
+                "payment key hash) and requires an exact match "
+                "with the stored record before checking the "
+                "signature with that key. Challenges are consumed "
+                "on first use, success or failure. The original "
+                "payment-header retrieval path is unchanged."),
         },
         "receipt_retrieval": {
             "endpoint": "GET /receipt",
@@ -672,6 +677,9 @@ def _shared_worker():
                 elif kind == "event":
                     out = _shared_call("POST", "/events", payload,
                                        timeout=5.0)
+                elif kind == "hit":
+                    out = _shared_call("POST", "/hits", payload,
+                                       timeout=5.0)
                 else:
                     out = _shared_call("POST", "/attempts", payload,
                                        timeout=5.0)
@@ -705,6 +713,17 @@ def _shared_enqueue(item):
                 return
             payload = {"fingerprint": payload["fingerprint"],
                        "rail": rail, "epoch": payload["epoch"]}
+        elif kind == "hit":
+            # Request-side attribution (Dec 21, 2026): one row per
+            # request to a paid endpoint, counted centrally at the
+            # shared registry (its /attribution endpoint) for the
+            # daily digest. Older registry deployments answer 404
+            # here; the worker's retry-then-drop semantics make
+            # that harmless.
+            payload = {"src": payload.get("src"),
+                       "endpoint": payload.get("endpoint"),
+                       "payer": payload.get("payer"),
+                       "rail": payload.get("rail") or shared_rail()}
         elif kind == "event":
             # Observability events (Dec 21, 2026): pending_sync
             # observations and recovery challenge/redeem outcomes,
@@ -878,6 +897,109 @@ def fingerprint_from_headers(headers):
                 value.encode("utf-8")).hexdigest()
     return None
 
+
+# ===== request-side attribution (Dec 21, 2026, Item 2) =====
+#
+# Discovery-surface tags carried as a ``src`` query parameter on
+# endpoint URLs. The tag is OBSERVABILITY ONLY: it is parsed after
+# the response is produced, logged fire-and-forget to the shared
+# registry, and never consulted by payment validation, pricing or
+# the 402 response construction, so a tagged and an untagged
+# request produce byte-identical payment requirements.
+SRC_TAGS = frozenset({
+    "idx402", "sml", "agentpay", "hive402", "402radar",
+    "market402", "mcp", "direct-catalog", "forum", "unknown",
+})
+
+
+def normalize_src(value):
+    """Map a raw ``src`` query value to the logged tag: a known
+    tag passes through, an absent/empty value is ``none``, and
+    anything else is ``unknown`` (never echoed back raw, so a
+    caller cannot inject arbitrary strings into the log)."""
+    if not value or not str(value).strip():
+        return "none"
+    v = str(value).strip().lower()
+    return v if v in SRC_TAGS else "unknown"
+
+
+def payer_from_headers(headers):
+    """Best-effort payer identity from a presented payment header
+    (payment-signature / x-payment), for attribution correlation.
+    Decodes the x402 payload envelope and reads the payer field
+    each scheme carries: EVM exact -> payload.authorization.from;
+    generic envelopes -> payload.payer / from / account / source.
+    Solana SVM payloads carry a signed transaction, decoded with
+    the x402 SVM helpers when importable (the Solana rail image).
+    Returns None when no payer can be read. Never raises."""
+    try:
+        raw = None
+        for name in ("payment-signature", "x-payment"):
+            try:
+                raw = headers.get(name)
+            except Exception:
+                raw = None
+            if raw:
+                break
+        if not raw:
+            return None
+        obj = None
+        try:
+            obj = json.loads(raw)
+        except Exception:
+            try:
+                obj = json.loads(base64.b64decode(raw))
+            except Exception:
+                obj = None
+        if not isinstance(obj, dict):
+            return None
+        payload = obj.get("payload")
+        if not isinstance(payload, dict):
+            payload = obj
+        auth = payload.get("authorization")
+        if isinstance(auth, dict) and auth.get("from"):
+            return str(auth["from"])
+        for key in ("payer", "from", "account", "source", "address"):
+            if payload.get(key):
+                return str(payload[key])
+        inner = payload.get("payload")
+        if isinstance(inner, dict):
+            for key in ("payer", "from", "account", "source"):
+                if inner.get(key):
+                    return str(inner[key])
+        # Solana SVM: payload.payload.transaction (signed tx).
+        try:
+            from x402.mechanisms.svm.types import ExactSvmPayload
+            from x402.mechanisms.svm.utils import (
+                decode_transaction_from_payload,
+                get_token_payer_from_transaction)
+            svm_raw = payload.get("payload") or payload
+            svm_payload = (ExactSvmPayload.from_dict(svm_raw)
+                           if isinstance(svm_raw, dict) else svm_raw)
+            tx = decode_transaction_from_payload(svm_payload)
+            payer = get_token_payer_from_transaction(tx)
+            if payer:
+                return str(payer)
+        except Exception:
+            pass
+        return None
+    except Exception:
+        return None
+
+
+def note_hit(src, endpoint, payer=None):
+    """Queue a request hit for the shared registry (attribution
+    table). Fire-and-forget like every write-through here: never
+    blocks, never raises, silently dropped when no shared
+    registry is configured."""
+    try:
+        _shared_enqueue(("hit", {
+            "src": normalize_src(src),
+            "endpoint": str(endpoint or "")[:256],
+            "payer": str(payer)[:128] if payer else None,
+        }))
+    except Exception:
+        pass
 
 def is_used(fingerprint):
     if _registry().is_used(fingerprint):
@@ -1071,18 +1193,28 @@ def _rail_of(rec):
 #     recovery must equal it (case-insensitive, checksum-normalized).
 #   solana — payer is a base58 Ed25519 pubkey; the signature must
 #     verify against it.
-#   xrpl — payer is a classic address: a HASH of the account's
-#     public key. The record stores no public key, and an address
-#     cannot be reversed to one, so no clean signature check
-#     exists -> unsupported_on_this_rail.
-#   cardano — payer is a bech32 address whose payment credential
-#     is likewise a hash of the payment key; no public key is
-#     stored -> unsupported_on_this_rail.
+#   xrpl / cardano (receipts-1.3.5) — the record stores only a
+#     HASHED payer identity (XRPL classic address; Cardano bech32
+#     address whose payment credential is a key hash) and no
+#     public key, so the claimant SUPPLIES their public key in the
+#     redeem request. The server derives the payer identity from
+#     the supplied key and requires an EXACT match with the stored
+#     record BEFORE any signature check (XRPL: account ID =
+#     HASH160(pubkey) encoded as the classic address; Cardano:
+#     key hash = blake2b-224(pubkey) vs the stored payment
+#     credential). Only then is the challenge signature verified
+#     with that supplied key. Hash mismatch and bad signature both
+#     fail closed with the same 403 signature_mismatch. No new
+#     payer data is stored anywhere.
 
 _RECOVERY_TTL = 300.0          # challenge lifetime, seconds (<=5 min)
 _RECOVERY_RAILS_EVM = ("base", "polygon")
 _RECOVERY_RAILS_SOL = ("solana",)
-_RECOVERY_UNSUPPORTED = ("xrpl", "cardano")
+_RECOVERY_RAILS_XRPL = ("xrpl",)
+_RECOVERY_RAILS_ADA = ("cardano",)
+_RECOVERY_RAILS_ALL = (_RECOVERY_RAILS_EVM + _RECOVERY_RAILS_SOL
+                       + _RECOVERY_RAILS_XRPL + _RECOVERY_RAILS_ADA)
+_RECOVERY_UNSUPPORTED = ()
 
 _B58_ALPHABET = \
     "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
@@ -1310,6 +1442,299 @@ def _sol_verify(payer_pubkey_b58, message, sig):
         return False
 
 
+# ===== supplied-key recovery for hashed-payer rails (1.3.5) =====
+#
+# XRPL signature construction: the signature is over the EXACT
+# canonical recovery message bytes (UTF-8), the same bytes every
+# rail uses. Ed25519 keys (33-byte key, 0xED prefix + 32-byte key):
+# a plain Ed25519 signature over those bytes, verified with the
+# key bytes after the prefix. secp256k1 keys (33-byte compressed
+# key, 0x02/0x03 prefix): an ECDSA signature (DER-encoded, as
+# XRPL tooling emits, or raw r || s) whose ECDSA digest is
+# SHA512Half(message bytes) — exactly the construction xrpl-py
+# signs/verifies with (the message is SHA512-halved and that
+# half is the ECDSA digest), so standard XRPL wallet tooling
+# produces verifiable signatures — verified against the
+# decompressed key.
+#
+# Cardano signature construction (CIP-30-style, as implemented
+# here): a plain Ed25519 signature over the EXACT canonical
+# recovery message bytes (UTF-8) — i.e. the data-signing payload
+# is the raw challenge message itself, NOT a COSE_Sign1 envelope
+# and NOT hashed first; the 32-byte Ed25519 payment public key is
+# supplied raw in the redeem request. Identity: blake2b-224 of
+# that key must equal the payment credential (bytes 1..29 of the
+# bech32-decoded stored address).
+
+_XRPL_B58 = "rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz"
+
+
+def _ripemd160(data):
+    try:
+        h = hashlib.new("ripemd160")
+        h.update(data)
+        return h.digest()
+    except Exception:
+        return _ripemd160_pure(data)
+
+
+def _ripemd160_pure(data):
+    # Pure-python RIPEMD-160 (fallback: OpenSSL 3 slim images may
+    # not offer ripemd160). Standard spec constants.
+    rl = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,7,4,13,1,10,6,15,3,
+          12,0,9,5,2,14,11,8,3,10,14,4,9,15,8,1,2,7,0,6,13,11,5,
+          12,1,9,11,10,0,8,12,4,13,3,7,15,14,5,6,2,4,0,5,9,7,12,
+          2,10,14,1,3,8,11,6,15,13]
+    rr = [5,14,7,0,9,2,11,4,13,6,15,8,1,10,3,12,6,11,3,7,0,13,5,10,
+          14,15,8,12,4,9,1,2,15,5,1,3,7,14,6,9,11,8,12,2,10,0,4,
+          13,8,6,4,1,3,11,15,0,5,12,2,13,9,7,10,14,12,15,10,4,1,5,
+          8,7,6,2,13,14,0,3,9,11]
+    sl = [11,14,15,12,5,8,7,9,11,13,14,15,6,7,9,8,7,6,8,13,11,9,7,
+          15,7,12,15,9,11,7,13,12,11,13,6,7,14,9,13,15,14,8,13,6,
+          5,12,7,5,11,12,14,15,14,15,9,8,9,14,5,6,8,6,5,12,9,15,5,
+          11,6,8,13,12,5,12,13,14,11,8,5,6]
+    sr = [8,9,9,11,13,15,15,5,7,7,8,11,14,14,12,6,9,13,15,7,12,8,
+          9,11,7,7,12,7,6,15,13,11,9,7,15,11,8,6,6,14,12,13,5,14,
+          13,13,7,5,15,5,8,11,14,14,6,14,6,9,12,9,12,5,15,8,8,5,
+          12,9,12,5,14,6,8,13,6,5,15,13,11,11]
+    kl = [0x00000000, 0x5A827999, 0x6ED9EBA1, 0x8F1BBCDC, 0xA953FD4E]
+    kr = [0x50A28BE6, 0x5C4DD124, 0x6D703EF3, 0x7A6D76E9, 0x00000000]
+    M = 0xFFFFFFFF
+    def f(j, x, y, z):
+        if j < 16: return x ^ y ^ z
+        if j < 32: return (x & y) | (~x & z)
+        if j < 48: return (x | ~y) ^ z
+        if j < 64: return (x & z) | (y & ~z)
+        return x ^ (y | ~z)
+    def rol(x, n): return ((x << n) | (x >> (32 - n))) & M
+    msg = bytearray(data)
+    bitlen = (len(msg) * 8) & 0xFFFFFFFFFFFFFFFF
+    msg.append(0x80)
+    while len(msg) % 64 != 56: msg.append(0)
+    msg += bitlen.to_bytes(8, "little")
+    h = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0]
+    for off in range(0, len(msg), 64):
+        x = [int.from_bytes(msg[off+4*i:off+4*i+4], "little")
+             for i in range(16)]
+        al, bl, cl, dl, el = h
+        ar, br, cr, dr, er = h
+        for j in range(80):
+            t = (rol((al + f(j, bl, cl, dl) + x[rl[j]] + kl[j//16])
+                     & M, sl[j]) + el) & M
+            al, el, dl, cl, bl = el, dl, rol(cl, 10), bl, t
+            t = (rol((ar + f(79-j, br, cr, dr) + x[rr[j]] + kr[j//16])
+                     & M, sr[j]) + er) & M
+            ar, er, dr, cr, br = er, dr, rol(cr, 10), br, t
+        t = (h[1] + cl + dr) & M
+        h[1] = (h[2] + dl + er) & M
+        h[2] = (h[3] + el + ar) & M
+        h[3] = (h[4] + al + br) & M
+        h[4] = (h[0] + bl + cr) & M
+        h[0] = t
+    return b"".join(v.to_bytes(4, "little") for v in h)
+
+
+def _xrpl_classic_address(pubkey):
+    """Classic address for a 33-byte XRPL public key, or None."""
+    if not pubkey or len(pubkey) != 33 or pubkey[0] not in (
+            0xED, 0x02, 0x03):
+        return None
+    account_id = _ripemd160(hashlib.sha256(pubkey).digest())
+    payload = b"\x00" + account_id
+    checksum = hashlib.sha256(
+        hashlib.sha256(payload).digest()).digest()[:4]
+    raw = payload + checksum
+    n = int.from_bytes(raw, "big")
+    out = ""
+    while n:
+        n, r = divmod(n, 58)
+        out = _XRPL_B58[r] + out
+    pad = len(raw) - len(raw.lstrip(b"\x00"))
+    return _XRPL_B58[0] * pad + out
+
+
+_BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+
+
+def _bech32_decode(addr):
+    """Bech32 (BIP-173) decode -> payload bytes (5->8 bit regroup,
+    no padding), or None."""
+    if not isinstance(addr, str) or not addr:
+        return None
+    addr = addr.strip().lower()
+    pos = addr.rfind("1")
+    if pos < 1:
+        return None
+    try:
+        data = [_BECH32_CHARSET.index(c) for c in addr[pos+1:]]
+    except ValueError:
+        return None
+    if len(data) < 6:
+        return None
+    data = data[:-6]  # drop checksum
+    acc, bits, out = 0, 0, bytearray()
+    for v in data:
+        acc = (acc << 5) | v
+        bits += 5
+        while bits >= 8:
+            bits -= 8
+            out.append((acc >> bits) & 0xFF)
+    return bytes(out)
+
+
+def _cardano_payment_credential(stored_payer):
+    """The stored payment credential (28-byte key hash) from a
+    stored Cardano payer: a bech32 address (credential = payload
+    bytes 1..29) or a bare 56-hex-char key hash. None otherwise."""
+    if not isinstance(stored_payer, str) or not stored_payer:
+        return None
+    p = stored_payer.strip()
+    if len(p) == 56 and all(c in "0123456789abcdefABCDEF"
+                            for c in p):
+        return bytes.fromhex(p)
+    raw = _bech32_decode(p)
+    if raw and len(raw) >= 29:
+        return raw[1:29]
+    return None
+
+
+_ED_Q = 2**255 - 19
+_ED_L = 2**252 + 27742317777372353535851937790883648493
+
+
+def _ed25519_verify_pure(pub, message, sig):
+    if len(pub) != 32 or len(sig) != 64:
+        return False
+    try:
+        def inv(x): return pow(x, _ED_Q - 2, _ED_Q)
+        d = -121665 * inv(121666) % _ED_Q
+        def decode_point(bts):
+            y = int.from_bytes(bts, "little") & (2**255 - 1)
+            sign = (bts[31] >> 7) & 1
+            if y >= _ED_Q: return None
+            xx = (y*y - 1) * inv(d*y*y + 1) % _ED_Q
+            x = pow(xx, (_ED_Q + 3)//8, _ED_Q)
+            if (x*x - xx) % _ED_Q != 0:
+                x = x * pow(2, (_ED_Q - 1)//4, _ED_Q) % _ED_Q
+            if (x*x - xx) % _ED_Q != 0: return None
+            if x & 1 != sign: x = _ED_Q - x
+            return (x, y)
+        def add(P, Q):
+            x1, y1 = P; x2, y2 = Q
+            t = d * x1 * x2 * y1 * y2 % _ED_Q
+            return ((x1*y2 + x2*y1) * inv(1 + t) % _ED_Q,
+                    (y1*y2 + x1*x2) * inv(1 - t) % _ED_Q)
+        def mul(P, e):
+            Q = (0, 1)
+            while e:
+                if e & 1: Q = add(Q, P)
+                P = add(P, P); e >>= 1
+            return Q
+        gy = 4 * inv(5) % _ED_Q
+        gxx = (gy*gy - 1) * inv(d*gy*gy + 1) % _ED_Q
+        gx = pow(gxx, (_ED_Q + 3)//8, _ED_Q)
+        if (gx*gx - gxx) % _ED_Q != 0:
+            gx = gx * pow(2, (_ED_Q - 1)//4, _ED_Q) % _ED_Q
+        if gx & 1: gx = _ED_Q - gx
+        base = (gx, gy)
+        a_point = decode_point(pub)
+        r_point = decode_point(sig[:32])
+        if a_point is None or r_point is None: return False
+        s_val = int.from_bytes(sig[32:], "little")
+        if s_val >= _ED_L: return False
+        h = int.from_bytes(hashlib.sha512(
+            sig[:32] + pub + message).digest(), "little")
+        return mul(base, s_val) == add(r_point, mul(a_point, h))
+    except Exception:
+        return False
+
+
+def _ed25519_verify(pub, message, sig):
+    if len(sig) != 64 or len(pub) != 32:
+        return False
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+            Ed25519PublicKey)
+        Ed25519PublicKey.from_public_bytes(pub).verify(sig, message)
+        return True
+    except ImportError:
+        pass
+    except Exception:
+        return False
+    try:
+        from nacl.signing import VerifyKey
+        VerifyKey(pub).verify(message, sig)
+        return True
+    except ImportError:
+        pass
+    except Exception:
+        return False
+    return _ed25519_verify_pure(pub, message, sig)
+
+
+def _secp256k1_verify(pubkey33, digest, sig):
+    """ECDSA verify over a 32-byte digest against a 33-byte
+    compressed secp256k1 key, using the pure EC helpers. The
+    signature may be raw r||s (64 bytes) or DER-encoded (the
+    XRPL tooling default)."""
+    if len(pubkey33) != 33 or pubkey33[0] not in (0x02, 0x03) \
+            or len(digest) != 32:
+        return False
+    if len(sig) != 64:
+        # DER: SEQUENCE { INTEGER r, INTEGER s }
+        try:
+            if sig[0] != 0x30:
+                return False
+            pos = 2 if sig[1] < 0x80 else 3
+            if sig[pos] != 0x02:
+                return False
+            rlen = sig[pos + 1]
+            r = int.from_bytes(
+                sig[pos + 2:pos + 2 + rlen], "big")
+            pos += 2 + rlen
+            if sig[pos] != 0x02:
+                return False
+            slen = sig[pos + 1]
+            s_int = int.from_bytes(
+                sig[pos + 2:pos + 2 + slen], "big")
+            sig = (r.to_bytes(32, "big")
+                   + s_int.to_bytes(32, "big"))
+        except Exception:
+            return False
+    try:
+        x = int.from_bytes(pubkey33[1:], "big")
+        if x >= _SECP_P: return False
+        alpha = (pow(x, 3, _SECP_P) + 7) % _SECP_P
+        beta = pow(alpha, (_SECP_P + 1)//4, _SECP_P)
+        y = beta if (beta % 2) == (pubkey33[0] & 1) else _SECP_P - beta
+        if (y*y - alpha) % _SECP_P != 0: return False
+        q = (x, y)
+        r = int.from_bytes(sig[:32], "big")
+        s = int.from_bytes(sig[32:], "big")
+        if not (0 < r < _SECP_N and 0 < s < _SECP_N): return False
+        z = int.from_bytes(digest, "big")
+        w = pow(s, -1, _SECP_N)
+        point = _ec_add(_ec_mul(z * w % _SECP_N,
+                        (0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798,
+                         0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8)),
+                        _ec_mul(r * w % _SECP_N, q))
+        return point is not None and point[0] % _SECP_N == r
+    except Exception:
+        return False
+
+
+def _xrpl_verify(pubkey, message, sig):
+    if not pubkey or len(pubkey) != 33:
+        return False
+    if pubkey[0] == 0xED:
+        return _ed25519_verify(pubkey[1:], message, sig)
+    if pubkey[0] in (0x02, 0x03):
+        return _secp256k1_verify(
+            pubkey, hashlib.sha512(message).digest()[:32], sig)
+    return False
+
+
+
 def _recovery_challenge_impl(key):
     """Issue a single-use payer-bound recovery challenge for the
     settled call identified by `key`. Returns (status, payload)
@@ -1325,16 +1750,14 @@ def _recovery_challenge_impl(key):
         }
     rail = _rail_of(rec)
     if rail in _RECOVERY_UNSUPPORTED or (
-            rail not in _RECOVERY_RAILS_EVM + _RECOVERY_RAILS_SOL):
+            rail not in _RECOVERY_RAILS_ALL):
         return "unsupported_on_this_rail", {
             "error": "unsupported_on_this_rail",
             "rail": rail,
             "message": (
                 "Payer-bound signature recovery is not supported on "
-                "this rail: the settlement record stores a hashed "
-                "address, not a recoverable public key, so no "
-                "signature can be checked against it. Use the "
-                "original payment-header retrieval (GET /receipt)."),
+                "this rail. Use the original payment-header "
+                "retrieval (GET /receipt)."),
         }
     payer = _payer_of(rec)
     if not payer:
@@ -1395,7 +1818,12 @@ def _recovery_challenge_impl(key):
         "sign_with": (
             "personal_sign (EIP-191) over the exact message text"
             if rail in _RECOVERY_RAILS_EVM else
-            "Ed25519 signature over the exact message bytes (UTF-8)"),
+            "Ed25519 signature over the exact message bytes (UTF-8)"
+            if rail in _RECOVERY_RAILS_SOL + _RECOVERY_RAILS_ADA else
+            "signature over the exact message bytes (UTF-8) with "
+            "the account key (Ed25519 or secp256k1); redeem must "
+            "also carry public_key (hex) — the derived classic "
+            "address must match the stored payer"),
         "expires_at": expires_iso,
         "expires_in_seconds": int(_RECOVERY_TTL),
         "single_use": True,
@@ -1418,7 +1846,7 @@ def recovery_challenge(key):
     return status, payload
 
 
-def _recovery_redeem_impl(challenge_id, signature):
+def _recovery_redeem_impl(challenge_id, signature, public_key=None):
     """Redeem a recovery challenge: the challenge is consumed on
     first use (success or failure), the signature must verify
     against the payer stored in the settlement record, and only
@@ -1476,7 +1904,24 @@ def _recovery_redeem_impl(challenge_id, signature):
     ok = False
     if sig is not None:
         message = (ch.get("message") or "").encode("utf-8")
-        if ch.get("rail") in _RECOVERY_RAILS_EVM:
+        if ch.get("rail") in _RECOVERY_RAILS_XRPL + _RECOVERY_RAILS_ADA:
+            # Supplied-key rails: derive the payer identity from the
+            # claimant-supplied public key and require an EXACT
+            # match with the stored record BEFORE any signature
+            # check. Mismatch fails closed as signature_mismatch.
+            pub = _sig_bytes(public_key)
+            if ch.get("rail") in _RECOVERY_RAILS_XRPL:
+                derived = _xrpl_classic_address(pub) if pub else None
+                if derived is not None and derived == payer:
+                    ok = _xrpl_verify(pub, message, sig)
+            else:
+                cred = _cardano_payment_credential(payer)
+                if (pub is not None and len(pub) == 32
+                        and cred is not None
+                        and hashlib.blake2b(pub, digest_size=28)
+                        .digest() == cred):
+                    ok = _ed25519_verify(pub, message, sig)
+        elif ch.get("rail") in _RECOVERY_RAILS_EVM:
             recovered = _evm_recover(message, sig)
             if recovered:
                 try:
@@ -1537,12 +1982,13 @@ _REDEEM_REASONS = {
 }
 
 
-def recovery_redeem(challenge_id, signature):
+def recovery_redeem(challenge_id, signature, public_key=None):
     """Public entry point: _recovery_redeem_impl plus observability
     counting (Dec 21, 2026), same pattern as recovery_challenge:
     redeemed vs rejected-by-reason, counted at the shared registry,
     never affecting the outcome."""
-    status, payload = _recovery_redeem_impl(challenge_id, signature)
+    status, payload = _recovery_redeem_impl(
+        challenge_id, signature, public_key)
     if status in ("ok", "legacy"):
         _shared_note_event("recovery_redeem", "redeemed")
     else:

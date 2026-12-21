@@ -7804,6 +7804,18 @@ async def x402_middleware(request: Request, call_next):
     if _fp and request.url.path != "/receipt":
         _receipts.note_attempt(_fp)
     response = await x402_mw(request, call_next)
+
+    # Request-side attribution (Dec 21, 2026, Item 2): log the src
+    # tag of every request that reached a paid endpoint (it either
+    # got a 402 challenge or presented a payment). The response is
+    # already produced at this point and logging is fire-and-
+    # forget, so the tag can never affect payment validation,
+    # pricing or the 402 response shape.
+    if _receipts and request.url.path != "/receipt" and \
+            (response.status_code == 402 or _fp):
+        _receipts.note_hit(
+            request.query_params.get("src"), request.url.path,
+            payer=_receipts.payer_from_headers(request.headers))
     # The SDK returns 402s with an EMPTY {} JSON body: the payment terms
     # live only in the base64 `payment-required` header. Body-based
     # validators (e.g. Market402) read the body and score an empty one

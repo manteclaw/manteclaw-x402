@@ -3792,7 +3792,7 @@ function randomNonce(){
 }
 
 async function payAndCall(e, filledPath, card, btn){
-  var url = BASE + filledPath;
+  var url = BASE + filledPath + (filledPath.includes("?") ? "&" : "?") + "src=direct-catalog";
   btn.disabled = true;
   var oldLabel = btn.textContent;
   btn.textContent = "Working…";
