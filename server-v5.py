@@ -7353,6 +7353,10 @@ def _agent_card() -> dict:
         "protocolVersion": "0.2.6",
         "id": "manteclaw-x402-base",
         "name": "Manteclaw",
+        # True A2A Registry registration time: the listing was
+        # submitted and confirmed on Dec 12, 2026, 20:10-20:11 EST
+        # ("Agent Registered Successfully", read-back verified).
+        "registered_at": "2026-12-12T20:11:00-05:00",
         "description": (
             "Manteclaw x402 pay-per-call data catalog on Base: "
             f"{len(ORDERED)} endpoints covering token, DEX, DeFi, "
