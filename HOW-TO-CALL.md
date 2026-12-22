@@ -1,9 +1,9 @@
 # How to call the Manteclaw x402 API
 
 Base URL: `https://manteclaw-x402.fly.dev`
-200 endpoints (199 paid + free `/health`). Full list with prices:
+223 endpoints (222 paid + free `/health`). Full list with prices:
 `https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json`
-(Cheapest call to test with: `GET /mcp/status` — $0.001 USDC.)
+(Cheapest call to test with: `GET /mcp/status` — $0.01 USDC.)
 
 ## How it works (x402 v2)
 
@@ -20,7 +20,7 @@ Base URL: `https://manteclaw-x402.fly.dev`
 
 You need **USDC on Base** in a wallet you control. The payment signature is
 free (off-chain) — you do not need ETH for gas; the facilitator submits the
-transfer. Prices are $0.001–$0.02 per call.
+transfer. Prices are $0.01–$0.25 per call (standard $0.01–$0.02, premium $0.10–$0.25).
 
 ## TypeScript (recommended — the x402 SDK does steps 2–4 for you)
 
@@ -105,9 +105,21 @@ print(r.status_code, r.json())
 
 - Every endpoint is a `GET`. Parameterised ones take the value in the path,
   e.g. `GET /tokens/<address>/price` or `GET /wallets/<address>/balance`.
-- `GET /health` is free (no payment). `GET /mcp/tools` ($0.001) lists all 199
+- `GET /health` is free (no payment). `GET /mcp/tools` ($0.01) lists all 222
   paid tools with their paths and prices.
 - The payment is only valid for 300 seconds (`maxTimeoutSeconds`), so sign
   and send promptly. A payment is single-use — each call needs a fresh one.
 - If you get a 402 again after sending payment, the signature was invalid or
   expired; sign a fresh one and retry.
+
+- Receipt verification: `GET /receipts/verify?receipt=<base64
+  X-MANTECLAW-RECEIPT header value, URL-encoded>` ($0.01) statelessly
+  verifies a Manteclaw-format signed receipt from any issuer (optional
+  `public_key`, digest-check parameters; default key is Manteclaw's
+  published key at `/.well-known/receipt-key`). The reference verifier
+  and test vectors are public and free — this is hosted convenience.
+  `GET /receipts/status/{call_id}` ($0.02) returns registry-backed
+  settlement status for Manteclaw-issued receipts, never the payer.
+  An invalid receipt or unknown call_id is a successful verdict, not a
+  failed call; failed calls are never charged and there are no refunds
+  (a settled payment was for a call that succeeded).

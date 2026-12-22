@@ -4,14 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="description" content="Manteclaw x402 API Catalog — 221 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and more. Priced from $0.01 to $0.25 per call — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base. No API key, no subscription." />
+<meta name="description" content="Manteclaw x402 API Catalog — 223 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and more. Priced from $0.01 to $0.25 per call — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base. No API key, no subscription." />
 <meta property="og:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
 <meta property="og:description" content="A live x402 API service on Base: token prices, wallet analytics, DEX data, DeFi yields, NFTs, ENS and on-chain utilities. No API key, no subscription — every call is $0.01–$0.25, payable per request in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe, right from this page." />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Manteclaw" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
-<meta name="twitter:description" content="221 live endpoints on Base, priced from $0.01 to $0.25 per call via x402 — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe. Connect a wallet and pay per call from the page." />
+<meta name="twitter:description" content="223 live endpoints on Base, priced from $0.01 to $0.25 per call via x402 — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe. Connect a wallet and pay per call from the page." />
 <link rel="icon" href="data:," />
 <title>Manteclaw x402 API Catalog</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -291,11 +291,11 @@
       <a href="https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json" target="_blank" rel="noopener">Live catalog JSON</a>
     </div>
     <h1>Base data, pay per call.</h1>
-    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 221 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.25</strong>, and paid per request by your app or AI agent — in <strong>USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</strong> on Base, converted at live rates.</p>
+    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 223 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.25</strong>, and paid per request by your app or AI agent — in <strong>USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</strong> on Base, converted at live rates.</p>
     <div class="baseurl">
       <code class="mono">https://manteclaw-x402.fly.dev</code>
       <a class="btn btn-ghost" href="https://manteclaw-x402.fly.dev/health" target="_blank" rel="noopener">Check it’s live ↗</a>
-      <a class="btn btn-primary" href="#catalog">Browse the 221 endpoints ↓</a>
+      <a class="btn btn-primary" href="#catalog">Browse the 223 endpoints ↓</a>
     </div>
     <div class="walletbar" id="walletBar">
       <div class="winfo">
@@ -306,7 +306,7 @@
       <button class="btn btn-ghost" id="disconnectBtn" type="button" hidden>Disconnect</button>
     </div>
     <div class="stats" role="list" aria-label="Service at a glance">
-      <div class="stat" role="listitem"><b>221</b><span>endpoints, all live</span></div>
+      <div class="stat" role="listitem"><b>223</b><span>endpoints, all live</span></div>
       <div class="stat" role="listitem"><b>9</b><span>categories of data</span></div>
       <div class="stat" role="listitem"><b>$0.01</b><span>cheapest paid call</span></div>
       <div class="stat" role="listitem"><b>8</b><span>payment assets on Base · x402 v2</span></div>
@@ -320,6 +320,7 @@
     <h2 id="how-h">How paying per call works</h2>
     <p class="sec-sub">x402 revives the HTTP 402 “Payment Required” status code. There is nothing to sign up for — the payment <em>is</em> the API key, and it settles on Base for each individual call.</p>
     <p class="sec-sub">Failed calls are never charged. Your payment is collected only when the call succeeds and returns its result — if a call fails or errors, no payment is taken. A payment can be used once only, so the same payment can never be charged twice, and every settled call comes with a signed receipt. Because failed calls are not charged, there are no refunds: a payment that settled was for a call that succeeded, and it is final. If a call times out after payment, do not resend the payment header; retrieve your receipt at /receipt with your call ID and your original payment header (see /.well-known/receipt-key), or contact us.</p>
+    <p class="sec-sub">Receipt verification API (Dec 21, 2026): <code>GET /receipts/verify?receipt=&lt;base64 X-MANTECLAW-RECEIPT header value, URL-encoded&gt;</code> ($0.01) verifies a Manteclaw-format Ed25519 signed receipt from any issuer — strict-parse gate, optional response/request/payment digest checks, then signature against a caller-supplied <code>public_key</code> or Manteclaw&rsquo;s published key by default. It is stateless (no replay or settlement check), and the reference verifier and test vectors are public and free — this endpoint is hosted convenience. <code>GET /receipts/status/{call_id}</code> ($0.02) is the registry-backed settlement check for Manteclaw-issued receipts: settled or not, settlement hash/time and sync status, with payer identity never returned. An invalid receipt or unknown call_id is a successful verdict, not a failed call; the failed-call terms above apply as on every endpoint.</p>
     <p class="sec-sub">Receipts 1.3.4 — settlement time &amp; sync status: receipt retrieval at /receipt now returns settlement_time and sync_status (synced, pending_sync, or local_only) with the signed receipt, so a settlement still pending sync is distinguishable from one that was never settled — a record found nowhere still returns not_found. Payer-bound recovery is live on this rail: if you lose your original payment header, POST /receipt-recovery/challenge for a single-use signed challenge (300-second TTL), sign it with the settlement wallet, and redeem it at /receipt-recovery/redeem to recover your receipt — only the payer can recover it.</p>
     <p class="sec-sub" id="receipt-counts">Call counts (this catalog): loading… — raw counts at <a href="/receipt-counts">/receipt-counts</a>.</p>
 <script>
@@ -3380,7 +3381,7 @@ var ENDPOINTS = [
     "path": "/health",
     "price": "0",
     "priceNum": 0.0,
-    "desc": "Liveness probe \u2014 free, no payment required.",
+    "desc": "Liveness probe — free, no payment required.",
     "group": "Service",
     "tags": [
       "status",
@@ -3553,6 +3554,38 @@ var ENDPOINTS = [
       "liquidity"
     ],
     "params": true
+  },
+  {
+    "name": "Receipts Verify",
+    "path": "/receipts/verify",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "Verify a Manteclaw-format Ed25519 signed x402 receipt (any issuer): strict-parse gate, optional digest recomputation, signature check against a caller-supplied public_key or Manteclaw's published key. Takes query parameters: receipt (base64 X-MANTECLAW-RECEIPT header value, URL-encoded, or raw JSON), optional public_key, response_body_b64, payment_header, request_method+request_path. Use when you hold a signed receipt and need a hosted, structured valid/invalid verdict without running a local verifier (the reference verifier and test vectors are public and free; this is convenience). Stateless: does not check replay or settlement.",
+    "group": "Service",
+    "tags": [
+      "receipt",
+      "verify",
+      "x402",
+      "ed25519",
+      "signature"
+    ],
+    "params": true
+  },
+  {
+    "name": "Receipts Status",
+    "path": "/receipts/status/{call_id}",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "Settlement status for a Manteclaw-issued signed receipt, by call_id: settled or not, rail/network/resource, amount/asset, settlement hash and time, shared-registry sync status. Payer identity is never returned. Use when you hold a Manteclaw receipt's call_id and need registry-backed proof it settled (and synced), which stateless signature verification cannot give.",
+    "group": "Service",
+    "tags": [
+      "receipt",
+      "status",
+      "settlement",
+      "x402",
+      "registry"
+    ],
+    "params": true
   }
 ];
 
@@ -3572,7 +3605,7 @@ var GROUP_INFO = {
   "Memecoins":  { blurb: "New pairs, trending tokens, boosts and price moves on Base.", icon: "✦" },
   "Prediction": { blurb: "Polymarket markets, events, live CLOB odds, movers and odds history.", icon: "◔" },
   "Perps":      { blurb: "Hyperliquid perpetuals: funding rates, open interest, mark prices and cross-venue predicted funding.", icon: "∞" },
-  "Service":   { blurb: "Health, MCP status and the tool list — including the free liveness probe.", icon: "✓" }
+  "Service":   { blurb: "Health, MCP status, the tool list, and paid signed-receipt verification — including the free liveness probe.", icon: "✓" }
 };
 var GROUP_ORDER = ["Tokens","Chain","DEX","Wallets","DeFi","Lending","Stablecoins","Oracles","Governance","NFTs","ENS","Memecoins","Prediction","Perps","Utilities","Service"];
 

@@ -1,6 +1,9 @@
 # Manteclaw x402 service — v5.3 (FastAPI + x402 2.9.0, Base)
 #
-# 221 endpoints total: 220 paid (USDC on Base via x402) + free /health.
+# 223 endpoints total: 222 paid (USDC on Base via x402) + free /health.
+# Dec 21, 2026: +2 paid receipt-verification endpoints
+# (/receipts/verify $0.01 stateless, /receipts/status/{call_id} $0.02
+# registry-backed; logic in receipt_verify.py).
 # Dec 21, 2026: +9 prediction/perps endpoints (Polymarket CLOB odds,
 # event/movers/history; Hyperliquid funding/OI/majors/predicted).
 # Dec 3, 2026: every paid route also accepts EURC on Base as a second
@@ -82,6 +85,10 @@ try:
     import receipts as _receipts  # noqa: E402
 except Exception:  # receipts are additive; never block boot
     _receipts = None
+try:
+    import receipt_verify as _receipt_verify  # noqa: E402
+except Exception:  # paid verify endpoints report unavailable, never block boot
+    _receipt_verify = None
 from x402.mechanisms.evm.exact import ExactEvmServerScheme
 from x402.extensions.bazaar import OutputConfig, declare_discovery_extension
 
@@ -6192,6 +6199,62 @@ async def premium_agent_jobs_source(source: str):
     }
 
 
+# ===== RECEIPT VERIFICATION API (Dec 21, 2026, Alex approved) =====
+# Paid verification of Manteclaw-format signed receipts. Logic lives
+# in receipt_verify.py (strict-parse -> digests -> Ed25519, the public
+# test-vector pack's reference procedure). Positioning: the reference
+# verifier + vectors are public/free, so /receipts/verify sells hosted
+# convenience; /receipts/status sells the registry-backed settlement
+# check a stateless verifier cannot do. Neither endpoint reads a
+# signing key or registry secret, and status never returns the payer.
+# An invalid receipt / unknown call_id is a successful verdict (HTTP
+# 200), not a failed call; genuinely failed calls follow the catalog
+# failed-call terms (never charged).
+
+@endpoint("/receipts/verify", "$0.01",
+          "Verify a Manteclaw-format Ed25519 signed x402 receipt (any issuer): strict-parse gate, optional response/request/payment digest recomputation, then signature check against a caller-supplied public key or Manteclaw's published key by default. Query: receipt (base64 X-MANTECLAW-RECEIPT header value, URL-encoded, or raw JSON), optional public_key (base64 or hex), response_body_b64, payment_header, request_method+request_path (+request_query, request_body_b64). Use when you hold a signed receipt and need a hosted, structured valid/invalid verdict without running a local verifier (the reference verifier and test vectors are public and free; this is convenience). Stateless: does not check replay or settlement. $0.01 USDC per call.",
+          "service", ["receipt", "verify", "x402", "ed25519", "signature"], "receipts-verify")
+async def receipts_verify(receipt: str, public_key: str = "",
+                          response_body_b64: str = "",
+                          payment_header: str = "",
+                          request_method: str = "",
+                          request_path: str = "",
+                          request_query: str = "",
+                          request_body_b64: str = ""):
+    """Stateless signed-receipt verification. $0.01 USDC per call."""
+    if _receipt_verify is None:
+        return {"valid": False, "verdict": "input_error",
+                "error": "receipt verification unavailable on this rail"}
+    default_key = None
+    if _receipts is not None:
+        try:
+            material = _receipts.public_material() or {}
+            default_key = material.get("public_key")
+        except Exception:
+            default_key = None
+    return _receipt_verify.verify_presented(
+        receipt,
+        public_key=public_key or None,
+        default_public_key_b64=default_key,
+        response_body_b64=response_body_b64 or None,
+        payment_header=payment_header or None,
+        request_method=request_method or None,
+        request_path=request_path or None,
+        request_query=request_query or None,
+        request_body_b64=request_body_b64 or None)
+
+
+@endpoint("/receipts/status/{call_id}", "$0.02",
+          "Settlement status for a Manteclaw-issued signed receipt, by call_id: whether the call settled here, rail/network/resource, amount/asset, settlement hash and time, and shared-registry sync status. Payer identity is never returned and the stored receipt itself stays behind payer-authenticated /receipt. Use when you hold a Manteclaw receipt's call_id and need registry-backed proof it settled (and synced), which stateless signature verification cannot give. $0.02 USDC per call.",
+          "service", ["receipt", "status", "settlement", "x402", "registry"], "receipts-status")
+async def receipts_status(call_id: str):
+    """Registry-backed receipt settlement status. $0.02 USDC per call."""
+    if _receipt_verify is None:
+        return {"call_id": call_id, "found": False, "settled": False,
+                "error": "receipt verification unavailable on this rail"}
+    return _receipt_verify.settlement_status(call_id, _receipts)
+
+
 # ===== APP CONSTRUCTION (routes + paywall built from the registry) =====
 
 # Static routes first, parameterized routes after. This matters twice:
@@ -6283,6 +6346,8 @@ _BAZAAR_EXAMPLES = {
     "hash": "0x" + "0123456789abcdef" * 4,
     "tx_hash": "0x" + "0123456789abcdef" * 4,
     "source": "taskmarket",
+    "call_id": "950f1a9f-7c02-4ddf-89ee-b5d37b254132",
+    "receipt": "BASE64_X_MANTECLAW_RECEIPT_HEADER_VALUE",
 }
 
 _BAZAAR_ADDRESS_PARAMS = {
@@ -7814,7 +7879,7 @@ def _skill_md_text() -> str:
         "---",
         "name: manteclaw-x402-base",
         "description: Manteclaw x402 pay-per-call data catalog on Base "
-        "(eip155:8453) — 220 endpoints: token, DEX, DeFi, chain, wallet, "
+        "(eip155:8453) — 222 endpoints: token, DEX, DeFi, chain, wallet, "
         "lending, oracle, governance, NFT, prediction-market and premium "
         "composite data. x402 v2 payment; SIWX browse-free sessions for "
         "the browse tier.",
@@ -7947,7 +8012,7 @@ def _agent_card() -> dict:
             "prediction-market and premium composite data, paid per "
             "call in USDC (plus EURC and extra-token accepts) via "
             "x402 v2."),
-        "summary": "220 pay-per-call data endpoints on Base via x402 v2.",
+        "summary": "222 pay-per-call data endpoints on Base via x402 v2.",
         "category": "data",
         "tags": ["x402", "base", "eip155:8453", "pay-per-call", "defi",
                  "token-data"],
