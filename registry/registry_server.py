@@ -50,6 +50,9 @@ Endpoints (JSON in/out):
        window + settlements in the window attributed by payer +
        endpoint correlation to a preceding tagged hit within
        corr_hours (default 24), plus the unattributed count.
+  GET  /sample-claims              -> every free-sample claim row
+       {day, wallet, rail, epoch} + free-sample hits {epoch, rail,
+       endpoint, payer} (Improvement 4 conversion tracking)
   GET  /observability?hours=<h>    -> write-through health (lag from
        records.received_epoch vs settlement_time; pending_sync
        observations) + recovery activity (challenges issued /
@@ -200,6 +203,27 @@ class Store:
                  str(rail)[:32] if rail else None, time.time()))
             self._db.commit()
             return cur.rowcount > 0
+
+    def sample_claims(self):
+        """All free-sample claims + free-sample hits (Dec 21,
+        2026, Improvement 4: sample conversion tracking). Claims
+        are the authoritative (day, wallet, rail) rows; hits carry
+        the sampled endpoint. Volume is capped at one claim per
+        wallet per UTC day, so returning every row is fine.
+        Read-only; same secret auth as every other endpoint."""
+        with self._lock:
+            claims = self._db.execute(
+                "SELECT day, wallet, rail, epoch FROM sample_claims"
+                " ORDER BY epoch").fetchall()
+            hits = self._db.execute(
+                "SELECT epoch, rail, endpoint, payer FROM hits"
+                " WHERE src='free-sample' ORDER BY epoch").fetchall()
+        return {
+            "claims": [{"day": d, "wallet": w, "rail": r,
+                        "epoch": e} for d, w, r, e in claims],
+            "hits": [{"epoch": e, "rail": r, "endpoint": ep,
+                      "payer": p} for e, r, ep, p in hits],
+        }
 
     def record(self, rec):
         rail = rec.get("rail") or rail_for_network(rec.get("network"))
@@ -609,6 +633,14 @@ class Handler(BaseHTTPRequestHandler):
             out = STORE.attribution(hours, corr)
             out["service"] = ("Manteclaw x402 request attribution"
                               " (shared registry)")
+            out["generated_at"] = datetime.fromtimestamp(
+                time.time(), tz=timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ")
+            return self._send(200, out)
+        if path == "/sample-claims":
+            out = STORE.sample_claims()
+            out["service"] = ("Manteclaw x402 free-sample claims "
+                              "(shared registry)")
             out["generated_at"] = datetime.fromtimestamp(
                 time.time(), tz=timezone.utc).strftime(
                 "%Y-%m-%dT%H:%M:%SZ")
