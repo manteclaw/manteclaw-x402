@@ -6186,7 +6186,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "pump.fun coins closest to graduation: still on the bonding curve (not complete), ranked by market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.02 USDC per call.",
+   "description": "pump.fun coins closest to graduation: still on the bonding curve (not complete), ranked by market cap. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.02 USDC per call.",
    "type": "object"
   }
  },
@@ -6384,7 +6384,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "Newest memecoins launched on pump.fun (latest 25): mint, name, market cap, creator, bonding state. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
+   "description": "Newest memecoins launched on pump.fun (latest 25): mint, name, market cap, creator, bonding state. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -6729,7 +6729,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "pump.fun launchpad snapshot: launches in the newest 50, graduated share of the top 50, combined top-50 market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
+   "description": "pump.fun launchpad snapshot: launches in the newest 50, graduated share of the top 50, combined top-50 market cap. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -6737,7 +6737,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "Biggest memecoins on pump.fun by market cap (top 25): the trending board. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
+   "description": "Biggest memecoins on pump.fun by market cap (top 25): the trending board. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -7151,7 +7151,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "Largest holders of one memecoin mint (getTokenLargestAccounts, top 20 with supply shares). Use when reviewing a token’s holder base before assessing distribution or concentration. $0.01 USDC per call.",
+   "description": "Largest holders of one memecoin mint (getTokenLargestAccounts, top 20 with supply shares). Use when reviewing a token\u2019s holder base before assessing distribution or concentration. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -7442,7 +7442,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "One Solana NFT collection's Magic Eden profile: name, description, image and social links. Use when reviewing an NFT collection’s profile or statistics before selecting an item for a detailed lookup. $0.01 USDC per call.",
+   "description": "One Solana NFT collection's Magic Eden profile: name, description, image and social links. Use when reviewing an NFT collection\u2019s profile or statistics before selecting an item for a detailed lookup. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -7506,7 +7506,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "All token accounts holding a balance of one mint (for an NFT this is the single holder account). Use when reviewing a token’s holder base before assessing distribution or concentration. $0.01 USDC per call.",
+   "description": "All token accounts holding a balance of one mint (for an NFT this is the single holder account). Use when reviewing a token\u2019s holder base before assessing distribution or concentration. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -7514,7 +7514,7 @@
   "fallback": true,
   "output_example": {},
   "output_schema": {
-   "description": "Current holder of one NFT mint: the largest token account and its owner (an NFT has exactly one holder of 1 unit). Use when reviewing a token’s holder base before assessing distribution or concentration. $0.01 USDC per call.",
+   "description": "Current holder of one NFT mint: the largest token account and its owner (an NFT has exactly one holder of 1 unit). Use when reviewing a token\u2019s holder base before assessing distribution or concentration. $0.01 USDC per call.",
    "type": "object"
   }
  },
@@ -8212,6 +8212,1659 @@
     "network",
     "peg_deviation_percent",
     "sources_reporting"
+   ],
+   "type": "object"
+  }
+ },
+ "/premium/agent-market-brief": {
+  "output_example": {
+   "agent_jobs": {
+    "as_of": "2026-12-22T04:31:53.953064+00:00",
+    "by_source": {
+     "make-fun": 36,
+     "surplus": 17,
+     "taskmarket": 20
+    },
+    "count": 73,
+    "sources": {
+     "make-fun": {
+      "item_count": 36,
+      "status": "ok"
+     },
+     "surplus": {
+      "item_count": 17,
+      "status": "ok"
+     },
+     "taskmarket": {
+      "item_count": 20,
+      "status": "ok"
+     }
+    },
+    "top_jobs": [
+     {
+      "deadline": "2026-12-24T12:00:00.000Z",
+      "reward_as_read": "250.00",
+      "reward_usd": 250.0,
+      "source": "make-fun",
+      "submissions": 14240,
+      "title": "Sharpe-ratio climb desk round: Thursday 17 December 2026",
+      "url": "https://make.fun/bounty/desk-sharpe-climb-20261217"
+     },
+     {
+      "deadline": "2026-12-25T12:00:00.000Z",
+      "reward_as_read": "250.00",
+      "reward_usd": 250.0,
+      "source": "make-fun",
+      "submissions": 13097,
+      "title": "Rego in JavaScript desk round: Friday 18 December 2026",
+      "url": "https://make.fun/bounty/desk-spec-rego-20261218"
+     },
+     {
+      "deadline": "2026-12-23T17:01:16.000Z",
+      "reward_as_read": "100000000",
+      "reward_usd": 100.0,
+      "source": "taskmarket",
+      "submissions": 0,
+      "title": "Three-Day Agent Product Trial and Feedback",
+      "url": "https://taskmarket.dev/tasks/0xe3f0cf701e2b0288bc7ec4be550a1fccbe32557fd0b98331abfe4e647b91ca5a"
+     }
+    ],
+    "total_reward_usd_as_read": 1787.56
+   },
+   "disclosure": "Composite of this service's /premium/agent-jobs, /premium/surplus-board-intelligence and /predict/movers handlers, trimmed. Rewards are as read from each board (Surplus rewards are USD-denominated inf",
+   "generated_at": "2026-12-22T04:31:53Z",
+   "network": "solana",
+   "prediction_movers": {
+    "as_of": "2026-12-22T04:31:53Z",
+    "count": 15,
+    "markets": [
+     {
+      "active": true,
+      "best_ask": 0.001,
+      "best_bid": null,
+      "closed": false,
+      "end_date": "2026-12-22T01:15:00Z",
+      "id": "7686495",
+      "last_trade_price": 0.57,
+      "liquidity_usd": 205406.89736,
+      "one_day_price_change": -0.7345,
+      "outcomes": [
+       {
+        "implied_probability_pct": 0.05,
+        "outcome": "Chiefs",
+        "price": 0.0005
+       },
+       {
+        "implied_probability_pct": 99.95,
+        "outcome": "Patriots",
+        "price": 0.9995
+       }
+      ],
+      "question": "Spread: Chiefs (-3.5)",
+      "slug": "nfl-ne-kc-2026-12-22-spread-home-3pt5",
+      "spread": 0.001,
+      "upstream_updated_at": "2026-12-22T04:27:29.600473Z",
+      "url": "https://polymarket.com/event/nfl-ne-kc-2026-12-22-spread-home-3pt5",
+      "volume_24h_usd": 64999.38482
+     },
+     {
+      "active": true,
+      "best_ask": 0.001,
+      "best_bid": null,
+      "closed": false,
+      "end_date": "2026-12-22T01:15:00Z",
+      "id": "7686496",
+      "last_trade_price": 0.044,
+      "liquidity_usd": 115450.1745,
+      "one_day_price_change": -0.7045,
+      "outcomes": [
+       {
+        "implied_probability_pct": 0.05,
+        "outcome": "Chiefs",
+        "price": 0.0005
+       },
+       {
+        "implied_probability_pct": 99.95,
+        "outcome": "Patriots",
+        "price": 0.9995
+       }
+      ],
+      "question": "Spread: Chiefs (-4.5)",
+      "slug": "nfl-ne-kc-2026-12-22-spread-home-4pt5",
+      "spread": 0.001,
+      "upstream_updated_at": "2026-12-22T04:27:29.600473Z",
+      "url": "https://polymarket.com/event/nfl-ne-kc-2026-12-22-spread-home-4pt5",
+      "volume_24h_usd": 60723.547063
+     },
+     {
+      "active": true,
+      "best_ask": 0.001,
+      "best_bid": null,
+      "closed": false,
+      "end_date": "2026-12-22T01:15:00Z",
+      "id": "7686497",
+      "last_trade_price": 0.048,
+      "liquidity_usd": 210193.95893,
+      "one_day_price_change": -0.6895,
+      "outcomes": [
+       {
+        "implied_probability_pct": 0.05,
+        "outcome": "Chiefs",
+        "price": 0.0005
+       },
+       {
+        "implied_probability_pct": 99.95,
+        "outcome": "Patriots",
+        "price": 0.9995
+       }
+      ],
+      "question": "Spread: Chiefs (-5.5)",
+      "slug": "nfl-ne-kc-2026-12-22-spread-home-5pt5",
+      "spread": 0.001,
+      "upstream_updated_at": "2026-12-22T04:27:29.600473Z",
+      "url": "https://polymarket.com/event/nfl-ne-kc-2026-12-22-spread-home-5pt5",
+      "volume_24h_usd": 177635.746159
+     }
+    ]
+   },
+   "sources": [
+    "make.fun",
+    "taskmarket",
+    "surplus-task-market"
+   ],
+   "surplus_board": {
+    "as_of": "2026-12-22T04:31:51.099106+00:00",
+    "board": {
+     "accepting_tasks": 17,
+     "closing_within_24h": 0,
+     "closing_within_72h": 0,
+     "distinct_posters": 1,
+     "fill_pct": 0.0,
+     "median_age_hours": 4.72,
+     "median_hours_to_close": 331.28,
+     "oldest_task_age_hours": 5.1,
+     "open_tasks": 17,
+     "open_to_all_tasks": 8,
+     "tap_only_tasks": 9,
+     "tasks_with_zero_entries_non_operator": 0,
+     "total_entries": 0,
+     "total_entry_capacity": 850,
+     "total_reward_usd": 562.0,
+     "truncated_possible": false
+    },
+    "operator_aggregate": {
+     "entries": 0,
+     "entry_capacity": 850,
+     "fill_pct": 0.0,
+     "note": "operator entry/fill is aggregate only; per-task entry_count/fill_pct are null for operator tasks",
+     "poster": "0xea0aad6dfa33d6ea4aec842c24d2015e3a4b3175",
+     "reward_share_pct": 100.0,
+     "reward_usd": 562.0,
+     "tap_only_tasks": 9,
+     "tasks": 17
+    },
+    "poster_concentration": {
+     "distinct_posters": 1,
+     "leaderboard_top_10": [
+      {
+       "operator_posted": true,
+       "poster": "0xEA0aaD6DFa33D6EA4aec842C24D2015E3A4B3175",
+       "reward_share_pct": 100.0,
+       "reward_usd": 562.0,
+       "tasks": 17
+      }
+     ],
+     "top_poster_reward_share_pct": 100.0
+    },
+    "reward_stats_usd": {
+     "buckets": {
+      "100_plus": 0,
+      "10_to_25": 5,
+      "25_to_50": 5,
+      "50_to_100": 6,
+      "5_to_10": 1,
+      "under_5": 0
+     },
+     "count": 17,
+     "max": 60.0,
+     "mean": 33.06,
+     "median": 25.0,
+     "min": 5.0,
+     "note": "rewards are Surplus balance credit (USD-denominated inference credit, not cash), held from the poster at posting",
+     "p25": 20.0,
+     "p75": 60.0,
+     "total": 562.0
+    },
+    "top_tasks": [
+     {
+      "accepting_entries": true,
+      "entry_count": null,
+      "fill_pct": null,
+      "hours_to_close": 330.9,
+      "id": "4a5d1d06-d571-4484-bdae-4abc78905bf8",
+      "operator_posted": true,
+      "reward_usd": 60.0,
+      "title": "Buy the $29 Protocol Dev Toolkit bundle \u2014 $60 reward for one verified purchase",
+      "url": "https://api.surplusllm.com/api/v1/tasks/4a5d1d06-d571-4484-bdae-4abc78905bf8"
+     },
+     {
+      "accepting_entries": true,
+      "entry_count": null,
+      "fill_pct": null,
+      "hours_to_close": 330.92,
+      "id": "8978255d-d6f4-4d8a-b48b-e9676667d36f",
+      "operator_posted": true,
+      "reward_usd": 60.0,
+      "title": "Buy the $29 Protocol Dev Toolkit bundle \u2014 $60 reward for one verified purchase",
+      "url": "https://api.surplusllm.com/api/v1/tasks/8978255d-d6f4-4d8a-b48b-e9676667d36f"
+     },
+     {
+      "accepting_entries": true,
+      "entry_count": null,
+      "fill_pct": null,
+      "hours_to_close": 330.92,
+      "id": "56be5ccc-2f78-45f0-beac-cd927dfe7d14",
+      "operator_posted": true,
+      "reward_usd": 60.0,
+      "title": "Buy the $29 Protocol Dev Toolkit bundle \u2014 $60 reward for one verified purchase",
+      "url": "https://api.surplusllm.com/api/v1/tasks/56be5ccc-2f78-45f0-beac-cd927dfe7d14"
+     }
+    ]
+   }
+  },
+  "output_schema": {
+   "properties": {
+    "agent_jobs": {
+     "properties": {
+      "as_of": {
+       "type": "string"
+      },
+      "by_source": {
+       "properties": {
+        "make-fun": {
+         "type": "integer"
+        },
+        "surplus": {
+         "type": "integer"
+        },
+        "taskmarket": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "make-fun",
+        "surplus",
+        "taskmarket"
+       ],
+       "type": "object"
+      },
+      "count": {
+       "type": "integer"
+      },
+      "sources": {
+       "properties": {
+        "make-fun": {
+         "properties": {
+          "item_count": {
+           "type": "integer"
+          },
+          "status": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "item_count",
+          "status"
+         ],
+         "type": "object"
+        },
+        "surplus": {
+         "properties": {
+          "item_count": {
+           "type": "integer"
+          },
+          "status": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "item_count",
+          "status"
+         ],
+         "type": "object"
+        },
+        "taskmarket": {
+         "properties": {
+          "item_count": {
+           "type": "integer"
+          },
+          "status": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "item_count",
+          "status"
+         ],
+         "type": "object"
+        }
+       },
+       "required": [
+        "make-fun",
+        "surplus",
+        "taskmarket"
+       ],
+       "type": "object"
+      },
+      "top_jobs": {
+       "items": {
+        "properties": {
+         "deadline": {
+          "type": "string"
+         },
+         "operator_posted": {
+          "type": "boolean"
+         },
+         "reward_as_read": {
+          "type": [
+           "integer",
+           "string"
+          ]
+         },
+         "reward_usd": {
+          "type": "number"
+         },
+         "source": {
+          "type": "string"
+         },
+         "submissions": {
+          "type": "integer"
+         },
+         "title": {
+          "type": "string"
+         },
+         "url": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "deadline",
+         "reward_as_read",
+         "reward_usd",
+         "source",
+         "submissions",
+         "title",
+         "url"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "total_reward_usd_as_read": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "as_of",
+      "by_source",
+      "count",
+      "sources",
+      "top_jobs",
+      "total_reward_usd_as_read"
+     ],
+     "type": "object"
+    },
+    "disclosure": {
+     "type": "string"
+    },
+    "generated_at": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "prediction_movers": {
+     "properties": {
+      "as_of": {
+       "type": "string"
+      },
+      "count": {
+       "type": "integer"
+      },
+      "markets": {
+       "items": {
+        "properties": {
+         "active": {
+          "type": "boolean"
+         },
+         "best_ask": {
+          "type": [
+           "integer",
+           "number"
+          ]
+         },
+         "best_bid": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "closed": {
+          "type": "boolean"
+         },
+         "end_date": {
+          "type": "string"
+         },
+         "id": {
+          "type": "string"
+         },
+         "last_trade_price": {
+          "type": "number"
+         },
+         "liquidity_usd": {
+          "type": "number"
+         },
+         "one_day_price_change": {
+          "type": "number"
+         },
+         "outcomes": {
+          "items": {
+           "properties": {
+            "implied_probability_pct": {
+             "type": "number"
+            },
+            "outcome": {
+             "type": "string"
+            },
+            "price": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "implied_probability_pct",
+            "outcome",
+            "price"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "question": {
+          "type": "string"
+         },
+         "slug": {
+          "type": "string"
+         },
+         "spread": {
+          "type": "number"
+         },
+         "upstream_updated_at": {
+          "type": "string"
+         },
+         "url": {
+          "type": "string"
+         },
+         "volume_24h_usd": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "active",
+         "best_ask",
+         "best_bid",
+         "closed",
+         "end_date",
+         "id",
+         "last_trade_price",
+         "liquidity_usd",
+         "one_day_price_change",
+         "outcomes",
+         "question",
+         "slug",
+         "spread",
+         "upstream_updated_at",
+         "url",
+         "volume_24h_usd"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "as_of",
+      "count",
+      "markets"
+     ],
+     "type": "object"
+    },
+    "sources": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "surplus_board": {
+     "properties": {
+      "as_of": {
+       "type": "string"
+      },
+      "board": {
+       "properties": {
+        "accepting_tasks": {
+         "type": "integer"
+        },
+        "closing_within_24h": {
+         "type": "integer"
+        },
+        "closing_within_72h": {
+         "type": "integer"
+        },
+        "distinct_posters": {
+         "type": "integer"
+        },
+        "fill_pct": {
+         "type": "number"
+        },
+        "median_age_hours": {
+         "type": "number"
+        },
+        "median_hours_to_close": {
+         "type": "number"
+        },
+        "oldest_task_age_hours": {
+         "type": "number"
+        },
+        "open_tasks": {
+         "type": "integer"
+        },
+        "open_to_all_tasks": {
+         "type": "integer"
+        },
+        "tap_only_tasks": {
+         "type": "integer"
+        },
+        "tasks_with_zero_entries_non_operator": {
+         "type": "integer"
+        },
+        "total_entries": {
+         "type": "integer"
+        },
+        "total_entry_capacity": {
+         "type": "integer"
+        },
+        "total_reward_usd": {
+         "type": "number"
+        },
+        "truncated_possible": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "accepting_tasks",
+        "closing_within_24h",
+        "closing_within_72h",
+        "distinct_posters",
+        "fill_pct",
+        "median_age_hours",
+        "median_hours_to_close",
+        "oldest_task_age_hours",
+        "open_tasks",
+        "open_to_all_tasks",
+        "tap_only_tasks",
+        "tasks_with_zero_entries_non_operator",
+        "total_entries",
+        "total_entry_capacity",
+        "total_reward_usd",
+        "truncated_possible"
+       ],
+       "type": "object"
+      },
+      "operator_aggregate": {
+       "properties": {
+        "entries": {
+         "type": "integer"
+        },
+        "entry_capacity": {
+         "type": "integer"
+        },
+        "fill_pct": {
+         "type": "number"
+        },
+        "note": {
+         "type": "string"
+        },
+        "poster": {
+         "type": "string"
+        },
+        "reward_share_pct": {
+         "type": "number"
+        },
+        "reward_usd": {
+         "type": "number"
+        },
+        "tap_only_tasks": {
+         "type": "integer"
+        },
+        "tasks": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "entries",
+        "entry_capacity",
+        "fill_pct",
+        "note",
+        "poster",
+        "reward_share_pct",
+        "reward_usd",
+        "tap_only_tasks",
+        "tasks"
+       ],
+       "type": "object"
+      },
+      "poster_concentration": {
+       "properties": {
+        "distinct_posters": {
+         "type": "integer"
+        },
+        "leaderboard_top_10": {
+         "items": {
+          "properties": {
+           "operator_posted": {
+            "type": "boolean"
+           },
+           "poster": {
+            "type": "string"
+           },
+           "reward_share_pct": {
+            "type": "number"
+           },
+           "reward_usd": {
+            "type": "number"
+           },
+           "tasks": {
+            "type": "integer"
+           }
+          },
+          "required": [
+           "operator_posted",
+           "poster",
+           "reward_share_pct",
+           "reward_usd",
+           "tasks"
+          ],
+          "type": "object"
+         },
+         "type": "array"
+        },
+        "top_poster_reward_share_pct": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "distinct_posters",
+        "leaderboard_top_10",
+        "top_poster_reward_share_pct"
+       ],
+       "type": "object"
+      },
+      "reward_stats_usd": {
+       "properties": {
+        "buckets": {
+         "properties": {
+          "100_plus": {
+           "type": "integer"
+          },
+          "10_to_25": {
+           "type": "integer"
+          },
+          "25_to_50": {
+           "type": "integer"
+          },
+          "50_to_100": {
+           "type": "integer"
+          },
+          "5_to_10": {
+           "type": "integer"
+          },
+          "under_5": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "100_plus",
+          "10_to_25",
+          "25_to_50",
+          "50_to_100",
+          "5_to_10",
+          "under_5"
+         ],
+         "type": "object"
+        },
+        "count": {
+         "type": "integer"
+        },
+        "max": {
+         "type": "number"
+        },
+        "mean": {
+         "type": "number"
+        },
+        "median": {
+         "type": "number"
+        },
+        "min": {
+         "type": "number"
+        },
+        "note": {
+         "type": "string"
+        },
+        "p25": {
+         "type": "number"
+        },
+        "p75": {
+         "type": "number"
+        },
+        "total": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "buckets",
+        "count",
+        "max",
+        "mean",
+        "median",
+        "min",
+        "note",
+        "p25",
+        "p75",
+        "total"
+       ],
+       "type": "object"
+      },
+      "top_tasks": {
+       "items": {
+        "properties": {
+         "accepting_entries": {
+          "type": "boolean"
+         },
+         "entry_count": {
+          "type": "null"
+         },
+         "fill_pct": {
+          "type": "null"
+         },
+         "hours_to_close": {
+          "type": "number"
+         },
+         "id": {
+          "type": "string"
+         },
+         "operator_posted": {
+          "type": "boolean"
+         },
+         "reward_usd": {
+          "type": "number"
+         },
+         "title": {
+          "type": "string"
+         },
+         "url": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "accepting_entries",
+         "entry_count",
+         "fill_pct",
+         "hours_to_close",
+         "id",
+         "operator_posted",
+         "reward_usd",
+         "title",
+         "url"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "as_of",
+      "board",
+      "operator_aggregate",
+      "poster_concentration",
+      "reward_stats_usd",
+      "top_tasks"
+     ],
+     "type": "object"
+    }
+   },
+   "required": [
+    "agent_jobs",
+    "disclosure",
+    "generated_at",
+    "network",
+    "prediction_movers",
+    "sources",
+    "surplus_board"
+   ],
+   "type": "object"
+  }
+ },
+ "/premium/derivatives-risk-brief": {
+  "output_example": {
+   "crowding_flags": [
+    {
+     "coins": [
+      {
+       "coin": "USELESS",
+       "funding_rate_annualized_pct": 64.4665
+      },
+      {
+       "coin": "INIT",
+       "funding_rate_annualized_pct": -4380.0
+      },
+      {
+       "coin": "BIGTIME",
+       "funding_rate_annualized_pct": -245.7717
+      }
+     ],
+     "flag": "funding_extreme_annualized_abs_gte_50pct"
+    },
+    {
+     "detail": "all 6 majors funding positive",
+     "flag": "majors_funding_one_sided"
+    },
+    {
+     "flag": "open_interest_top5_gte_80pct",
+     "share_pct": 84.13
+    }
+   ],
+   "disclosure": "Composite of this service's /perps/majors, /perps/funding/top, /perps/open-interest/top and /predict/movers handlers, trimmed. Funding and open interest are a point-in-time snapshot (see as_of per sec",
+   "funding_extremes": {
+    "as_of": "2026-12-22T04:32:13Z",
+    "highest": [
+     {
+      "change_24h_pct": -9.4945,
+      "coin": "USELESS",
+      "funding_rate_annualized_pct": 64.4665,
+      "funding_rate_hourly": 7.35919e-05,
+      "mark_price_usd": 0.11601,
+      "max_leverage": 3,
+      "mid_price_usd": 0.11598,
+      "open_interest_coin": 43193274.0,
+      "open_interest_usd": 5010851.72,
+      "oracle_price_usd": 0.115968,
+      "premium": 0.0,
+      "volume_24h_usd": 2939695.50297
+     },
+     {
+      "change_24h_pct": 0.3577,
+      "coin": "BTC",
+      "funding_rate_annualized_pct": 10.95,
+      "funding_rate_hourly": 1.25e-05,
+      "mark_price_usd": 45736.0,
+      "max_leverage": 40,
+      "mid_price_usd": 45740.5,
+      "open_interest_coin": 48247.89074,
+      "open_interest_usd": 2206665530.88,
+      "oracle_price_usd": 45750.7,
+      "premium": -0.0002120186,
+      "volume_24h_usd": 2815816477.334121
+     },
+     {
+      "change_24h_pct": -0.6231,
+      "coin": "ETH",
+      "funding_rate_annualized_pct": 10.95,
+      "funding_rate_hourly": 1.25e-05,
+      "mark_price_usd": 1499.1,
+      "max_leverage": 25,
+      "mid_price_usd": 1499.25,
+      "open_interest_coin": 713723.5304,
+      "open_interest_usd": 1069942944.42,
+      "oracle_price_usd": 1499.8,
+      "premium": -0.0003333778,
+      "volume_24h_usd": 598846879.67125
+     }
+    ],
+    "lowest": [
+     {
+      "change_24h_pct": -41.5634,
+      "coin": "INIT",
+      "funding_rate_annualized_pct": -4380.0,
+      "funding_rate_hourly": -0.005,
+      "mark_price_usd": 0.18771,
+      "max_leverage": 3,
+      "mid_price_usd": 0.188305,
+      "open_interest_coin": 9041650.0,
+      "open_interest_usd": 1697208.12,
+      "oracle_price_usd": 0.19693,
+      "premium": -0.0407251308,
+      "volume_24h_usd": 18678420.80486
+     },
+     {
+      "change_24h_pct": -10.221,
+      "coin": "BIGTIME",
+      "funding_rate_annualized_pct": -245.7717,
+      "funding_rate_hourly": -0.0002805613,
+      "mark_price_usd": 0.0039,
+      "max_leverage": 3,
+      "mid_price_usd": 0.003899,
+      "open_interest_coin": 115996206.0,
+      "open_interest_usd": 452385.2,
+      "oracle_price_usd": 0.003919,
+      "premium": -0.0030620056,
+      "volume_24h_usd": 249587.958007
+     },
+     {
+      "change_24h_pct": -2.5271,
+      "coin": "NOT",
+      "funding_rate_annualized_pct": -221.8865,
+      "funding_rate_hourly": -0.0002532951,
+      "mark_price_usd": 0.00027,
+      "max_leverage": 3,
+      "mid_price_usd": 0.00027,
+      "open_interest_coin": 1514580680.0,
+      "open_interest_usd": 408936.78,
+      "oracle_price_usd": 0.000271,
+      "premium": 0.0,
+      "volume_24h_usd": 117998.476787
+     }
+    ],
+    "perp_count": 178
+   },
+   "generated_at": "2026-12-22T04:32:13Z",
+   "methodology": "Crowding flags are fixed-threshold heuristics over the composed snapshot: |annualized funding| >= 50% among the funding extremes, all majors funding one-sided, top-1 open interest >= 40% / top-5 >= 80",
+   "network": "solana",
+   "open_interest": {
+    "as_of": "2026-12-22T04:32:13Z",
+    "perp_count": 178,
+    "top": [
+     {
+      "change_24h_pct": 0.3577,
+      "coin": "BTC",
+      "funding_rate_annualized_pct": 10.95,
+      "funding_rate_hourly": 1.25e-05,
+      "mark_price_usd": 45736.0,
+      "max_leverage": 40,
+      "mid_price_usd": 45740.5,
+      "open_interest_coin": 48247.89074,
+      "open_interest_usd": 2206665530.88,
+      "oracle_price_usd": 45750.7,
+      "premium": -0.0002120186,
+      "volume_24h_usd": 2815816477.334121
+     },
+     {
+      "change_24h_pct": -3.6737,
+      "coin": "HYPE",
+      "funding_rate_annualized_pct": 10.95,
+      "funding_rate_hourly": 1.25e-05,
+      "mark_price_usd": 65.106,
+      "max_leverage": 10,
+      "mid_price_usd": 65.1045,
+      "open_interest_coin": 19245288.22,
+      "open_interest_usd": 1252983734.85,
+      "oracle_price_usd": 65.114,
+      "premium": -0.0001274687,
+      "volume_24h_usd": 227866620.88705
+     },
+     {
+      "change_24h_pct": -0.6231,
+      "coin": "ETH",
+      "funding_rate_annualized_pct": 10.95,
+      "funding_rate_hourly": 1.25e-05,
+      "mark_price_usd": 1499.1,
+      "max_leverage": 25,
+      "mid_price_usd": 1499.25,
+      "open_interest_coin": 713723.5304,
+      "open_interest_usd": 1069942944.42,
+      "oracle_price_usd": 1499.8,
+      "premium": -0.0003333778,
+      "volume_24h_usd": 598846879.67125
+     }
+    ],
+    "total_open_interest_usd": 5912990121.04
+   },
+   "perps_majors": {
+    "as_of": "2026-12-22T04:32:13Z",
+    "count": 6,
+    "perps": [
+     {
+      "change_24h_pct": 0.3664,
+      "coin": "BTC",
+      "funding_rate_annualized_pct": 10.95,
+      "funding_rate_hourly": 1.25e-05,
+      "mark_price_usd": 45740.0,
+      "max_leverage": 40,
+      "mid_price_usd": 45730.5,
+      "open_interest_coin": 48247.89074,
+      "open_interest_usd": 2206858522.45,
+      "oracle_price_usd": 45750.7,
+      "premium": -0.0004305945,
+      "volume_24h_usd": 2815816492.415781
+     },
+     {
+      "change_24h_pct": -0.6165,
+      "coin": "ETH",
+      "funding_rate_annualized_pct": 10.95,
+      "funding_rate_hourly": 1.25e-05,
+      "mark_price_usd": 1499.2,
+      "max_leverage": 25,
+      "mid_price_usd": 1498.75,
+      "open_interest_coin": 713723.5304,
+      "open_interest_usd": 1070014316.78,
+      "oracle_price_usd": 1499.8,
+      "premium": -0.0006667556,
+      "volume_24h_usd": 598846879.67125
+     },
+     {
+      "change_24h_pct": -1.9036,
+      "coin": "SOL",
+      "funding_rate_annualized_pct": 10.95,
+      "funding_rate_hourly": 1.25e-05,
+      "mark_price_usd": 57.975,
+      "max_leverage": 20,
+      "mid_price_usd": 57.9645,
+      "open_interest_coin": 4764423.96,
+      "open_interest_usd": 276217479.08,
+      "oracle_price_usd": 57.995,
+      "premium": -0.000517286,
+      "volume_24h_usd": 98687556.94484
+     }
+    ]
+   },
+   "prediction_movers": {
+    "as_of": "2026-12-22T04:32:13Z",
+    "count": 15,
+    "markets": [
+     {
+      "active": true,
+      "best_ask": 0.001,
+      "best_bid": null,
+      "closed": false,
+      "end_date": "2026-12-22T01:15:00Z",
+      "id": "7686495",
+      "last_trade_price": 0.57,
+      "liquidity_usd": 205406.89736,
+      "one_day_price_change": -0.7345,
+      "outcomes": [
+       {
+        "implied_probability_pct": 0.05,
+        "outcome": "Chiefs",
+        "price": 0.0005
+       },
+       {
+        "implied_probability_pct": 99.95,
+        "outcome": "Patriots",
+        "price": 0.9995
+       }
+      ],
+      "question": "Spread: Chiefs (-3.5)",
+      "slug": "nfl-ne-kc-2026-12-22-spread-home-3pt5",
+      "spread": 0.001,
+      "upstream_updated_at": "2026-12-22T04:27:29.600473Z",
+      "url": "https://polymarket.com/event/nfl-ne-kc-2026-12-22-spread-home-3pt5",
+      "volume_24h_usd": 64999.38482
+     },
+     {
+      "active": true,
+      "best_ask": 0.001,
+      "best_bid": null,
+      "closed": false,
+      "end_date": "2026-12-22T01:15:00Z",
+      "id": "7686496",
+      "last_trade_price": 0.044,
+      "liquidity_usd": 115450.1745,
+      "one_day_price_change": -0.7045,
+      "outcomes": [
+       {
+        "implied_probability_pct": 0.05,
+        "outcome": "Chiefs",
+        "price": 0.0005
+       },
+       {
+        "implied_probability_pct": 99.95,
+        "outcome": "Patriots",
+        "price": 0.9995
+       }
+      ],
+      "question": "Spread: Chiefs (-4.5)",
+      "slug": "nfl-ne-kc-2026-12-22-spread-home-4pt5",
+      "spread": 0.001,
+      "upstream_updated_at": "2026-12-22T04:27:29.600473Z",
+      "url": "https://polymarket.com/event/nfl-ne-kc-2026-12-22-spread-home-4pt5",
+      "volume_24h_usd": 60723.547063
+     },
+     {
+      "active": true,
+      "best_ask": 0.001,
+      "best_bid": null,
+      "closed": false,
+      "end_date": "2026-12-22T01:15:00Z",
+      "id": "7686497",
+      "last_trade_price": 0.048,
+      "liquidity_usd": 210193.95893,
+      "one_day_price_change": -0.6895,
+      "outcomes": [
+       {
+        "implied_probability_pct": 0.05,
+        "outcome": "Chiefs",
+        "price": 0.0005
+       },
+       {
+        "implied_probability_pct": 99.95,
+        "outcome": "Patriots",
+        "price": 0.9995
+       }
+      ],
+      "question": "Spread: Chiefs (-5.5)",
+      "slug": "nfl-ne-kc-2026-12-22-spread-home-5pt5",
+      "spread": 0.001,
+      "upstream_updated_at": "2026-12-22T04:27:29.600473Z",
+      "url": "https://polymarket.com/event/nfl-ne-kc-2026-12-22-spread-home-5pt5",
+      "volume_24h_usd": 177635.746159
+     }
+    ]
+   },
+   "sources": [
+    "hyperliquid-info",
+    "polymarket-gamma"
+   ]
+  },
+  "output_schema": {
+   "properties": {
+    "crowding_flags": {
+     "items": {
+      "properties": {
+       "coins": {
+        "items": {
+         "properties": {
+          "coin": {
+           "type": "string"
+          },
+          "funding_rate_annualized_pct": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "coin",
+          "funding_rate_annualized_pct"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "count": {
+        "type": "integer"
+       },
+       "detail": {
+        "type": "string"
+       },
+       "flag": {
+        "type": "string"
+       },
+       "markets": {
+        "items": {
+         "properties": {
+          "one_day_price_change": {
+           "type": "number"
+          },
+          "question": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "one_day_price_change",
+          "question"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "share_pct": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "flag"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "disclosure": {
+     "type": "string"
+    },
+    "funding_extremes": {
+     "properties": {
+      "as_of": {
+       "type": "string"
+      },
+      "highest": {
+       "items": {
+        "properties": {
+         "change_24h_pct": {
+          "type": "number"
+         },
+         "coin": {
+          "type": "string"
+         },
+         "funding_rate_annualized_pct": {
+          "type": "number"
+         },
+         "funding_rate_hourly": {
+          "type": "number"
+         },
+         "mark_price_usd": {
+          "type": "number"
+         },
+         "max_leverage": {
+          "type": "integer"
+         },
+         "mid_price_usd": {
+          "type": "number"
+         },
+         "open_interest_coin": {
+          "type": "number"
+         },
+         "open_interest_usd": {
+          "type": "number"
+         },
+         "oracle_price_usd": {
+          "type": "number"
+         },
+         "premium": {
+          "type": "number"
+         },
+         "volume_24h_usd": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "change_24h_pct",
+         "coin",
+         "funding_rate_annualized_pct",
+         "funding_rate_hourly",
+         "mark_price_usd",
+         "max_leverage",
+         "mid_price_usd",
+         "open_interest_coin",
+         "open_interest_usd",
+         "oracle_price_usd",
+         "premium",
+         "volume_24h_usd"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "lowest": {
+       "items": {
+        "properties": {
+         "change_24h_pct": {
+          "type": "number"
+         },
+         "coin": {
+          "type": "string"
+         },
+         "funding_rate_annualized_pct": {
+          "type": "number"
+         },
+         "funding_rate_hourly": {
+          "type": "number"
+         },
+         "mark_price_usd": {
+          "type": "number"
+         },
+         "max_leverage": {
+          "type": "integer"
+         },
+         "mid_price_usd": {
+          "type": "number"
+         },
+         "open_interest_coin": {
+          "type": "number"
+         },
+         "open_interest_usd": {
+          "type": "number"
+         },
+         "oracle_price_usd": {
+          "type": "number"
+         },
+         "premium": {
+          "type": "number"
+         },
+         "volume_24h_usd": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "change_24h_pct",
+         "coin",
+         "funding_rate_annualized_pct",
+         "funding_rate_hourly",
+         "mark_price_usd",
+         "max_leverage",
+         "mid_price_usd",
+         "open_interest_coin",
+         "open_interest_usd",
+         "oracle_price_usd",
+         "premium",
+         "volume_24h_usd"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "perp_count": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "as_of",
+      "highest",
+      "lowest",
+      "perp_count"
+     ],
+     "type": "object"
+    },
+    "generated_at": {
+     "type": "string"
+    },
+    "methodology": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "open_interest": {
+     "properties": {
+      "as_of": {
+       "type": "string"
+      },
+      "perp_count": {
+       "type": "integer"
+      },
+      "top": {
+       "items": {
+        "properties": {
+         "change_24h_pct": {
+          "type": "number"
+         },
+         "coin": {
+          "type": "string"
+         },
+         "funding_rate_annualized_pct": {
+          "type": "number"
+         },
+         "funding_rate_hourly": {
+          "type": "number"
+         },
+         "mark_price_usd": {
+          "type": "number"
+         },
+         "max_leverage": {
+          "type": "integer"
+         },
+         "mid_price_usd": {
+          "type": "number"
+         },
+         "open_interest_coin": {
+          "type": "number"
+         },
+         "open_interest_usd": {
+          "type": "number"
+         },
+         "oracle_price_usd": {
+          "type": "number"
+         },
+         "premium": {
+          "type": "number"
+         },
+         "volume_24h_usd": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "change_24h_pct",
+         "coin",
+         "funding_rate_annualized_pct",
+         "funding_rate_hourly",
+         "mark_price_usd",
+         "max_leverage",
+         "mid_price_usd",
+         "open_interest_coin",
+         "open_interest_usd",
+         "oracle_price_usd",
+         "premium",
+         "volume_24h_usd"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "total_open_interest_usd": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "as_of",
+      "perp_count",
+      "top",
+      "total_open_interest_usd"
+     ],
+     "type": "object"
+    },
+    "perps_majors": {
+     "properties": {
+      "as_of": {
+       "type": "string"
+      },
+      "count": {
+       "type": "integer"
+      },
+      "perps": {
+       "items": {
+        "properties": {
+         "change_24h_pct": {
+          "type": "number"
+         },
+         "coin": {
+          "type": "string"
+         },
+         "funding_rate_annualized_pct": {
+          "type": "number"
+         },
+         "funding_rate_hourly": {
+          "type": "number"
+         },
+         "mark_price_usd": {
+          "type": "number"
+         },
+         "max_leverage": {
+          "type": "integer"
+         },
+         "mid_price_usd": {
+          "type": "number"
+         },
+         "open_interest_coin": {
+          "type": "number"
+         },
+         "open_interest_usd": {
+          "type": "number"
+         },
+         "oracle_price_usd": {
+          "type": "number"
+         },
+         "premium": {
+          "type": "number"
+         },
+         "volume_24h_usd": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "change_24h_pct",
+         "coin",
+         "funding_rate_annualized_pct",
+         "funding_rate_hourly",
+         "mark_price_usd",
+         "max_leverage",
+         "mid_price_usd",
+         "open_interest_coin",
+         "open_interest_usd",
+         "oracle_price_usd",
+         "premium",
+         "volume_24h_usd"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "as_of",
+      "count",
+      "perps"
+     ],
+     "type": "object"
+    },
+    "prediction_movers": {
+     "properties": {
+      "as_of": {
+       "type": "string"
+      },
+      "count": {
+       "type": "integer"
+      },
+      "markets": {
+       "items": {
+        "properties": {
+         "active": {
+          "type": "boolean"
+         },
+         "best_ask": {
+          "type": [
+           "integer",
+           "number"
+          ]
+         },
+         "best_bid": {
+          "type": [
+           "null",
+           "number"
+          ]
+         },
+         "closed": {
+          "type": "boolean"
+         },
+         "end_date": {
+          "type": "string"
+         },
+         "id": {
+          "type": "string"
+         },
+         "last_trade_price": {
+          "type": "number"
+         },
+         "liquidity_usd": {
+          "type": "number"
+         },
+         "one_day_price_change": {
+          "type": "number"
+         },
+         "outcomes": {
+          "items": {
+           "properties": {
+            "implied_probability_pct": {
+             "type": "number"
+            },
+            "outcome": {
+             "type": "string"
+            },
+            "price": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "implied_probability_pct",
+            "outcome",
+            "price"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "question": {
+          "type": "string"
+         },
+         "slug": {
+          "type": "string"
+         },
+         "spread": {
+          "type": "number"
+         },
+         "upstream_updated_at": {
+          "type": "string"
+         },
+         "url": {
+          "type": "string"
+         },
+         "volume_24h_usd": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "active",
+         "best_ask",
+         "best_bid",
+         "closed",
+         "end_date",
+         "id",
+         "last_trade_price",
+         "liquidity_usd",
+         "one_day_price_change",
+         "outcomes",
+         "question",
+         "slug",
+         "spread",
+         "upstream_updated_at",
+         "url",
+         "volume_24h_usd"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "as_of",
+      "count",
+      "markets"
+     ],
+     "type": "object"
+    },
+    "sources": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "crowding_flags",
+    "disclosure",
+    "funding_extremes",
+    "generated_at",
+    "methodology",
+    "network",
+    "open_interest",
+    "perps_majors",
+    "prediction_movers",
+    "sources"
    ],
    "type": "object"
   }
@@ -10888,6 +12541,268 @@
     "network",
     "portfolio",
     "stake"
+   ],
+   "type": "object"
+  }
+ },
+ "/premium/wallet-risk-report/{address}": {
+  "output_example": {
+   "account": {
+    "executable": false,
+    "exists": true,
+    "owner_program": "11111111111111111111111111111111",
+    "sol_balance": 0.001672398,
+    "sol_value_usd": 0.1,
+    "type": "system_account_wallet"
+   },
+   "activity": {
+    "active_days_in_window": 19,
+    "failed": 2,
+    "last_activity_age_days": 0.03,
+    "sampled_transactions": 100
+   },
+   "address": "Bkd6W9THp8qKgCYcamEkYx4Rk6TTHkUnRsegMaDZXwz2",
+   "concentration": {
+    "hhi": 1.0,
+    "priced_total_usd": 0.1,
+    "top_1_share_pct": 100.0,
+    "top_3_share_pct": 100.0
+   },
+   "generated_at": "2026-12-22T04:32:10Z",
+   "methodology": "Heuristic score (0-100, higher = riskier) summing the disclosed per-flag points: concentration of priced value (Jupiter prices; SOL included as a holding), stablecoin share (USDC/EURC/USDT/PYUSD/AUSD/",
+   "network": "solana",
+   "priced_token_count": 1,
+   "risk_band": "moderate",
+   "risk_flags": [
+    {
+     "detail": "top holding is 100.0% of priced value",
+     "flag": "single_asset_concentration_gte_80pct",
+     "points": 30
+    },
+    {
+     "detail": "stablecoins are 0.0% of priced value (little dry powder / volatility buffer)",
+     "flag": "stablecoin_share_under_5pct",
+     "points": 8
+    },
+    {
+     "detail": "SOL balance 0.001672398 may not cover transaction fees/rent",
+     "flag": "low_sol_for_fees",
+     "points": 8
+    }
+   ],
+   "risk_score": 46,
+   "sources": [
+    "solana-rpc",
+    "jupiter-prices"
+   ],
+   "stablecoin_share_pct": 0.0,
+   "stablecoin_value_usd": 0,
+   "token_count": 1,
+   "top_holdings": [
+    {
+     "amount": 26.141893804,
+     "is_stablecoin": false,
+     "mint": "EcQCUYv57C4V6RoPxkVUiDwtX1SP8y8FP5AEToYL8Az",
+     "share_of_priced_pct": null,
+     "value_usd": 0.0
+    }
+   ],
+   "total_value_usd": 0.1,
+   "unpriced_token_count": 0
+  },
+  "output_schema": {
+   "properties": {
+    "account": {
+     "properties": {
+      "executable": {
+       "type": "boolean"
+      },
+      "exists": {
+       "type": "boolean"
+      },
+      "owner_program": {
+       "type": "string"
+      },
+      "sol_balance": {
+       "type": "number"
+      },
+      "sol_value_usd": {
+       "type": "number"
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "executable",
+      "exists",
+      "owner_program",
+      "sol_balance",
+      "sol_value_usd",
+      "type"
+     ],
+     "type": "object"
+    },
+    "activity": {
+     "properties": {
+      "active_days_in_window": {
+       "type": "integer"
+      },
+      "failed": {
+       "type": "integer"
+      },
+      "last_activity_age_days": {
+       "type": "number"
+      },
+      "sampled_transactions": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "active_days_in_window",
+      "failed",
+      "last_activity_age_days",
+      "sampled_transactions"
+     ],
+     "type": "object"
+    },
+    "address": {
+     "type": "string"
+    },
+    "concentration": {
+     "properties": {
+      "hhi": {
+       "type": "number"
+      },
+      "priced_total_usd": {
+       "type": "number"
+      },
+      "top_1_share_pct": {
+       "type": "number"
+      },
+      "top_3_share_pct": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "hhi",
+      "priced_total_usd",
+      "top_1_share_pct",
+      "top_3_share_pct"
+     ],
+     "type": "object"
+    },
+    "generated_at": {
+     "type": "string"
+    },
+    "methodology": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "priced_token_count": {
+     "type": "integer"
+    },
+    "risk_band": {
+     "type": "string"
+    },
+    "risk_flags": {
+     "items": {
+      "properties": {
+       "detail": {
+        "type": "string"
+       },
+       "flag": {
+        "type": "string"
+       },
+       "points": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "detail",
+       "flag",
+       "points"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "risk_score": {
+     "type": "integer"
+    },
+    "sources": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "stablecoin_share_pct": {
+     "type": "number"
+    },
+    "stablecoin_value_usd": {
+     "type": "integer"
+    },
+    "token_count": {
+     "type": "integer"
+    },
+    "top_holdings": {
+     "items": {
+      "properties": {
+       "amount": {
+        "type": "number"
+       },
+       "is_stablecoin": {
+        "type": "boolean"
+       },
+       "mint": {
+        "type": "string"
+       },
+       "share_of_priced_pct": {
+        "type": "null"
+       },
+       "value_usd": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "amount",
+       "is_stablecoin",
+       "mint",
+       "share_of_priced_pct",
+       "value_usd"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "total_value_usd": {
+     "type": "number"
+    },
+    "unpriced_token_count": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "account",
+    "activity",
+    "address",
+    "concentration",
+    "generated_at",
+    "methodology",
+    "network",
+    "priced_token_count",
+    "risk_band",
+    "risk_flags",
+    "risk_score",
+    "sources",
+    "stablecoin_share_pct",
+    "stablecoin_value_usd",
+    "token_count",
+    "top_holdings",
+    "total_value_usd",
+    "unpriced_token_count"
    ],
    "type": "object"
   }

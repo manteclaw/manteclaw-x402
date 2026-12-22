@@ -4,15 +4,15 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Manteclaw x402 — Solana Data APIs, Pay Per Call</title>
-<meta name="description" content="Manteclaw x402 API Catalog — 224 pay-per-call endpoints for Solana chain data, SPL token prices, wallet analytics, DEX pairs, DeFi yields, Pyth oracle feeds, pump.fun memecoins, stablecoins, NFTs, utilities, Polymarket prediction markets, Hyperliquid perps, agent job boards and signed-receipt verification. Priced from $0.01 to $0.25 per call, settled on Solana — pay in USDC, EURC, USDT, PYUSD, USDe or frxUSD. No API key, no subscription." />
+<meta name="description" content="Manteclaw x402 API Catalog — 227 pay-per-call endpoints for Solana chain data, SPL token prices, wallet analytics, DEX pairs, DeFi yields, Pyth oracle feeds, pump.fun memecoins, stablecoins, NFTs and utilities. Priced from $0.01 to $0.50 per call, settled on Solana — pay in USDC, EURC, USDT, PYUSD, USDe or frxUSD. No API key, no subscription." />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Manteclaw" />
 <meta property="og:title" content="Manteclaw x402 — Solana data, pay per call." />
-<meta property="og:description" content="224 live endpoints, priced from $0.01 to $0.25 per call via x402, settled on Solana — pay in USDC, EURC, USDT, PYUSD, USDe or frxUSD. Chain data, tokens, wallets, DEX, DeFi, oracles, memecoins and more." />
+<meta property="og:description" content="227 live Solana endpoints, priced from $0.01 to $0.50 per call via x402, settled on Solana — pay in USDC, EURC, USDT, PYUSD, USDe or frxUSD. Chain data, tokens, wallets, DEX, DeFi, oracles, memecoins and more." />
 <meta property="og:url" content="https://manteclaw-x402-solana.fly.dev/catalog" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Manteclaw x402 — Solana data, pay per call." />
-<meta name="twitter:description" content="224 live endpoints, priced from $0.01 to $0.25 per call via x402, settled on Solana — pay in USDC, EURC, USDT, PYUSD, USDe or frxUSD." />
+<meta name="twitter:description" content="227 live Solana endpoints, priced from $0.01 to $0.50 per call via x402, settled on Solana — pay in USDC, EURC, USDT, PYUSD, USDe or frxUSD." />
 <style>
   :root{
     --bg:#F5F6F8;
@@ -291,11 +291,11 @@
       <a href="https://manteclaw-x402-solana.fly.dev/.well-known/agent-catalog.json" target="_blank" rel="noopener">Live catalog JSON</a>
     </div>
     <h1>Solana data, pay per call.</h1>
-    <p class="lede">Manteclaw is a live <strong>x402 API service</strong> for <strong>Solana data</strong>, paid on Solana in USDC, EURC, USDT, PYUSD, USDe or frxUSD — 224 endpoints for chain state, SPL token prices, wallet analytics, DEX pairs, DeFi yields, Pyth oracle feeds, pump.fun memecoins, stablecoins, NFTs, on-chain utilities, Polymarket prediction markets, Hyperliquid perps, agent job boards, Surplus board intelligence and signed-receipt verification. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.25</strong>, converted at live rates into the asset you pay with, and paid per request by your app or AI agent.</p>
+    <p class="lede">Manteclaw is a live <strong>x402 API service</strong> for <strong>Solana data</strong>, paid on Solana in USDC, EURC, USDT, PYUSD, USDe or frxUSD — 227 endpoints for chain state, SPL token prices, wallet analytics, DEX pairs, DeFi yields, Pyth oracle feeds, pump.fun memecoins, stablecoins, NFTs and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.50</strong>, converted at live rates into the asset you pay with, and paid per request by your app or AI agent.</p>
     <div class="baseurl">
       <code class="mono">https://manteclaw-x402-solana.fly.dev</code>
       <a class="btn btn-ghost" href="https://manteclaw-x402-solana.fly.dev/health" target="_blank" rel="noopener">Check it’s live ↗</a>
-      <a class="btn btn-primary" href="#catalog">Browse the 224 endpoints ↓</a>
+      <a class="btn btn-primary" href="#catalog">Browse the 227 endpoints ↓</a>
     </div>
     <div class="walletbar" id="walletBar">
       <div class="winfo">
@@ -306,7 +306,7 @@
       <button class="btn btn-ghost" id="disconnectBtn" type="button" hidden>Disconnect</button>
     </div>
     <div class="stats" role="list" aria-label="Service at a glance">
-      <div class="stat" role="listitem"><b>224</b><span>endpoints, all live</span></div>
+      <div class="stat" role="listitem"><b>227</b><span>endpoints, all live</span></div>
       <div class="stat" role="listitem"><b>16</b><span>categories of data</span></div>
       <div class="stat" role="listitem"><b>$0.01</b><span>cheapest paid call</span></div>
       <div class="stat" role="listitem"><b>6</b><span>payment assets on Solana · x402 v2</span></div>
@@ -319,15 +319,9 @@
   <section aria-labelledby="how-h">
     <h2 id="how-h">How paying per call works</h2>
     <p class="sec-sub">x402 revives the HTTP 402 “Payment Required” status code. There is nothing to sign up for — the payment <em>is</em> the API key, and it settles on Solana for each individual call.</p>
-    <p class="sec-sub">Failed calls are never charged. Your payment is collected only when the call succeeds and returns its result — if a call fails or errors, no payment is taken. A payment can be used once only, so the same payment can never be charged twice, and every settled call comes with a signed receipt. Because failed calls are not charged, there are no refunds: a payment that settled was for a call that succeeded, and it is final. If a call times out after payment, do not resend the payment header; retrieve your receipt at /receipt with your call ID and your original payment header (see /.well-known/receipt-key), or contact us.</p>
-    <p class="sec-sub">Receipts 1.3.4 — settlement time &amp; sync status: receipt retrieval at /receipt now returns settlement_time and sync_status (synced, pending_sync, or local_only) with the signed receipt, so a settlement still pending sync is distinguishable from one that was never settled — a record found nowhere still returns not_found. Payer-bound recovery is live on this rail: if you lose your original payment header, POST /receipt-recovery/challenge for a single-use signed challenge (300-second TTL), sign it with the settlement wallet, and redeem it at /receipt-recovery/redeem to recover your receipt — only the payer can recover it.</p>
-    <p class="sec-sub" id="receipt-counts">Call counts (this catalog): loading… — raw counts at <a href="/receipt-counts">/receipt-counts</a>.</p>
-<script>
-fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=document.getElementById('receipt-counts'),e&&(e.textContent='Call counts (this catalog) — last 24h: '+w.last_24h.exercised+' exercised · '+w.last_24h.settled+' settled · '+w.last_24h.receipts_issued+' receipts issued · last 7 days: '+w.last_7d.exercised+' exercised · '+w.last_7d.settled+' settled · '+w.last_7d.receipts_issued+' receipts issued · last 30 days: '+w.last_30d.exercised+' exercised · '+w.last_30d.settled+' settled · '+w.last_30d.receipts_issued+' receipts issued · all time: '+a.exercised+' exercised · '+a.settled+' settled · '+a.receipts_issued+' receipts issued. Receipt verification is done by callers against the published key and is not observable here, so no verified count is published. Raw counts: /receipt-counts.'))).catch(()=>0);
-</script>
     <div class="steps">
       <div class="step"><div class="n" aria-hidden="true">1</div><p><strong>Request.</strong> Call any endpoint with a normal GET request, like any REST API.</p></div>
-      <div class="step"><div class="n" aria-hidden="true">2</div><p><strong>402 reply.</strong> The service answers HTTP 402 with the exact price for that call — never more than $0.25.</p></div>
+      <div class="step"><div class="n" aria-hidden="true">2</div><p><strong>402 reply.</strong> The service answers HTTP 402 with the exact price for that call — never more than $0.50.</p></div>
       <div class="step"><div class="n" aria-hidden="true">3</div><p><strong>Sign.</strong> Your x402 client signs a payment on Solana in the asset you chose — USDC by default. The facilitator covers the network fee — no SOL needed for gas.</p></div>
       <div class="step"><div class="n" aria-hidden="true">4</div><p><strong>Data.</strong> Retry the same request with the payment attached and the JSON comes straight back.</p></div>
     </div>
@@ -370,14 +364,14 @@ const data = await res.json();
 <span class="cm">#   "version": "2.0.0", "chain": "solana",</span>
 <span class="cm">#   "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",</span>
 <span class="cm">#   "payee": "Bkd6W9THp8qKgCYcamEkYx4Rk6TTHkUnRsegMaDZXwz2",</span>
-<span class="cm">#   "endpoints": 224, "paid_endpoints": 223 }</span></code></pre>
+<span class="cm">#   "endpoints": 227, "paid_endpoints": 226 }</span></code></pre>
     </div>
     <p class="code-note">The first accepts entry is Solana USDC (mint EPjFWdd5…Dt1v, 6 decimals — amount 10000 = $0.01); the live terms also list EURC, USDT, PYUSD, USDe and frxUSD, each with its amount converted at the live rate. The <span class="mono">feePayer</span> in the payment terms is the facilitator's Solana account: it pays the network fee, so callers need no SOL for gas.</p>
   </section>
 
   <section aria-labelledby="groups-h">
     <h2 id="groups-h">What’s inside</h2>
-    <p class="sec-sub">Sixteen groups covering the questions apps and agents ask about Solana all day — plus prediction markets, perps, agent job boards and receipt verification — what’s a token worth, what’s in this wallet, where’s the yield, which memecoins are about to graduate. Tap a group to jump to its endpoints.</p>
+    <p class="sec-sub">Sixteen groups covering the questions apps and agents ask about Solana all day — what’s a token worth, what’s in this wallet, where’s the yield, which memecoins are about to graduate. Tap a group to jump to its endpoints.</p>
     <div class="cat-grid" id="catGrid"></div>
   </section>
 
@@ -406,6 +400,7 @@ const data = await res.json();
           <option value="0.15">$0.15</option>
           <option value="0.20">$0.20</option>
           <option value="0.25">$0.25</option>
+          <option value="0.50">$0.50</option>
         </select>
         <select id="sortBy" aria-label="Sort endpoints">
           <option value="group">Sort: by category</option>
@@ -460,7 +455,7 @@ const data = await res.json();
           <div><dt>Network</dt><dd>Solana mainnet</dd></div>
           <div><dt>Protocol</dt><dd>x402 v2 · exact scheme (SVM)</dd></div>
           <div><dt>Currency</dt><dd>USDC · EURC · USDT · PYUSD · USDe · frxUSD on Solana</dd></div>
-          <div><dt>Price range</dt><dd>Free – $0.25 per call</dd></div>
+          <div><dt>Price range</dt><dd>Free – $0.50 per call</dd></div>
           <div><dt>Data sources</dt><dd>Solana RPC · Jupiter · Dexscreener · GeckoTerminal · DeFiLlama · Pyth · pump.fun · CoinGecko · Magic Eden</dd></div>
           <div><dt>Payments to</dt><dd>Bkd6W9…Xwz2</dd></div>
         </dl>
@@ -475,7 +470,6 @@ const data = await res.json();
     <span><strong>Manteclaw</strong> · ManteClaw Solana Data Services · Service v2.0</span>
     <span>Endpoint data generated from the service registry — the <a href="https://manteclaw-x402-solana.fly.dev/.well-known/agent-catalog.json" target="_blank" rel="noopener">JSON catalog</a> is always the source of truth.</span>
   </div>
-  <div class="wrap"><span>Signed receipts: every paid call returns an <code>X-MANTECLAW-RECEIPT</code> header binding its settlement hash and response digest — verify it with the public key at <a href="/.well-known/receipt-key">/.well-known/receipt-key</a>. A settled payment can never be replayed for a second call.</span></div>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -666,6 +660,23 @@ var ENDPOINTS = [
   "params": true
  },
  {
+  "name": "Premium Derivatives Risk Brief",
+  "path": "/premium/derivatives-risk-brief",
+  "price": "0.25",
+  "priceNum": 0.25,
+  "desc": "Premium derivatives risk brief: Hyperliquid majors, funding-rate extremes, open-interest leaders and Polymarket odds movers in one snapshot, with transparent crowding flags (funding, OI concentration and prediction-move thresholds disclosed per flag). Use when checking whether derivatives positioning is crowded before sizing or hedging a position, instead of assembling four endpoints.",
+  "group": "Premium",
+  "tags": [
+   "premium",
+   "perps",
+   "funding",
+   "open-interest",
+   "prediction",
+   "risk"
+  ],
+  "params": false
+ },
+ {
   "name": "Premium Token Deep Dive",
   "path": "/premium/token-deep-dive/{token}",
   "price": "0.25",
@@ -696,11 +707,42 @@ var ENDPOINTS = [
   "params": true
  },
  {
+  "name": "Premium Wallet Risk Report",
+  "path": "/premium/wallet-risk-report/{address}",
+  "price": "0.25",
+  "priceNum": 0.25,
+  "desc": "Premium wallet risk report for one Solana address: concentration of priced value, stablecoin share, token count, program-vs-wallet account type, activity proxy, and a transparent heuristic risk score with per-flag points and methodology. Use when screening a wallet's risk posture before transacting with it or sending it funds, instead of a plain portfolio inventory.",
+  "group": "Premium",
+  "tags": [
+   "premium",
+   "wallet",
+   "risk",
+   "concentration"
+  ],
+  "params": true
+ },
+ {
+  "name": "Premium Agent Market Brief",
+  "path": "/premium/agent-market-brief",
+  "price": "0.50",
+  "priceNum": 0.5,
+  "desc": "Premium agent-market brief: the open agent job board (make.fun, TaskMarket, Surplus) ranked with per-source counts, Surplus board summary (fill, reward stats, operator aggregate) and the biggest Polymarket odds movers, trimmed into one generated brief with sources and disclosure. Use when an agent is deciding where to look for paid work and wants jobs, board health and prediction-market context in one call instead of assembling three endpoints.",
+  "group": "Premium",
+  "tags": [
+   "premium",
+   "agent-jobs",
+   "surplus",
+   "prediction",
+   "brief"
+  ],
+  "params": false
+ },
+ {
   "name": "Token Ath",
   "path": "/tokens/{mint}/ath",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "All-time high and low for one Solana token from CoinGecko (by contract address). Use when comparing a current price with an asset’s historical extremes.",
+  "desc": "All-time high and low for one Solana token from CoinGecko (by contract address). Use when comparing a current price with an asset\u2019s historical extremes.",
   "group": "Tokens",
   "tags": [
    "token",
@@ -728,7 +770,7 @@ var ENDPOINTS = [
   "path": "/tokens/{mint}/best-pair",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Deepest Solana DEX pair for one token (as base asset): price, liquidity, volume, market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "Deepest Solana DEX pair for one token (as base asset): price, liquidity, volume, market cap. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Tokens",
   "tags": [
    "token",
@@ -742,7 +784,7 @@ var ENDPOINTS = [
   "path": "/tokens/{mint}/coingecko",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "CoinGecko market data for one Solana token by contract: price, market cap rank, volume, 24h range. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "CoinGecko market data for one Solana token by contract: price, market cap rank, volume, 24h range. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Tokens",
   "tags": [
    "token",
@@ -756,7 +798,7 @@ var ENDPOINTS = [
   "path": "/tokens/{mint}/decimals",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Decimals and initialization state of one SPL mint. Use when resolving a token’s decimal places before converting or displaying its raw amounts.",
+  "desc": "Decimals and initialization state of one SPL mint. Use when resolving a token\u2019s decimal places before converting or displaying its raw amounts.",
   "group": "Tokens",
   "tags": [
    "token",
@@ -770,7 +812,7 @@ var ENDPOINTS = [
   "path": "/tokens/{mint}/fdv",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Fully diluted valuation and market cap of one Solana token from its deepest pair. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "Fully diluted valuation and market cap of one Solana token from its deepest pair. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Tokens",
   "tags": [
    "token",
@@ -854,7 +896,7 @@ var ENDPOINTS = [
   "path": "/tokens/{mint}/links",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Websites and social links for one Solana token from its deepest pair's Dexscreener profile. Use when finding a token’s published links before opening its project or trading pages.",
+  "desc": "Websites and social links for one Solana token from its deepest pair's Dexscreener profile. Use when finding a token\u2019s published links before opening its project or trading pages.",
   "group": "Tokens",
   "tags": [
    "token",
@@ -1050,7 +1092,7 @@ var ENDPOINTS = [
   "path": "/tokens/{mint}/supply",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Live SPL token supply for one Solana mint (getTokenSupply): raw amount, decimals, formatted supply. Use when checking supply as part of a token’s market or contract profile.",
+  "desc": "Live SPL token supply for one Solana mint (getTokenSupply): raw amount, decimals, formatted supply. Use when checking supply as part of a token\u2019s market or contract profile.",
   "group": "Tokens",
   "tags": [
    "token",
@@ -1148,7 +1190,7 @@ var ENDPOINTS = [
   "path": "/tokens/{mint}/market",
   "price": "0.02",
   "priceNum": 0.02,
-  "desc": "Combined market snapshot for one Solana token: Jupiter price, on-chain supply, computed market cap, DEX liquidity, volume and FDV. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "Combined market snapshot for one Solana token: Jupiter price, on-chain supply, computed market cap, DEX liquidity, volume and FDV. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Tokens",
   "tags": [
    "token",
@@ -1190,7 +1232,7 @@ var ENDPOINTS = [
   "path": "/chain/block/latest",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Latest finalized Solana block summary: hash, height, time, transaction count. Use when anchoring a workflow to the chain’s current block or ledger state.",
+  "desc": "Latest finalized Solana block summary: hash, height, time, transaction count. Use when anchoring a workflow to the chain\u2019s current block or ledger state.",
   "group": "Chain",
   "tags": [
    "chain",
@@ -1371,7 +1413,7 @@ var ENDPOINTS = [
   "path": "/chain/inflation",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Current Solana inflation rate: total, validator and foundation percentages for the current epoch. Use when checking Solana’s current inflation rate for a supply or staking report.",
+  "desc": "Current Solana inflation rate: total, validator and foundation percentages for the current epoch. Use when checking Solana\u2019s current inflation rate for a supply or staking report.",
   "group": "Chain",
   "tags": [
    "chain",
@@ -1385,7 +1427,7 @@ var ENDPOINTS = [
   "path": "/chain/inflation/governor",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Solana inflation governor parameters: initial, terminal, taper, foundation percent and term. Use when checking the parameters that govern Solana’s inflation schedule.",
+  "desc": "Solana inflation governor parameters: initial, terminal, taper, foundation percent and term. Use when checking the parameters that govern Solana\u2019s inflation schedule.",
   "group": "Chain",
   "tags": [
    "chain",
@@ -1553,7 +1595,7 @@ var ENDPOINTS = [
   "path": "/chain/supply",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Solana supply: total, circulating and non-circulating SOL (non-circulating account list replaced by its count). Use when checking Solana’s supply figures for a supply report rather than a single token’s supply.",
+  "desc": "Solana supply: total, circulating and non-circulating SOL (non-circulating account list replaced by its count). Use when checking Solana\u2019s supply figures for a supply report rather than a single token\u2019s supply.",
   "group": "Chain",
   "tags": [
    "chain",
@@ -1567,7 +1609,7 @@ var ENDPOINTS = [
   "path": "/chain/supply/circulating",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Circulating SOL supply with its USD value at the live SOL price. Use when checking Solana’s supply figures for a supply report rather than a single token’s supply.",
+  "desc": "Circulating SOL supply with its USD value at the live SOL price. Use when checking Solana\u2019s supply figures for a supply report rather than a single token\u2019s supply.",
   "group": "Chain",
   "tags": [
    "chain",
@@ -1735,7 +1777,7 @@ var ENDPOINTS = [
   "path": "/dex/pair/{pair_address}/info",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Profile info of one Solana pair: websites, socials and image from Dexscreener. Use when checking a Solana pair’s public profile — websites, socials, and image — before presenting it.",
+  "desc": "Profile info of one Solana pair: websites, socials and image from Dexscreener. Use when checking a Solana pair\u2019s public profile \u2014 websites, socials, and image \u2014 before presenting it.",
   "group": "DEX",
   "tags": [
    "dex",
@@ -1749,7 +1791,7 @@ var ENDPOINTS = [
   "path": "/dex/pools/{pool_address}",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "One Solana pool on GeckoTerminal: prices, reserves, volume and transaction windows. Use when inspecting one Solana pool’s detail before relying on its price, liquidity, or volume figures.",
+  "desc": "One Solana pool on GeckoTerminal: prices, reserves, volume and transaction windows. Use when inspecting one Solana pool\u2019s detail before relying on its price, liquidity, or volume figures.",
   "group": "DEX",
   "tags": [
    "dex",
@@ -1889,7 +1931,7 @@ var ENDPOINTS = [
   "path": "/dex/pair/{pair_address}",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "One Solana DEX pair by address (Dexscreener): tokens, price, liquidity, volume, market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "One Solana DEX pair by address (Dexscreener): tokens, price, liquidity, volume, market cap. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "DEX",
   "tags": [
    "dex",
@@ -1917,7 +1959,7 @@ var ENDPOINTS = [
   "path": "/wallets/{address}/activity",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Activity profile of one address from its latest 100 signatures: success rate, first/last activity in window, busiest day. Use when tracing an account’s recent activity or locating a transaction involving it.",
+  "desc": "Activity profile of one address from its latest 100 signatures: success rate, first/last activity in window, busiest day. Use when tracing an account\u2019s recent activity or locating a transaction involving it.",
   "group": "Wallets",
   "tags": [
    "wallet",
@@ -2015,7 +2057,7 @@ var ENDPOINTS = [
   "path": "/wallets/{address}/signatures",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Latest 25 transaction signatures for one address: slot, time, status, memo. Use when tracing an account’s recent activity or locating a transaction involving it.",
+  "desc": "Latest 25 transaction signatures for one address: slot, time, status, memo. Use when tracing an account\u2019s recent activity or locating a transaction involving it.",
   "group": "Wallets",
   "tags": [
    "wallet",
@@ -2029,7 +2071,7 @@ var ENDPOINTS = [
   "path": "/wallets/{address}/signatures/failed",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Failed transactions among an address's latest 100 signatures, with error summaries. Use when finding a wallet’s failed transactions before diagnosing why they did not execute.",
+  "desc": "Failed transactions among an address's latest 100 signatures, with error summaries. Use when finding a wallet\u2019s failed transactions before diagnosing why they did not execute.",
   "group": "Wallets",
   "tags": [
    "wallet",
@@ -2043,7 +2085,7 @@ var ENDPOINTS = [
   "path": "/wallets/{address}/signatures/{limit}",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Recent transaction signatures for one address with a custom limit (capped at 100). Use when tracing an account’s recent activity or locating a transaction involving it.",
+  "desc": "Recent transaction signatures for one address with a custom limit (capped at 100). Use when tracing an account\u2019s recent activity or locating a transaction involving it.",
   "group": "Wallets",
   "tags": [
    "wallet",
@@ -2057,7 +2099,7 @@ var ENDPOINTS = [
   "path": "/wallets/{address}/stake-accounts",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Stake accounts controlled by one wallet (as staker or withdrawer): delegation, voter, epochs, balances. Use when reviewing an address’s staking positions or delegated stake before summarising them.",
+  "desc": "Stake accounts controlled by one wallet (as staker or withdrawer): delegation, voter, epochs, balances. Use when reviewing an address\u2019s staking positions or delegated stake before summarising them.",
   "group": "Wallets",
   "tags": [
    "wallet",
@@ -2071,7 +2113,7 @@ var ENDPOINTS = [
   "path": "/wallets/{address}/stake/total",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Total SOL one wallet has delegated across all its stake accounts. Use when reviewing an address’s staking positions or delegated stake before summarising them.",
+  "desc": "Total SOL one wallet has delegated across all its stake accounts. Use when reviewing an address\u2019s staking positions or delegated stake before summarising them.",
   "group": "Wallets",
   "tags": [
    "wallet",
@@ -2099,7 +2141,7 @@ var ENDPOINTS = [
   "path": "/wallets/{address}/token/{mint}/accounts",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Every token account one wallet holds for one mint (usually one — more means fragmented holdings). Use when checking one token position inside a wallet before valuing or reporting it.",
+  "desc": "Every token account one wallet holds for one mint (usually one \u2014 more means fragmented holdings). Use when checking one token position inside a wallet before valuing or reporting it.",
   "group": "Wallets",
   "tags": [
    "wallet",
@@ -2155,7 +2197,7 @@ var ENDPOINTS = [
   "path": "/wallets/{address}/tokens",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "All SPL token accounts of one wallet (both token programs): mint, balance, decimals, state — sorted by balance. Use when inventorying the token balances held by a wallet before valuing or analysing them.",
+  "desc": "All SPL token accounts of one wallet (both token programs): mint, balance, decimals, state \u2014 sorted by balance. Use when inventorying the token balances held by a wallet before valuing or analysing them.",
   "group": "Wallets",
   "tags": [
    "wallet",
@@ -2323,7 +2365,7 @@ var ENDPOINTS = [
   "path": "/defi/protocol/{slug}",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "One DeFiLlama protocol (by slug): category, chains, and its Solana TVL position. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers.",
+  "desc": "One DeFiLlama protocol (by slug): category, chains, and its Solana TVL position. Use when inspecting one DeFi protocol\u2019s value, chains, or methodology before comparing it with peers.",
   "group": "DeFi",
   "tags": [
    "defi",
@@ -2351,7 +2393,7 @@ var ENDPOINTS = [
   "path": "/defi/protocols",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Top 25 protocols on Solana by TVL (DeFiLlama), with category and 1d/7d change. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers.",
+  "desc": "Top 25 protocols on Solana by TVL (DeFiLlama), with category and 1d/7d change. Use when inspecting one DeFi protocol\u2019s value, chains, or methodology before comparing it with peers.",
   "group": "DeFi",
   "tags": [
    "defi",
@@ -2365,7 +2407,7 @@ var ENDPOINTS = [
   "path": "/defi/protocols/count",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "How many DeFiLlama protocols hold TVL on Solana, and their combined Solana TVL. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers.",
+  "desc": "How many DeFiLlama protocols hold TVL on Solana, and their combined Solana TVL. Use when inspecting one DeFi protocol\u2019s value, chains, or methodology before comparing it with peers.",
   "group": "DeFi",
   "tags": [
    "defi",
@@ -2421,7 +2463,7 @@ var ENDPOINTS = [
   "path": "/defi/tvl/history",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Solana TVL history summary: latest value, 7d/30d-ago values, all-time high and its date. Use when comparing a current price with an asset’s historical extremes.",
+  "desc": "Solana TVL history summary: latest value, 7d/30d-ago values, all-time high and its date. Use when comparing a current price with an asset\u2019s historical extremes.",
   "group": "DeFi",
   "tags": [
    "defi",
@@ -2715,7 +2757,7 @@ var ENDPOINTS = [
   "path": "/memecoins/{mint}/holders",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Largest holders of one memecoin mint (getTokenLargestAccounts, top 20 with supply shares). Use when reviewing a token’s holder base before assessing distribution or concentration.",
+  "desc": "Largest holders of one memecoin mint (getTokenLargestAccounts, top 20 with supply shares). Use when reviewing a token\u2019s holder base before assessing distribution or concentration.",
   "group": "Memecoins",
   "tags": [
    "memecoins",
@@ -2810,7 +2852,7 @@ var ENDPOINTS = [
   "path": "/memecoins/stats",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "pump.fun launchpad snapshot: launches in the newest 50, graduated share of the top 50, combined top-50 market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "pump.fun launchpad snapshot: launches in the newest 50, graduated share of the top 50, combined top-50 market cap. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Memecoins",
   "tags": [
    "memecoins",
@@ -2837,7 +2879,7 @@ var ENDPOINTS = [
   "path": "/memecoins/trending/pools",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Trending Solana pools (GeckoTerminal) — the memecoin-heavy board, top 10 with 24h changes. Use when screening pools by reported activity before selecting one for a detailed review.",
+  "desc": "Trending Solana pools (GeckoTerminal) \u2014 the memecoin-heavy board, top 10 with 24h changes. Use when screening pools by reported activity before selecting one for a detailed review.",
   "group": "Memecoins",
   "tags": [
    "memecoins",
@@ -2851,7 +2893,7 @@ var ENDPOINTS = [
   "path": "/memecoins/new",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Newest memecoins launched on pump.fun (latest 25): mint, name, market cap, creator, bonding state. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "Newest memecoins launched on pump.fun (latest 25): mint, name, market cap, creator, bonding state. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Memecoins",
   "tags": [
    "memecoins",
@@ -2865,7 +2907,7 @@ var ENDPOINTS = [
   "path": "/memecoins/trending",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Biggest memecoins on pump.fun by market cap (top 25): the trending board. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "Biggest memecoins on pump.fun by market cap (top 25): the trending board. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Memecoins",
   "tags": [
    "memecoins",
@@ -2879,7 +2921,7 @@ var ENDPOINTS = [
   "path": "/memecoins/graduating",
   "price": "0.02",
   "priceNum": 0.02,
-  "desc": "pump.fun coins closest to graduation: still on the bonding curve (not complete), ranked by market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "pump.fun coins closest to graduation: still on the bonding curve (not complete), ranked by market cap. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Memecoins",
   "tags": [
    "memecoins",
@@ -2893,7 +2935,7 @@ var ENDPOINTS = [
   "path": "/stablecoins/{asset}",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "One stablecoin in detail (by symbol or DeFiLlama id): supply, price, peg mechanism, and its Solana-chain amount. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution.",
+  "desc": "One stablecoin in detail (by symbol or DeFiLlama id): supply, price, peg mechanism, and its Solana-chain amount. Use when monitoring a stablecoin\u2019s supply, price, peg mechanism, or chain distribution.",
   "group": "Stablecoins",
   "tags": [
    "stablecoins",
@@ -2906,7 +2948,7 @@ var ENDPOINTS = [
   "path": "/stablecoins/pyusd",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "PYUSD (PayPal USD) in detail: global supply and its Solana-chain amount. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution.",
+  "desc": "PYUSD (PayPal USD) in detail: global supply and its Solana-chain amount. Use when monitoring a stablecoin\u2019s supply, price, peg mechanism, or chain distribution.",
   "group": "Stablecoins",
   "tags": [
    "stablecoins",
@@ -2919,7 +2961,7 @@ var ENDPOINTS = [
   "path": "/stablecoins/usdc",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "USDC in detail: global supply, price, and how much USDC circulates on Solana. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution.",
+  "desc": "USDC in detail: global supply, price, and how much USDC circulates on Solana. Use when monitoring a stablecoin\u2019s supply, price, peg mechanism, or chain distribution.",
   "group": "Stablecoins",
   "tags": [
    "stablecoins",
@@ -2932,7 +2974,7 @@ var ENDPOINTS = [
   "path": "/stablecoins/usdt",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "USDT in detail: global supply, price, and how much USDT circulates on Solana. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution.",
+  "desc": "USDT in detail: global supply, price, and how much USDT circulates on Solana. Use when monitoring a stablecoin\u2019s supply, price, peg mechanism, or chain distribution.",
   "group": "Stablecoins",
   "tags": [
    "stablecoins",
@@ -2945,7 +2987,7 @@ var ENDPOINTS = [
   "path": "/stablecoins/chains",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Stablecoin value by chain (DeFiLlama stablecoinchains), top 15 — Solana highlighted by rank. Use when comparing stablecoin supply across chains or within one chain.",
+  "desc": "Stablecoin value by chain (DeFiLlama stablecoinchains), top 15 \u2014 Solana highlighted by rank. Use when comparing stablecoin supply across chains or within one chain.",
   "group": "Stablecoins",
   "tags": [
    "stablecoins",
@@ -2972,7 +3014,7 @@ var ENDPOINTS = [
   "path": "/stablecoins/solana",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Stablecoin value circulating on Solana: chain total plus the top stablecoins' Solana amounts. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution.",
+  "desc": "Stablecoin value circulating on Solana: chain total plus the top stablecoins' Solana amounts. Use when monitoring a stablecoin\u2019s supply, price, peg mechanism, or chain distribution.",
   "group": "Stablecoins",
   "tags": [
    "stablecoins",
@@ -2986,7 +3028,7 @@ var ENDPOINTS = [
   "path": "/stablecoins/top",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Top 12 stablecoins by market cap with prices and peg types (DeFiLlama). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "Top 12 stablecoins by market cap with prices and peg types (DeFiLlama). Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Stablecoins",
   "tags": [
    "stablecoins",
@@ -2999,7 +3041,7 @@ var ENDPOINTS = [
   "path": "/markets/ecosystem",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Top Solana-ecosystem tokens by market cap (CoinGecko category): price, volume, 24h change. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "Top Solana-ecosystem tokens by market cap (CoinGecko category): price, volume, 24h change. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Markets",
   "tags": [
    "markets",
@@ -3013,7 +3055,7 @@ var ENDPOINTS = [
   "path": "/markets/ecosystem/gainers",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Biggest 24h gainers in the Solana ecosystem category (CoinGecko, top 10). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "Biggest 24h gainers in the Solana ecosystem category (CoinGecko, top 10). Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Markets",
   "tags": [
    "markets",
@@ -3027,7 +3069,7 @@ var ENDPOINTS = [
   "path": "/markets/ecosystem/losers",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Biggest 24h losers in the Solana ecosystem category (CoinGecko, top 10). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "Biggest 24h losers in the Solana ecosystem category (CoinGecko, top 10). Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Markets",
   "tags": [
    "markets",
@@ -3041,7 +3083,7 @@ var ENDPOINTS = [
   "path": "/markets/fear-greed",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Crypto Fear & Greed index: current value, classification and timestamp (Alternative.me). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "Crypto Fear & Greed index: current value, classification and timestamp (Alternative.me). Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Markets",
   "tags": [
    "markets",
@@ -3069,7 +3111,7 @@ var ENDPOINTS = [
   "path": "/markets/global",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Global crypto market snapshot (CoinGecko): total market cap, volume, BTC/ETH dominance, active coins. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "Global crypto market snapshot (CoinGecko): total market cap, volume, BTC/ETH dominance, active coins. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Markets",
   "tags": [
    "markets",
@@ -3083,7 +3125,7 @@ var ENDPOINTS = [
   "path": "/markets/sol",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "SOL market data (CoinGecko): price, market cap and rank, volume, ATH, 24h/7d/30d changes. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+  "desc": "SOL market data (CoinGecko): price, market cap and rank, volume, ATH, 24h/7d/30d changes. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review.",
   "group": "Markets",
   "tags": [
    "markets",
@@ -3291,7 +3333,7 @@ var ENDPOINTS = [
   "path": "/nfts/{mint}/accounts",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "All token accounts holding a balance of one mint (for an NFT this is the single holder account). Use when reviewing a token’s holder base before assessing distribution or concentration.",
+  "desc": "All token accounts holding a balance of one mint (for an NFT this is the single holder account). Use when reviewing a token\u2019s holder base before assessing distribution or concentration.",
   "group": "NFTs",
   "tags": [
    "nfts",
@@ -3305,7 +3347,7 @@ var ENDPOINTS = [
   "path": "/nfts/collections/{symbol}",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "One Solana NFT collection's Magic Eden profile: name, description, image and social links. Use when reviewing an NFT collection’s profile or statistics before selecting an item for a detailed lookup.",
+  "desc": "One Solana NFT collection's Magic Eden profile: name, description, image and social links. Use when reviewing an NFT collection\u2019s profile or statistics before selecting an item for a detailed lookup.",
   "group": "NFTs",
   "tags": [
    "nfts",
@@ -3333,7 +3375,7 @@ var ENDPOINTS = [
   "path": "/nfts/collections",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Solana NFT collections on Magic Eden (first page of 20): symbol, name, image, description. Use when reviewing an NFT collection’s profile or statistics before selecting an item for a detailed lookup.",
+  "desc": "Solana NFT collections on Magic Eden (first page of 20): symbol, name, image, description. Use when reviewing an NFT collection\u2019s profile or statistics before selecting an item for a detailed lookup.",
   "group": "NFTs",
   "tags": [
    "nfts",
@@ -3347,7 +3389,7 @@ var ENDPOINTS = [
   "path": "/nfts/{mint}/owner",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Current holder of one NFT mint: the largest token account and its owner (an NFT has exactly one holder of 1 unit). Use when reviewing a token’s holder base before assessing distribution or concentration.",
+  "desc": "Current holder of one NFT mint: the largest token account and its owner (an NFT has exactly one holder of 1 unit). Use when reviewing a token\u2019s holder base before assessing distribution or concentration.",
   "group": "NFTs",
   "tags": [
    "nfts",
@@ -3453,7 +3495,7 @@ var ENDPOINTS = [
   "path": "/utils/address/{address}/validate",
   "price": "0.01",
   "priceNum": 0.01,
-  "desc": "Validate a Solana address: base58 format, 32-byte length, and whether it is on the ed25519 curve (off-curve means a PDA). Use when checking an address or identifier’s format before using it in a lookup or workflow.",
+  "desc": "Validate a Solana address: base58 format, 32-byte length, and whether it is on the ed25519 curve (off-curve means a PDA). Use when checking an address or identifier\u2019s format before using it in a lookup or workflow.",
   "group": "Utilities",
   "tags": [
    "utils",
@@ -3692,11 +3734,11 @@ var GROUP_INFO = {
   "icon": "\u25b2"
  },
  "Prediction": {
-  "blurb": "Polymarket prediction markets — biggest odds movers, event boards, live CLOB order-book odds and 24h odds history.",
+  "blurb": "Polymarket prediction markets \u2014 biggest odds movers, event boards, live CLOB order-book odds and 24h odds history.",
   "icon": "\u25ce"
  },
  "Perps": {
-  "blurb": "Hyperliquid perpetuals — majors snapshot, funding rates (incl. predicted cross-venue) and open-interest concentration.",
+  "blurb": "Hyperliquid perpetuals \u2014 majors snapshot, funding rates (incl. predicted cross-venue) and open-interest concentration.",
   "icon": "\u21c5"
  },
  "NFTs": {
@@ -3712,7 +3754,7 @@ var GROUP_INFO = {
   "icon": "\u2692"
  },
  "Service": {
-  "blurb": "Health and service status for the API itself.",
+  "blurb": "Health and service status for the API itself, plus signed-receipt verification.",
   "icon": "\u2665"
  }
 };
@@ -4050,7 +4092,7 @@ function renderWallet(){
     title.textContent = "Wallet connected";
     var note = "";
     if (wallet.usdc === 0){
-      note = " You need a small amount of USDC — or EURC, USDT, PYUSD, USDe or frxUSD — on Solana to make paid calls: a few cents covers many calls, since each one is $0.01–$0.25.";
+      note = " You need a small amount of USDC — or EURC, USDT, PYUSD, USDe or frxUSD — on Solana to make paid calls: a few cents covers many calls, since each one is $0.01–$0.50.";
     } else if (wallet.usdc !== null && wallet.usdc < 0.02){
       note = " That covers the cheapest calls (from $0.01 each).";
     }
