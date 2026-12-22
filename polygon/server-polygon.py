@@ -1,8 +1,11 @@
 # Manteclaw x402 service — Polygon rail (FastAPI + x402 2.30.0)
 #
-# 209 paid endpoints, all Polygon-native data (Bor chain, gas,
+# 223 paid endpoints: 209 Polygon-native data (Bor chain, gas,
 # staking/validators/checkpoints, bridges, Polygon DeFi, DEX,
-# tokens, NFTs, wallets, POL markets, premium composites), settled
+# tokens, NFTs, wallets, POL markets, premium composites) plus 14
+# chain-agnostic offerings replicated from Base Dec 21, 2026
+# (catalog_d: receipt verification, agent job-board aggregator,
+# Surplus board intelligence, prediction/perps), settled
 # in native USDC on Polygon PoS (eip155:137) via the x402 v2
 # "exact" scheme (EIP-3009). Primary facilitator: Polygon Labs'
 # own (https://x402.polygon.technology — /supported probed live
@@ -105,11 +108,12 @@ async def tools_list():
                 sum(e["price"] for e in REGISTRY), 2)}
 
 
-# ===== generated catalog (209 total endpoints) =====
+# ===== catalog (223 total endpoints: a/b/c 207 + service 2 + d 14) =====
 
 import catalog_a  # noqa: E402,F401
 import catalog_b  # noqa: E402,F401
 import catalog_c  # noqa: E402,F401
+import catalog_d  # noqa: E402,F401
 
 # ===== routes =====
 # Register in an order that puts static paths before parameterized
