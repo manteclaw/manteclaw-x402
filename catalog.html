@@ -11,7 +11,7 @@
 <meta property="og:site_name" content="Manteclaw" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
-<meta name="twitter:description" content="227 live endpoints on Base, priced from $0.01 to $0.50 per call via x402 — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe. Connect a wallet and pay per call from the page." />
+<meta name="twitter:description" content="228 live endpoints on Base, priced from $0.01 to $0.50 per call via x402 — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe. Connect a wallet and pay per call from the page." />
 <link rel="icon" href="data:," />
 <title>Manteclaw x402 API Catalog</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -291,11 +291,11 @@
       <a href="https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json" target="_blank" rel="noopener">Live catalog JSON</a>
     </div>
     <h1>Base data, pay per call.</h1>
-    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 227 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.50</strong>, and paid per request by your app or AI agent — in <strong>USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</strong> on Base, converted at live rates.</p>
+    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 228 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.50</strong>, and paid per request by your app or AI agent — in <strong>USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</strong> on Base, converted at live rates.</p>
     <div class="baseurl">
       <code class="mono">https://manteclaw-x402.fly.dev</code>
       <a class="btn btn-ghost" href="https://manteclaw-x402.fly.dev/health" target="_blank" rel="noopener">Check it’s live ↗</a>
-      <a class="btn btn-primary" href="#catalog">Browse the 227 endpoints ↓</a>
+      <a class="btn btn-primary" href="#catalog">Browse the 228 endpoints ↓</a>
     </div>
     <div class="walletbar" id="walletBar">
       <div class="winfo">
@@ -306,7 +306,7 @@
       <button class="btn btn-ghost" id="disconnectBtn" type="button" hidden>Disconnect</button>
     </div>
     <div class="stats" role="list" aria-label="Service at a glance">
-      <div class="stat" role="listitem"><b>227</b><span>endpoints, all live</span></div>
+      <div class="stat" role="listitem"><b>228</b><span>endpoints, all live</span></div>
       <div class="stat" role="listitem"><b>9</b><span>categories of data</span></div>
       <div class="stat" role="listitem"><b>$0.01</b><span>cheapest paid call</span></div>
       <div class="stat" role="listitem"><b>8</b><span>payment assets on Base · x402 v2</span></div>
@@ -3599,6 +3599,24 @@ var ENDPOINTS = [
       "surplus",
       "task-market",
       "board"
+    ],
+    "params": false
+  },
+  {
+    "name": "Premium Agent Economy Report",
+    "path": "/premium/agent-economy-report",
+    "price": "0.15",
+    "priceNum": 0.15,
+    "desc": "Weekly agent-economy report (Issue 1, 2026-W52): x402 settlements and evidence-labeled payer split across five rails (own-wallet excluded, incentivized labeled), live open paid-work board, Surplus board summary with operator-posted disclosure, signed-receipt registry counts (not demand) and venue listing counts with as-of dates. Use when deciding where to list, what to price, or whether agent-to-agent payment demand is real yet.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "agent-economy",
+      "report",
+      "x402",
+      "settlements",
+      "agent-jobs",
+      "surplus"
     ],
     "params": false
   },
