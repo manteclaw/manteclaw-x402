@@ -1,9 +1,13 @@
 # Manteclaw x402 service — v5.3 (FastAPI + x402 2.9.0, Base)
 #
-# 223 endpoints total: 222 paid (USDC on Base via x402) + free /health.
+# 224 endpoints total: 223 paid (USDC on Base via x402) + free /health.
 # Dec 21, 2026: +2 paid receipt-verification endpoints
 # (/receipts/verify $0.01 stateless, /receipts/status/{call_id} $0.02
 # registry-backed; logic in receipt_verify.py).
+# Dec 21, 2026: +9 prediction/perps endpoints (Polymarket CLOB odds,
+# event/movers/history; Hyperliquid funding/OI/majors/predicted).
+# Dec 21, 2026: +1 paid Surplus task-market board-intelligence
+# endpoint (/premium/surplus-board-intelligence $0.05).
 # Dec 3, 2026: every paid route also accepts EURC on Base as a second
 # x402 option, priced from the USD price at a live EUR/USD rate
 # (see the EURC blocks below; EURC_ENABLED=0 disables it).
@@ -337,10 +341,13 @@ class DualFacilitatorClient:
             try:
                 result = await client.settle(payload, requirements)
                 # Facilitator-gas failure (Dec 21, 2026): payment
-                # is valid, nothing broadcast — alert and fail
+                # is valid, nothing broadcast \u2014 alert and fail
                 # over with the SAME payment; never send the
                 # buyer back to re-sign. Single-use authorization
                 # makes the walk double-pay-safe (class docstring).
+                # (Restored in the surplus-board merge: commit
+                # 115301e carried this hunk on a stale base that
+                # reverted the +9 prediction/perps endpoints.)
                 if (_receipts is not None
                         and _receipts.is_facilitator_gas_failure(result)):
                     _receipts.note_facilitator_gas(
@@ -3233,9 +3240,15 @@ async def utils_coin(coin: str):
 #     taxes, proxy, owner/creator).
 #   - Polymarket Gamma API (gamma-api.polymarket.com, no key): /markets,
 #     /events, /markets/{slug}.
-#   - Polymarket CLOB price API (clob.polymarket.com) is DEAD for our use:
-#     it rejects every Gamma clobTokenId as "Invalid token id" (verified
-#     Nov 21, 2026 across /price, /book, /midpoint, /prices) — do not use.
+#   - Polymarket CLOB price API (clob.polymarket.com, no key): /book,
+#     /midpoint, /price re-verified live Dec 21, 2026 with Gamma
+#     clobTokenIds (the Nov 21 "Invalid token id" failure is gone).
+#     CLOB /prices-history is retired (410); history uses
+#     data-api.polymarket.com/v2/prices-history?tokenId=... instead.
+#   - Hyperliquid public info API (api.hyperliquid.xyz/info, no key):
+#     metaAndAssetCtxs + predictedFundings, verified Dec 21, 2026
+#     (235 perps). Weight 20/req vs 1,200 weight/min/IP, so responses
+#     are cached 15s in-process and cache age is disclosed.
 #   - Snapshot Hub GraphQL (hub.snapshot.org/graphql, no key): spaces,
 #     proposals, votes.
 # Dead ends (verified Nov 21, 2026 — do NOT use):
@@ -3260,6 +3273,9 @@ async def utils_coin(coin: str):
 GOPLUS = "https://api.gopluslabs.io"
 SNAPSHOT = "https://hub.snapshot.org/graphql"
 GAMMA = "https://gamma-api.polymarket.com"
+CLOB = "https://clob.polymarket.com"
+POLY_DATA = "https://data-api.polymarket.com"
+HYPERLIQUID = "https://api.hyperliquid.xyz/info"
 
 # Chainlink price feeds on Base (verified on-chain Nov 21, 2026 — all
 # 8-decimal aggregators; prices at verification: ETH $1680.44,
@@ -4758,6 +4774,351 @@ async def predict_closing():
     return {"count": len(mine), "markets": [_trim_market(m) for m in mine]}
 
 
+
+# ---------- PREDICTION + PERPS (9, Dec 21, 2026) ----------
+# House standard for this family: every response echoes its input and
+# carries as_of (when the upstream data was fetched, UTC) + source.
+# Upstream failure returns an explicit error dict with the input echo —
+# never fabricated or stale-as-fresh data. Hyperliquid metaAndAssetCtxs
+# and predictedFundings weigh 20 against a 1,200 weight/min/IP budget,
+# so they are cached 15s in-process; as_of is the fetch time and
+# cache_age_seconds discloses how old the snapshot is.
+
+def _as_of_now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _json_list_field(v):
+    """Gamma encodes outcomes/outcomePrices/clobTokenIds as JSON strings."""
+    if isinstance(v, list):
+        return v
+    if isinstance(v, str):
+        try:
+            out = json.loads(v)
+            return out if isinstance(out, list) else []
+        except Exception:
+            return []
+    return []
+
+
+def _prob(x):
+    try:
+        return round(float(x), 6)
+    except Exception:
+        return None
+
+
+def _rate(x):
+    """Funding/premium rates need more than 6dp (BTC hourly ~7e-6)."""
+    try:
+        return round(float(x), 10)
+    except Exception:
+        return None
+
+
+def _market_odds_row(m):
+    outcomes = _json_list_field(m.get("outcomes"))
+    prices = _json_list_field(m.get("outcomePrices"))
+    return {
+        "id": m.get("id"), "slug": m.get("slug"),
+        "question": m.get("question"),
+        "outcomes": [{"outcome": o, "price": _prob(prices[i]) if i < len(prices) else None,
+                      "implied_probability_pct": (round(float(prices[i]) * 100, 2)
+                                                  if i < len(prices) and _prob(prices[i]) is not None else None)}
+                     for i, o in enumerate(outcomes)],
+        "best_bid": m.get("bestBid"), "best_ask": m.get("bestAsk"),
+        "spread": m.get("spread"), "last_trade_price": m.get("lastTradePrice"),
+        "one_day_price_change": m.get("oneDayPriceChange"),
+        "volume_24h_usd": _prob(m.get("volume24hr")),
+        "liquidity_usd": _prob(m.get("liquidity")),
+        "end_date": m.get("endDate"), "active": m.get("active"),
+        "closed": m.get("closed"), "upstream_updated_at": m.get("updatedAt"),
+        "url": f"https://polymarket.com/event/{m.get('slug')}" if m.get("slug") else None,
+    }
+
+
+async def _gamma_market_by_slug(slug):
+    data = await _get_json(f"{GAMMA}/markets/slug/{slug}")
+    if isinstance(data, dict) and data.get("error") == "":
+        # httpx timeouts stringify empty in _get_json; retry once, then
+        # report honestly instead of an empty error.
+        data = await _get_json(f"{GAMMA}/markets/slug/{slug}")
+        if isinstance(data, dict) and data.get("error") == "":
+            data = {"error": "upstream timeout fetching market from Gamma",
+                    "url": f"{GAMMA}/markets/slug/{slug}"}
+    if isinstance(data, dict) and "error" in data:
+        return data
+    if isinstance(data, dict) and data.get("slug"):
+        return data
+    return {"error": f"market not found: {slug}", "url": f"{GAMMA}/markets/slug/{slug}"}
+
+
+async def predict_movers():
+    """Biggest 24h odds movers among Polymarket's highest-volume markets."""
+    data = await _get_json(f"{GAMMA}/markets", params={
+        "limit": 100, "active": "true", "closed": "false",
+        "order": "volume24hr", "ascending": "false"})
+    if isinstance(data, dict) and "error" in data:
+        return {"input": {}, "as_of": _as_of_now(), "source": "polymarket-gamma", **data}
+    markets = [m for m in (data if isinstance(data, list) else [])
+               if isinstance(m.get("oneDayPriceChange"), (int, float))]
+    markets.sort(key=lambda m: abs(m["oneDayPriceChange"]), reverse=True)
+    return {"input": {"universe": "top 100 active markets by 24h volume",
+                      "ranked_by": "abs(oneDayPriceChange)"},
+            "as_of": _as_of_now(), "source": "polymarket-gamma",
+            "count": min(len(markets), 15),
+            "markets": [_market_odds_row(m) for m in markets[:15]]}
+
+
+async def predict_event(slug: str):
+    """One Polymarket event by slug with its top markets' odds."""
+    data = await _get_json(f"{GAMMA}/events/slug/{slug}")
+    if isinstance(data, dict) and "error" in data:
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-gamma", **data}
+    if not (isinstance(data, dict) and data.get("slug")):
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-gamma",
+                "error": f"event not found: {slug}"}
+    markets = data.get("markets") or []
+    markets = sorted(markets, key=lambda m: _prob(m.get("volume24hr")) or 0,
+                     reverse=True)
+    return {"input": {"slug": slug}, "as_of": _as_of_now(),
+            "source": "polymarket-gamma",
+            "event": {"id": data.get("id"), "slug": data.get("slug"),
+                      "title": data.get("title"),
+                      "volume_24h_usd": _prob(data.get("volume24hr")),
+                      "volume_usd": _prob(data.get("volume")),
+                      "liquidity_usd": _prob(data.get("liquidity")),
+                      "end_date": data.get("endDate"),
+                      "active": data.get("active"), "closed": data.get("closed"),
+                      "market_count": len(markets),
+                      "url": f"https://polymarket.com/event/{data.get('slug')}"},
+            "markets_shown": min(len(markets), 20),
+            "markets": [_market_odds_row(m) for m in markets[:20]]}
+
+
+async def predict_market_odds(slug: str):
+    """Live CLOB order-book odds per outcome for one Polymarket market."""
+    m = await _gamma_market_by_slug(slug)
+    if "error" in m:
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-gamma+clob", **m}
+    outcomes = _json_list_field(m.get("outcomes"))
+    tokens = _json_list_field(m.get("clobTokenIds"))
+    if not tokens:
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-gamma+clob",
+                "error": "market has no CLOB token ids (not order-book traded)"}
+    books = await asyncio.gather(*[
+        _get_json(f"{CLOB}/book", params={"token_id": t}) for t in tokens])
+    rows = []
+    for i, (t, book) in enumerate(zip(tokens, books)):
+        row = {"outcome": outcomes[i] if i < len(outcomes) else None,
+               "clob_token_id": t}
+        if isinstance(book, dict) and "error" in book:
+            row["error"] = book["error"]
+        else:
+            bids = sorted(book.get("bids") or [],
+                          key=lambda x: float(x.get("price") or 0), reverse=True)
+            asks = sorted(book.get("asks") or [],
+                          key=lambda x: float(x.get("price") or 0))
+            best_bid = _prob(bids[0].get("price")) if bids else None
+            best_ask = _prob(asks[0].get("price")) if asks else None
+            row.update({
+                "best_bid": best_bid, "best_ask": best_ask,
+                "midpoint": (round((best_bid + best_ask) / 2, 6)
+                             if best_bid is not None and best_ask is not None else None),
+                "spread": (round(best_ask - best_bid, 6)
+                           if best_bid is not None and best_ask is not None else None),
+                "bid_depth_top5_usd": round(sum(float(x.get("price") or 0) * float(x.get("size") or 0) for x in bids[:5]), 2),
+                "ask_depth_top5_usd": round(sum(float(x.get("price") or 0) * float(x.get("size") or 0) for x in asks[:5]), 2),
+                "book_timestamp_ms": book.get("timestamp"),
+            })
+        rows.append(row)
+    return {"input": {"slug": slug}, "as_of": _as_of_now(),
+            "source": "polymarket-gamma+clob",
+            "market": _market_odds_row(m), "outcomes": rows}
+
+
+async def predict_market_history(slug: str):
+    """Hourly odds history (24h) for a Polymarket market's first outcome."""
+    m = await _gamma_market_by_slug(slug)
+    if "error" in m:
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-data-api", **m}
+    outcomes = _json_list_field(m.get("outcomes"))
+    tokens = _json_list_field(m.get("clobTokenIds"))
+    if not tokens:
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-data-api",
+                "error": "market has no CLOB token ids (no price history)"}
+    data = await _get_json(f"{POLY_DATA}/v2/prices-history", params={
+        "tokenId": tokens[0], "interval": "1d", "bucketSeconds": 3600})
+    if isinstance(data, dict) and "error" in data:
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-data-api", **data}
+    points = (data or {}).get("data") or []
+    prices = [pt.get("price") for pt in points if isinstance(pt.get("price"), (int, float))]
+    return {"input": {"slug": slug, "interval": "1d", "bucket_seconds": 3600},
+            "as_of": _as_of_now(), "source": "polymarket-data-api",
+            "market": {"slug": m.get("slug"), "question": m.get("question"),
+                       "outcome": outcomes[0] if outcomes else None},
+            "points": len(points),
+            "first_price": prices[0] if prices else None,
+            "last_price": prices[-1] if prices else None,
+            "change_24h": (round(prices[-1] - prices[0], 6) if len(prices) >= 2 else None),
+            "history": [{"timestamp": pt.get("timestamp"), "price": pt.get("price")}
+                        for pt in points]}
+
+
+_HL_CACHE = {}
+_HL_TTL = 15.0
+
+
+async def _hyperliquid(payload):
+    """POST Hyperliquid /info with a 15s cache; returns (data, fetched_at_epoch)."""
+    key = json.dumps(payload, sort_keys=True)
+    now = time.time()
+    hit = _HL_CACHE.get(key)
+    if hit and now - hit[0] < _HL_TTL:
+        return hit[1], hit[0]
+    data = await _post_json(HYPERLIQUID, payload)
+    fetched_at = time.time()
+    if isinstance(data, dict) and "error" in data:
+        if data.get("error") == "":
+            data = {"error": "upstream timeout fetching Hyperliquid info",
+                    "url": HYPERLIQUID}
+        return data, fetched_at
+    _HL_CACHE[key] = (fetched_at, data)
+    return data, fetched_at
+
+
+def _hl_as_of(fetched_at):
+    return datetime.fromtimestamp(fetched_at, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+async def _hl_perps():
+    """(rows, fetched_at) for all Hyperliquid perps, or (error_dict, fetched_at)."""
+    data, fetched_at = await _hyperliquid({"type": "metaAndAssetCtxs"})
+    if isinstance(data, dict) and "error" in data:
+        return data, fetched_at
+    try:
+        universe, ctxs = data[0]["universe"], data[1]
+    except Exception:
+        return {"error": "unexpected Hyperliquid metaAndAssetCtxs shape",
+                "url": HYPERLIQUID}, fetched_at
+    rows = []
+    for meta, ctx in zip(universe, ctxs):
+        if meta.get("isDelisted"):
+            continue
+        mark = _prob(ctx.get("markPx"))
+        oi = _prob(ctx.get("openInterest"))
+        funding = _rate(ctx.get("funding"))
+        prev = _prob(ctx.get("prevDayPx"))
+        rows.append({
+            "coin": meta.get("name"), "max_leverage": meta.get("maxLeverage"),
+            "mark_price_usd": mark, "oracle_price_usd": _prob(ctx.get("oraclePx")),
+            "mid_price_usd": _prob(ctx.get("midPx")),
+            "funding_rate_hourly": funding,
+            "funding_rate_annualized_pct": (round(funding * 24 * 365 * 100, 4)
+                                            if funding is not None else None),
+            "open_interest_coin": oi,
+            "open_interest_usd": (round(oi * mark, 2)
+                                  if oi is not None and mark is not None else None),
+            "volume_24h_usd": _prob(ctx.get("dayNtlVlm")),
+            "premium": _rate(ctx.get("premium")),
+            "change_24h_pct": (round((mark / prev - 1) * 100, 4)
+                               if mark is not None and prev else None),
+        })
+    return rows, fetched_at
+
+
+def _hl_envelope(input_echo, fetched_at, extra):
+    return {"input": input_echo, "as_of": _hl_as_of(fetched_at),
+            "cache_age_seconds": round(time.time() - fetched_at, 1),
+            "source": "hyperliquid-info", **extra}
+
+
+async def perps_majors():
+    """Hyperliquid majors snapshot: BTC, ETH, SOL, HYPE, XRP, DOGE."""
+    rows, fetched_at = await _hl_perps()
+    if isinstance(rows, dict):
+        return _hl_envelope({}, fetched_at, rows)
+    majors = ["BTC", "ETH", "SOL", "HYPE", "XRP", "DOGE"]
+    by_coin = {r["coin"]: r for r in rows}
+    return _hl_envelope({"coins": majors}, fetched_at,
+                        {"count": len([c for c in majors if c in by_coin]),
+                         "perps": [by_coin[c] for c in majors if c in by_coin]})
+
+
+async def perps_coin(coin: str):
+    """One Hyperliquid perp: mark/oracle/mid, funding, open interest."""
+    rows, fetched_at = await _hl_perps()
+    if isinstance(rows, dict):
+        return _hl_envelope({"coin": coin}, fetched_at, rows)
+    for r in rows:
+        if str(r["coin"]).upper() == coin.strip().upper():
+            return _hl_envelope({"coin": coin}, fetched_at, {"perp": r})
+    return _hl_envelope({"coin": coin}, fetched_at,
+                        {"error": f"no Hyperliquid perp named {coin!r} "
+                                  f"({len(rows)} perps listed; try BTC, ETH, SOL)"})
+
+
+async def perps_funding_top():
+    """Highest and lowest Hyperliquid funding rates right now."""
+    rows, fetched_at = await _hl_perps()
+    if isinstance(rows, dict):
+        return _hl_envelope({}, fetched_at, rows)
+    ranked = sorted([r for r in rows if r["funding_rate_hourly"] is not None],
+                    key=lambda r: r["funding_rate_hourly"], reverse=True)
+    return _hl_envelope({"ranked_by": "funding_rate_hourly"}, fetched_at,
+                        {"perp_count": len(rows),
+                         "highest": ranked[:10], "lowest": ranked[-10:][::-1]})
+
+
+async def perps_open_interest_top():
+    """Top Hyperliquid perps by open-interest notional (USD)."""
+    rows, fetched_at = await _hl_perps()
+    if isinstance(rows, dict):
+        return _hl_envelope({}, fetched_at, rows)
+    ranked = sorted([r for r in rows if r["open_interest_usd"] is not None],
+                    key=lambda r: r["open_interest_usd"], reverse=True)
+    total = round(sum(r["open_interest_usd"] for r in ranked), 2)
+    return _hl_envelope({"ranked_by": "open_interest_usd"}, fetched_at,
+                        {"perp_count": len(rows),
+                         "total_open_interest_usd": total,
+                         "top": ranked[:15]})
+
+
+async def perps_funding_predicted(coin: str):
+    """Predicted next funding for one coin: Hyperliquid vs Binance vs Bybit."""
+    data, fetched_at = await _hyperliquid({"type": "predictedFundings"})
+    if isinstance(data, dict) and "error" in data:
+        return _hl_envelope({"coin": coin}, fetched_at, data)
+    for entry in (data if isinstance(data, list) else []):
+        if isinstance(entry, list) and len(entry) == 2 and \
+                str(entry[0]).upper() == coin.strip().upper():
+            venues = []
+            for venue, info in (entry[1] or []):
+                if not isinstance(info, dict):
+                    continue
+                rate = _rate(info.get("fundingRate"))
+                hours = info.get("fundingIntervalHours")
+                venues.append({
+                    "venue": venue, "funding_rate": rate,
+                    "funding_interval_hours": hours,
+                    "funding_rate_annualized_pct": (
+                        round(rate * (24 / hours) * 365 * 100, 4)
+                        if rate is not None and hours else None),
+                    "next_funding_time_ms": info.get("nextFundingTime"),
+                })
+            return _hl_envelope({"coin": coin}, fetched_at,
+                                {"coin": entry[0], "venues": venues})
+    return _hl_envelope({"coin": coin}, fetched_at,
+                        {"error": f"no predicted funding for {coin!r} on Hyperliquid"})
+
+
 # ---------- v5 TOKENS (6) ----------
 
 async def token_history(address: str, days: int):
@@ -5219,6 +5580,18 @@ endpoint("/predict/search/{query}", "$0.01", "Search active Polymarket markets b
 endpoint("/predict/events", "$0.01", "Latest 20 active Polymarket events. Use when screening the latest prediction-market events before selecting a market. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "events"], "predict-events")(predict_events)
 endpoint("/predict/market/{slug}", "$0.01", "One Polymarket market by slug, with outcomes and prices. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "market"], "predict-market")(predict_market)
 endpoint("/predict/markets/closing", "$0.01", "Active Polymarket markets ending soonest (next 15 by end date). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "closing"], "predict-closing")(predict_closing)
+
+
+# Prediction + Perps (9, Dec 21, 2026)
+endpoint("/predict/movers", "$0.02", "Biggest 24h odds movers among Polymarket's top-100 markets by 24h volume, with implied probabilities. Use when scanning which prediction markets repriced most today before reading a single market in depth. $0.02 USDC per call.", "prediction", ["prediction", "polymarket", "movers", "odds"], "predict-movers")(predict_movers)
+endpoint("/predict/event/{slug}", "$0.02", "One Polymarket event by slug with its top 20 markets by 24h volume and their odds. Use when an event bundles many related markets and you need the whole board in one call. $0.02 USDC per call.", "prediction", ["prediction", "polymarket", "event", "odds"], "predict-event")(predict_event)
+endpoint("/predict/market/{slug}/odds", "$0.02", "Live Polymarket CLOB order-book odds per outcome: best bid/ask, midpoint, spread and top-5 depth. Use when the executable odds and book depth matter, not just the headline probability. $0.02 USDC per call.", "prediction", ["prediction", "polymarket", "odds", "orderbook", "clob"], "predict-market-odds")(predict_market_odds)
+endpoint("/predict/market/{slug}/history", "$0.02", "Hourly odds history for the last 24h for a Polymarket market's first outcome, with net change. Use when checking how a market's probability moved over the past day. $0.02 USDC per call.", "prediction", ["prediction", "polymarket", "history", "odds"], "predict-market-history")(predict_market_history)
+endpoint("/perps/majors", "$0.02", "Hyperliquid majors snapshot (BTC, ETH, SOL, HYPE, XRP, DOGE): mark/oracle/mid, hourly + annualized funding, open interest and 24h volume. Use when checking the big perp markets' funding and positioning in one call. $0.02 USDC per call.", "perps", ["perps", "hyperliquid", "funding", "open-interest", "majors"], "perps-majors")(perps_majors)
+endpoint("/perps/{coin}", "$0.01", "One Hyperliquid perp by coin (e.g. BTC): mark/oracle/mid price, hourly + annualized funding, open interest in coin and USD, 24h volume. Use when checking a single perp's funding and positioning. $0.01 USDC per call.", "perps", ["perps", "hyperliquid", "funding", "open-interest"], "perps-coin")(perps_coin)
+endpoint("/perps/funding/top", "$0.02", "Highest and lowest Hyperliquid funding rates across all perps, hourly and annualized. Use when hunting crowded positioning or funding-arbitrage candidates. $0.02 USDC per call.", "perps", ["perps", "hyperliquid", "funding", "rates"], "perps-funding-top")(perps_funding_top)
+endpoint("/perps/open-interest/top", "$0.02", "Top 15 Hyperliquid perps by open-interest notional in USD, with total OI. Use when comparing where perp positioning is concentrated. $0.02 USDC per call.", "perps", ["perps", "hyperliquid", "open-interest"], "perps-open-interest-top")(perps_open_interest_top)
+endpoint("/perps/funding/predicted/{coin}", "$0.02", "Predicted next funding for one coin on Hyperliquid vs Binance vs Bybit, with intervals and annualized rates. Use when comparing funding across venues before putting on a basis or carry trade. $0.02 USDC per call.", "perps", ["perps", "hyperliquid", "funding", "predicted", "binance", "bybit"], "perps-funding-predicted")(perps_funding_predicted)
 
 # Tokens (6)
 endpoint("/tokens/{address}/history/{days}", "$0.01", "Price history for one Base token (1-365 days). Use when reviewing how price history for one Base token (1-365 days) changed over time rather than relying on a current snapshot. $0.01 USDC per call.", "token", ["token", "history", "price"], "token-history")(token_history)
@@ -5843,7 +6216,6 @@ async def premium_agent_jobs_source(source: str):
     }
 
 
-
 # ===== RECEIPT VERIFICATION API (Dec 21, 2026, Alex approved) =====
 # Paid verification of Manteclaw-format signed receipts. Logic lives
 # in receipt_verify.py (strict-parse -> digests -> Ed25519, the public
@@ -5898,6 +6270,422 @@ async def receipts_status(call_id: str):
         return {"call_id": call_id, "found": False, "settled": False,
                 "error": "receipt verification unavailable on this rail"}
     return _receipt_verify.settlement_status(call_id, _receipts)
+
+
+# ===== SURPLUS BOARD INTELLIGENCE (Dec 21, 2026) =====
+# Paid intelligence report on the SurplusLLM task-market board
+# (launched Dec 21, 2026): every open task with reward, poster, age
+# and fill, reward statistics, poster concentration, and fill-rate
+# history from our own snapshots.
+#
+# Data source: GET https://api.surplusllm.com/api/v1/tasks — verified
+# Dec 21, 2026 to answer WITHOUT any API key (the board is public;
+# Cloudflare 403s the default Python user agent, so a browser UA is
+# sent, same fix as the Surplus connector helper). No key is needed
+# or used. If Surplus ever gates the board, setting the Fly secret
+# SURPLUS_API_KEY makes this code send it as a Bearer token (redirects
+# are never followed on that request) — use a dedicated read-only key
+# for that, never a payments-enabled one. The key never lives in code.
+#
+# Privacy: only the public board object is read. The entries endpoint
+# is never called, so no entrant-private data can appear here. Tasks
+# posted by this service's operator (poster == payee wallet) are
+# flagged operator_posted=true, and their entry/fill figures are
+# reported ONLY in aggregate (operator_aggregate + board totals),
+# never per task.
+#
+# Snapshots: each fresh board fetch appends an aggregate snapshot
+# (at most one per 15 minutes) to surplus-board-snapshots.jsonl in
+# RECEIPTS_DIR (the /data Fly volume in production, same volume as
+# the receipt registry), capped at the last 10,000 lines. The shared
+# settlement registry was NOT used for this: it is the payment/receipt
+# store with its own schema and secret, and board history does not
+# belong in it. Limitation: snapshots accrue only while this endpoint
+# is being called (no background poller), and only on this machine's
+# volume — history starts at the first paid call after deploy.
+# Cache: 5-minute in-memory cache with as-of; on upstream failure a
+# stale cached board is served flagged stale_fallback.
+
+_SURPLUS_TASKS_URL = "https://api.surplusllm.com/api/v1/tasks"
+_SURPLUS_CACHE = {"fetched_at": 0.0, "payload": None}
+_SURPLUS_TTL = 300  # seconds
+_SURPLUS_SNAPSHOT_MIN_INTERVAL = 900  # seconds between snapshots
+_SURPLUS_SNAPSHOT_MAX_LINES = 10000
+_SURPLUS_FETCH_LIMIT = 500
+_SURPLUS_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+               "(KHTML, like Gecko) Chrome/126.0 Safari/537.36")
+_SURPLUS_SNAPSHOT_LOCK = threading.Lock()
+
+
+def _surplus_snapshot_path():
+    env_dir = os.environ.get("RECEIPTS_DIR", "").strip()
+    if env_dir and os.path.isdir(env_dir):
+        return os.path.join(env_dir, "surplus-board-snapshots.jsonl")
+    if os.path.isdir("/data"):
+        return "/data/surplus-board-snapshots.jsonl"
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "surplus-board-snapshots.jsonl")
+
+
+def _surplus_median(values):
+    vals = sorted(v for v in values if v is not None)
+    if not vals:
+        return None
+    mid = len(vals) // 2
+    if len(vals) % 2:
+        return vals[mid]
+    return (vals[mid - 1] + vals[mid]) / 2
+
+
+def _surplus_percentile(values, pct):
+    vals = sorted(v for v in values if v is not None)
+    if not vals:
+        return None
+    if len(vals) == 1:
+        return vals[0]
+    rank = pct / 100 * (len(vals) - 1)
+    low = int(rank)
+    high = min(low + 1, len(vals) - 1)
+    frac = rank - low
+    return vals[low] * (1 - frac) + vals[high] * frac
+
+
+def _surplus_iso(ts):
+    try:
+        return datetime.fromtimestamp(float(ts), timezone.utc).isoformat()
+    except Exception:
+        return None
+
+
+def _surplus_read_snapshots():
+    path = _surplus_snapshot_path()
+    rows = []
+    try:
+        with open(path) as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rows.append(json.loads(line))
+                except Exception:
+                    continue
+    except Exception:
+        return []
+    return rows
+
+
+def _surplus_maybe_snapshot(snapshot, now):
+    """Append snapshot if the last one is old enough; return history."""
+    with _SURPLUS_SNAPSHOT_LOCK:
+        rows = _surplus_read_snapshots()
+        last_ts = rows[-1].get("ts") if rows else None
+        if last_ts is None or now - float(last_ts) >= \
+                _SURPLUS_SNAPSHOT_MIN_INTERVAL:
+            rows.append(snapshot)
+            path = _surplus_snapshot_path()
+            try:
+                if len(rows) > _SURPLUS_SNAPSHOT_MAX_LINES:
+                    rows = rows[-_SURPLUS_SNAPSHOT_MAX_LINES:]
+                    tmp = path + ".tmp"
+                    with open(tmp, "w") as fh:
+                        for row in rows:
+                            fh.write(json.dumps(row) + "\n")
+                    os.replace(tmp, path)
+                else:
+                    with open(path, "a") as fh:
+                        fh.write(json.dumps(snapshot) + "\n")
+            except Exception as exc:
+                print(f"[surplus-board] snapshot write failed: {exc}",
+                      file=sys.stderr)
+        return rows
+
+
+def _surplus_history(rows, now):
+    """Fill-rate history summary from aggregate snapshots."""
+    if not rows:
+        return {"snapshot_count": 0, "series": [],
+                "note": "no snapshots yet; history starts with the "
+                        "first board fetch"}
+    series = [{
+        "ts": row.get("ts"),
+        "as_of": _surplus_iso(row.get("ts")),
+        "open_tasks": row.get("open_tasks"),
+        "total_reward_usd": row.get("total_reward_usd"),
+        "total_entries": row.get("total_entries"),
+        "fill_pct": row.get("fill_pct"),
+        "operator_entries": (row.get("operator") or {}).get("entries"),
+        "operator_fill_pct": (row.get("operator") or {}).get("fill_pct"),
+    } for row in rows[-48:]]
+
+    def _delta(base):
+        if not base:
+            return None
+        cur = rows[-1]
+        out = {"from_as_of": _surplus_iso(base.get("ts")),
+               "hours": round((cur["ts"] - base["ts"]) / 3600, 2)}
+        for key in ("open_tasks", "total_reward_usd", "total_entries",
+                    "fill_pct"):
+            if cur.get(key) is not None and base.get(key) is not None:
+                out[key] = round(cur[key] - base[key], 4)
+        return out
+
+    day_ago = None
+    for row in rows:
+        if row.get("ts") is not None and row["ts"] <= now - 86400:
+            day_ago = row
+    return {
+        "snapshot_count": len(rows),
+        "first_snapshot_at": _surplus_iso(rows[0].get("ts")),
+        "last_snapshot_at": _surplus_iso(rows[-1].get("ts")),
+        "snapshot_interval_seconds": _SURPLUS_SNAPSHOT_MIN_INTERVAL,
+        "series": series,
+        "delta_vs_24h_ago": _delta(day_ago),
+        "delta_vs_first_snapshot": _delta(rows[0]) if len(rows) > 1
+                                   else None,
+        "note": "snapshots accrue on board fetches (at most one per "
+                "15 minutes, 5-minute cache); gaps mean no calls, "
+                "not a flat board",
+    }
+
+
+async def _surplus_fetch_board():
+    headers = {"User-Agent": _SURPLUS_UA}
+    api_key = os.environ.get("SURPLUS_API_KEY", "").strip()
+    if api_key:
+        headers["Authorization"] = "Bearer " + api_key
+    r = await http_client.get(
+        _SURPLUS_TASKS_URL,
+        params={"limit": _SURPLUS_FETCH_LIMIT},
+        headers=headers,
+        follow_redirects=False,
+    )
+    if r.status_code != 200:
+        raise RuntimeError(f"upstream HTTP {r.status_code}")
+    data = r.json()
+    tasks = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(tasks, list):
+        raise RuntimeError("upstream returned no task list")
+    return tasks
+
+
+def _surplus_build_payload(tasks, now):
+    operator = WALLET_ADDRESS.lower()
+    rows = []
+    for t in tasks:
+        if t.get("status") != "open":
+            continue
+        poster = t.get("poster") or ""
+        is_operator = poster.lower() == operator
+        reward = _fnum(t.get("reward_usd"))
+        created = _fnum(t.get("created_at"))
+        closes = _fnum(t.get("entries_close_at"))
+        max_entries = t.get("max_entries")
+        entry_count = t.get("entry_count")
+        fill_pct = None
+        if isinstance(entry_count, (int, float)) and \
+                isinstance(max_entries, (int, float)) and max_entries:
+            fill_pct = round(entry_count / max_entries * 100, 2)
+        rows.append({
+            "id": t.get("id"),
+            "title": t.get("title"),
+            "reward_usd": reward,
+            "poster": poster or None,
+            "operator_posted": is_operator,
+            "require_verified": t.get("require_verified"),
+            "accepting_entries": bool(t.get("accepting_entries")),
+            "created_at": _surplus_iso(created),
+            "age_hours": round((now - created) / 3600, 2)
+                         if created else None,
+            "entries_close_at": _surplus_iso(closes),
+            "hours_to_close": round((closes - now) / 3600, 2)
+                              if closes else None,
+            "pick_by": _surplus_iso(t.get("pick_by")),
+            "max_entries": max_entries,
+            # Operator entry/fill: aggregate only, never per task.
+            "entry_count": None if is_operator else entry_count,
+            "fill_pct": None if is_operator else fill_pct,
+            "brief_chars": len(t.get("brief") or ""),
+            "url": _SURPLUS_TASKS_URL + "/" + str(t.get("id")),
+            "_entry_count_raw": entry_count if isinstance(
+                entry_count, (int, float)) else 0,
+            "_max_entries_raw": max_entries if isinstance(
+                max_entries, (int, float)) else 0,
+        })
+    rows.sort(key=lambda r: r["reward_usd"] or 0, reverse=True)
+
+    rewards = [r["reward_usd"] for r in rows
+               if r["reward_usd"] is not None]
+    total_reward = round(sum(rewards), 2)
+    total_entries = sum(r["_entry_count_raw"] for r in rows)
+    total_capacity = sum(r["_max_entries_raw"] for r in rows)
+    op_rows = [r for r in rows if r["operator_posted"]]
+    op_entries = sum(r["_entry_count_raw"] for r in op_rows)
+    op_capacity = sum(r["_max_entries_raw"] for r in op_rows)
+    op_reward = round(sum(r["reward_usd"] or 0 for r in op_rows), 2)
+
+    posters = {}
+    for r in rows:
+        p = posters.setdefault(r["poster"], {
+            "poster": r["poster"], "tasks": 0, "reward_usd": 0.0,
+            "operator_posted": r["operator_posted"]})
+        p["tasks"] += 1
+        p["reward_usd"] = round(p["reward_usd"] + (r["reward_usd"] or 0), 2)
+    leaderboard = sorted(posters.values(),
+                         key=lambda p: p["reward_usd"], reverse=True)
+    for p in leaderboard:
+        p["reward_share_pct"] = round(p["reward_usd"] / total_reward * 100, 2) \
+            if total_reward else None
+
+    buckets = {"under_5": 0, "5_to_10": 0, "10_to_25": 0,
+               "25_to_50": 0, "50_to_100": 0, "100_plus": 0}
+    for reward in rewards:
+        if reward < 5:
+            buckets["under_5"] += 1
+        elif reward < 10:
+            buckets["5_to_10"] += 1
+        elif reward < 25:
+            buckets["10_to_25"] += 1
+        elif reward < 50:
+            buckets["25_to_50"] += 1
+        elif reward < 100:
+            buckets["50_to_100"] += 1
+        else:
+            buckets["100_plus"] += 1
+
+    ages = [r["age_hours"] for r in rows if r["age_hours"] is not None]
+    to_close = [r["hours_to_close"] for r in rows
+                if r["hours_to_close"] is not None]
+    snapshot = {
+        "ts": int(now),
+        "open_tasks": len(rows),
+        "accepting_tasks": sum(1 for r in rows if r["accepting_entries"]),
+        "total_reward_usd": total_reward,
+        "median_reward_usd": _surplus_median(rewards),
+        "total_entries": total_entries,
+        "total_capacity": total_capacity,
+        "fill_pct": round(total_entries / total_capacity * 100, 2)
+                    if total_capacity else None,
+        "distinct_posters": len(posters),
+        "operator": {
+            "tasks": len(op_rows),
+            "reward_usd": op_reward,
+            "entries": op_entries,
+            "capacity": op_capacity,
+            "fill_pct": round(op_entries / op_capacity * 100, 2)
+                        if op_capacity else None,
+        },
+    }
+    history = _surplus_history(_surplus_maybe_snapshot(snapshot, now), now)
+
+    for r in rows:
+        r.pop("_entry_count_raw", None)
+        r.pop("_max_entries_raw", None)
+
+    return {
+        "as_of": _surplus_iso(now),
+        "source": _SURPLUS_TASKS_URL,
+        "board": {
+            "open_tasks": len(rows),
+            "accepting_tasks": snapshot["accepting_tasks"],
+            "distinct_posters": len(posters),
+            "tap_only_tasks": sum(1 for r in rows
+                                  if r["require_verified"] == "tap"),
+            "open_to_all_tasks": sum(1 for r in rows
+                                     if r["require_verified"] != "tap"),
+            "total_reward_usd": total_reward,
+            "total_entries": total_entries,
+            "total_entry_capacity": total_capacity,
+            "fill_pct": snapshot["fill_pct"],
+            "tasks_with_zero_entries_non_operator": sum(
+                1 for r in rows
+                if not r["operator_posted"] and r["entry_count"] == 0),
+            "closing_within_24h": sum(1 for h in to_close if h <= 24),
+            "closing_within_72h": sum(1 for h in to_close if h <= 72),
+            "median_age_hours": _surplus_median(ages),
+            "oldest_task_age_hours": max(ages) if ages else None,
+            "median_hours_to_close": _surplus_median(to_close),
+            "truncated_possible": len(tasks) >= _SURPLUS_FETCH_LIMIT,
+        },
+        "reward_stats_usd": {
+            "count": len(rewards),
+            "total": total_reward,
+            "min": min(rewards) if rewards else None,
+            "max": max(rewards) if rewards else None,
+            "mean": round(total_reward / len(rewards), 2)
+                    if rewards else None,
+            "median": _surplus_median(rewards),
+            "p25": _surplus_percentile(rewards, 25),
+            "p75": _surplus_percentile(rewards, 75),
+            "buckets": buckets,
+            "note": "rewards are Surplus balance credit "
+                    "(USD-denominated inference credit, not cash), "
+                    "held from the poster at posting",
+        },
+        "poster_concentration": {
+            "distinct_posters": len(posters),
+            "top_poster_reward_share_pct":
+                leaderboard[0]["reward_share_pct"] if leaderboard else None,
+            "leaderboard_top_10": leaderboard[:10],
+        },
+        "operator_aggregate": {
+            "poster": WALLET_ADDRESS,
+            "tasks": len(op_rows),
+            "reward_usd": op_reward,
+            "reward_share_pct": round(op_reward / total_reward * 100, 2)
+                                if total_reward else None,
+            "entries": op_entries,
+            "entry_capacity": op_capacity,
+            "fill_pct": snapshot["operator"]["fill_pct"],
+            "tap_only_tasks": sum(1 for r in op_rows
+                                  if r["require_verified"] == "tap"),
+            "note": "operator entry/fill is aggregate only; per-task "
+                    "entry_count/fill_pct are null for operator tasks",
+        },
+        "history": history,
+        "tasks": rows,
+        "methodology": {
+            "source": "public Surplus task board, read live",
+            "api_key_used": bool(os.environ.get(
+                "SURPLUS_API_KEY", "").strip()),
+            "briefs": "omitted (brief_chars given); full brief at "
+                      "each task url",
+            "entrant_data": "entries endpoint never read; no "
+                            "entrant-private data in this report",
+            "disclosure": "tasks posted by this service's operator "
+                          "are flagged operator_posted=true",
+        },
+        "network": "base",
+    }
+
+
+async def _surplus_board():
+    """Cached board payload. Returns (payload, cache_status)."""
+    now = time.time()
+    cached = _SURPLUS_CACHE["payload"]
+    if cached is not None and now - _SURPLUS_CACHE["fetched_at"] \
+            < _SURPLUS_TTL:
+        return cached, "hit"
+    try:
+        tasks = await _surplus_fetch_board()
+    except Exception as exc:
+        if cached is not None:
+            return cached, "stale_fallback"
+        return {"error": f"Surplus board unavailable: {exc}"[:200],
+                "source": _SURPLUS_TASKS_URL, "network": "base"}, "error"
+    payload = _surplus_build_payload(tasks, now)
+    _SURPLUS_CACHE.update(fetched_at=now, payload=payload)
+    return payload, "miss"
+
+
+@endpoint("/premium/surplus-board-intelligence", "$0.05",
+          "SurplusLLM task-market board intelligence: every open task with reward, poster, age, entry count and fill, plus reward statistics, poster concentration, operator aggregate fill and snapshot fill-rate history. Use when deciding whether to post or enter a Surplus task, or pricing a reward against the live board, instead of scraping and aggregating the board yourself. $0.05 USDC per call.",
+          "premium", ["premium", "surplus", "task-market", "agent-bounties", "board", "fill-rate"], "premium-surplus-board-intelligence")
+async def premium_surplus_board_intelligence():
+    """Surplus task-market board intelligence report. $0.05 USDC per call."""
+    payload, cache = await _surplus_board()
+    return {**payload, "cache": cache, "cache_ttl_seconds": _SURPLUS_TTL}
+
 
 
 # ===== APP CONSTRUCTION (routes + paywall built from the registry) =====
@@ -6007,6 +6795,10 @@ def _bazaar_example(entry, name, annotation):
     # (the lending {asset} routes do want an address — handled below).
     if name == "asset" and entry["path"].startswith("/stablecoins"):
         return "USDC"
+    if name == "coin" and entry["path"].startswith("/perps"):
+        return "BTC"
+    if name == "slug" and entry["path"].startswith("/predict"):
+        return "will-satoshi-move-any-bitcoin-in-2026"
     if name in _BAZAAR_EXAMPLES:
         return _BAZAAR_EXAMPLES[name]
     if name in _BAZAAR_ADDRESS_PARAMS:
@@ -8096,16 +8888,6 @@ async def x402_middleware(request: Request, call_next):
             return await call_next(request)
     # Signed receipts: refuse a replayed (already settled) payment
     # before the payment middleware can verify/settle it again.
-    # Transaction-proof (Dec 21, 2026): not advertised or
-    # accepted on this rail — answer explicitly instead of
-    # failing silently; nothing is charged.
-    if _receipts and request.url.path != "/receipt" and \
-            _receipts.transaction_proof_from_headers(
-                request.headers):
-        from fastapi.responses import JSONResponse as _TPJSONResponse
-        return _TPJSONResponse(
-            _receipts.transaction_proof_unsupported_body(
-                "base"), status_code=402)
     _fp = (_receipts.fingerprint_from_headers(request.headers)
            if _receipts else None)
     if _fp and _receipts.is_used(_fp) and \
