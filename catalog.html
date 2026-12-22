@@ -4,14 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="description" content="Manteclaw x402 API Catalog — 224 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and more. Priced from $0.01 to $0.25 per call — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base. No API key, no subscription." />
+<meta name="description" content="Manteclaw x402 API Catalog — 227 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and more. Priced from $0.01 to $0.50 per call — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base. No API key, no subscription." />
 <meta property="og:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
-<meta property="og:description" content="A live x402 API service on Base: token prices, wallet analytics, DEX data, DeFi yields, NFTs, ENS and on-chain utilities. No API key, no subscription — every call is $0.01–$0.25, payable per request in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe, right from this page." />
+<meta property="og:description" content="A live x402 API service on Base: token prices, wallet analytics, DEX data, DeFi yields, NFTs, ENS and on-chain utilities. No API key, no subscription — every call is $0.01–$0.50, payable per request in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe, right from this page." />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Manteclaw" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
-<meta name="twitter:description" content="224 live endpoints on Base, priced from $0.01 to $0.25 per call via x402 — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe. Connect a wallet and pay per call from the page." />
+<meta name="twitter:description" content="227 live endpoints on Base, priced from $0.01 to $0.50 per call via x402 — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe. Connect a wallet and pay per call from the page." />
 <link rel="icon" href="data:," />
 <title>Manteclaw x402 API Catalog</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -291,11 +291,11 @@
       <a href="https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json" target="_blank" rel="noopener">Live catalog JSON</a>
     </div>
     <h1>Base data, pay per call.</h1>
-    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 224 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.25</strong>, and paid per request by your app or AI agent — in <strong>USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</strong> on Base, converted at live rates.</p>
+    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 227 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.50</strong>, and paid per request by your app or AI agent — in <strong>USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</strong> on Base, converted at live rates.</p>
     <div class="baseurl">
       <code class="mono">https://manteclaw-x402.fly.dev</code>
       <a class="btn btn-ghost" href="https://manteclaw-x402.fly.dev/health" target="_blank" rel="noopener">Check it’s live ↗</a>
-      <a class="btn btn-primary" href="#catalog">Browse the 224 endpoints ↓</a>
+      <a class="btn btn-primary" href="#catalog">Browse the 227 endpoints ↓</a>
     </div>
     <div class="walletbar" id="walletBar">
       <div class="winfo">
@@ -306,7 +306,7 @@
       <button class="btn btn-ghost" id="disconnectBtn" type="button" hidden>Disconnect</button>
     </div>
     <div class="stats" role="list" aria-label="Service at a glance">
-      <div class="stat" role="listitem"><b>224</b><span>endpoints, all live</span></div>
+      <div class="stat" role="listitem"><b>227</b><span>endpoints, all live</span></div>
       <div class="stat" role="listitem"><b>9</b><span>categories of data</span></div>
       <div class="stat" role="listitem"><b>$0.01</b><span>cheapest paid call</span></div>
       <div class="stat" role="listitem"><b>8</b><span>payment assets on Base · x402 v2</span></div>
@@ -3601,6 +3601,58 @@ var ENDPOINTS = [
       "board"
     ],
     "params": false
+  },
+  {
+    "name": "Premium Agent Market Brief",
+    "path": "/premium/agent-market-brief",
+    "price": "0.50",
+    "priceNum": 0.5,
+    "desc": "One-call agent-market brief: top open agent jobs across make.fun, TaskMarket and Surplus, Surplus board statistics with operator-posted disclosure, and the biggest Polymarket odds movers. Use when an agent wants the paid-work board, board health and prediction-market repricing in a single call instead of polling three marketplaces and a prediction feed separately.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "agent-jobs",
+      "agent-market",
+      "brief",
+      "surplus",
+      "prediction"
+    ],
+    "params": false
+  },
+  {
+    "name": "Premium Wallet Risk Report",
+    "path": "/premium/wallet-risk-report/{address}",
+    "price": "0.25",
+    "priceNum": 0.25,
+    "desc": "Risk-focused report on a Base wallet: portfolio concentration, stablecoin share, token count, contract-vs-EOA status, nonce/activity proxy, largest-holding share and transparent heuristic risk flags with a 0-100 score. Use when screening a wallet's concentration and buffer risk before transacting with it, rather than for a plain holdings list. Heuristic only, not financial advice.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "wallet",
+      "risk",
+      "report",
+      "concentration",
+      "base"
+    ],
+    "params": true
+  },
+  {
+    "name": "Premium Derivatives Risk Brief",
+    "path": "/premium/derivatives-risk-brief",
+    "price": "0.25",
+    "priceNum": 0.25,
+    "desc": "Derivatives risk brief: Hyperliquid perp majors, funding-rate extremes with crowding flags, top open-interest markets and biggest Polymarket odds movers in one call. Use when checking crowded positioning and derivatives repricing risk before sizing a trade, instead of assembling funding, open-interest and prediction feeds separately.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "derivatives",
+      "perps",
+      "funding",
+      "open-interest",
+      "risk",
+      "prediction"
+    ],
+    "params": false
   }
 ];
 
@@ -3905,7 +3957,7 @@ function renderWallet(){
     title.textContent = "Wallet connected";
     var note = "";
     if (wallet.usdc === 0){
-      note = " You need a small amount of USDC — or EURC, AUSD or frxUSD — on Base to make paid calls: a few cents covers many calls, since each one is $0.01–$0.25.";
+      note = " You need a small amount of USDC — or EURC, AUSD or frxUSD — on Base to make paid calls: a few cents covers many calls, since each one is $0.01–$0.50.";
     } else if (wallet.usdc !== null && wallet.usdc < 0.02){
       note = " That covers the cheapest calls (from $0.01 each).";
     }
