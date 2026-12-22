@@ -893,6 +893,27 @@ def _shared_is_used(fingerprint):
     return False
 
 
+def claim_sample(wallet, day):
+    """Atomically claim a wallet's free daily sample in the shared
+    registry (rails are multi-machine; the (day, wallet) primary
+    key there is what makes the cap hold across machines).
+    True = claimed, False = already claimed today, None = registry
+    unreachable/unconfigured (caller falls back to its local cap).
+    Never raises. Solana pubkeys are base58 and case-sensitive, so
+    the wallet string is sent as-is (the EVM rails lowercase)."""
+    cfg = _shared_cfg()
+    if not cfg:
+        return None
+    out = _shared_call(
+        "POST", "/sample-claim",
+        {"day": str(day), "wallet": str(wallet),
+         "rail": cfg[2]},
+        timeout=3.0)
+    if out is None or "claimed" not in out:
+        return None
+    return bool(out["claimed"])
+
+
 def fingerprint_from_headers(headers):
     """SHA-256 of the exact payment header value presented. A replay
     re-presents the identical header, so the fingerprint matches; a
@@ -919,6 +940,7 @@ def fingerprint_from_headers(headers):
 SRC_TAGS = frozenset({
     "idx402", "sml", "agentpay", "hive402", "402radar",
     "market402", "mcp", "direct-catalog", "forum", "unknown",
+    "free-sample",
 })
 
 
