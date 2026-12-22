@@ -244,7 +244,7 @@
     },
     {
       "category": "chain",
-      "description": "Latest Base block with gas and transaction count. Use when anchoring a workflow to the chain’s current block or ledger state. $0.01 USDC per call.",
+      "description": "Latest Base block with gas and transaction count. Use when anchoring a workflow to the chain\u2019s current block or ledger state. $0.01 USDC per call.",
       "endpoint": "/chain/block/latest",
       "id": "chain-block-latest",
       "name": "Chain Block Latest",
@@ -304,7 +304,7 @@
     },
     {
       "category": "chain",
-      "description": "Live Base chain stats: block, gas, chain id, client. Use when taking a live Base chain snapshot — block, gas, and network figures — before a narrower lookup. $0.01 USDC per call.",
+      "description": "Live Base chain stats: block, gas, chain id, client. Use when taking a live Base chain snapshot \u2014 block, gas, and network figures \u2014 before a narrower lookup. $0.01 USDC per call.",
       "endpoint": "/chain/stats",
       "id": "chain-stats",
       "name": "Chain Stats",
@@ -375,7 +375,7 @@
     },
     {
       "category": "defi",
-      "description": "Top protocols by TVL. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers. $0.01 USDC per call.",
+      "description": "Top protocols by TVL. Use when inspecting one DeFi protocol\u2019s value, chains, or methodology before comparing it with peers. $0.01 USDC per call.",
       "endpoint": "/defi/protocols",
       "id": "defi-protocols",
       "name": "Defi Protocols",
@@ -390,7 +390,7 @@
     },
     {
       "category": "defi",
-      "description": "Top protocols on Base by TVL. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers. $0.01 USDC per call.",
+      "description": "Top protocols on Base by TVL. Use when inspecting one DeFi protocol\u2019s value, chains, or methodology before comparing it with peers. $0.01 USDC per call.",
       "endpoint": "/defi/protocols/base",
       "id": "defi-protocols-base",
       "name": "Defi Protocols Base",
@@ -494,7 +494,7 @@
     },
     {
       "category": "utils",
-      "description": "Global crypto market stats from CoinGecko. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
+      "description": "Global crypto market stats from CoinGecko. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
       "endpoint": "/utils/market/global",
       "id": "utils-market-global",
       "name": "Utils Market Global",
@@ -509,7 +509,7 @@
     },
     {
       "category": "utils",
-      "description": "Trending coins on CoinGecko. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
+      "description": "Trending coins on CoinGecko. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
       "endpoint": "/utils/market/trending",
       "id": "utils-market-trending",
       "name": "Utils Market Trending",
@@ -524,7 +524,7 @@
     },
     {
       "category": "utils",
-      "description": "Top 10 cryptocurrencies by market cap. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
+      "description": "Top 10 cryptocurrencies by market cap. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
       "endpoint": "/utils/market/top",
       "id": "utils-market-top",
       "name": "Utils Market Top",
@@ -554,7 +554,7 @@
     },
     {
       "category": "lending",
-      "description": "All Aave V3 markets on Base with on-chain supply/borrow APY. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.02 USDC per call.",
+      "description": "All Aave V3 markets on Base with on-chain supply/borrow APY. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.02 USDC per call.",
       "endpoint": "/lending/aave/markets",
       "id": "lending-aave-markets",
       "name": "Lending Aave Markets",
@@ -569,7 +569,7 @@
     },
     {
       "category": "lending",
-      "description": "Aave V3 TVL on Base. Use when checking a lending protocol’s locked value before comparing it with peers. $0.01 USDC per call.",
+      "description": "Aave V3 TVL on Base. Use when checking a lending protocol\u2019s locked value before comparing it with peers. $0.01 USDC per call.",
       "endpoint": "/lending/aave/tvl",
       "id": "lending-aave-tvl",
       "name": "Lending Aave Tvl",
@@ -584,7 +584,7 @@
     },
     {
       "category": "lending",
-      "description": "Compound V3 yield pools on Base, top 10 by TVL. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
+      "description": "Compound V3 yield pools on Base, top 10 by TVL. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
       "endpoint": "/lending/compound/markets",
       "id": "lending-compound-markets",
       "name": "Lending Compound Markets",
@@ -704,7 +704,7 @@
     },
     {
       "category": "stablecoins",
-      "description": "Top 10 stablecoins by circulating supply. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution. $0.01 USDC per call.",
+      "description": "Top 10 stablecoins by circulating supply. Use when monitoring a stablecoin\u2019s supply, price, peg mechanism, or chain distribution. $0.01 USDC per call.",
       "endpoint": "/stablecoins/top",
       "id": "stablecoins-top",
       "name": "Stablecoins Top",
@@ -1033,7 +1033,7 @@
     },
     {
       "category": "memes",
-      "description": "Latest boosted Base tokens on Dexscreener. Use when inspecting a memecoin’s market profile before a deeper token review. $0.01 USDC per call.",
+      "description": "Latest boosted Base tokens on Dexscreener. Use when inspecting a memecoin\u2019s market profile before a deeper token review. $0.01 USDC per call.",
       "endpoint": "/memes/boosted",
       "id": "memes-boosted",
       "name": "Memes Boosted",
@@ -1047,7 +1047,7 @@
     },
     {
       "category": "prediction",
-      "description": "Top 15 active Polymarket markets by liquidity. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
+      "description": "Top 15 active Polymarket markets by liquidity. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
       "endpoint": "/predict/markets",
       "id": "predict-markets",
       "name": "Predict Markets",
@@ -1092,7 +1092,7 @@
     },
     {
       "category": "prediction",
-      "description": "Active Polymarket markets ending soonest (next 15 by end date). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
+      "description": "Active Polymarket markets ending soonest (next 15 by end date). Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
       "endpoint": "/predict/markets/closing",
       "id": "predict-closing",
       "name": "Predict Closing",
@@ -1152,7 +1152,7 @@
     },
     {
       "category": "analytics",
-      "description": "Analyze wallet activity on Base. Use when reviewing a wallet’s DeFi positions before summarising its on-chain activity. $0.01 USDC per call.",
+      "description": "Analyze wallet activity on Base. Use when reviewing a wallet\u2019s DeFi positions before summarising its on-chain activity. $0.01 USDC per call.",
       "endpoint": "/defi/wallet-analyzer/{address}",
       "id": "wallet-analyzer",
       "name": "Wallet Analyzer",
@@ -1212,7 +1212,7 @@
     },
     {
       "category": "token",
-      "description": "Market cap, FDV, 24h volume and liquidity for a Base token. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
+      "description": "Market cap, FDV, 24h volume and liquidity for a Base token. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
       "endpoint": "/tokens/{address}/market",
       "id": "token-market",
       "name": "Token Market",
@@ -1257,7 +1257,7 @@
     },
     {
       "category": "token",
-      "description": "On-chain ERC20 metadata: name, symbol, decimals, total supply. Use when checking supply as part of a token’s market or contract profile. $0.01 USDC per call.",
+      "description": "On-chain ERC20 metadata: name, symbol, decimals, total supply. Use when checking supply as part of a token\u2019s market or contract profile. $0.01 USDC per call.",
       "endpoint": "/tokens/{address}/info",
       "id": "token-info",
       "name": "Token Info",
@@ -1272,7 +1272,7 @@
     },
     {
       "category": "token",
-      "description": "ERC20 total supply for a Base token. Use when checking supply as part of a token’s market or contract profile. $0.01 USDC per call.",
+      "description": "ERC20 total supply for a Base token. Use when checking supply as part of a token\u2019s market or contract profile. $0.01 USDC per call.",
       "endpoint": "/tokens/{address}/supply",
       "id": "token-supply",
       "name": "Token Supply",
@@ -1287,7 +1287,7 @@
     },
     {
       "category": "token",
-      "description": "ERC20 name for a Base token. Use when resolving a token’s full name for identification or display. $0.01 USDC per call.",
+      "description": "ERC20 name for a Base token. Use when resolving a token\u2019s full name for identification or display. $0.01 USDC per call.",
       "endpoint": "/tokens/{address}/name",
       "id": "token-name",
       "name": "Token Name",
@@ -1301,7 +1301,7 @@
     },
     {
       "category": "token",
-      "description": "ERC20 symbol for a Base token. Use when resolving a token’s symbol for identification or display. $0.01 USDC per call.",
+      "description": "ERC20 symbol for a Base token. Use when resolving a token\u2019s symbol for identification or display. $0.01 USDC per call.",
       "endpoint": "/tokens/{address}/symbol",
       "id": "token-symbol",
       "name": "Token Symbol",
@@ -1315,7 +1315,7 @@
     },
     {
       "category": "token",
-      "description": "ERC20 decimals for a Base token. Use when resolving a token’s decimal places before converting or displaying its raw amounts. $0.01 USDC per call.",
+      "description": "ERC20 decimals for a Base token. Use when resolving a token\u2019s decimal places before converting or displaying its raw amounts. $0.01 USDC per call.",
       "endpoint": "/tokens/{address}/decimals",
       "id": "token-decimals",
       "name": "Token Decimals",
@@ -1419,7 +1419,7 @@
     },
     {
       "category": "wallet",
-      "description": "Transaction count (nonce) of a Base wallet. Use when checking an address’s transaction count before preparing or diagnosing a transaction. $0.01 USDC per call.",
+      "description": "Transaction count (nonce) of a Base wallet. Use when checking an address\u2019s transaction count before preparing or diagnosing a transaction. $0.01 USDC per call.",
       "endpoint": "/wallets/{address}/nonce",
       "id": "wallet-nonce",
       "name": "Wallet Nonce",
@@ -1449,7 +1449,7 @@
     },
     {
       "category": "wallet",
-      "description": "Bytecode size and hash for a Base address. Use when checking whether an address contains contract code and what that code’s size or hash is. $0.01 USDC per call.",
+      "description": "Bytecode size and hash for a Base address. Use when checking whether an address contains contract code and what that code\u2019s size or hash is. $0.01 USDC per call.",
       "endpoint": "/wallets/{address}/code",
       "id": "wallet-code",
       "name": "Wallet Code",
@@ -1539,7 +1539,7 @@
     },
     {
       "category": "wallet",
-      "description": "USDC balance of a Base wallet. Use when verifying a wallet’s USDC balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
+      "description": "USDC balance of a Base wallet. Use when verifying a wallet\u2019s USDC balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
       "endpoint": "/wallets/{address}/usdc-balance",
       "id": "wallet-usdc-balance",
       "name": "Wallet Usdc Balance",
@@ -1554,7 +1554,7 @@
     },
     {
       "category": "wallet",
-      "description": "WETH balance of a Base wallet. Use when verifying a wallet’s WETH balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
+      "description": "WETH balance of a Base wallet. Use when verifying a wallet\u2019s WETH balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
       "endpoint": "/wallets/{address}/weth-balance",
       "id": "wallet-weth-balance",
       "name": "Wallet Weth Balance",
@@ -1569,7 +1569,7 @@
     },
     {
       "category": "wallet",
-      "description": "AERO balance of a Base wallet. Use when verifying a wallet’s AERO balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
+      "description": "AERO balance of a Base wallet. Use when verifying a wallet\u2019s AERO balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
       "endpoint": "/wallets/{address}/aero-balance",
       "id": "wallet-aero-balance",
       "name": "Wallet Aero Balance",
@@ -1584,7 +1584,7 @@
     },
     {
       "category": "dex",
-      "description": "Detail for one DEX pair by chain and pair address. Use when inspecting a trading pair or pool’s price, liquidity, and activity before relying on its quote. $0.01 USDC per call.",
+      "description": "Detail for one DEX pair by chain and pair address. Use when inspecting a trading pair or pool\u2019s price, liquidity, and activity before relying on its quote. $0.01 USDC per call.",
       "endpoint": "/dex/pairs/{chain}/{pair}",
       "id": "dex-pair",
       "name": "Dex Pair",
@@ -1716,7 +1716,7 @@
     },
     {
       "category": "chain",
-      "description": "Receipt for a Base transaction: status, gas used, logs. Use when confirming a transaction’s execution outcome and gas use after it has been submitted. $0.01 USDC per call.",
+      "description": "Receipt for a Base transaction: status, gas used, logs. Use when confirming a transaction\u2019s execution outcome and gas use after it has been submitted. $0.01 USDC per call.",
       "endpoint": "/chain/transaction/{hash}/receipt",
       "id": "chain-tx-receipt",
       "name": "Chain Tx Receipt",
@@ -1746,7 +1746,7 @@
     },
     {
       "category": "chain",
-      "description": "Decoded input data for a Base transaction. Use when inspecting a transaction’s call data or function selector during debugging or analysis. $0.01 USDC per call.",
+      "description": "Decoded input data for a Base transaction. Use when inspecting a transaction\u2019s call data or function selector during debugging or analysis. $0.01 USDC per call.",
       "endpoint": "/chain/transaction/{hash}/input",
       "id": "chain-tx-input",
       "name": "Chain Tx Input",
@@ -1776,7 +1776,7 @@
     },
     {
       "category": "chain",
-      "description": "Bytecode for a Base address, with size and hash. Use when checking whether an address contains contract code and what that code’s size or hash is. $0.01 USDC per call.",
+      "description": "Bytecode for a Base address, with size and hash. Use when checking whether an address contains contract code and what that code\u2019s size or hash is. $0.01 USDC per call.",
       "endpoint": "/chain/address/{address}/code",
       "id": "chain-address-code",
       "name": "Chain Address Code",
@@ -1791,7 +1791,7 @@
     },
     {
       "category": "nft",
-      "description": "ERC721 collection name and symbol. Use when reviewing an NFT collection’s profile or statistics before selecting an item for a detailed lookup. $0.01 USDC per call.",
+      "description": "ERC721 collection name and symbol. Use when reviewing an NFT collection\u2019s profile or statistics before selecting an item for a detailed lookup. $0.01 USDC per call.",
       "endpoint": "/nfts/{collection}/info",
       "id": "nft-info",
       "name": "Nft Info",
@@ -1866,7 +1866,7 @@
     },
     {
       "category": "nft",
-      "description": "Total supply of an enumerable NFT collection. Use when checking supply as part of a token’s market or contract profile. $0.01 USDC per call.",
+      "description": "Total supply of an enumerable NFT collection. Use when checking supply as part of a token\u2019s market or contract profile. $0.01 USDC per call.",
       "endpoint": "/nfts/{collection}/supply",
       "id": "nft-supply",
       "name": "Nft Supply",
@@ -2042,7 +2042,7 @@
     },
     {
       "category": "utils",
-      "description": "Validate an Ethereum address and return its checksum form. Use when checking an address or identifier’s format before using it in a lookup or workflow. $0.01 USDC per call.",
+      "description": "Validate an Ethereum address and return its checksum form. Use when checking an address or identifier\u2019s format before using it in a lookup or workflow. $0.01 USDC per call.",
       "endpoint": "/utils/address/validate/{address}",
       "id": "utils-address-validate",
       "name": "Utils Address Validate",
@@ -2117,7 +2117,7 @@
     },
     {
       "category": "lending",
-      "description": "Aave V3 market for one asset: on-chain rates + aToken/debt tokens. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
+      "description": "Aave V3 market for one asset: on-chain rates + aToken/debt tokens. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
       "endpoint": "/lending/aave/market/{asset}",
       "id": "lending-aave-market",
       "name": "Lending Aave Market",
@@ -2147,7 +2147,7 @@
     },
     {
       "category": "lending",
-      "description": "Compound V3 Comet USDC position for one wallet: supplied/borrowed. Use when checking a wallet’s collateral, debt, and health factor before changing or reporting a lending position. $0.01 USDC per call.",
+      "description": "Compound V3 Comet USDC position for one wallet: supplied/borrowed. Use when checking a wallet\u2019s collateral, debt, and health factor before changing or reporting a lending position. $0.01 USDC per call.",
       "endpoint": "/lending/compound/user/{wallet}",
       "id": "lending-compound-user",
       "name": "Lending Compound User",
@@ -2177,7 +2177,7 @@
     },
     {
       "category": "stablecoins",
-      "description": "One stablecoin by id, symbol, or gecko_id, with per-chain supply. Use when monitoring a stablecoin’s supply, price, peg mechanism, or chain distribution. $0.01 USDC per call.",
+      "description": "One stablecoin by id, symbol, or gecko_id, with per-chain supply. Use when monitoring a stablecoin\u2019s supply, price, peg mechanism, or chain distribution. $0.01 USDC per call.",
       "endpoint": "/stablecoins/{asset}",
       "id": "stablecoins-asset",
       "name": "Stablecoins Asset",
@@ -2220,7 +2220,7 @@
     },
     {
       "category": "governance",
-      "description": "Latest 10 Snapshot proposals for one space. Use when inspecting one governance proposal’s status and voting summary before summarising its outcome. $0.01 USDC per call.",
+      "description": "Latest 10 Snapshot proposals for one space. Use when inspecting one governance proposal\u2019s status and voting summary before summarising its outcome. $0.01 USDC per call.",
       "endpoint": "/gov/space/{space}/proposals",
       "id": "gov-space-proposals",
       "name": "Gov Space Proposals",
@@ -2235,7 +2235,7 @@
     },
     {
       "category": "governance",
-      "description": "One Snapshot proposal by id, with scores. Use when inspecting one governance proposal’s status and voting summary before summarising its outcome. $0.01 USDC per call.",
+      "description": "One Snapshot proposal by id, with scores. Use when inspecting one governance proposal\u2019s status and voting summary before summarising its outcome. $0.01 USDC per call.",
       "endpoint": "/gov/proposal/{proposal_id}",
       "id": "gov-proposal",
       "name": "Gov Proposal",
@@ -2265,7 +2265,7 @@
     },
     {
       "category": "governance",
-      "description": "One Snapshot space: name, about, proposal/follower counts. Use when checking a DAO space’s profile and activity before reviewing its proposals. $0.01 USDC per call.",
+      "description": "One Snapshot space: name, about, proposal/follower counts. Use when checking a DAO space\u2019s profile and activity before reviewing its proposals. $0.01 USDC per call.",
       "endpoint": "/gov/space/{space}",
       "id": "gov-space",
       "name": "Gov Space",
@@ -2294,7 +2294,7 @@
     },
     {
       "category": "nft",
-      "description": "Raw tokenURI for one NFT token. Use when retrieving an NFT’s metadata location before displaying or cataloguing it. $0.01 USDC per call.",
+      "description": "Raw tokenURI for one NFT token. Use when retrieving an NFT\u2019s metadata location before displaying or cataloguing it. $0.01 USDC per call.",
       "endpoint": "/nfts/{collection}/token/{token_id}/uri",
       "id": "nft-token-uri",
       "name": "Nft Token Uri",
@@ -2308,7 +2308,7 @@
     },
     {
       "category": "nft",
-      "description": "Image URL from one NFT token's metadata. Use when retrieving an NFT’s image for display or cataloguing. $0.01 USDC per call.",
+      "description": "Image URL from one NFT token's metadata. Use when retrieving an NFT\u2019s image for display or cataloguing. $0.01 USDC per call.",
       "endpoint": "/nfts/{collection}/token/{token_id}/image",
       "id": "nft-token-image",
       "name": "Nft Token Image",
@@ -2323,7 +2323,7 @@
     },
     {
       "category": "nft",
-      "description": "Traits/attributes from one NFT token's metadata. Use when retrieving an NFT’s traits for display, filtering, or cataloguing. $0.01 USDC per call.",
+      "description": "Traits/attributes from one NFT token's metadata. Use when retrieving an NFT\u2019s traits for display, filtering, or cataloguing. $0.01 USDC per call.",
       "endpoint": "/nfts/{collection}/token/{token_id}/attributes",
       "id": "nft-token-attributes",
       "name": "Nft Token Attributes",
@@ -2353,7 +2353,7 @@
     },
     {
       "category": "nft",
-      "description": "ERC1155 metadata URI for one token id. Use when retrieving an NFT’s metadata location before displaying or cataloguing it. $0.01 USDC per call.",
+      "description": "ERC1155 metadata URI for one token id. Use when retrieving an NFT\u2019s metadata location before displaying or cataloguing it. $0.01 USDC per call.",
       "endpoint": "/nfts1155/{collection}/uri/{token_id}",
       "id": "nft1155-uri",
       "name": "Nft1155 Uri",
@@ -2368,7 +2368,7 @@
     },
     {
       "category": "nft",
-      "description": "ERC1155 total supply for one token id (if the contract tracks it). Use when checking supply as part of a token’s market or contract profile. $0.01 USDC per call.",
+      "description": "ERC1155 total supply for one token id (if the contract tracks it). Use when checking supply as part of a token\u2019s market or contract profile. $0.01 USDC per call.",
       "endpoint": "/nfts1155/{collection}/supply/{token_id}",
       "id": "nft1155-supply",
       "name": "Nft1155 Supply",
@@ -2383,7 +2383,7 @@
     },
     {
       "category": "defi",
-      "description": "One protocol's TVL detail by slug. Use when inspecting one DeFi protocol’s value, chains, or methodology before comparing it with peers. $0.01 USDC per call.",
+      "description": "One protocol's TVL detail by slug. Use when inspecting one DeFi protocol\u2019s value, chains, or methodology before comparing it with peers. $0.01 USDC per call.",
       "endpoint": "/defi/protocol/{slug}",
       "id": "defi-protocol",
       "name": "Defi Protocol",
@@ -2443,7 +2443,7 @@
     },
     {
       "category": "defi",
-      "description": "Impermanent-loss risk + APY for one yield pool. Use when checking a pool’s impermanent-loss risk alongside its APY before a deeper review. $0.01 USDC per call.",
+      "description": "Impermanent-loss risk + APY for one yield pool. Use when checking a pool\u2019s impermanent-loss risk alongside its APY before a deeper review. $0.01 USDC per call.",
       "endpoint": "/defi/yields/il/{pool}",
       "id": "defi-yields-il",
       "name": "Defi Yields Il",
@@ -2638,7 +2638,7 @@
     },
     {
       "category": "wallet",
-      "description": "Wallet cbETH balance. Use when verifying a wallet’s CBETH balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
+      "description": "Wallet cbETH balance. Use when verifying a wallet\u2019s CBETH balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
       "endpoint": "/wallets/{address}/cbeth-balance",
       "id": "wallet-cbeth-balance",
       "name": "Wallet Cbeth Balance",
@@ -2653,7 +2653,7 @@
     },
     {
       "category": "wallet",
-      "description": "Wallet DAI balance. Use when verifying a wallet’s DAI balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
+      "description": "Wallet DAI balance. Use when verifying a wallet\u2019s DAI balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
       "endpoint": "/wallets/{address}/dai-balance",
       "id": "wallet-dai-balance",
       "name": "Wallet Dai Balance",
@@ -2668,7 +2668,7 @@
     },
     {
       "category": "wallet",
-      "description": "Wallet USDbC balance. Use when verifying a wallet’s USDBC balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
+      "description": "Wallet USDbC balance. Use when verifying a wallet\u2019s USDBC balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
       "endpoint": "/wallets/{address}/usdbc-balance",
       "id": "wallet-usdbc-balance",
       "name": "Wallet Usdbc Balance",
@@ -2683,7 +2683,7 @@
     },
     {
       "category": "wallet",
-      "description": "Wallet HIGHER balance. Use when verifying a wallet’s HIGHER balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
+      "description": "Wallet HIGHER balance. Use when verifying a wallet\u2019s HIGHER balance before preparing a balance-dependent report or workflow. $0.01 USDC per call.",
       "endpoint": "/wallets/{address}/higher-balance",
       "id": "wallet-higher-balance",
       "name": "Wallet Higher Balance",
@@ -2712,7 +2712,7 @@
     },
     {
       "category": "memes",
-      "description": "Holder count + top holders for one token. Use when reviewing a token’s holder base before assessing distribution or concentration. $0.01 USDC per call.",
+      "description": "Holder count + top holders for one token. Use when reviewing a token\u2019s holder base before assessing distribution or concentration. $0.01 USDC per call.",
       "endpoint": "/memes/{token}/holders",
       "id": "memes-holders",
       "name": "Memes Holders",
@@ -2741,7 +2741,7 @@
     },
     {
       "category": "prediction",
-      "description": "One Polymarket market by slug, with outcomes and prices. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
+      "description": "One Polymarket market by slug, with outcomes and prices. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
       "endpoint": "/predict/market/{slug}",
       "id": "predict-market",
       "name": "Predict Market",
@@ -2786,7 +2786,7 @@
     },
     {
       "category": "token",
-      "description": "Holder count + top 10 holders for one Base token (GoPlus). Use when reviewing a token’s holder base before assessing distribution or concentration. $0.01 USDC per call.",
+      "description": "Holder count + top 10 holders for one Base token (GoPlus). Use when reviewing a token\u2019s holder base before assessing distribution or concentration. $0.01 USDC per call.",
       "endpoint": "/tokens/{address}/holders",
       "id": "token-holders",
       "name": "Token Holders",
@@ -2842,7 +2842,7 @@
     },
     {
       "category": "token",
-      "description": "Fully diluted valuation + market cap for one Base token. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
+      "description": "Fully diluted valuation + market cap for one Base token. Use when comparing an asset\u2019s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.",
       "endpoint": "/tokens/{address}/fdv",
       "id": "token-fdv",
       "name": "Token Fdv",
@@ -2947,7 +2947,7 @@
     },
     {
       "category": "utils",
-      "description": "All-time high/low for one CoinGecko coin (USD). Use when comparing a current price with an asset’s historical extremes. $0.01 USDC per call.",
+      "description": "All-time high/low for one CoinGecko coin (USD). Use when comparing a current price with an asset\u2019s historical extremes. $0.01 USDC per call.",
       "endpoint": "/utils/coin/{coin}/ath",
       "id": "utils-coin-ath",
       "name": "Utils Coin Ath",
@@ -3008,7 +3008,7 @@
     },
     {
       "category": "naming",
-      "description": "ENS content hash + avatar for one name. Use when checking an ENS name’s content hash and avatar before displaying its profile. $0.01 USDC per call.",
+      "description": "ENS content hash + avatar for one name. Use when checking an ENS name\u2019s content hash and avatar before displaying its profile. $0.01 USDC per call.",
       "endpoint": "/ens/{name}/content",
       "id": "ens-content",
       "name": "Ens Content",
@@ -3202,6 +3202,41 @@
         "base"
       ],
       "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL and deadline per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately. $0.10 USDC per call.",
+      "endpoint": "/premium/agent-jobs",
+      "id": "premium-agent-jobs",
+      "name": "Premium Agent Jobs",
+      "preview_endpoint": "/premium/agent-jobs",
+      "price_usdc": "0.10",
+      "tags": [
+        "premium",
+        "agent-jobs",
+        "bounties",
+        "tasks",
+        "make-fun",
+        "taskmarket",
+        "surplus"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL and deadline per item, with source status and an as-of timestamp. Use when an agent only wants one board's open work, at half the price of the full aggregate. $0.05 USDC per call.",
+      "endpoint": "/premium/agent-jobs/{source}",
+      "id": "premium-agent-jobs-source",
+      "name": "Premium Agent Jobs Source",
+      "preview_endpoint": "/premium/agent-jobs/{source}",
+      "price_usdc": "0.05",
+      "tags": [
+        "premium",
+        "agent-jobs",
+        "bounties",
+        "tasks"
+      ],
+      "type": "data"
     }
   ],
   "base_url": "https://manteclaw-x402.fly.dev",
@@ -3209,7 +3244,7 @@
     "github": "https://github.com/manteclaw",
     "repo": "https://github.com/manteclaw/litcoiin-solutions"
   },
-  "description": "x402 pay-per-call API on Base. 210 endpoints: live gas prices, token prices and security, wallet analytics, DEX pairs and Uniswap V3 pools, blocks and transactions, NFTs, DeFi yields and TVL, lending markets, stablecoins, Chainlink oracles, governance, memecoins, prediction markets, ENS, and utilities \u2014 priced in USD per call \u2014 payable in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base at live converted rates (see accepted_assets), plus USD\u20ae0 on X Layer.",
+  "description": "x402 pay-per-call API on Base. 212 endpoints: live gas prices, token prices and security, wallet analytics, DEX pairs and Uniswap V3 pools, blocks and transactions, NFTs, DeFi yields and TVL, lending markets, stablecoins, Chainlink oracles, governance, memecoins, prediction markets, ENS, and utilities \u2014 priced in USD per call \u2014 payable in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base at live converted rates (see accepted_assets), plus USD\u20ae0 on X Layer.",
   "network": "base",
   "protocols_supported": [
     "x402"
