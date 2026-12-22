@@ -1,6 +1,7 @@
 # Manteclaw x402 service — Solana-native edition
 
-209 paid Solana-data endpoints + free `/health`, settled in USDC on
+223 paid endpoints (209 Solana-data + 14 chain-agnostic families
+ported from Base Dec 21, 2026) + free `/health`, settled in USDC on
 Solana mainnet via x402 (exact SVM scheme, PayAI facilitator).
 Live origin: `https://manteclaw-x402-solana.fly.dev` (Fly app
 `manteclaw-x402-solana`, iad, shared-cpu-1x, 256MB, always-on).
@@ -12,12 +13,15 @@ endpoint set Solana-native: the payment wiring is unchanged, the data
 is all Solana now. The Base service (`~/workspace/x402-service/`) is a
 separate service and is untouched by this build.
 
-## Endpoint families (209 paid)
+## Endpoint families (223 paid)
 
 | Family | Count | Sources |
 | --- | ---: | --- |
-| Premium | 10 | Solana RPC, Jupiter, Dexscreener, GeckoTerminal, DeFiLlama, CoinGecko, Alternative.me (composites) |
+| Premium | 13 | Solana RPC, Jupiter, Dexscreener, GeckoTerminal, DeFiLlama, CoinGecko, Alternative.me (composites) |
 | Service status | 2 | local registry |
+| Prediction | 4 | Polymarket Gamma + CLOB (ported from Base) |
+| Perps | 5 | Hyperliquid public API (ported from Base) |
+| Receipt verification | 2 | local receipt_verify.py + settlement registry (ported from Base) |
 | Chain | 35 | Solana public RPC |
 | Tokens | 33 | Solana RPC, Jupiter, Dexscreener, GeckoTerminal, CoinGecko |
 | Wallets | 22 | Solana RPC, Jupiter (USD values) |
@@ -31,13 +35,12 @@ separate service and is untouched by this build.
 | NFTs | 5 | Magic Eden, Solana RPC |
 | Utilities | 10 | local math + Solana RPC + Jupiter |
 
-Prices mirror the Base service's shape: 193 endpoints at $0.01, 6
-endpoints at $0.02 (`/tokens/{mint}/holders/concentration`,
-`/tokens/{mint}/market`, `/wallets/{address}/portfolio`,
-`/defi/solana/summary`, `/oracles/sol`, `/memecoins/graduating`), and
-a 10-endpoint premium tier at $0.10–$0.25 under `/premium/*` (added
-Dec 5, 2026: token/wallet deep dives, order flow, pair analysis,
-yield board, market snapshot, token compare, liquidity map).
+Prices mirror the Base service's shape: 195 endpoints at $0.01, 15
+endpoints at $0.02, 2 at $0.05 (`/premium/agent-jobs/{source}`,
+`/premium/surplus-board-intelligence`), and a premium tier at
+$0.10–$0.25 under `/premium/*` (10 Solana-native composites added
+Dec 5, 2026, plus the agent job-board aggregator ported from Base
+Dec 21, 2026).
 
 ## Payment wiring (unchanged from v1)
 
@@ -86,7 +89,7 @@ Implementation notes that matter:
   server also serves the same documents dynamically).
 - `test-solana.py` — local verification: HTTP checks (health, catalog,
   discovery, 402 terms) against a running server on :8402, plus a
-  direct-call sweep of all 209 handlers. Run:
+  direct-call sweep of all 223 handlers. Run:
   `.venv/bin/python test-solana.py`
 - `requirements.txt` — see the `solana==0.39.0` pin note above.
 

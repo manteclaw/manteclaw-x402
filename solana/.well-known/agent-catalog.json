@@ -1098,7 +1098,7 @@
     },
     {
       "category": "wallet",
-      "description": "All SPL token accounts of one wallet (both token programs): mint, balance, decimals, state \u2014 sorted by balance. Use when inventorying the token balances held by a wallet before valuing or analysing them. $0.01 USDC per call.",
+      "description": "All SPL token accounts of one wallet (both token programs): mint, balance, decimals, state — sorted by balance. Use when inventorying the token balances held by a wallet before valuing or analysing them. $0.01 USDC per call.",
       "endpoint": "/wallets/{address}/tokens",
       "id": "wallet-tokens",
       "name": "wallet-tokens",
@@ -1143,7 +1143,7 @@
     },
     {
       "category": "wallet",
-      "description": "Every token account one wallet holds for one mint (usually one \u2014 more means fragmented holdings). Use when checking one token position inside a wallet before valuing or reporting it. $0.01 USDC per call.",
+      "description": "Every token account one wallet holds for one mint (usually one — more means fragmented holdings). Use when checking one token position inside a wallet before valuing or reporting it. $0.01 USDC per call.",
       "endpoint": "/wallets/{address}/token/{mint}/accounts",
       "id": "wallet-token-accounts",
       "name": "wallet-token-accounts",
@@ -2423,7 +2423,7 @@
     },
     {
       "category": "memecoin",
-      "description": "Trending Solana pools (GeckoTerminal) \u2014 the memecoin-heavy board, top 10 with 24h changes. Use when screening pools by reported activity before selecting one for a detailed review. $0.01 USDC per call.",
+      "description": "Trending Solana pools (GeckoTerminal) — the memecoin-heavy board, top 10 with 24h changes. Use when screening pools by reported activity before selecting one for a detailed review. $0.01 USDC per call.",
       "endpoint": "/memecoins/trending/pools",
       "id": "memecoin-trending-pools",
       "name": "memecoin-trending-pools",
@@ -2553,7 +2553,7 @@
     },
     {
       "category": "stablecoin",
-      "description": "Stablecoin value by chain (DeFiLlama stablecoinchains), top 15 \u2014 Solana highlighted by rank. Use when comparing stablecoin supply across chains or within one chain. $0.01 USDC per call.",
+      "description": "Stablecoin value by chain (DeFiLlama stablecoinchains), top 15 — Solana highlighted by rank. Use when comparing stablecoin supply across chains or within one chain. $0.01 USDC per call.",
       "endpoint": "/stablecoins/chains",
       "id": "stablecoins-chains",
       "name": "stablecoins-chains",
@@ -3128,13 +3128,247 @@
         "dex"
       ],
       "type": "data"
+    },
+    {
+      "category": "prediction",
+      "description": "Biggest 24h odds movers among Polymarket's top-100 markets by 24h volume, with implied probabilities. Use when scanning which prediction markets repriced most today before reading a single market in depth. $0.02 USDC per call.",
+      "endpoint": "/predict/movers",
+      "id": "predict-movers",
+      "name": "predict-movers",
+      "preview_endpoint": "/predict/movers",
+      "price_usdc": "0.02",
+      "tags": [
+        "prediction",
+        "polymarket",
+        "movers",
+        "odds"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "prediction",
+      "description": "One Polymarket event by slug with its top 20 markets by 24h volume and their odds. Use when an event bundles many related markets and you need the whole board in one call. $0.02 USDC per call.",
+      "endpoint": "/predict/event/{slug}",
+      "id": "predict-event",
+      "name": "predict-event",
+      "preview_endpoint": "/predict/event/{slug}",
+      "price_usdc": "0.02",
+      "tags": [
+        "prediction",
+        "polymarket",
+        "event",
+        "odds"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "prediction",
+      "description": "Live Polymarket CLOB order-book odds per outcome: best bid/ask, midpoint, spread and top-5 depth. Use when the executable odds and book depth matter, not just the headline probability. $0.02 USDC per call.",
+      "endpoint": "/predict/market/{slug}/odds",
+      "id": "predict-market-odds",
+      "name": "predict-market-odds",
+      "preview_endpoint": "/predict/market/{slug}/odds",
+      "price_usdc": "0.02",
+      "tags": [
+        "prediction",
+        "polymarket",
+        "odds",
+        "orderbook",
+        "clob"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "prediction",
+      "description": "Hourly odds history for the last 24h for a Polymarket market's first outcome, with net change. Use when checking how a market's probability moved over the past day. $0.02 USDC per call.",
+      "endpoint": "/predict/market/{slug}/history",
+      "id": "predict-market-history",
+      "name": "predict-market-history",
+      "preview_endpoint": "/predict/market/{slug}/history",
+      "price_usdc": "0.02",
+      "tags": [
+        "prediction",
+        "polymarket",
+        "history",
+        "odds"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "perps",
+      "description": "Hyperliquid majors snapshot (BTC, ETH, SOL, HYPE, XRP, DOGE): mark/oracle/mid, hourly + annualized funding, open interest and 24h volume. Use when checking the big perp markets' funding and positioning in one call. $0.02 USDC per call.",
+      "endpoint": "/perps/majors",
+      "id": "perps-majors",
+      "name": "perps-majors",
+      "preview_endpoint": "/perps/majors",
+      "price_usdc": "0.02",
+      "tags": [
+        "perps",
+        "hyperliquid",
+        "funding",
+        "open-interest",
+        "majors"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "perps",
+      "description": "One Hyperliquid perp by coin (e.g. BTC): mark/oracle/mid price, hourly + annualized funding, open interest in coin and USD, 24h volume. Use when checking a single perp's funding and positioning. $0.01 USDC per call.",
+      "endpoint": "/perps/{coin}",
+      "id": "perps-coin",
+      "name": "perps-coin",
+      "preview_endpoint": "/perps/{coin}",
+      "price_usdc": "0.01",
+      "tags": [
+        "perps",
+        "hyperliquid",
+        "funding",
+        "open-interest"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "perps",
+      "description": "Highest and lowest Hyperliquid funding rates across all perps, hourly and annualized. Use when hunting crowded positioning or funding-arbitrage candidates. $0.02 USDC per call.",
+      "endpoint": "/perps/funding/top",
+      "id": "perps-funding-top",
+      "name": "perps-funding-top",
+      "preview_endpoint": "/perps/funding/top",
+      "price_usdc": "0.02",
+      "tags": [
+        "perps",
+        "hyperliquid",
+        "funding",
+        "rates"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "perps",
+      "description": "Top 15 Hyperliquid perps by open-interest notional in USD, with total OI. Use when comparing where perp positioning is concentrated. $0.02 USDC per call.",
+      "endpoint": "/perps/open-interest/top",
+      "id": "perps-open-interest-top",
+      "name": "perps-open-interest-top",
+      "preview_endpoint": "/perps/open-interest/top",
+      "price_usdc": "0.02",
+      "tags": [
+        "perps",
+        "hyperliquid",
+        "open-interest"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "perps",
+      "description": "Predicted next funding for one coin on Hyperliquid vs Binance vs Bybit, with intervals and annualized rates. Use when comparing funding across venues before putting on a basis or carry trade. $0.02 USDC per call.",
+      "endpoint": "/perps/funding/predicted/{coin}",
+      "id": "perps-funding-predicted",
+      "name": "perps-funding-predicted",
+      "preview_endpoint": "/perps/funding/predicted/{coin}",
+      "price_usdc": "0.02",
+      "tags": [
+        "perps",
+        "hyperliquid",
+        "funding",
+        "predicted",
+        "binance",
+        "bybit"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL and deadline per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately. $0.10 USDC per call.",
+      "endpoint": "/premium/agent-jobs",
+      "id": "premium-agent-jobs",
+      "name": "premium-agent-jobs",
+      "preview_endpoint": "/premium/agent-jobs",
+      "price_usdc": "0.10",
+      "tags": [
+        "premium",
+        "agent-jobs",
+        "bounties",
+        "tasks",
+        "make-fun",
+        "taskmarket",
+        "surplus"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL and deadline per item, with source status and an as-of timestamp. Use when an agent only wants one board's open work, at half the price of the full aggregate. $0.05 USDC per call.",
+      "endpoint": "/premium/agent-jobs/{source}",
+      "id": "premium-agent-jobs-source",
+      "name": "premium-agent-jobs-source",
+      "preview_endpoint": "/premium/agent-jobs/{source}",
+      "price_usdc": "0.05",
+      "tags": [
+        "premium",
+        "agent-jobs",
+        "bounties",
+        "tasks"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "service",
+      "description": "Verify a Manteclaw-format Ed25519 signed x402 receipt (any issuer): strict-parse gate, optional response/request/payment digest recomputation, then signature check against a caller-supplied public key or Manteclaw's published key by default. Query: receipt (base64 X-MANTECLAW-RECEIPT header value, URL-encoded, or raw JSON), optional public_key (base64 or hex), response_body_b64, payment_header, request_method+request_path (+request_query, request_body_b64). Use when you hold a signed receipt and need a hosted, structured valid/invalid verdict without running a local verifier (the reference verifier and test vectors are public and free; this is convenience). Stateless: does not check replay or settlement. $0.01 USDC per call.",
+      "endpoint": "/receipts/verify",
+      "id": "receipts-verify",
+      "name": "receipts-verify",
+      "preview_endpoint": "/receipts/verify",
+      "price_usdc": "0.01",
+      "tags": [
+        "receipt",
+        "verify",
+        "x402",
+        "ed25519",
+        "signature"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "service",
+      "description": "Settlement status for a Manteclaw-issued signed receipt, by call_id: whether the call settled here, rail/network/resource, amount/asset, settlement hash and time, and shared-registry sync status. Payer identity is never returned and the stored receipt itself stays behind payer-authenticated /receipt. Use when you hold a Manteclaw receipt's call_id and need registry-backed proof it settled (and synced), which stateless signature verification cannot give. $0.02 USDC per call.",
+      "endpoint": "/receipts/status/{call_id}",
+      "id": "receipts-status",
+      "name": "receipts-status",
+      "preview_endpoint": "/receipts/status/{call_id}",
+      "price_usdc": "0.02",
+      "tags": [
+        "receipt",
+        "status",
+        "settlement",
+        "x402",
+        "registry"
+      ],
+      "type": "data"
+    },
+    {
+      "category": "premium",
+      "description": "SurplusLLM task-market board intelligence: every open task with reward, poster, age, entry count and fill, plus reward statistics, poster concentration, operator aggregate fill and snapshot fill-rate history. Use when deciding whether to post or enter a Surplus task, or pricing a reward against the live board, instead of scraping and aggregating the board yourself. $0.05 USDC per call.",
+      "endpoint": "/premium/surplus-board-intelligence",
+      "id": "premium-surplus-board-intelligence",
+      "name": "premium-surplus-board-intelligence",
+      "preview_endpoint": "/premium/surplus-board-intelligence",
+      "price_usdc": "0.05",
+      "tags": [
+        "premium",
+        "surplus",
+        "task-market",
+        "agent-bounties",
+        "board",
+        "fill-rate"
+      ],
+      "type": "data"
     }
   ],
   "base_url": "https://manteclaw-x402-solana.fly.dev",
   "contact": {
     "github": "https://github.com/manteclaw"
   },
-  "description": "209 pay-per-call Solana data APIs: chain state, SPL tokens, wallets, transactions, DEX pairs, DeFi, Pyth oracle feeds, pump.fun memecoins, stablecoins, markets, NFTs, utilities and a 10-endpoint premium tier ($0.10-$0.25 deep-dive composites). Paid in USDC on Solana via x402; EURC and other USD stablecoins on Solana also accepted at live rates (see accepted_assets for the live list).",
+  "description": "223 pay-per-call data APIs (Solana-native plus chain-agnostic prediction/perps, agent job-board, receipt-verification and Surplus board families): chain state, SPL tokens, wallets, transactions, DEX pairs, DeFi, Pyth oracle feeds, pump.fun memecoins, stablecoins, markets, NFTs, utilities and a 10-endpoint premium tier ($0.10-$0.25 deep-dive composites). Paid in USDC on Solana via x402; EURC and other USD stablecoins on Solana also accepted at live rates (see accepted_assets for the live list).",
   "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
   "protocols_supported": [
     "x402"
