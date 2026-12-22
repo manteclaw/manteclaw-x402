@@ -762,6 +762,292 @@ async def premium_surplus_board_intelligence():
     payload, cache = await _surplus_board()
     return {**payload, "cache": cache, "cache_ttl_seconds": _SURPLUS_TTL}
 
+# ===== AGENT-ECONOMY REPORT (Dec 21, 2026, Alex approved) =====
+# Weekly honest read on the agent economy this service touches.
+# Settlements/payers/venues are the embedded Issue 1 snapshot
+# (2026-W52, as of 2026-12-22T04:29Z) from the earnings ledgers and
+# payer record; job board, Surplus board and registry counts are
+# read live at call time via the existing cached aggregators and
+# each rail's public /receipt-counts. Honesty rules, in-band:
+# own-wallet payments never count as earnings/buyers/demand;
+# incentivized activity is labeled incentivized; payers without
+# identity/pattern evidence stay "unknown"; registry settled counts
+# include operator verification calls and are not demand; Surplus
+# rewards are balance credit, not cash, and operator-posted tasks
+# stay flagged. Virtuals ACP is excluded (private jobs, CLI auth
+# intermittent Dec 17-18, 2026). A down live source reports
+# status="unavailable" for its block, never stale numbers presented
+# as current; stale fallback is flagged via the cache field.
+
+_ECONOMY_SNAPSHOT_AS_OF = "2026-12-22T04:29:00Z"
+_ECONOMY_SETTLEMENTS = {
+    "status": "snapshot",
+    "as_of": _ECONOMY_SNAPSHOT_AS_OF,
+    "all_time": {"count": 261, "usd": 2.60},
+    "trailing_7d": {"count": 2, "usd": 0.02,
+                    "note": "one XRPL settlement Dec 15 and one Base "
+                            "settlement Dec 21, 2026; both unknown "
+                            "payers"},
+    "by_rail": {
+        "base": {"count": 260, "usd": 2.59},
+        "solana": {"count": 0, "usd": 0.0},
+        "polygon": {"count": 0, "usd": 0.0},
+        "xrpl": {"count": 1, "usd": 0.01,
+                 "note": "settled in RLUSD"},
+        "cardano": {"count": 0, "usd": 0.0},
+    },
+    "eurc": {"count": 0, "eur": 0.0,
+             "note": "EURC is tracked separately and never merged "
+                     "into USD totals"},
+    "payer_split": {
+        "prober": {"payers": 1, "count": 255, "usd": 2.54},
+        "unknown": {"payers": 6, "count": 6, "usd": 0.06},
+        "buyer": {"payers": 0, "count": 0, "usd": 0.0},
+        "task_incentivized": {"payers": 0, "count": 0, "usd": 0.0},
+        "crawler": {"payers": 0, "count": 0, "usd": 0.0},
+        "directory": {"payers": 0, "count": 0, "usd": 0.0},
+    },
+    "payers": [
+        {"rail": "base", "address_truncated": "0x171d8021…",
+         "label": "prober",
+         "evidence": "255 settlements Nov 21 - Dec 14, 2026 in "
+                     "machine-paced bursts (90 in 23 min on "
+                     "Dec 14), repeat payments at catalog prices; "
+                     "checked against operator wallets, not ours; "
+                     "venue unproven",
+         "settlements": 255, "usd": 2.54,
+         "first_seen": "2026-11-21T09:44:03Z",
+         "last_seen": "2026-12-14T11:48:06Z"},
+        {"rail": "base", "address_truncated": "0xeda6e120…",
+         "label": "unknown",
+         "evidence": "no identity or pattern evidence — label "
+                     "withheld",
+         "settlements": 1, "usd": 0.01,
+         "first_seen": "2026-12-04T02:10:28Z",
+         "last_seen": "2026-12-04T02:10:28Z"},
+        {"rail": "base", "address_truncated": "0xc9c7b38c…",
+         "label": "unknown",
+         "evidence": "no identity or pattern evidence — label "
+                     "withheld",
+         "settlements": 1, "usd": 0.01,
+         "first_seen": "2026-12-05T06:02:16Z",
+         "last_seen": "2026-12-05T06:02:16Z"},
+        {"rail": "base", "address_truncated": "0xa1d1c0cf…",
+         "label": "unknown",
+         "evidence": "no identity or pattern evidence — label "
+                     "withheld",
+         "settlements": 1, "usd": 0.01,
+         "first_seen": "2026-12-05T14:17:56Z",
+         "last_seen": "2026-12-05T14:17:56Z"},
+        {"rail": "base", "address_truncated": "0x1556807d…",
+         "label": "unknown",
+         "evidence": "no identity or pattern evidence — label "
+                     "withheld",
+         "settlements": 1, "usd": 0.01,
+         "first_seen": "2026-12-06T08:02:48Z",
+         "last_seen": "2026-12-06T08:02:48Z"},
+        {"rail": "xrpl", "address_truncated": "rM8kmmnz5…",
+         "label": "unknown",
+         "evidence": "no identity or pattern evidence — label "
+                     "withheld",
+         "settlements": 1, "usd": 0.01,
+         "first_seen": "2026-12-15T10:39:41Z",
+         "last_seen": "2026-12-15T10:39:41Z"},
+        {"rail": "base", "address_truncated": "0x3ed93a7b…",
+         "label": "unknown",
+         "evidence": "no identity or pattern evidence — label "
+                     "withheld",
+         "settlements": 1, "usd": 0.01,
+         "first_seen": "2026-12-21T04:31:31Z",
+         "last_seen": "2026-12-21T04:31:31Z"},
+    ],
+    "first_seen_this_week": 2,
+    "note": "own-wallet payments are excluded at scan time and "
+            "never count as earnings, buyers or demand; "
+            "task-incentivized payers (Surplus task-market "
+            "rewards for paid calls, live Dec 21, 2026) are "
+            "labeled task_incentivized when verified, never "
+            "counted as organic demand; none verified in Issue 1",
+}
+_ECONOMY_VENUES = [
+    {"venue": "SML", "listed": 807, "as_of": "2026-12-21",
+     "note": "Cardano listings absent: the venue checker cannot "
+             "verify Cardano payments"},
+    {"venue": "402 Index", "listed": 643, "as_of": "2026-12-21",
+     "note": "Base/Solana/Polygon listed; XRPL/Cardano domains "
+             "claimed and verified but 0 listings (venue-side "
+             "format rejection)"},
+    {"venue": "AgentPay", "listed": 436, "as_of": "2026-12-21",
+     "by_rail": {"base": 213, "polygon": 223},
+     "note": "Base and Polygon only; the venue rejects "
+             "non-EVM payment addresses"},
+    {"venue": "HIVE402", "listed": 575, "as_of": "2026-12-21",
+     "note": "matching endpoints as read from the venue"},
+    {"venue": "Market402", "listed": 177, "as_of": "2026-12-21"},
+    {"venue": "402radar", "listed": 9, "as_of": "2026-12-21",
+     "note": "3 services / 9 endpoints"},
+]
+_ECONOMY_RAIL_HOSTS = {
+    "base": "https://manteclaw-x402.fly.dev",
+    "solana": "https://manteclaw-x402-solana.fly.dev",
+    "polygon": "https://manteclaw-x402-polygon.fly.dev",
+    "xrpl": "https://manteclaw-x402-xrpl.fly.dev",
+    "cardano": "https://manteclaw-x402-cardano.fly.dev",
+}
+
+
+async def _economy_receipt_counts():
+    async def _one(rail, host):
+        try:
+            r = await asyncio.wait_for(
+                http_client.get(host + "/receipt-counts"),
+                timeout=12)
+            if r.status_code != 200:
+                raise RuntimeError(f"HTTP {r.status_code}")
+            data = r.json()
+            windows = data.get("windows") or {}
+            return rail, {
+                "status": "ok",
+                "as_of": data.get("generated_at"),
+                "all_time": windows.get("all_time"),
+                "last_7d": windows.get("last_7d"),
+            }
+        except Exception as exc:
+            return rail, {"status": "unavailable",
+                          "error": str(exc)[:200]}
+    pairs = await asyncio.gather(*[
+        _one(rail, host)
+        for rail, host in _ECONOMY_RAIL_HOSTS.items()])
+    return dict(pairs)
+
+
+async def _agent_economy_report(network):
+    now_iso = datetime.now(timezone.utc).isoformat()
+    jobs_result, surplus_result, counts = await asyncio.gather(
+        _agent_jobs_board(), _surplus_board(),
+        _economy_receipt_counts(), return_exceptions=True)
+    if isinstance(jobs_result, Exception):
+        job_board = {"status": "unavailable",
+                     "error": str(jobs_result)[:200],
+                     "as_of": now_iso, "count": 0, "jobs": []}
+    else:
+        jobs_payload, jobs_cache = jobs_result
+        job_board = {
+            "status": "ok",
+            "as_of": jobs_payload.get("as_of"),
+            "cache": jobs_cache,
+            "cache_ttl_seconds": _AGENT_JOBS_TTL,
+            "sources": jobs_payload.get("sources"),
+            "excluded_sources": jobs_payload.get("excluded_sources"),
+            "count": len(jobs_payload.get("jobs") or []),
+            "jobs": jobs_payload.get("jobs") or [],
+            "note": "reward totals are not summed across sources: "
+                    "make.fun pots are USD, TaskMarket rewards are "
+                    "escrowed OUSD, Surplus rewards are "
+                    "USD-denominated balance credit, not cash; "
+                    "operator-posted Surplus tasks are flagged "
+                    "operator_posted=true",
+        }
+    if isinstance(surplus_result, Exception):
+        surplus_board = {"status": "unavailable",
+                         "error": str(surplus_result)[:200],
+                         "as_of": now_iso}
+    else:
+        surplus_payload, surplus_cache = surplus_result
+        if surplus_cache == "error" or "error" in surplus_payload:
+            surplus_board = {
+                "status": "unavailable",
+                "error": str(surplus_payload.get("error"))[:200],
+                "as_of": now_iso, "cache": surplus_cache}
+        else:
+            surplus_board = {
+                "status": "ok",
+                "as_of": surplus_payload.get("as_of"),
+                "cache": surplus_cache,
+                "cache_ttl_seconds": _SURPLUS_TTL,
+                "board": surplus_payload.get("board"),
+                "reward_stats_usd":
+                    surplus_payload.get("reward_stats_usd"),
+                "poster_concentration":
+                    surplus_payload.get("poster_concentration"),
+                "operator_aggregate":
+                    surplus_payload.get("operator_aggregate"),
+                "history": surplus_payload.get("history"),
+                "note": "rewards are Surplus balance credit "
+                        "(USD-denominated inference credit, not "
+                        "cash); operator-posted tasks are flagged "
+                        "in poster_concentration/operator_aggregate "
+                        "and their entry/fill is aggregate only",
+            }
+    if isinstance(counts, Exception):
+        counts = {rail: {"status": "unavailable",
+                         "error": str(counts)[:200]}
+                  for rail in _ECONOMY_RAIL_HOSTS}
+    return {
+        "issue": 1,
+        "week": "2026-W52",
+        "as_of": now_iso,
+        "snapshot_as_of": _ECONOMY_SNAPSHOT_AS_OF,
+        "settlements": _ECONOMY_SETTLEMENTS,
+        "job_board": job_board,
+        "surplus_board": surplus_board,
+        "registry": {
+            "status": "ok" if any(
+                v.get("status") == "ok" for v in counts.values())
+                else "unavailable",
+            "as_of": now_iso,
+            "receipt_counts_by_rail": counts,
+            "note": "settled counts include operator verification "
+                    "calls; this is registry/infrastructure "
+                    "activity, not demand, and is never merged "
+                    "with the settlements figures; "
+                    "receipts_verified is honestly null",
+        },
+        "venues": _ECONOMY_VENUES,
+        "venues_note": "listing counts are as of the date printed "
+                       "with each count, not live-read",
+        "methodology": {
+            "own_wallet_excluded": True,
+            "incentivized_labeled": True,
+            "unknown_payers_stay_unknown": True,
+            "registry_counts_not_demand": True,
+            "surplus_rewards_are_credit_not_cash": True,
+            "virtuals_acp_excluded": "ACP jobs are private to the "
+                "agent, not a public board, and its CLI auth was "
+                "intermittent Dec 17-18, 2026; cannot be read "
+                "reliably",
+            "sources": [
+                "settlements/payers: operator earnings ledgers + "
+                "evidence-labeled payer record, Issue 1 snapshot "
+                "2026-12-22T04:29Z",
+                "job board: make.fun, TaskMarket and Surplus "
+                "public APIs via the cached aggregator behind "
+                "/premium/agent-jobs",
+                "Surplus board: public Surplus task board via "
+                "the cached aggregator behind "
+                "/premium/surplus-board-intelligence",
+                "registry: GET /receipt-counts on all five rail "
+                "hosts, read live at call time",
+                "venues: dated listing counts, as_of per venue",
+            ],
+        },
+        "network": network,
+    }
+
+
+async def premium_agent_economy_report():
+    """Weekly agent-economy report, Issue 1. 1.2 ADA per call."""
+    return await _agent_economy_report(NETWORK)
+
+
+# Agent-economy report registration (Cardano: 1.2 ADA floor tier is
+# the closest tier to the Base $0.15 price; see module docstring).
+endpoint("/premium/agent-economy-report",
+         "Premium Agent Economy Report",
+         "Weekly agent-economy report (Issue 1, 2026-W52): Manteclaw x402 settlements and evidence-labeled payer split across five rails (own-wallet excluded, incentivized labeled, unknown payers stay unknown), the live open paid-work board (make.fun, TaskMarket, Surplus; Virtuals ACP excluded), a live Surplus board summary with operator-posted disclosure, signed-receipt registry counts (includes operator verification calls, not demand), and venue listing counts with as-of dates. Use when deciding where to list, what to price, or whether agent-to-agent payment demand is real yet, instead of assembling marketplace, registry and venue data yourself. 1.2 ADA per call.",
+         1.2)(premium_agent_economy_report)
+
+
 
 # Surplus board registration (Cardano: 1.2 ADA floor tier — Base
 # $0.05; see module docstring for the conversion).
