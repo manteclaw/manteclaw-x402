@@ -682,7 +682,6 @@ async def _x402_middleware(request: Request, call_next):
     if _receipts and request.url.path != "/receipt" and \
             _receipts.transaction_proof_from_headers(
                 request.headers):
-        from fastapi.responses import JSONResponse
         return JSONResponse(
             _receipts.transaction_proof_unsupported_body(
                 "polygon"), status_code=402)
