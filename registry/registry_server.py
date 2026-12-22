@@ -179,7 +179,27 @@ class Store:
             " challenge_id TEXT PRIMARY KEY, fingerprint TEXT,"
             " call_id TEXT, rail TEXT, payer TEXT, message TEXT,"
             " nonce TEXT, expires_epoch REAL, used INTEGER)")
+        # Free daily sample claims (Dec 21, 2026, Improvement 1):
+        # rails are multi-machine, so the one-sample-per-wallet-
+        # per-day cap is claimed atomically here (insert-or-ignore
+        # on the (day, wallet) primary key).
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS sample_claims ("
+            " day TEXT, wallet TEXT, rail TEXT, epoch REAL,"
+            " PRIMARY KEY (day, wallet))")
         self._db.commit()
+
+    def claim_sample(self, day, wallet, rail):
+        if not day or not wallet:
+            return False
+        with self._lock:
+            cur = self._db.execute(
+                "INSERT OR IGNORE INTO sample_claims"
+                " (day, wallet, rail, epoch) VALUES (?,?,?,?)",
+                (str(day)[:16], str(wallet).lower()[:128],
+                 str(rail)[:32] if rail else None, time.time()))
+            self._db.commit()
+            return cur.rowcount > 0
 
     def record(self, rec):
         rail = rec.get("rail") or rail_for_network(rec.get("network"))
@@ -315,7 +335,7 @@ class Store:
     _SRC_TAGS = frozenset({
         "idx402", "sml", "agentpay", "hive402", "402radar",
         "market402", "mcp", "direct-catalog", "forum", "unknown",
-        "none"})
+        "free-sample", "none"})
 
     def note_hit(self, src, endpoint, payer, rail):
         src = str(src or "none")[:32]
@@ -644,6 +664,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "challenge_not_found"})
             return self._send(200, {
                 "challenge": ch, "replayed": replayed})
+        if path == "/sample-claim":
+            if not obj.get("day") or not obj.get("wallet"):
+                return self._send(400, {"error": "day_and_wallet_required"})
+            return self._send(200, {
+                "claimed": STORE.claim_sample(
+                    obj.get("day"), obj.get("wallet"),
+                    obj.get("rail"))})
         if path == "/hits":
             if not obj.get("endpoint"):
                 return self._send(400, {"error": "endpoint_required"})

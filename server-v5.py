@@ -8182,10 +8182,12 @@ def _is_browse_request(path: str) -> bool:
 # tier: browse routes are <= $0.01 discovery reads free per session;
 # sample routes are $0.02 analysis reads, one per day, watermarked.
 # Abuse bounds: per-wallet 1/day + per-IP 10/day (shared-NAT
-# headroom); state is in-memory per machine, so the Base app's two
-# machines bound a wallet to at most 2 samples/day and a restart
-# resets the day — worst-case giveaway is $0.04/wallet/day of list
-# price. Sample calls create no payment, consume no intro-discount
+# headroom). The wallet cap is claimed atomically in the shared
+# registry (this app runs two machines; in-memory alone would
+# allow one sample per machine), falling back to the in-memory
+# cap only when the registry is unreachable. The IP cap is
+# in-memory per machine. Worst-case giveaway is $0.02/wallet/day
+# of list price. Sample calls create no payment, consume no intro-discount
 # calls, and get NO signed receipt; the response is watermarked
 # (X-Manteclaw-Sample header + "_sample" JSON field) so it can
 # never be confused with a paid, receipted call. A request carrying
@@ -8263,6 +8265,17 @@ def _sample_consume(wallet: str, ip: str):
             return False, "wallet"
         if _sample_usage.get(ikey, 0) >= _SAMPLE_PER_IP_PER_DAY:
             return False, "ip"
+    # Cross-machine wallet cap: atomic claim in the shared
+    # registry. None (unreachable) falls back to the local cap
+    # above; False means another machine already served today's
+    # sample. Done outside the lock — it is a network call.
+    if _receipts is not None:
+        _claimed = _receipts.claim_sample(wallet, day)
+        if _claimed is False:
+            with _siwx_lock:
+                _sample_usage[wkey] = _SAMPLE_PER_WALLET_PER_DAY
+            return False, "wallet"
+    with _siwx_lock:
         _sample_usage[wkey] = _sample_usage.get(wkey, 0) + 1
         _sample_usage[ikey] = _sample_usage.get(ikey, 0) + 1
         return True, None
