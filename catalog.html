@@ -4,14 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="description" content="Manteclaw x402 API Catalog — 210 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, ENS and more. Priced from $0.01 to $0.25 per call — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base. No API key, no subscription." />
+<meta name="description" content="Manteclaw x402 API Catalog — 221 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and more. Priced from $0.01 to $0.25 per call — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base. No API key, no subscription." />
 <meta property="og:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
 <meta property="og:description" content="A live x402 API service on Base: token prices, wallet analytics, DEX data, DeFi yields, NFTs, ENS and on-chain utilities. No API key, no subscription — every call is $0.01–$0.25, payable per request in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe, right from this page." />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Manteclaw" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
-<meta name="twitter:description" content="210 live endpoints on Base, priced from $0.01 to $0.25 per call via x402 — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe. Connect a wallet and pay per call from the page." />
+<meta name="twitter:description" content="221 live endpoints on Base, priced from $0.01 to $0.25 per call via x402 — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe. Connect a wallet and pay per call from the page." />
 <link rel="icon" href="data:," />
 <title>Manteclaw x402 API Catalog</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -291,11 +291,11 @@
       <a href="https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json" target="_blank" rel="noopener">Live catalog JSON</a>
     </div>
     <h1>Base data, pay per call.</h1>
-    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 210 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, ENS and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.25</strong>, and paid per request by your app or AI agent — in <strong>USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</strong> on Base, converted at live rates.</p>
+    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 221 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.25</strong>, and paid per request by your app or AI agent — in <strong>USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</strong> on Base, converted at live rates.</p>
     <div class="baseurl">
       <code class="mono">https://manteclaw-x402.fly.dev</code>
       <a class="btn btn-ghost" href="https://manteclaw-x402.fly.dev/health" target="_blank" rel="noopener">Check it’s live ↗</a>
-      <a class="btn btn-primary" href="#catalog">Browse the 210 endpoints ↓</a>
+      <a class="btn btn-primary" href="#catalog">Browse the 221 endpoints ↓</a>
     </div>
     <div class="walletbar" id="walletBar">
       <div class="winfo">
@@ -306,7 +306,7 @@
       <button class="btn btn-ghost" id="disconnectBtn" type="button" hidden>Disconnect</button>
     </div>
     <div class="stats" role="list" aria-label="Service at a glance">
-      <div class="stat" role="listitem"><b>200</b><span>endpoints, all live</span></div>
+      <div class="stat" role="listitem"><b>221</b><span>endpoints, all live</span></div>
       <div class="stat" role="listitem"><b>9</b><span>categories of data</span></div>
       <div class="stat" role="listitem"><b>$0.01</b><span>cheapest paid call</span></div>
       <div class="stat" role="listitem"><b>8</b><span>payment assets on Base · x402 v2</span></div>
@@ -2923,6 +2923,177 @@ var ENDPOINTS = [
     "params": false
   },
   {
+    "name": "Premium Agent Jobs",
+    "path": "/premium/agent-jobs",
+    "price": "0.10",
+    "priceNum": 0.1,
+    "desc": "Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL and deadline per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "agent-jobs",
+      "bounties",
+      "tasks",
+      "make-fun",
+      "taskmarket",
+      "surplus"
+    ],
+    "params": false
+  },
+  {
+    "name": "Premium Agent Jobs Source",
+    "path": "/premium/agent-jobs/{source}",
+    "price": "0.05",
+    "priceNum": 0.05,
+    "desc": "Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL and deadline per item, with source status and an as-of timestamp. Use when an agent only wants one board's open work, at half the price of the full aggregate.",
+    "group": "Premium",
+    "tags": [
+      "premium",
+      "agent-jobs",
+      "bounties",
+      "tasks"
+    ],
+    "params": true
+  },
+  {
+    "name": "Prediction Movers",
+    "path": "/predict/movers",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "Biggest 24h odds movers among Polymarket's top-100 markets by 24h volume, with implied probabilities. Use when scanning which prediction markets repriced most today before reading a single market in depth.",
+    "group": "Prediction",
+    "tags": [
+      "prediction",
+      "polymarket",
+      "movers",
+      "odds"
+    ],
+    "params": false
+  },
+  {
+    "name": "Prediction Event",
+    "path": "/predict/event/{slug}",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "One Polymarket event by slug with its top 20 markets by 24h volume and their odds. Use when an event bundles many related markets and you need the whole board in one call.",
+    "group": "Prediction",
+    "tags": [
+      "prediction",
+      "polymarket",
+      "event",
+      "odds"
+    ],
+    "params": true
+  },
+  {
+    "name": "Prediction Market Odds",
+    "path": "/predict/market/{slug}/odds",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "Live Polymarket CLOB order-book odds per outcome: best bid/ask, midpoint, spread and top-5 depth. Use when the executable odds and book depth matter, not just the headline probability.",
+    "group": "Prediction",
+    "tags": [
+      "prediction",
+      "polymarket",
+      "odds",
+      "orderbook",
+      "clob"
+    ],
+    "params": true
+  },
+  {
+    "name": "Prediction Market History",
+    "path": "/predict/market/{slug}/history",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "Hourly odds history for the last 24h for a Polymarket market's first outcome, with net change. Use when checking how a market's probability moved over the past day.",
+    "group": "Prediction",
+    "tags": [
+      "prediction",
+      "polymarket",
+      "history",
+      "odds"
+    ],
+    "params": true
+  },
+  {
+    "name": "Perps Majors",
+    "path": "/perps/majors",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "Hyperliquid majors snapshot (BTC, ETH, SOL, HYPE, XRP, DOGE): mark/oracle/mid, hourly + annualized funding, open interest and 24h volume. Use when checking the big perp markets' funding and positioning in one call.",
+    "group": "Perps",
+    "tags": [
+      "perps",
+      "hyperliquid",
+      "funding",
+      "open-interest",
+      "majors"
+    ],
+    "params": false
+  },
+  {
+    "name": "Perps Coin",
+    "path": "/perps/{coin}",
+    "price": "0.01",
+    "priceNum": 0.01,
+    "desc": "One Hyperliquid perp by coin (e.g. BTC): mark/oracle/mid price, hourly + annualized funding, open interest in coin and USD, 24h volume. Use when checking a single perp's funding and positioning.",
+    "group": "Perps",
+    "tags": [
+      "perps",
+      "hyperliquid",
+      "funding",
+      "open-interest"
+    ],
+    "params": true
+  },
+  {
+    "name": "Perps Funding Top",
+    "path": "/perps/funding/top",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "Highest and lowest Hyperliquid funding rates across all perps, hourly and annualized. Use when hunting crowded positioning or funding-arbitrage candidates.",
+    "group": "Perps",
+    "tags": [
+      "perps",
+      "hyperliquid",
+      "funding",
+      "rates"
+    ],
+    "params": false
+  },
+  {
+    "name": "Perps Open Interest Top",
+    "path": "/perps/open-interest/top",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "Top 15 Hyperliquid perps by open-interest notional in USD, with total OI. Use when comparing where perp positioning is concentrated.",
+    "group": "Perps",
+    "tags": [
+      "perps",
+      "hyperliquid",
+      "open-interest"
+    ],
+    "params": false
+  },
+  {
+    "name": "Perps Funding Predicted",
+    "path": "/perps/funding/predicted/{coin}",
+    "price": "0.02",
+    "priceNum": 0.02,
+    "desc": "Predicted next funding for one coin on Hyperliquid vs Binance vs Bybit, with intervals and annualized rates. Use when comparing funding across venues before putting on a basis or carry trade.",
+    "group": "Perps",
+    "tags": [
+      "perps",
+      "hyperliquid",
+      "funding",
+      "predicted",
+      "binance",
+      "bybit"
+    ],
+    "params": true
+  },
+  {
     "name": "Validate Address",
     "path": "/utils/address/validate/{address}",
     "price": "0.01",
@@ -3399,10 +3570,11 @@ var GROUP_INFO = {
   "Oracles":    { blurb: "Chainlink price feeds on Base, compared against CoinGecko.", icon: "◐" },
   "Governance": { blurb: "DAO proposals, votes and spaces from Snapshot.", icon: "⚖" },
   "Memecoins":  { blurb: "New pairs, trending tokens, boosts and price moves on Base.", icon: "✦" },
-  "Prediction": { blurb: "Polymarket markets, events and trending questions.", icon: "◔" },
+  "Prediction": { blurb: "Polymarket markets, events, live CLOB odds, movers and odds history.", icon: "◔" },
+  "Perps":      { blurb: "Hyperliquid perpetuals: funding rates, open interest, mark prices and cross-venue predicted funding.", icon: "∞" },
   "Service":   { blurb: "Health, MCP status and the tool list — including the free liveness probe.", icon: "✓" }
 };
-var GROUP_ORDER = ["Tokens","Chain","DEX","Wallets","DeFi","Lending","Stablecoins","Oracles","Governance","NFTs","ENS","Memecoins","Prediction","Utilities","Service"];
+var GROUP_ORDER = ["Tokens","Chain","DEX","Wallets","DeFi","Lending","Stablecoins","Oracles","Governance","NFTs","ENS","Memecoins","Prediction","Perps","Utilities","Service"];
 
 var PICKS = [
   { path: "/health", why: "Check the service is alive. Free, no wallet needed — open it in a browser." },
@@ -3458,7 +3630,7 @@ var PARAM_HINTS = {
   spender: "0x… — spender address", to: "0x… — recipient address", collection: "0x… — collection contract",
   pool: "0x… — pool address", pair: "0x… — pair address", token_address: "0x… — token contract",
   hash: "0x… — transaction hash", number: "e.g. 21400000", tokenId: "e.g. 1",
-  name: "e.g. vitalik.eth", coin: "CoinGecko id, e.g. ethereum", query: "search text",
+  name: "e.g. vitalik.eth", coin: "e.g. BTC (perps) or ethereum (CoinGecko)", query: "search text",
   text: "any text", amount: "e.g. 1.5", protocol: "e.g. aerodrome", chain: "e.g. base",
   gwei: "e.g. 0.05", gas: "e.g. 21000",
   asset: "0x… — token contract", slug: "e.g. aave-v3", project: "e.g. aave-v3", symbol: "e.g. ETH", space: "e.g. aave.eth",

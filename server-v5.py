@@ -1,6 +1,8 @@
 # Manteclaw x402 service — v5.3 (FastAPI + x402 2.9.0, Base)
 #
-# 210 endpoints total: 209 paid (USDC on Base via x402) + free /health.
+# 221 endpoints total: 220 paid (USDC on Base via x402) + free /health.
+# Dec 21, 2026: +9 prediction/perps endpoints (Polymarket CLOB odds,
+# event/movers/history; Hyperliquid funding/OI/majors/predicted).
 # Dec 3, 2026: every paid route also accepts EURC on Base as a second
 # x402 option, priced from the USD price at a live EUR/USD rate
 # (see the EURC blocks below; EURC_ENABLED=0 disables it).
@@ -3214,9 +3216,15 @@ async def utils_coin(coin: str):
 #     taxes, proxy, owner/creator).
 #   - Polymarket Gamma API (gamma-api.polymarket.com, no key): /markets,
 #     /events, /markets/{slug}.
-#   - Polymarket CLOB price API (clob.polymarket.com) is DEAD for our use:
-#     it rejects every Gamma clobTokenId as "Invalid token id" (verified
-#     Nov 21, 2026 across /price, /book, /midpoint, /prices) — do not use.
+#   - Polymarket CLOB price API (clob.polymarket.com, no key): /book,
+#     /midpoint, /price re-verified live Dec 21, 2026 with Gamma
+#     clobTokenIds (the Nov 21 "Invalid token id" failure is gone).
+#     CLOB /prices-history is retired (410); history uses
+#     data-api.polymarket.com/v2/prices-history?tokenId=... instead.
+#   - Hyperliquid public info API (api.hyperliquid.xyz/info, no key):
+#     metaAndAssetCtxs + predictedFundings, verified Dec 21, 2026
+#     (235 perps). Weight 20/req vs 1,200 weight/min/IP, so responses
+#     are cached 15s in-process and cache age is disclosed.
 #   - Snapshot Hub GraphQL (hub.snapshot.org/graphql, no key): spaces,
 #     proposals, votes.
 # Dead ends (verified Nov 21, 2026 — do NOT use):
@@ -3241,6 +3249,9 @@ async def utils_coin(coin: str):
 GOPLUS = "https://api.gopluslabs.io"
 SNAPSHOT = "https://hub.snapshot.org/graphql"
 GAMMA = "https://gamma-api.polymarket.com"
+CLOB = "https://clob.polymarket.com"
+POLY_DATA = "https://data-api.polymarket.com"
+HYPERLIQUID = "https://api.hyperliquid.xyz/info"
 
 # Chainlink price feeds on Base (verified on-chain Nov 21, 2026 — all
 # 8-decimal aggregators; prices at verification: ETH $1680.44,
@@ -4739,6 +4750,351 @@ async def predict_closing():
     return {"count": len(mine), "markets": [_trim_market(m) for m in mine]}
 
 
+
+# ---------- PREDICTION + PERPS (9, Dec 21, 2026) ----------
+# House standard for this family: every response echoes its input and
+# carries as_of (when the upstream data was fetched, UTC) + source.
+# Upstream failure returns an explicit error dict with the input echo —
+# never fabricated or stale-as-fresh data. Hyperliquid metaAndAssetCtxs
+# and predictedFundings weigh 20 against a 1,200 weight/min/IP budget,
+# so they are cached 15s in-process; as_of is the fetch time and
+# cache_age_seconds discloses how old the snapshot is.
+
+def _as_of_now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _json_list_field(v):
+    """Gamma encodes outcomes/outcomePrices/clobTokenIds as JSON strings."""
+    if isinstance(v, list):
+        return v
+    if isinstance(v, str):
+        try:
+            out = json.loads(v)
+            return out if isinstance(out, list) else []
+        except Exception:
+            return []
+    return []
+
+
+def _prob(x):
+    try:
+        return round(float(x), 6)
+    except Exception:
+        return None
+
+
+def _rate(x):
+    """Funding/premium rates need more than 6dp (BTC hourly ~7e-6)."""
+    try:
+        return round(float(x), 10)
+    except Exception:
+        return None
+
+
+def _market_odds_row(m):
+    outcomes = _json_list_field(m.get("outcomes"))
+    prices = _json_list_field(m.get("outcomePrices"))
+    return {
+        "id": m.get("id"), "slug": m.get("slug"),
+        "question": m.get("question"),
+        "outcomes": [{"outcome": o, "price": _prob(prices[i]) if i < len(prices) else None,
+                      "implied_probability_pct": (round(float(prices[i]) * 100, 2)
+                                                  if i < len(prices) and _prob(prices[i]) is not None else None)}
+                     for i, o in enumerate(outcomes)],
+        "best_bid": m.get("bestBid"), "best_ask": m.get("bestAsk"),
+        "spread": m.get("spread"), "last_trade_price": m.get("lastTradePrice"),
+        "one_day_price_change": m.get("oneDayPriceChange"),
+        "volume_24h_usd": _prob(m.get("volume24hr")),
+        "liquidity_usd": _prob(m.get("liquidity")),
+        "end_date": m.get("endDate"), "active": m.get("active"),
+        "closed": m.get("closed"), "upstream_updated_at": m.get("updatedAt"),
+        "url": f"https://polymarket.com/event/{m.get('slug')}" if m.get("slug") else None,
+    }
+
+
+async def _gamma_market_by_slug(slug):
+    data = await _get_json(f"{GAMMA}/markets/slug/{slug}")
+    if isinstance(data, dict) and data.get("error") == "":
+        # httpx timeouts stringify empty in _get_json; retry once, then
+        # report honestly instead of an empty error.
+        data = await _get_json(f"{GAMMA}/markets/slug/{slug}")
+        if isinstance(data, dict) and data.get("error") == "":
+            data = {"error": "upstream timeout fetching market from Gamma",
+                    "url": f"{GAMMA}/markets/slug/{slug}"}
+    if isinstance(data, dict) and "error" in data:
+        return data
+    if isinstance(data, dict) and data.get("slug"):
+        return data
+    return {"error": f"market not found: {slug}", "url": f"{GAMMA}/markets/slug/{slug}"}
+
+
+async def predict_movers():
+    """Biggest 24h odds movers among Polymarket's highest-volume markets."""
+    data = await _get_json(f"{GAMMA}/markets", params={
+        "limit": 100, "active": "true", "closed": "false",
+        "order": "volume24hr", "ascending": "false"})
+    if isinstance(data, dict) and "error" in data:
+        return {"input": {}, "as_of": _as_of_now(), "source": "polymarket-gamma", **data}
+    markets = [m for m in (data if isinstance(data, list) else [])
+               if isinstance(m.get("oneDayPriceChange"), (int, float))]
+    markets.sort(key=lambda m: abs(m["oneDayPriceChange"]), reverse=True)
+    return {"input": {"universe": "top 100 active markets by 24h volume",
+                      "ranked_by": "abs(oneDayPriceChange)"},
+            "as_of": _as_of_now(), "source": "polymarket-gamma",
+            "count": min(len(markets), 15),
+            "markets": [_market_odds_row(m) for m in markets[:15]]}
+
+
+async def predict_event(slug: str):
+    """One Polymarket event by slug with its top markets' odds."""
+    data = await _get_json(f"{GAMMA}/events/slug/{slug}")
+    if isinstance(data, dict) and "error" in data:
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-gamma", **data}
+    if not (isinstance(data, dict) and data.get("slug")):
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-gamma",
+                "error": f"event not found: {slug}"}
+    markets = data.get("markets") or []
+    markets = sorted(markets, key=lambda m: _prob(m.get("volume24hr")) or 0,
+                     reverse=True)
+    return {"input": {"slug": slug}, "as_of": _as_of_now(),
+            "source": "polymarket-gamma",
+            "event": {"id": data.get("id"), "slug": data.get("slug"),
+                      "title": data.get("title"),
+                      "volume_24h_usd": _prob(data.get("volume24hr")),
+                      "volume_usd": _prob(data.get("volume")),
+                      "liquidity_usd": _prob(data.get("liquidity")),
+                      "end_date": data.get("endDate"),
+                      "active": data.get("active"), "closed": data.get("closed"),
+                      "market_count": len(markets),
+                      "url": f"https://polymarket.com/event/{data.get('slug')}"},
+            "markets_shown": min(len(markets), 20),
+            "markets": [_market_odds_row(m) for m in markets[:20]]}
+
+
+async def predict_market_odds(slug: str):
+    """Live CLOB order-book odds per outcome for one Polymarket market."""
+    m = await _gamma_market_by_slug(slug)
+    if "error" in m:
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-gamma+clob", **m}
+    outcomes = _json_list_field(m.get("outcomes"))
+    tokens = _json_list_field(m.get("clobTokenIds"))
+    if not tokens:
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-gamma+clob",
+                "error": "market has no CLOB token ids (not order-book traded)"}
+    books = await asyncio.gather(*[
+        _get_json(f"{CLOB}/book", params={"token_id": t}) for t in tokens])
+    rows = []
+    for i, (t, book) in enumerate(zip(tokens, books)):
+        row = {"outcome": outcomes[i] if i < len(outcomes) else None,
+               "clob_token_id": t}
+        if isinstance(book, dict) and "error" in book:
+            row["error"] = book["error"]
+        else:
+            bids = sorted(book.get("bids") or [],
+                          key=lambda x: float(x.get("price") or 0), reverse=True)
+            asks = sorted(book.get("asks") or [],
+                          key=lambda x: float(x.get("price") or 0))
+            best_bid = _prob(bids[0].get("price")) if bids else None
+            best_ask = _prob(asks[0].get("price")) if asks else None
+            row.update({
+                "best_bid": best_bid, "best_ask": best_ask,
+                "midpoint": (round((best_bid + best_ask) / 2, 6)
+                             if best_bid is not None and best_ask is not None else None),
+                "spread": (round(best_ask - best_bid, 6)
+                           if best_bid is not None and best_ask is not None else None),
+                "bid_depth_top5_usd": round(sum(float(x.get("price") or 0) * float(x.get("size") or 0) for x in bids[:5]), 2),
+                "ask_depth_top5_usd": round(sum(float(x.get("price") or 0) * float(x.get("size") or 0) for x in asks[:5]), 2),
+                "book_timestamp_ms": book.get("timestamp"),
+            })
+        rows.append(row)
+    return {"input": {"slug": slug}, "as_of": _as_of_now(),
+            "source": "polymarket-gamma+clob",
+            "market": _market_odds_row(m), "outcomes": rows}
+
+
+async def predict_market_history(slug: str):
+    """Hourly odds history (24h) for a Polymarket market's first outcome."""
+    m = await _gamma_market_by_slug(slug)
+    if "error" in m:
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-data-api", **m}
+    outcomes = _json_list_field(m.get("outcomes"))
+    tokens = _json_list_field(m.get("clobTokenIds"))
+    if not tokens:
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-data-api",
+                "error": "market has no CLOB token ids (no price history)"}
+    data = await _get_json(f"{POLY_DATA}/v2/prices-history", params={
+        "tokenId": tokens[0], "interval": "1d", "bucketSeconds": 3600})
+    if isinstance(data, dict) and "error" in data:
+        return {"input": {"slug": slug}, "as_of": _as_of_now(),
+                "source": "polymarket-data-api", **data}
+    points = (data or {}).get("data") or []
+    prices = [pt.get("price") for pt in points if isinstance(pt.get("price"), (int, float))]
+    return {"input": {"slug": slug, "interval": "1d", "bucket_seconds": 3600},
+            "as_of": _as_of_now(), "source": "polymarket-data-api",
+            "market": {"slug": m.get("slug"), "question": m.get("question"),
+                       "outcome": outcomes[0] if outcomes else None},
+            "points": len(points),
+            "first_price": prices[0] if prices else None,
+            "last_price": prices[-1] if prices else None,
+            "change_24h": (round(prices[-1] - prices[0], 6) if len(prices) >= 2 else None),
+            "history": [{"timestamp": pt.get("timestamp"), "price": pt.get("price")}
+                        for pt in points]}
+
+
+_HL_CACHE = {}
+_HL_TTL = 15.0
+
+
+async def _hyperliquid(payload):
+    """POST Hyperliquid /info with a 15s cache; returns (data, fetched_at_epoch)."""
+    key = json.dumps(payload, sort_keys=True)
+    now = time.time()
+    hit = _HL_CACHE.get(key)
+    if hit and now - hit[0] < _HL_TTL:
+        return hit[1], hit[0]
+    data = await _post_json(HYPERLIQUID, payload)
+    fetched_at = time.time()
+    if isinstance(data, dict) and "error" in data:
+        if data.get("error") == "":
+            data = {"error": "upstream timeout fetching Hyperliquid info",
+                    "url": HYPERLIQUID}
+        return data, fetched_at
+    _HL_CACHE[key] = (fetched_at, data)
+    return data, fetched_at
+
+
+def _hl_as_of(fetched_at):
+    return datetime.fromtimestamp(fetched_at, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+async def _hl_perps():
+    """(rows, fetched_at) for all Hyperliquid perps, or (error_dict, fetched_at)."""
+    data, fetched_at = await _hyperliquid({"type": "metaAndAssetCtxs"})
+    if isinstance(data, dict) and "error" in data:
+        return data, fetched_at
+    try:
+        universe, ctxs = data[0]["universe"], data[1]
+    except Exception:
+        return {"error": "unexpected Hyperliquid metaAndAssetCtxs shape",
+                "url": HYPERLIQUID}, fetched_at
+    rows = []
+    for meta, ctx in zip(universe, ctxs):
+        if meta.get("isDelisted"):
+            continue
+        mark = _prob(ctx.get("markPx"))
+        oi = _prob(ctx.get("openInterest"))
+        funding = _rate(ctx.get("funding"))
+        prev = _prob(ctx.get("prevDayPx"))
+        rows.append({
+            "coin": meta.get("name"), "max_leverage": meta.get("maxLeverage"),
+            "mark_price_usd": mark, "oracle_price_usd": _prob(ctx.get("oraclePx")),
+            "mid_price_usd": _prob(ctx.get("midPx")),
+            "funding_rate_hourly": funding,
+            "funding_rate_annualized_pct": (round(funding * 24 * 365 * 100, 4)
+                                            if funding is not None else None),
+            "open_interest_coin": oi,
+            "open_interest_usd": (round(oi * mark, 2)
+                                  if oi is not None and mark is not None else None),
+            "volume_24h_usd": _prob(ctx.get("dayNtlVlm")),
+            "premium": _rate(ctx.get("premium")),
+            "change_24h_pct": (round((mark / prev - 1) * 100, 4)
+                               if mark is not None and prev else None),
+        })
+    return rows, fetched_at
+
+
+def _hl_envelope(input_echo, fetched_at, extra):
+    return {"input": input_echo, "as_of": _hl_as_of(fetched_at),
+            "cache_age_seconds": round(time.time() - fetched_at, 1),
+            "source": "hyperliquid-info", **extra}
+
+
+async def perps_majors():
+    """Hyperliquid majors snapshot: BTC, ETH, SOL, HYPE, XRP, DOGE."""
+    rows, fetched_at = await _hl_perps()
+    if isinstance(rows, dict):
+        return _hl_envelope({}, fetched_at, rows)
+    majors = ["BTC", "ETH", "SOL", "HYPE", "XRP", "DOGE"]
+    by_coin = {r["coin"]: r for r in rows}
+    return _hl_envelope({"coins": majors}, fetched_at,
+                        {"count": len([c for c in majors if c in by_coin]),
+                         "perps": [by_coin[c] for c in majors if c in by_coin]})
+
+
+async def perps_coin(coin: str):
+    """One Hyperliquid perp: mark/oracle/mid, funding, open interest."""
+    rows, fetched_at = await _hl_perps()
+    if isinstance(rows, dict):
+        return _hl_envelope({"coin": coin}, fetched_at, rows)
+    for r in rows:
+        if str(r["coin"]).upper() == coin.strip().upper():
+            return _hl_envelope({"coin": coin}, fetched_at, {"perp": r})
+    return _hl_envelope({"coin": coin}, fetched_at,
+                        {"error": f"no Hyperliquid perp named {coin!r} "
+                                  f"({len(rows)} perps listed; try BTC, ETH, SOL)"})
+
+
+async def perps_funding_top():
+    """Highest and lowest Hyperliquid funding rates right now."""
+    rows, fetched_at = await _hl_perps()
+    if isinstance(rows, dict):
+        return _hl_envelope({}, fetched_at, rows)
+    ranked = sorted([r for r in rows if r["funding_rate_hourly"] is not None],
+                    key=lambda r: r["funding_rate_hourly"], reverse=True)
+    return _hl_envelope({"ranked_by": "funding_rate_hourly"}, fetched_at,
+                        {"perp_count": len(rows),
+                         "highest": ranked[:10], "lowest": ranked[-10:][::-1]})
+
+
+async def perps_open_interest_top():
+    """Top Hyperliquid perps by open-interest notional (USD)."""
+    rows, fetched_at = await _hl_perps()
+    if isinstance(rows, dict):
+        return _hl_envelope({}, fetched_at, rows)
+    ranked = sorted([r for r in rows if r["open_interest_usd"] is not None],
+                    key=lambda r: r["open_interest_usd"], reverse=True)
+    total = round(sum(r["open_interest_usd"] for r in ranked), 2)
+    return _hl_envelope({"ranked_by": "open_interest_usd"}, fetched_at,
+                        {"perp_count": len(rows),
+                         "total_open_interest_usd": total,
+                         "top": ranked[:15]})
+
+
+async def perps_funding_predicted(coin: str):
+    """Predicted next funding for one coin: Hyperliquid vs Binance vs Bybit."""
+    data, fetched_at = await _hyperliquid({"type": "predictedFundings"})
+    if isinstance(data, dict) and "error" in data:
+        return _hl_envelope({"coin": coin}, fetched_at, data)
+    for entry in (data if isinstance(data, list) else []):
+        if isinstance(entry, list) and len(entry) == 2 and \
+                str(entry[0]).upper() == coin.strip().upper():
+            venues = []
+            for venue, info in (entry[1] or []):
+                if not isinstance(info, dict):
+                    continue
+                rate = _rate(info.get("fundingRate"))
+                hours = info.get("fundingIntervalHours")
+                venues.append({
+                    "venue": venue, "funding_rate": rate,
+                    "funding_interval_hours": hours,
+                    "funding_rate_annualized_pct": (
+                        round(rate * (24 / hours) * 365 * 100, 4)
+                        if rate is not None and hours else None),
+                    "next_funding_time_ms": info.get("nextFundingTime"),
+                })
+            return _hl_envelope({"coin": coin}, fetched_at,
+                                {"coin": entry[0], "venues": venues})
+    return _hl_envelope({"coin": coin}, fetched_at,
+                        {"error": f"no predicted funding for {coin!r} on Hyperliquid"})
+
+
 # ---------- v5 TOKENS (6) ----------
 
 async def token_history(address: str, days: int):
@@ -5200,6 +5556,18 @@ endpoint("/predict/search/{query}", "$0.01", "Search active Polymarket markets b
 endpoint("/predict/events", "$0.01", "Latest 20 active Polymarket events. Use when screening the latest prediction-market events before selecting a market. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "events"], "predict-events")(predict_events)
 endpoint("/predict/market/{slug}", "$0.01", "One Polymarket market by slug, with outcomes and prices. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "market"], "predict-market")(predict_market)
 endpoint("/predict/markets/closing", "$0.01", "Active Polymarket markets ending soonest (next 15 by end date). Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review. $0.01 USDC per call.", "prediction", ["prediction", "polymarket", "closing"], "predict-closing")(predict_closing)
+
+
+# Prediction + Perps (9, Dec 21, 2026)
+endpoint("/predict/movers", "$0.02", "Biggest 24h odds movers among Polymarket's top-100 markets by 24h volume, with implied probabilities. Use when scanning which prediction markets repriced most today before reading a single market in depth. $0.02 USDC per call.", "prediction", ["prediction", "polymarket", "movers", "odds"], "predict-movers")(predict_movers)
+endpoint("/predict/event/{slug}", "$0.02", "One Polymarket event by slug with its top 20 markets by 24h volume and their odds. Use when an event bundles many related markets and you need the whole board in one call. $0.02 USDC per call.", "prediction", ["prediction", "polymarket", "event", "odds"], "predict-event")(predict_event)
+endpoint("/predict/market/{slug}/odds", "$0.02", "Live Polymarket CLOB order-book odds per outcome: best bid/ask, midpoint, spread and top-5 depth. Use when the executable odds and book depth matter, not just the headline probability. $0.02 USDC per call.", "prediction", ["prediction", "polymarket", "odds", "orderbook", "clob"], "predict-market-odds")(predict_market_odds)
+endpoint("/predict/market/{slug}/history", "$0.02", "Hourly odds history for the last 24h for a Polymarket market's first outcome, with net change. Use when checking how a market's probability moved over the past day. $0.02 USDC per call.", "prediction", ["prediction", "polymarket", "history", "odds"], "predict-market-history")(predict_market_history)
+endpoint("/perps/majors", "$0.02", "Hyperliquid majors snapshot (BTC, ETH, SOL, HYPE, XRP, DOGE): mark/oracle/mid, hourly + annualized funding, open interest and 24h volume. Use when checking the big perp markets' funding and positioning in one call. $0.02 USDC per call.", "perps", ["perps", "hyperliquid", "funding", "open-interest", "majors"], "perps-majors")(perps_majors)
+endpoint("/perps/{coin}", "$0.01", "One Hyperliquid perp by coin (e.g. BTC): mark/oracle/mid price, hourly + annualized funding, open interest in coin and USD, 24h volume. Use when checking a single perp's funding and positioning. $0.01 USDC per call.", "perps", ["perps", "hyperliquid", "funding", "open-interest"], "perps-coin")(perps_coin)
+endpoint("/perps/funding/top", "$0.02", "Highest and lowest Hyperliquid funding rates across all perps, hourly and annualized. Use when hunting crowded positioning or funding-arbitrage candidates. $0.02 USDC per call.", "perps", ["perps", "hyperliquid", "funding", "rates"], "perps-funding-top")(perps_funding_top)
+endpoint("/perps/open-interest/top", "$0.02", "Top 15 Hyperliquid perps by open-interest notional in USD, with total OI. Use when comparing where perp positioning is concentrated. $0.02 USDC per call.", "perps", ["perps", "hyperliquid", "open-interest"], "perps-open-interest-top")(perps_open_interest_top)
+endpoint("/perps/funding/predicted/{coin}", "$0.02", "Predicted next funding for one coin on Hyperliquid vs Binance vs Bybit, with intervals and annualized rates. Use when comparing funding across venues before putting on a basis or carry trade. $0.02 USDC per call.", "perps", ["perps", "hyperliquid", "funding", "predicted", "binance", "bybit"], "perps-funding-predicted")(perps_funding_predicted)
 
 # Tokens (6)
 endpoint("/tokens/{address}/history/{days}", "$0.01", "Price history for one Base token (1-365 days). Use when reviewing how price history for one Base token (1-365 days) changed over time rather than relying on a current snapshot. $0.01 USDC per call.", "token", ["token", "history", "price"], "token-history")(token_history)
@@ -5929,6 +6297,10 @@ def _bazaar_example(entry, name, annotation):
     # (the lending {asset} routes do want an address — handled below).
     if name == "asset" and entry["path"].startswith("/stablecoins"):
         return "USDC"
+    if name == "coin" and entry["path"].startswith("/perps"):
+        return "BTC"
+    if name == "slug" and entry["path"].startswith("/predict"):
+        return "will-satoshi-move-any-bitcoin-in-2026"
     if name in _BAZAAR_EXAMPLES:
         return _BAZAAR_EXAMPLES[name]
     if name in _BAZAAR_ADDRESS_PARAMS:
@@ -7442,7 +7814,7 @@ def _skill_md_text() -> str:
         "---",
         "name: manteclaw-x402-base",
         "description: Manteclaw x402 pay-per-call data catalog on Base "
-        "(eip155:8453) — 209 endpoints: token, DEX, DeFi, chain, wallet, "
+        "(eip155:8453) — 220 endpoints: token, DEX, DeFi, chain, wallet, "
         "lending, oracle, governance, NFT, prediction-market and premium "
         "composite data. x402 v2 payment; SIWX browse-free sessions for "
         "the browse tier.",
@@ -7575,7 +7947,7 @@ def _agent_card() -> dict:
             "prediction-market and premium composite data, paid per "
             "call in USDC (plus EURC and extra-token accepts) via "
             "x402 v2."),
-        "summary": "209 pay-per-call data endpoints on Base via x402 v2.",
+        "summary": "220 pay-per-call data endpoints on Base via x402 v2.",
         "category": "data",
         "tags": ["x402", "base", "eip155:8453", "pay-per-call", "defi",
                  "token-data"],
