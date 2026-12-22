@@ -15,7 +15,10 @@ families first shipped on Base Dec 21, 2026, replicated to Polygon
 - Prediction/perps (9): Polymarket movers/event/CLOB odds/history
   and Hyperliquid majors/funding/open-interest/predicted, $0.01-0.02.
 
-14 endpoints. Handler bodies are ported verbatim from the Base
+14 endpoints, plus 3 premium composites added Dec 21, 2026
+(agent-market brief $0.50, wallet risk report $0.25, derivatives
+risk brief $0.25; 17 total in this module). Handler bodies are
+ported verbatim from the Base
 server (server-v5.py at manteclaw/manteclaw-x402 HEAD); only the
 endpoint-registration signature, the network label ("polygon"),
 and the operator-wallet constant name differ. OPERATOR_WALLET is
@@ -1130,3 +1133,425 @@ async def premium_surplus_board_intelligence():
     """Surplus task-market board intelligence report. $0.05 USDC per call."""
     payload, cache = await _surplus_board()
     return {**payload, "cache": cache, "cache_ttl_seconds": _SURPLUS_TTL}
+
+# ===== PREMIUM COMPOSITES x3 (Dec 21, 2026, Alex approved, cap 3) =====
+# Three one-call composite reports composing existing internal
+# handlers/helpers directly (no HTTP self-calls):
+#   /premium/agent-market-brief        $0.50
+#   /premium/wallet-risk-report/{address} $0.25
+#   /premium/derivatives-risk-brief    $0.25
+# Signed receipts are automatic via the payment middleware, same as
+# every paid route. Partial upstream failure is reported per section
+# (error field) instead of failing the whole brief; nothing is
+# fabricated. operator_posted disclosure flags from the job boards
+# are preserved verbatim.
+
+def _brief_now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _brief_job_row(j):
+    row = {
+        "source": j.get("source"),
+        "title": j.get("title"),
+        "reward_usd": j.get("reward_usd"),
+        "reward_as_read": j.get("reward_as_read"),
+        "reward_note": j.get("reward_note"),
+        "url": j.get("url"),
+        "deadline": j.get("deadline"),
+        "submissions": j.get("submissions"),
+        # Preserved from the board payload; sources without an
+        # operator concept report False rather than omitting it.
+        "operator_posted": bool(j.get("operator_posted", False)),
+    }
+    for extra in ("escrowed", "require_verified", "entry_fee_usd",
+                  "category", "reference"):
+        if extra in j:
+            row[extra] = j[extra]
+    return row
+
+
+def _brief_mover_row(m):
+    return {
+        "slug": m.get("slug"),
+        "question": m.get("question"),
+        "outcomes": m.get("outcomes"),
+        "one_day_price_change": m.get("one_day_price_change"),
+        "volume_24h_usd": m.get("volume_24h_usd"),
+        "liquidity_usd": m.get("liquidity_usd"),
+        "end_date": m.get("end_date"),
+        "url": m.get("url"),
+    }
+
+
+def _brief_movers_section(movers, limit=8):
+    if not isinstance(movers, dict) or "error" in movers:
+        return {"error": (movers or {}).get("error", "unavailable"),
+                "source": "polymarket-gamma"}
+    return {
+        "as_of": movers.get("as_of"),
+        "source": movers.get("source"),
+        "universe": (movers.get("input") or {}).get("universe"),
+        "count": min(len(movers.get("markets") or []), limit),
+        "markets": [_brief_mover_row(m)
+                    for m in (movers.get("markets") or [])[:limit]],
+    }
+
+
+async def _agent_market_brief(network):
+    (board, board_cache), (surplus, surplus_cache), movers = \
+        await asyncio.gather(_agent_jobs_board(), _surplus_board(),
+                             predict_movers())
+    jobs = board.get("jobs") or []
+    top_jobs = [_brief_job_row(j) for j in jobs[:15]]
+    by_source = {}
+    for j in jobs:
+        by_source[j.get("source")] = by_source.get(j.get("source"), 0) + 1
+    if isinstance(surplus, dict) and "error" not in surplus:
+        surplus_section = {
+            "as_of": surplus.get("as_of"),
+            "cache": surplus_cache,
+            "board": surplus.get("board"),
+            "reward_stats_usd": surplus.get("reward_stats_usd"),
+            "poster_concentration": {
+                "distinct_posters": (surplus.get("poster_concentration")
+                                     or {}).get("distinct_posters"),
+                "top_poster_reward_share_pct":
+                    (surplus.get("poster_concentration") or {}).get(
+                        "top_poster_reward_share_pct"),
+            },
+            "operator_aggregate": surplus.get("operator_aggregate"),
+            "history": surplus.get("history"),
+        }
+    else:
+        surplus_section = {
+            "error": (surplus or {}).get("error", "unavailable"),
+            "cache": surplus_cache,
+        }
+    return {
+        "generated_at": _brief_now(),
+        "network": network,
+        "agent_jobs": {
+            "as_of": board.get("as_of"),
+            "cache": board_cache,
+            "sources": board.get("sources"),
+            "excluded_sources": board.get("excluded_sources"),
+            "total_open": len(jobs),
+            "open_by_source": by_source,
+            "operator_posted_in_top": sum(
+                1 for j in top_jobs if j["operator_posted"]),
+            "top_jobs": top_jobs,
+        },
+        "surplus_board": surplus_section,
+        "prediction_movers": _brief_movers_section(movers),
+        "sources": ["make-fun", "taskmarket", "surplus-task-market",
+                    "polymarket-gamma"],
+        "methodology": {
+            "composition": "existing internal handlers/helpers called "
+                           "directly (agent-jobs aggregate, Surplus "
+                           "board intelligence, Polymarket movers); "
+                           "payloads trimmed to top jobs / board "
+                           "statistics / top movers",
+            "disclosure": "Surplus tasks posted by this service's "
+                          "operator are flagged operator_posted=true "
+                          "and never hidden; operator entry/fill is "
+                          "aggregate only",
+            "reward_comparability": "reward_usd is as read per "
+                                    "source and NOT like-for-like: "
+                                    "Surplus rewards are USD-"
+                                    "denominated inference credit, "
+                                    "TaskMarket rewards are escrowed "
+                                    "OUSD, make.fun pots are USD",
+            "partial_failure": "a failed section carries an error "
+                               "field; the rest of the brief is "
+                               "still returned",
+        },
+    }
+
+
+_STABLE_SYMBOLS = {"USDC", "USDC.E", "USDBC", "USDT", "DAI", "EURC",
+                   "USDE", "GHO", "FRXUSD", "AUSD"}
+
+
+def _wallet_risk_score(holdings, total_usd, nonce, is_contract,
+                       native_balance, native_min_gas):
+    """Transparent heuristic score. holdings: [{symbol, value_usd,
+    balance}] with value_usd possibly None for unpriced rows.
+    Returns (score_0_100, flags, metrics, components)."""
+    priced = [h for h in holdings
+              if isinstance(h.get("value_usd"), (int, float))
+              and h["value_usd"] > 0]
+    priced.sort(key=lambda h: h["value_usd"], reverse=True)
+    total = total_usd if isinstance(total_usd, (int, float)) \
+        and total_usd > 0 else sum(h["value_usd"] for h in priced)
+    shares = [(h["value_usd"] / total) if total else 0.0 for h in priced]
+    largest = priced[0] if priced else None
+    largest_share = shares[0] if shares else 0.0
+    stable_usd = sum(h["value_usd"] for h in priced
+                     if str(h.get("symbol") or "").upper()
+                     in _STABLE_SYMBOLS)
+    stable_share = (stable_usd / total) if total else 0.0
+    hhi = sum(s * s for s in shares)
+    unpriced = [h for h in holdings
+                if (h.get("balance") or 0) > 0
+                and not isinstance(h.get("value_usd"), (int, float))]
+    nonzero = [h for h in holdings if (h.get("balance") or 0) > 0]
+
+    flags = []
+    if total < 1:
+        flags.append("EMPTY_OR_DUST_PORTFOLIO")
+    if largest_share >= 0.80:
+        flags.append("SINGLE_ASSET_CONCENTRATION")
+    elif largest_share >= 0.60:
+        flags.append("HIGH_CONCENTRATION")
+    if total >= 100 and stable_share < 0.05:
+        flags.append("NO_STABLECOIN_BUFFER")
+    if native_balance is not None and native_balance < native_min_gas:
+        flags.append("LOW_NATIVE_GAS_BALANCE")
+    if is_contract:
+        flags.append("CONTRACT_ADDRESS")
+    if nonce == 0:
+        flags.append("NO_OUTGOING_TRANSACTIONS")
+    elif isinstance(nonce, int) and nonce < 5:
+        flags.append("LOW_ACTIVITY")
+    if unpriced:
+        flags.append("UNPRICED_HOLDINGS_PRESENT")
+    if len(nonzero) == 1 and total >= 1:
+        flags.append("SINGLE_TOKEN_HELD")
+
+    # Component points (maxima sum to 100): concentration 40,
+    # stablecoin buffer 20, activity 15, contract 10,
+    # gas/unpriced/dust 15.
+    conc_pts = round(40 * largest_share, 2)
+    if total < 1:
+        buffer_pts = 10.0
+    elif stable_share >= 0.25:
+        buffer_pts = 0.0
+    elif stable_share >= 0.10:
+        buffer_pts = 5.0
+    elif stable_share >= 0.05:
+        buffer_pts = 10.0
+    else:
+        buffer_pts = 20.0
+    if nonce == 0:
+        activity_pts = 15.0
+    elif isinstance(nonce, int) and nonce < 5:
+        activity_pts = 10.0
+    elif isinstance(nonce, int) and nonce < 50:
+        activity_pts = 5.0
+    else:
+        activity_pts = 0.0
+    contract_pts = 10.0 if is_contract else 0.0
+    misc_pts = 0.0
+    if native_balance is not None and native_balance < native_min_gas:
+        misc_pts += 5.0
+    if unpriced:
+        misc_pts += 5.0
+    if total < 1:
+        misc_pts += 5.0
+    components = {
+        "concentration": {"points": conc_pts, "max": 40,
+                          "basis": "40 x largest-holding share"},
+        "stablecoin_buffer": {"points": buffer_pts, "max": 20,
+                              "basis": "stablecoin share of priced "
+                                       "portfolio (>=25% = 0, "
+                                       "<5% = 20)"},
+        "activity": {"points": activity_pts, "max": 15,
+                     "basis": "nonce bands (0 = 15, <5 = 10, "
+                              "<50 = 5, else 0)"},
+        "contract": {"points": contract_pts, "max": 10,
+                     "basis": "contract address = 10, EOA = 0"},
+        "gas_unpriced_dust": {"points": misc_pts, "max": 15,
+                              "basis": "5 each: low native gas, "
+                                       "unpriced holdings, "
+                                       "dust portfolio"},
+    }
+    score = round(min(100.0, sum(c["points"]
+                                 for c in components.values())), 2)
+    metrics = {
+        "total_value_usd": round(total, 2) if total else 0.0,
+        "token_count_nonzero": len(nonzero),
+        "token_count_priced": len(priced),
+        "largest_holding": (
+            {"symbol": largest.get("symbol"),
+             "value_usd": round(largest["value_usd"], 2),
+             "share_pct": round(largest_share * 100, 2)}
+            if largest else None),
+        "top3_share_pct": round(sum(shares[:3]) * 100, 2),
+        "concentration_hhi": round(hhi, 4),
+        "stablecoin_value_usd": round(stable_usd, 2),
+        "stablecoin_share_pct": round(stable_share * 100, 2),
+        "unpriced_symbols": [h.get("symbol") for h in unpriced],
+    }
+    return score, flags, metrics, components
+
+
+def _crowding_flags(rows):
+    """Funding-extreme crowding flags for perp rows."""
+    out = []
+    for r in rows or []:
+        ann = r.get("funding_rate_annualized_pct")
+        if not isinstance(ann, (int, float)):
+            continue
+        if ann >= 50:
+            flag = "CROWDED_LONG_FUNDING"
+        elif ann <= -50:
+            flag = "CROWDED_SHORT_FUNDING"
+        elif ann >= 20:
+            flag = "ELEVATED_LONG_FUNDING"
+        elif ann <= -20:
+            flag = "ELEVATED_SHORT_FUNDING"
+        else:
+            continue
+        out.append({"coin": r.get("coin"), "flag": flag,
+                    "funding_rate_annualized_pct": ann,
+                    "open_interest_usd": r.get("open_interest_usd")})
+    out.sort(key=lambda f: abs(f["funding_rate_annualized_pct"]),
+             reverse=True)
+    return out
+
+
+async def _derivatives_risk_brief(network):
+    majors, funding, oi, movers = await asyncio.gather(
+        perps_majors(), perps_funding_top(),
+        perps_open_interest_top(), predict_movers())
+    highest = (funding.get("highest") or [])[:5] \
+        if isinstance(funding, dict) else []
+    lowest = (funding.get("lowest") or [])[:5] \
+        if isinstance(funding, dict) else []
+    oi_top = (oi.get("top") or [])[:10] if isinstance(oi, dict) else []
+    oi_total = oi.get("total_open_interest_usd") \
+        if isinstance(oi, dict) else None
+    oi_top5 = sum(r.get("open_interest_usd") or 0 for r in oi_top[:5])
+    crowding = _crowding_flags(
+        (majors.get("perps") or []) + highest + lowest) \
+        if isinstance(majors, dict) else _crowding_flags(highest + lowest)
+    return {
+        "generated_at": _brief_now(),
+        "network": network,
+        "perps_majors": majors,
+        "funding_extremes": {
+            "as_of": funding.get("as_of") if isinstance(funding, dict)
+                     else None,
+            "perp_count": funding.get("perp_count")
+                          if isinstance(funding, dict) else None,
+            "highest": highest,
+            "lowest": lowest,
+            "error": funding.get("error") if isinstance(funding, dict)
+                     else "unavailable",
+        },
+        "open_interest": {
+            "as_of": oi.get("as_of") if isinstance(oi, dict) else None,
+            "perp_count": oi.get("perp_count")
+                          if isinstance(oi, dict) else None,
+            "total_open_interest_usd": oi_total,
+            "top5_share_pct": (round(oi_top5 / oi_total * 100, 2)
+                               if oi_total else None),
+            "top": oi_top,
+            "error": oi.get("error") if isinstance(oi, dict)
+                     else "unavailable",
+        },
+        "crowding_flags": crowding,
+        "prediction_movers": _brief_movers_section(movers),
+        "sources": ["hyperliquid-info", "polymarket-gamma"],
+        "methodology": {
+            "composition": "existing internal handlers called "
+                           "directly (perps majors, funding top, "
+                           "open-interest top, Polymarket movers); "
+                           "extremes trimmed to 5 per side, open "
+                           "interest to top 10, movers to top 8",
+            "crowding": "annualized funding >= +50% = "
+                        "CROWDED_LONG_FUNDING, <= -50% = "
+                        "CROWDED_SHORT_FUNDING, 20-50% absolute = "
+                        "ELEVATED_*; funding sign shows which side "
+                        "pays, not a price forecast",
+            "partial_failure": "a failed section carries an error "
+                               "field; the rest of the brief is "
+                               "still returned",
+            "disclaimer": "market-data summary only, not financial "
+                          "advice",
+        },
+    }
+
+
+@endpoint('/premium/agent-market-brief', 'Premium Agent Market Brief',
+          'One-call agent-market brief: top open agent jobs across make.fun, TaskMarket and Surplus, Surplus board statistics with operator-posted disclosure, and the biggest Polymarket odds movers. Use when an agent wants the paid-work board, board health and prediction-market repricing in a single call instead of polling three marketplaces and a prediction feed separately. $0.50 USDC per call.',
+          0.50, 'premium')
+async def premium_agent_market_brief():
+    """Agent-market brief composite. $0.50 USDC per call."""
+    return await _agent_market_brief("polygon")
+
+
+@endpoint('/premium/wallet-risk-report/{address}',
+          'Premium Wallet Risk Report',
+          "Risk-focused report on a Polygon wallet: portfolio concentration, stablecoin share, token count, contract-vs-EOA status, nonce/activity proxy, largest-holding share and transparent heuristic risk flags with a 0-100 score. Path: address. Use when screening a wallet's concentration and buffer risk before transacting with it, rather than for a plain holdings list. Heuristic only, not financial advice. $0.25 USDC per call.",
+          0.25, 'premium')
+async def premium_wallet_risk_report(address: str):
+    """Wallet risk report composite. $0.25 USDC per call."""
+    from catalog_c import wallet_code, wallet_nonce, wallet_portfolio
+    portfolio = await wallet_portfolio(address)
+    nonce_row = await wallet_nonce(address)
+    code_row = await wallet_code(address)
+    if isinstance(portfolio, dict) and "error" in portfolio:
+        return {"address": address, "error": portfolio["error"],
+                "network": "polygon"}
+    pol_balance = portfolio.get("pol_balance")
+    holdings = [{
+        "token": "POL", "symbol": "POL", "balance": pol_balance,
+        "price_usd": (round(portfolio["pol_value_usd"] / pol_balance, 6)
+                      if pol_balance and portfolio.get("pol_value_usd")
+                      else None),
+        "value_usd": portfolio.get("pol_value_usd"),
+    }] + list(portfolio.get("tokens") or [])
+    nonce = nonce_row.get("nonce") if isinstance(nonce_row, dict) \
+        else None
+    is_contract = bool(code_row.get("is_contract")) \
+        if isinstance(code_row, dict) else False
+    score, flags, metrics, components = _wallet_risk_score(
+        holdings, portfolio.get("total_value_usd"), nonce,
+        is_contract, pol_balance, 0.1)
+    return {
+        "generated_at": _brief_now(),
+        "address": address,
+        "network": "polygon",
+        "is_contract": is_contract,
+        "address_type": "contract" if is_contract else "eoa",
+        "nonce": nonce,
+        "nonce_pending": nonce_row.get("nonce_pending")
+                         if isinstance(nonce_row, dict) else None,
+        "pol_balance": pol_balance,
+        "metrics": metrics,
+        "holdings": holdings,
+        "risk_flags": flags,
+        "risk_score": score,
+        "risk_band": ("high" if score >= 60 else
+                      "elevated" if score >= 35 else
+                      "moderate" if score >= 15 else "low"),
+        "score_components": components,
+        "methodology": {
+            "scope": "POL plus the curated Polygon token set this "
+                     "service scans for wallet portfolios; holdings "
+                     "outside that set, DeFi positions, NFTs and "
+                     "approvals are NOT covered, so concentration "
+                     "and stablecoin share describe the scanned "
+                     "portfolio only",
+            "activity_proxy": "nonce (outgoing transaction count) "
+                              "only; inbound-only activity is "
+                              "invisible to it",
+            "score": "transparent heuristic, component maxima sum "
+                     "to 100; see score_components for the exact "
+                     "basis of every point",
+            "disclaimer": "heuristic risk screen, not financial "
+                          "advice and not a safety guarantee",
+        },
+    }
+
+
+@endpoint('/premium/derivatives-risk-brief',
+          'Premium Derivatives Risk Brief',
+          'Derivatives risk brief: Hyperliquid perp majors, funding-rate extremes with crowding flags, top open-interest markets and biggest Polymarket odds movers in one call. Use when checking crowded positioning and derivatives repricing risk before sizing a trade, instead of assembling funding, open-interest and prediction feeds separately. $0.25 USDC per call.',
+          0.25, 'premium')
+async def premium_derivatives_risk_brief():
+    """Derivatives risk brief composite. $0.25 USDC per call."""
+    return await _derivatives_risk_brief("polygon")
+

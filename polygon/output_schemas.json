@@ -10066,7 +10066,7 @@
  "/nfts/{collection}/uri/{token_id}": {
   "output_schema": {
    "type": "object",
-   "description": "tokenURI of one NFT on Polygon, with the metadata JSON fetched and trimmed when the URI is an HTTP(S) JSON document. Path: collection, token_id. Use when retrieving an NFT’s metadata location before displaying or cataloguing it."
+   "description": "tokenURI of one NFT on Polygon, with the metadata JSON fetched and trimmed when the URI is an HTTP(S) JSON document. Path: collection, token_id. Use when retrieving an NFT\u2019s metadata location before displaying or cataloguing it."
   },
   "output_example": null,
   "input_example": {
@@ -14367,6 +14367,292 @@
   "input_example": {
    "token": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"
   },
+  "source": "live"
+ },
+ "/premium/agent-market-brief": {
+  "output_schema": {
+   "type": "object",
+   "properties": {
+    "generated_at": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "agent_jobs": {
+     "type": "object"
+    },
+    "surplus_board": {
+     "type": "object"
+    },
+    "prediction_movers": {
+     "type": "object"
+    },
+    "sources": {
+     "type": "array",
+     "items": {}
+    },
+    "methodology": {
+     "type": "object"
+    }
+   }
+  },
+  "output_example": {
+   "generated_at": "2026-12-22T04:31:21Z",
+   "network": "polygon",
+   "agent_jobs": {
+    "as_of": "2026-12-22T04:31:20.489264+00:00",
+    "cache": "miss",
+    "sources": {
+     "make-fun": null,
+     "taskmarket": null,
+     "surplus": null
+    },
+    "excluded_sources": {
+     "virtuals-acp": null
+    },
+    "total_open": 73,
+    "open_by_source": {
+     "make-fun": null,
+     "taskmarket": null,
+     "surplus": null
+    },
+    "operator_posted_in_top": 9,
+    "top_jobs": [
+     null
+    ]
+   },
+   "surplus_board": {
+    "as_of": "2026-12-22T04:31:17.755967+00:00",
+    "cache": "miss",
+    "board": {
+     "open_tasks": null,
+     "accepting_tasks": null,
+     "distinct_posters": null,
+     "tap_only_tasks": null,
+     "open_to_all_tasks": null,
+     "total_reward_usd": null,
+     "total_entries": null,
+     "total_entry_capacity": null
+    },
+    "reward_stats_usd": {
+     "count": null,
+     "total": null,
+     "min": null,
+     "max": null,
+     "mean": null,
+     "median": null,
+     "p25": null,
+     "p75": null
+    },
+    "poster_concentration": {
+     "distinct_posters": null,
+     "top_poster_reward_share_pct": null
+    },
+    "operator_aggregate": {
+     "poster": null,
+     "tasks": null,
+     "reward_usd": null,
+     "reward_share_pct": null,
+     "entries": null,
+     "entry_capacity": null,
+     "fill_pct": null,
+     "tap_only_tasks": null
+    },
+    "history": {
+     "snapshot_count": null,
+     "first_snapshot_at": null,
+     "last_snapshot_at": null,
+     "snapshot_interval_seconds": null,
+     "series": null,
+     "delta_vs_24h_ago": null,
+     "delta_vs_first_snapshot": null,
+     "note": null
+    }
+   },
+   "prediction_movers": {
+    "as_of": "2026-12-22T04:31:21Z",
+    "source": "polymarket-gamma",
+    "universe": "top 100 active markets by 24h volume",
+    "count": 8,
+    "markets": [
+     null
+    ]
+   },
+   "sources": [
+    "make-fun"
+   ],
+   "methodology": {
+    "composition": "existing internal handlers/helpers called directly (agent-jobs aggregate, Surplu",
+    "disclosure": "Surplus tasks posted by this service's operator are flagged operator_posted=true",
+    "reward_comparability": "reward_usd is as read per source and NOT like-for-like: Surplus rewards are USD-",
+    "partial_failure": "a failed section carries an error field; the rest of the brief is still returned"
+   }
+  },
+  "input_example": {},
+  "source": "live"
+ },
+ "/premium/wallet-risk-report/{address}": {
+  "output_schema": {
+   "type": "object",
+   "properties": {
+    "generated_at": {
+     "type": "string"
+    },
+    "address": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "is_contract": {
+     "type": "boolean"
+    },
+    "address_type": {
+     "type": "string"
+    },
+    "nonce": {
+     "type": "integer"
+    },
+    "nonce_pending": {
+     "type": "integer"
+    },
+    "pol_balance": {
+     "type": "number"
+    },
+    "metrics": {
+     "type": "object"
+    },
+    "holdings": {
+     "type": "array",
+     "items": {}
+    },
+    "risk_flags": {
+     "type": "array",
+     "items": {}
+    },
+    "risk_score": {
+     "type": "number"
+    },
+    "risk_band": {
+     "type": "string"
+    },
+    "score_components": {
+     "type": "object"
+    },
+    "methodology": {
+     "type": "object"
+    }
+   }
+  },
+  "output_example": {
+   "generated_at": "2026-12-22T04:31:27Z",
+   "address": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",
+   "network": "polygon",
+   "is_contract": true,
+   "address_type": "contract",
+   "nonce": 1,
+   "nonce_pending": 1,
+   "pol_balance": 0.0
+  },
+  "input_example": {
+   "address": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"
+  },
+  "source": "live"
+ },
+ "/premium/derivatives-risk-brief": {
+  "output_schema": {
+   "type": "object",
+   "properties": {
+    "generated_at": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "perps_majors": {
+     "type": "object"
+    },
+    "funding_extremes": {
+     "type": "object"
+    },
+    "open_interest": {
+     "type": "object"
+    },
+    "crowding_flags": {
+     "type": "array",
+     "items": {}
+    },
+    "prediction_movers": {
+     "type": "object"
+    },
+    "sources": {
+     "type": "array",
+     "items": {}
+    },
+    "methodology": {
+     "type": "object"
+    }
+   }
+  },
+  "output_example": {
+   "generated_at": "2026-12-22T04:31:29Z",
+   "network": "polygon",
+   "perps_majors": {
+    "input": {
+     "coins": null
+    },
+    "as_of": "2026-12-22T04:31:29Z",
+    "cache_age_seconds": 0.0,
+    "source": "hyperliquid-info",
+    "count": 6,
+    "perps": [
+     null
+    ]
+   },
+   "funding_extremes": {
+    "as_of": "2026-12-22T04:31:29Z",
+    "perp_count": 178,
+    "highest": [
+     null
+    ],
+    "lowest": [
+     null
+    ],
+    "error": null
+   },
+   "open_interest": {
+    "as_of": "2026-12-22T04:31:29Z",
+    "perp_count": 178,
+    "total_open_interest_usd": 5906889513.77,
+    "top5_share_pct": 84.12,
+    "top": [
+     null
+    ],
+    "error": null
+   },
+   "crowding_flags": [
+    {
+     "coin": null,
+     "flag": null,
+     "funding_rate_annualized_pct": null,
+     "open_interest_usd": null
+    }
+   ],
+   "prediction_movers": {
+    "as_of": "2026-12-22T04:31:29Z",
+    "source": "polymarket-gamma",
+    "universe": "top 100 active markets by 24h volume",
+    "count": 8,
+    "markets": [
+     null
+    ]
+   },
+   "sources": [
+    "hyperliquid-info"
+   ]
+  },
+  "input_example": {},
   "source": "live"
  }
 }
