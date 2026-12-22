@@ -2430,3 +2430,171 @@ async def attach(request, response, *, rail_default, network_hint=None,
                      media_type=response.media_type)
     except Exception:
         return response
+
+
+# ===== facilitator failure classification + transaction-proof =====
+# Dec 21, 2026 (Alex-approved Idea, prepared for approval — not live
+# until deployed): x402 spec section 9 gained
+# invalid_exact_evm_facilitator_insufficient_balance (merged Dec
+# 15-16, 2026, PRs #4605/#4708; unreleased in published SDKs as of
+# Dec 21): "The facilitator's own native balance cannot cover the
+# gas for the settlement transaction. The payment itself is valid.
+# Clients SHOULD NOT re-sign the payment; retrying later or using
+# another facilitator may succeed." Such a failure is a facilitator
+# gas problem — never a buyer error. Rails classify it here, alert,
+# and retry/fail over with the SAME payment; a valid payment is
+# never sent back for re-signing.
+#
+# Transaction-proof (exact scheme, spec PR #4545, Dec 1, 2026;
+# spec-only, no SDK implementation as of Dec 21): the client
+# broadcasts its own transfer and presents the transaction hash.
+# No Manteclaw rail advertises or accepts it yet, so rails answer
+# explicitly (transaction_proof_unsupported_body) instead of
+# failing silently. claim_transaction_proof() is the registry-
+# backed once-only guard a future supported path must call before
+# serving: consumption key network + ":" + transactionId, recorded
+# exactly once, replay refused. No secrets in any log/alert/body.
+
+FACILITATOR_GAS_ERROR_REASONS = frozenset({
+    "invalid_exact_evm_facilitator_insufficient_balance",
+    "facilitator_insufficient_balance",
+})
+
+
+def is_facilitator_gas_failure(result):
+    """True when a settle result is a facilitator-gas failure: the
+    payment is valid, the facilitator could not pay settlement gas,
+    and nothing was broadcast. Defensive message match covers
+    facilitators that still mislabel it as a transaction failure
+    (the pre-Dec-15 behaviour the spec code replaced)."""
+    try:
+        if result is None or getattr(result, "success", False):
+            return False
+        reason = str(getattr(result, "error_reason", "") or "")
+        if reason in FACILITATOR_GAS_ERROR_REASONS or \
+                reason.endswith("facilitator_insufficient_balance"):
+            return True
+        message = str(getattr(result, "error_message", "") or "")
+        return "insufficient funds for gas" in message.lower()
+    except Exception:
+        return False
+
+
+def note_facilitator_gas(rail, facilitator_name, reason=None):
+    """Alert on a facilitator-gas failure: stderr log line plus a
+    digest-visible observability event at the shared registry.
+    Carries no payment payload, payer, or secret."""
+    code = reason or "invalid_exact_evm_facilitator_insufficient_balance"
+    print(f"[facilitator-gas] ALERT rail={rail} "
+          f"facilitator={facilitator_name} reason={code}: "
+          f"facilitator cannot cover settlement gas; payment is "
+          f"valid, retrying/failing over with the same payment "
+          f"(no re-sign requested)", flush=True)
+    _shared_note_event("facilitator_gas", reason=code)
+
+
+def facilitator_gas_body():
+    """Explicit client answer when every facilitator is gas-short:
+    the payment is valid and must not be re-signed."""
+    return {
+        "x402Version": 2,
+        "error": "invalid_exact_evm_facilitator_insufficient_balance",
+        "message": (
+            "The facilitator's own balance cannot cover the gas "
+            "for the settlement transaction. Your payment itself "
+            "is valid and nothing was charged. Do NOT re-sign or "
+            "create a new payment; retry the same payment later "
+            "or through another facilitator."),
+    }
+
+
+def transaction_proof_from_headers(headers):
+    """Detect a transaction-proof payment presentation. Returns a
+    small dict {network, transaction_id} or None. Detection only —
+    no rail accepts the method yet."""
+    try:
+        for name in ("payment-signature", "x-payment"):
+            value = None
+            try:
+                value = headers.get(name)
+            except Exception:
+                pass
+            if not value:
+                continue
+            try:
+                payload = json.loads(base64.b64decode(value))
+            except Exception:
+                continue
+            if not isinstance(payload, dict):
+                continue
+            accepted = payload.get("accepted") or {}
+            extra = accepted.get("extra") or {}
+            method = (extra.get("assetTransferMethod")
+                      or payload.get("assetTransferMethod")
+                      or (payload.get("payload") or {}).get(
+                          "assetTransferMethod"))
+            if method == "transaction-proof":
+                inner = payload.get("payload") or {}
+                return {
+                    "network": accepted.get("network"),
+                    "transaction_id": (
+                        inner.get("transactionId")
+                        or inner.get("transaction")
+                        or payload.get("transactionId")),
+                }
+    except Exception:
+        return None
+    return None
+
+
+def transaction_proof_unsupported_body(rail):
+    """Explicit answer for a transaction-proof presentation on a
+    rail that does not support it. Nothing is charged and no
+    on-chain transfer should be made for this resource."""
+    return {
+        "x402Version": 2,
+        "error": "transaction_proof_unsupported",
+        "message": (
+            f"This rail ({rail}) does not accept the "
+            "transaction-proof asset transfer method. Do not "
+            "broadcast a transfer for this resource; pay with "
+            "the authorization method in the payment "
+            "requirements instead. Nothing was charged."),
+    }
+
+
+def claim_transaction_proof(network, transaction_id, rail=None,
+                            resource=None):
+    """Registry-backed once-only claim for a transaction-proof
+    settlement (consumption key network + ':' + transactionId).
+    Returns (claimed, fingerprint): claimed=True exactly once per
+    payment, False on any replay (including a hash already
+    recorded via the authorization path). A supported
+    transaction-proof path must claim BEFORE serving and refuse
+    when claimed is False; the signed receipt then issues through
+    the normal attach() path, whose tx_known guard keeps issuance
+    to once."""
+    if not network or not transaction_id:
+        return (False, None)
+    fingerprint = hashlib.sha256(
+        f"transaction-proof:{network}:{transaction_id}"
+        .encode()).hexdigest()
+    reg = _registry()
+    if reg.is_used(fingerprint) or reg.tx_known(transaction_id):
+        return (False, fingerprint)
+    if is_used(fingerprint):
+        return (False, fingerprint)
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    claimed = reg.record({
+        "fingerprint": fingerprint,
+        "settlement_hash": transaction_id,
+        "call_id": None,
+        "ts": now,
+        "settlement_time": now,
+        "payer": None,
+        "network": network,
+        "resource": resource,
+        "method": "transaction-proof",
+        "rail": rail,
+    })
+    return (bool(claimed), fingerprint)

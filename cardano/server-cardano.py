@@ -376,6 +376,24 @@ class _SettleRetryingFacilitatorClient(HTTPFacilitatorClient):
                     # settled — fall through to the retry below,
                     # which re-sends the identical payload.
             else:
+                # Facilitator-gas failure (Dec 21, 2026): payment
+                # is valid, nothing broadcast — alert and retry
+                # the identical payload on the existing bounded
+                # schedule (single hosted facilitator, no failover
+                # exists). Never send the buyer back to re-sign.
+                if (_receipts is not None
+                        and _receipts.is_facilitator_gas_failure(result)):
+                    _receipts.note_facilitator_gas(
+                        "cardano", "cardano-foundation",
+                        getattr(result, "error_reason", None))
+                    if delays:
+                        delay = delays.pop(0)
+                        print(f"[settle-retry] facilitator-gas "
+                              f"failure; re-sending identical settle "
+                              f"in {delay:.0f}s", flush=True)
+                        await asyncio.sleep(delay)
+                        continue
+                    return result
                 if not self._is_pending(result):
                     return result
                 last_pending = result
@@ -449,6 +467,15 @@ _pay = payment_middleware(_routes, _resource_server)
 async def _x402_middleware(request, call_next):
     # Signed receipts: refuse a replayed (already settled) payment
     # before the payment middleware can verify/settle it again.
+    # Transaction-proof (Dec 21, 2026): not advertised or
+    # accepted on this rail — answer explicitly instead of
+    # failing silently; nothing is charged.
+    if _receipts and request.url.path != "/receipt" and \
+            _receipts.transaction_proof_from_headers(
+                request.headers):
+        return JSONResponse(
+            _receipts.transaction_proof_unsupported_body(
+                "cardano"), status_code=402)
     _fp = (_receipts.fingerprint_from_headers(request.headers)
            if _receipts else None)
     if _fp and _receipts.is_used(_fp) and \
