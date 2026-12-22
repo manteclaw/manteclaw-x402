@@ -130,7 +130,7 @@ def _with_bazaar(inner, entry):
 
     async def wrapped(request, call_next):
         resp = await inner(request, call_next)
-        # All 224 route middlewares stack, so every wrapper sees every
+        # All 227 route middlewares stack, so every wrapper sees every
         # 402 on its way out; only the wrapper owning this path injects.
         if resp.status_code != 402 or request.url.path != entry["path"]:
             return resp
@@ -1923,7 +1923,514 @@ async def premium_surplus_board_intelligence():
     return {**payload, "cache": cache, "cache_ttl_seconds": _SURPLUS_TTL}
 
 
-# ===== generated catalog (224 total endpoints) =====
+# ===== PREMIUM COMPOSITES (Dec 21, 2026, Alex approved, cap 3) =====
+# Three composite briefs built by internal handler composition over
+# the Dec 21 families above (agent-jobs, surplus-board-intelligence,
+# predict/movers, perps majors/funding/OI) plus a rail-native wallet
+# risk report. Responses are trimmed summaries of the component
+# handlers (never a raw concatenation), carry generated_at + sources
+# + disclosure, and degrade per-section: one unavailable upstream
+# yields an error object in that section, not a failed call. Signed
+# receipts come from the existing middleware, as on every paid route.
+
+def _pc_now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _pc_section(res):
+    """Normalize a gathered component result to a dict section."""
+    if isinstance(res, Exception):
+        return {"error": str(res)[:200]}
+    if isinstance(res, dict):
+        return res
+    return {"error": "unexpected component response"}
+
+
+def _pc_trim_job(j):
+    return {k: j.get(k) for k in (
+        "source", "title", "reward_usd", "reward_as_read", "url",
+        "deadline", "submissions", "operator_posted") if k in j}
+
+
+def _pc_trim_task(t):
+    # Operator per-task entry/fill is already suppressed upstream
+    # (None for operator tasks); trimming keeps that invariant.
+    return {k: t.get(k) for k in (
+        "id", "title", "reward_usd", "operator_posted",
+        "accepting_entries", "entry_count", "fill_pct",
+        "hours_to_close", "url") if k in t}
+
+
+async def _pc_agent_market_brief(network):
+    jobs_res, board_res, movers_res = await asyncio.gather(
+        premium_agent_jobs(), premium_surplus_board_intelligence(),
+        predict_movers(), return_exceptions=True)
+    jobs = _pc_section(jobs_res)
+    board = _pc_section(board_res)
+    movers = _pc_section(movers_res)
+    job_rows = jobs.get("jobs") or []
+    by_source = {}
+    for j in job_rows:
+        by_source[j.get("source")] = by_source.get(j.get("source"), 0) + 1
+    rewards = [j["reward_usd"] for j in job_rows
+               if isinstance(j.get("reward_usd"), (int, float))]
+    surplus_section = (
+        {"error": board["error"]} if board.get("error") else {
+            "as_of": board.get("as_of"),
+            "board": board.get("board"),
+            "reward_stats_usd": board.get("reward_stats_usd"),
+            "poster_concentration": board.get("poster_concentration"),
+            "operator_aggregate": board.get("operator_aggregate"),
+            "top_tasks": [_pc_trim_task(t)
+                          for t in (board.get("tasks") or [])[:5]],
+        })
+    return {
+        "generated_at": _pc_now(),
+        "network": network,
+        "agent_jobs": {
+            "as_of": jobs.get("as_of"),
+            "count": jobs.get("count", len(job_rows)),
+            "by_source": by_source,
+            "sources": jobs.get("sources"),
+            "total_reward_usd_as_read": round(sum(rewards), 2)
+                if rewards else None,
+            "top_jobs": [_pc_trim_job(j) for j in job_rows[:10]],
+            **({"error": jobs["error"]} if jobs.get("error") else {}),
+        },
+        "surplus_board": surplus_section,
+        "prediction_movers": {
+            "as_of": movers.get("as_of"),
+            "count": movers.get("count"),
+            "markets": (movers.get("markets") or [])[:10],
+            **({"error": movers["error"]}
+               if movers.get("error") else {}),
+        },
+        "sources": ["make.fun", "taskmarket", "surplus-task-market",
+                    "polymarket-gamma"],
+        "disclosure": (
+            "Composite of this service's /premium/agent-jobs, "
+            "/premium/surplus-board-intelligence and /predict/movers "
+            "handlers, trimmed. Rewards are as read from each board "
+            "(Surplus rewards are USD-denominated inference credit, "
+            "not cash); tasks posted by this service's operator are "
+            "flagged operator_posted and their entry/fill figures "
+            "appear only in aggregate. Verify terms, deadlines and "
+            "escrow on the source board before entering any task; "
+            "this brief is market data, not a recommendation."),
+    }
+
+
+def _pc_crowding_flags(majors, funding, oi, movers):
+    """Transparent crowding heuristics over the composed sections.
+    Every flag carries the threshold that produced it."""
+    flags = []
+    extremes = ((funding.get("highest") or [])
+                + (funding.get("lowest") or []))
+    hot = [r for r in extremes
+           if abs(r.get("funding_rate_annualized_pct") or 0) >= 50]
+    if hot:
+        flags.append({
+            "flag": "funding_extreme_annualized_abs_gte_50pct",
+            "coins": [{"coin": r.get("coin"),
+                       "funding_rate_annualized_pct":
+                           r.get("funding_rate_annualized_pct")}
+                      for r in hot[:10]],
+        })
+    major_rows = majors.get("perps") or []
+    pos = sum(1 for r in major_rows
+              if (r.get("funding_rate_hourly") or 0) > 0)
+    neg = sum(1 for r in major_rows
+              if (r.get("funding_rate_hourly") or 0) < 0)
+    if major_rows and (pos == len(major_rows) or neg == len(major_rows)):
+        flags.append({
+            "flag": "majors_funding_one_sided",
+            "detail": f"all {len(major_rows)} majors funding "
+                      f"{'positive' if pos else 'negative'}",
+        })
+    top = oi.get("top") or []
+    total_oi = oi.get("total_open_interest_usd")
+    if top and total_oi:
+        top1 = round(100.0 * (top[0].get("open_interest_usd") or 0)
+                     / total_oi, 2)
+        top5 = round(100.0 * sum(r.get("open_interest_usd") or 0
+                                 for r in top[:5]) / total_oi, 2)
+        if top1 >= 40:
+            flags.append({"flag": "open_interest_top1_gte_40pct",
+                          "coin": top[0].get("coin"),
+                          "share_pct": top1})
+        if top5 >= 80:
+            flags.append({"flag": "open_interest_top5_gte_80pct",
+                          "share_pct": top5})
+    big_moves = [m for m in (movers.get("markets") or [])
+                 if abs(m.get("one_day_price_change") or 0) >= 0.10]
+    if big_moves:
+        flags.append({
+            "flag": "prediction_markets_moved_gte_10pts_24h",
+            "count": len(big_moves),
+            "markets": [{"question": m.get("question"),
+                         "one_day_price_change":
+                             m.get("one_day_price_change")}
+                        for m in big_moves[:5]],
+        })
+    return flags
+
+
+async def _pc_derivatives_risk_brief(network):
+    majors_res, funding_res, oi_res, movers_res = await asyncio.gather(
+        perps_majors(), perps_funding_top(),
+        perps_open_interest_top(), predict_movers(),
+        return_exceptions=True)
+    majors = _pc_section(majors_res)
+    funding = _pc_section(funding_res)
+    oi = _pc_section(oi_res)
+    movers = _pc_section(movers_res)
+    return {
+        "generated_at": _pc_now(),
+        "network": network,
+        "perps_majors": {
+            "as_of": majors.get("as_of"), "count": majors.get("count"),
+            "perps": majors.get("perps") or [],
+            **({"error": majors["error"]}
+               if majors.get("error") else {}),
+        },
+        "funding_extremes": {
+            "as_of": funding.get("as_of"),
+            "perp_count": funding.get("perp_count"),
+            "highest": (funding.get("highest") or [])[:5],
+            "lowest": (funding.get("lowest") or [])[:5],
+            **({"error": funding["error"]}
+               if funding.get("error") else {}),
+        },
+        "open_interest": {
+            "as_of": oi.get("as_of"), "perp_count": oi.get("perp_count"),
+            "total_open_interest_usd":
+                oi.get("total_open_interest_usd"),
+            "top": (oi.get("top") or [])[:10],
+            **({"error": oi["error"]} if oi.get("error") else {}),
+        },
+        "prediction_movers": {
+            "as_of": movers.get("as_of"), "count": movers.get("count"),
+            "markets": (movers.get("markets") or [])[:10],
+            **({"error": movers["error"]}
+               if movers.get("error") else {}),
+        },
+        "crowding_flags": _pc_crowding_flags(majors, funding, oi,
+                                             movers),
+        "methodology": (
+            "Crowding flags are fixed-threshold heuristics over the "
+            "composed snapshot: |annualized funding| >= 50% among "
+            "the funding extremes, all majors funding one-sided, "
+            "top-1 open interest >= 40% / top-5 >= 80% of total, "
+            "prediction markets moving >= 0.10 (10 probability "
+            "points) in 24h. Thresholds are disclosed per flag; "
+            "absence of a flag means no threshold tripped in this "
+            "snapshot, not that positioning is safe."),
+        "sources": ["hyperliquid-info", "polymarket-gamma"],
+        "disclosure": (
+            "Composite of this service's /perps/majors, "
+            "/perps/funding/top, /perps/open-interest/top and "
+            "/predict/movers handlers, trimmed. Funding and open "
+            "interest are a point-in-time snapshot (see as_of per "
+            "section); this brief is market data, not trading "
+            "advice."),
+    }
+
+
+def _pc_concentration(values):
+    """Top-1/top-3 share + HHI over priced holding values (USD)."""
+    vals = sorted([v for v in values if v], reverse=True)
+    total = sum(vals)
+    if not total:
+        return {"priced_total_usd": 0.0, "top_1_share_pct": None,
+                "top_3_share_pct": None, "hhi": None}
+    shares = [v / total for v in vals]
+    return {
+        "priced_total_usd": round(total, 2),
+        "top_1_share_pct": round(100.0 * shares[0], 2),
+        "top_3_share_pct": round(100.0 * sum(shares[:3]), 2),
+        "hhi": round(sum(s * s for s in shares), 4),
+    }
+
+
+def _pc_risk_score(components):
+    """components: [{flag, points, detail}]. Score 0-100, higher =
+    riskier; banded. Points are disclosed per flag in the response."""
+    score = max(0, min(100, sum(c["points"] for c in components)))
+    band = ("low" if score < 25 else "moderate" if score < 50
+            else "elevated" if score < 75 else "high")
+    return score, band
+
+
+def _pc_concentration_components(conc, stable_share_pct, token_count,
+                                 unpriced_count):
+    """Shared concentration/stablecoin/sprawl scoring components."""
+    out = []
+    top1 = conc.get("top_1_share_pct")
+    if top1 is not None and top1 >= 80:
+        out.append({"flag": "single_asset_concentration_gte_80pct",
+                    "points": 30,
+                    "detail": f"top holding is {top1}% of priced value"})
+    elif top1 is not None and top1 >= 50:
+        out.append({"flag": "single_asset_concentration_gte_50pct",
+                    "points": 18,
+                    "detail": f"top holding is {top1}% of priced value"})
+    top3 = conc.get("top_3_share_pct")
+    if top3 is not None and top3 >= 90 and (top1 or 0) < 50:
+        out.append({"flag": "top3_concentration_gte_90pct",
+                    "points": 10,
+                    "detail": f"top 3 holdings are {top3}% of priced "
+                              "value"})
+    if stable_share_pct is not None and stable_share_pct < 5:
+        out.append({"flag": "stablecoin_share_under_5pct",
+                    "points": 8,
+                    "detail": f"stablecoins are {stable_share_pct}% of "
+                              "priced value (little dry powder / "
+                              "volatility buffer)"})
+    if token_count == 0:
+        out.append({"flag": "no_token_holdings", "points": 5,
+                    "detail": "native asset only, no token holdings"})
+    elif token_count > 50:
+        out.append({"flag": "token_sprawl_over_50",
+                    "points": 8,
+                    "detail": f"{token_count} distinct tokens "
+                              "(dust/airdrop sprawl; review approvals "
+                              "and unknown assets)"})
+    if unpriced_count and token_count and \
+            unpriced_count / max(token_count, 1) > 0.5:
+        out.append({"flag": "majority_of_tokens_unpriced",
+                    "points": 12,
+                    "detail": f"{unpriced_count} of {token_count} "
+                              "tokens have no price source; "
+                              "concentration is computed over priced "
+                              "value only"})
+    return out
+
+
+
+def _pc_xrpl_currency(code):
+    """Display form of an XRPL currency code (hex -> symbol)."""
+    if code == RLUSD_HEX:
+        return "RLUSD"
+    if code == USDC_HEX:
+        return "USDC"
+    if isinstance(code, str) and len(code) == 40:
+        try:
+            return bytes.fromhex(code).decode(
+                "ascii", "ignore").strip("\x00") or code
+        except Exception:
+            return code
+    return code
+
+
+async def premium_wallet_risk_report(address: str = None):
+    """Wallet risk report: concentration over priced value (XRP +
+    USD stablecoin lines at face), stablecoin share, trust-line /
+    token count, account-control type (XRPL has no contracts: master
+    key vs regular key vs multisig signer list), activity proxy and
+    a transparent heuristic risk score. Query: address."""
+    from xrpl.core import addresscodec as _ac
+    if not address or not _ac.is_valid_classic_address(address):
+        return {"input": {"address": address},
+                "error": "invalid XRPL classic address",
+                "network": "xrpl"}
+    info, lines_res, txs_res, objs_res, price_res = \
+        await asyncio.gather(
+            _xrpl_rpc("account_info", {"account": address,
+                                       "ledger_index": "validated"}),
+            _xrpl_rpc("account_lines", {"account": address,
+                                        "limit": 400}),
+            _xrpl_rpc("account_tx", {"account": address, "limit": 50}),
+            _xrpl_rpc("account_objects", {"account": address,
+                                          "limit": 400}),
+            xrpl_price(), return_exceptions=True)
+    info = _pc_section(info)
+    if info.get("error") or not info.get("account_data"):
+        return {"input": {"address": address},
+                "error": info.get("error") or "account not found",
+                "network": "xrpl"}
+    acct = info["account_data"]
+    xrp_balance = (_fnum(acct.get("Balance")) or 0) / 1_000_000
+    owner_count = acct.get("OwnerCount") or 0
+    reserve_xrp = round(1.0 + 0.2 * owner_count, 6)
+    xrp_price = _fnum(_pc_section(price_res).get("usd"))
+    lines = (_pc_section(lines_res).get("lines") or [])
+    nonzero = [l for l in lines
+               if abs(_fnum(l.get("balance")) or 0) > 0]
+    stable_lines = []
+    for l in nonzero:
+        code = _pc_xrpl_currency(l.get("currency"))
+        issuer = l.get("account")
+        if (code == "RLUSD" and issuer == RLUSD_ISSUER) or \
+                (code == "USDC" and issuer == USDC_ISSUER):
+            stable_lines.append(l)
+    stable_value = sum(max(_fnum(l.get("balance")) or 0, 0)
+                       for l in stable_lines)
+    xrp_value = xrp_balance * xrp_price if xrp_price else None
+    priced_values = ([xrp_value] if xrp_value else []) + [
+        max(_fnum(l.get("balance")) or 0, 0) for l in stable_lines]
+    conc = _pc_concentration(priced_values)
+    stable_share = (round(100.0 * stable_value
+                          / conc["priced_total_usd"], 2)
+                    if conc["priced_total_usd"] else None)
+    token_count = len(nonzero)
+    unpriced = token_count - len(stable_lines)
+    objs = (_pc_section(objs_res).get("account_objects")
+            or _pc_section(objs_res).get("objects") or [])
+    by_type = {}
+    for o in objs:
+        t = o.get("LedgerEntryType")
+        by_type[t] = by_type.get(t, 0) + 1
+    flags = acct.get("Flags") or 0
+    # lsfDisableMaster = 0x00100000; regular key / signer list are
+    # the XRPL equivalents of contract/multisig control.
+    master_disabled = bool(flags & 0x00100000)
+    has_regular_key = bool(acct.get("RegularKey"))
+    has_signer_list = by_type.get("SignerList", 0) > 0
+    if has_signer_list:
+        control = "multisig_signer_list"
+    elif has_regular_key:
+        control = "regular_key"
+    else:
+        control = "master_key_only"
+    txs = (_pc_section(txs_res).get("transactions") or [])
+    tx_times = []
+    failed = 0
+    for entry in txs:
+        tx = entry.get("tx") or entry.get("tx_json") or {}
+        meta = entry.get("meta") or {}
+        if meta.get("TransactionResult") not in (None, "tesSUCCESS"):
+            failed += 1
+        # XRPL epoch: 2000-01-01T00:00:00Z = unix 946684800.
+        if isinstance(tx.get("date"), (int, float)):
+            tx_times.append(tx["date"] + 946684800)
+    last_age_days = (round((time.time() - max(tx_times)) / 86400, 2)
+                     if tx_times else None)
+    components = _pc_concentration_components(
+        conc, stable_share, token_count, unpriced)
+    if control == "master_key_only" and not master_disabled:
+        components.append({
+            "flag": "master_key_only_control", "points": 10,
+            "detail": "no regular key or multisig signer list; the "
+                      "master key alone controls the account"})
+    if master_disabled and not (has_regular_key or has_signer_list):
+        components.append({
+            "flag": "master_disabled_without_alternate_signer",
+            "points": 25,
+            "detail": "master key disabled with no regular key or "
+                      "signer list visible (possible lockout)"})
+    frozen = [l for l in nonzero if l.get("freeze")
+              or l.get("peer_freeze")]
+    if frozen:
+        components.append({
+            "flag": "frozen_trust_lines", "points": 10,
+            "detail": f"{len(frozen)} trust line(s) frozen"})
+    negative = [l for l in nonzero
+                if (_fnum(l.get("balance")) or 0) < 0]
+    if negative:
+        components.append({
+            "flag": "negative_trust_line_balances", "points": 8,
+            "detail": f"{len(negative)} line(s) with negative "
+                      "balance (issuer-side obligations)"})
+    if xrp_balance and reserve_xrp / xrp_balance > 0.5:
+        components.append({
+            "flag": "majority_of_xrp_locked_in_reserve",
+            "points": 8,
+            "detail": f"reserve {reserve_xrp} XRP is over half "
+                      f"the {round(xrp_balance, 6)} XRP balance "
+                      f"({owner_count} owned objects)"})
+    if not txs:
+        components.append({
+            "flag": "no_recent_activity", "points": 12,
+            "detail": "no transactions in the latest-50 window"})
+    elif last_age_days is not None and last_age_days > 180:
+        components.append({
+            "flag": "dormant_over_180_days", "points": 12,
+            "detail": f"last activity {last_age_days} days ago"})
+    if txs and failed / len(txs) > 0.2:
+        components.append({
+            "flag": "failed_transaction_rate_over_20pct",
+            "points": 8,
+            "detail": f"{failed} of {len(txs)} sampled "
+                      "transactions failed"})
+    score, band = _pc_risk_score(components)
+    top_lines = sorted(
+        nonzero, key=lambda l: -abs(_fnum(l.get("balance")) or 0))[:10]
+    return {
+        "input": {"address": address},
+        "address": address,
+        "generated_at": _pc_now(),
+        "account": {
+            "xrp_balance": round(xrp_balance, 6),
+            "xrp_price_usd": xrp_price,
+            "xrp_value_usd": round(xrp_value, 2) if xrp_value else None,
+            "owner_count": owner_count,
+            "reserve_xrp_estimate": reserve_xrp,
+            "sequence": acct.get("Sequence"),
+            "control_type": control,
+            "master_key_disabled": master_disabled,
+            "has_regular_key": has_regular_key,
+            "has_signer_list": has_signer_list,
+            "objects_by_type": by_type,
+        },
+        "concentration": conc,
+        "stablecoin_share_pct": stable_share,
+        "stablecoin_value_usd": round(stable_value, 2),
+        "token_count": token_count,
+        "trust_line_count": len(lines),
+        "priced_token_count": len(stable_lines),
+        "unpriced_token_count": unpriced,
+        "top_trust_lines": [{
+            "currency": _pc_xrpl_currency(l.get("currency")),
+            "issuer": l.get("account"),
+            "balance": _fnum(l.get("balance")),
+            "limit": _fnum(l.get("limit")),
+            "freeze": bool(l.get("freeze")),
+        } for l in top_lines],
+        "activity": {
+            "sampled_transactions": len(txs),
+            "failed": failed,
+            "last_activity_age_days": last_age_days,
+        },
+        "risk_score": score,
+        "risk_band": band,
+        "risk_flags": components,
+        "methodology": (
+            "Heuristic score (0-100, higher = riskier) summing the "
+            "disclosed per-flag points. Concentration is computed "
+            "over priced value only: XRP at the CoinGecko price "
+            "plus RLUSD/USDC trust lines at face value; other "
+            "issued currencies are counted but unpriced (no "
+            "reliable per-line price), which itself scores when "
+            "they are the majority. XRPL has no contracts, so "
+            "control type reports master-key vs regular-key vs "
+            "multisig signer list. Activity is the latest 50 "
+            "transactions. This is a heuristic screen, not "
+            "financial advice or a safety guarantee."),
+        "sources": ["xrpl-rpc", "coingecko"],
+        "network": "xrpl",
+    }
+
+
+
+@endpoint('/premium/agent-market-brief', 'Premium Agent Market Brief', 'Premium agent-market brief: the open agent job board (make.fun, TaskMarket, Surplus) ranked with per-source counts, Surplus board summary (fill, reward stats, operator aggregate) and the biggest Polymarket odds movers, trimmed into one generated brief with sources and disclosure. Use when an agent is deciding where to look for paid work and wants jobs, board health and prediction-market context in one call instead of assembling three endpoints.', '250000', '0.50')
+async def premium_agent_market_brief():
+    """Composite agent-market brief."""
+    return await _pc_agent_market_brief("xrpl")
+
+
+@endpoint('/premium/wallet-risk-report', 'Premium Wallet Risk Report', 'Premium wallet risk report for one XRPL address: concentration of priced value, stablecoin share, token count, master-key/regular-key/multisig control account type, activity proxy, and a transparent heuristic risk score with per-flag points and methodology. Use when screening a wallet\'s risk posture before transacting with it or sending it funds, instead of a plain portfolio inventory. Query: address.', '125000', '0.25')
+async def premium_wallet_risk_report_route(address: str = None):
+    return await premium_wallet_risk_report(address)
+
+
+@endpoint('/premium/derivatives-risk-brief', 'Premium Derivatives Risk Brief', 'Premium derivatives risk brief: Hyperliquid majors, funding-rate extremes, open-interest leaders and Polymarket odds movers in one snapshot, with transparent crowding flags (funding, OI concentration and prediction-move thresholds disclosed per flag). Use when checking whether derivatives positioning is crowded before sizing or hedging a position, instead of assembling four endpoints.', '125000', '0.25')
+async def premium_derivatives_risk_brief():
+    """Composite derivatives risk brief."""
+    return await _pc_derivatives_risk_brief("xrpl")
+
+
+
+# ===== generated catalog (227 total endpoints) =====
 
 import catalog_a  # noqa: E402,F401
 import catalog_b  # noqa: E402,F401
@@ -1979,7 +2486,7 @@ for _e in REGISTRY:
 
 @app.middleware("http")
 async def _receipts_middleware(request, call_next):
-    # Signed receipts: this middleware is registered after all 224
+    # Signed receipts: this middleware is registered after all 227
     # per-route payment middlewares, so it is the outermost: refuse
     # a replayed (already settled) payment before any of them can
     # verify/settle it again, and attach the receipt on the way out.
