@@ -40,6 +40,9 @@ COPY .well-known/402index-verify.txt ./.well-known/402index-verify.txt
 # Extensionless copy of x402.json (identical content): Agent402 probes
 # /.well-known/x402 (no extension) and backs off on a 404.
 COPY .well-known/x402 ./.well-known/x402
+# Handora claim tokens (Dec 21, 2026) — one token per pending x402
+# listing, proves host control so listings verify and go live.
+COPY .well-known/a2a-marketplace-claim.txt ./.well-known/a2a-marketplace-claim.txt
 
 EXPOSE 8080
 
