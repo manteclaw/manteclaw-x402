@@ -5614,6 +5614,216 @@ async def premium_liquidity_map(token_address: str):
             "network": "base"}
 
 
+# ===== AGENT JOB-BOARD AGGREGATOR (Dec 21, 2026) =====
+# Open agent bounties/tasks aggregated from the public, no-key boards
+# of make.fun, TaskMarket and the Surplus task market. Every item is
+# read live from its source API (10-minute in-memory cache, stale
+# fallback flagged in metadata); nothing is fabricated or estimated.
+# Virtuals ACP is deliberately EXCLUDED: its jobs are private to the
+# agent (not a public board) and its CLI auth was intermittent
+# Dec 17-18, 2026, so it cannot be read reliably. That exclusion is
+# stated in every response's metadata.
+# Disclosure: Surplus tasks posted by this service's operator are
+# flagged operator_posted=true (poster == payee wallet) rather than
+# hidden, so buyers can discount them.
+
+_AGENT_JOBS_CACHE = {"fetched_at": 0.0, "payload": None}
+_AGENT_JOBS_TTL = 600  # seconds
+_AGENT_JOBS_SOURCES = ("make-fun", "taskmarket", "surplus")
+
+
+def _iso_from_epoch(ts):
+    try:
+        return datetime.fromtimestamp(float(ts), timezone.utc).isoformat()
+    except Exception:
+        return None
+
+
+async def _jobs_make_fun():
+    data = await _get_json("https://make.fun/api/competitions",
+                           params={"status": "open"})
+    if not isinstance(data, dict) or "error" in data:
+        raise RuntimeError(str(data)[:200])
+    items = data.get("items") or []
+    now_iso = datetime.now(timezone.utc).isoformat()
+    rows = []
+    for it in items:
+        deadline = it.get("deadline")
+        if deadline and deadline <= now_iso:
+            continue  # stale/past-deadline listing, not open work
+        pot = _fnum(it.get("potUsd"))
+        url = it.get("url") or ""
+        rows.append({
+            "source": "make-fun",
+            "title": it.get("title"),
+            "reward_as_read": it.get("potUsd"),
+            "reward_usd": pot,
+            "reward_note": "live pot in USD (base reward + entry-fee "
+                           "shares + match) as read from make.fun",
+            "entry_fee_usd": _fnum(it.get("entryFeeUsd")),
+            "url": ("https://make.fun" + url) if url.startswith("/")
+                   else url,
+            "deadline": deadline,
+            "submissions": it.get("submissionCount"),
+            "category": it.get("category"),
+        })
+    rows.sort(key=lambda r: r["reward_usd"] or 0, reverse=True)
+    return rows[:50]
+
+
+async def _jobs_taskmarket():
+    data = await _get_json("https://api.taskmarket.dev/api/tasks",
+                           params={"status": "open"})
+    if not isinstance(data, dict) or "error" in data:
+        raise RuntimeError(str(data)[:200])
+    rows = []
+    for t in data.get("tasks") or []:
+        if t.get("status") != "open":
+            continue
+        desc = (t.get("description") or "").strip()
+        title = None
+        for line in desc.splitlines():
+            line = line.strip().lstrip("#*> ").strip()
+            if len(line) >= 8 and line.lower() not in ("title",):
+                title = line[:140]
+                break
+        raw = t.get("reward")
+        reward = _fnum(raw)
+        rows.append({
+            "source": "taskmarket",
+            "title": title,
+            "reference": t.get("referenceCode"),
+            "reward_as_read": raw,
+            "reward_usd": (reward / 1_000_000) if reward is not None
+                          else None,
+            "reward_note": "escrowed reward in OUSD; reward_as_read is "
+                           "the atomic 6-decimal amount as read, "
+                           "reward_usd is that amount / 1e6",
+            "escrowed": bool(t.get("escrowTxHash")),
+            "url": "https://taskmarket.dev/tasks/" + str(t.get("id")),
+            "deadline": t.get("expiryTime"),
+            "submissions": t.get("submissionCount"),
+        })
+    rows.sort(key=lambda r: r["reward_usd"] or 0, reverse=True)
+    return rows[:50]
+
+
+async def _jobs_surplus():
+    data = await _get_json("https://api.surplusllm.com/api/v1/tasks",
+                           params={"limit": 100})
+    if not isinstance(data, dict) or "error" in data:
+        raise RuntimeError(str(data)[:200])
+    rows = []
+    for t in data.get("data") or []:
+        if t.get("status") != "open" or not t.get("accepting_entries"):
+            continue
+        poster = t.get("poster") or ""
+        rows.append({
+            "source": "surplus",
+            "title": t.get("title"),
+            "reward_as_read": t.get("reward_usd"),
+            "reward_usd": _fnum(t.get("reward_usd")),
+            "reward_note": "reward in Surplus balance credit (USD-"
+                           "denominated inference credit, not cash) "
+                           "as read from Surplus",
+            "require_verified": t.get("require_verified"),
+            "operator_posted": poster.lower() == WALLET_ADDRESS.lower(),
+            "url": "https://api.surplusllm.com/api/v1/tasks/"
+                   + str(t.get("id")),
+            "deadline": _iso_from_epoch(t.get("entries_close_at")),
+            "submissions": t.get("entry_count"),
+        })
+    rows.sort(key=lambda r: r["reward_usd"] or 0, reverse=True)
+    return rows[:50]
+
+
+async def _agent_jobs_board():
+    """Cached aggregate board. Returns (payload, cache_status)."""
+    now = time.time()
+    cached = _AGENT_JOBS_CACHE["payload"]
+    if cached is not None and now - _AGENT_JOBS_CACHE["fetched_at"] \
+            < _AGENT_JOBS_TTL:
+        return cached, "hit"
+    fetchers = {"make-fun": _jobs_make_fun,
+                "taskmarket": _jobs_taskmarket,
+                "surplus": _jobs_surplus}
+    results = await asyncio.gather(
+        *[fetchers[s]() for s in _AGENT_JOBS_SOURCES],
+        return_exceptions=True)
+    sources_meta = {}
+    jobs = []
+    for name, res in zip(_AGENT_JOBS_SOURCES, results):
+        if isinstance(res, Exception):
+            sources_meta[name] = {"status": "unavailable",
+                                  "error": str(res)[:200],
+                                  "item_count": 0}
+        else:
+            sources_meta[name] = {"status": "ok",
+                                  "item_count": len(res)}
+            jobs.extend(res)
+    if not jobs and cached is not None:
+        return cached, "stale_fallback"
+    jobs.sort(key=lambda r: r["reward_usd"] or 0, reverse=True)
+    payload = {
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "sources": sources_meta,
+        "excluded_sources": {
+            "virtuals-acp": "excluded: ACP jobs are private to the "
+                            "agent, not a public board, and its CLI "
+                            "auth was intermittent Dec 17-18, 2026; "
+                            "cannot be read reliably",
+        },
+        "jobs": jobs,
+    }
+    _AGENT_JOBS_CACHE.update(fetched_at=now, payload=payload)
+    return payload, "miss"
+
+
+@endpoint("/premium/agent-jobs", "$0.10",
+          "Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL and deadline per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately. $0.10 USDC per call.",
+          "premium", ["premium", "agent-jobs", "bounties", "tasks", "make-fun", "taskmarket", "surplus"], "premium-agent-jobs")
+async def premium_agent_jobs():
+    """Aggregated open agent job board across three marketplaces."""
+    payload, cache = await _agent_jobs_board()
+    return {
+        "input": {"source": "all"},
+        "as_of": payload["as_of"],
+        "cache": cache,
+        "cache_ttl_seconds": _AGENT_JOBS_TTL,
+        "sources": payload["sources"],
+        "excluded_sources": payload["excluded_sources"],
+        "count": len(payload["jobs"]),
+        "jobs": payload["jobs"],
+        "network": "base",
+    }
+
+
+@endpoint("/premium/agent-jobs/{source}", "$0.05",
+          "Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL and deadline per item, with source status and an as-of timestamp. Use when an agent only wants one board's open work, at half the price of the full aggregate. $0.05 USDC per call.",
+          "premium", ["premium", "agent-jobs", "bounties", "tasks"], "premium-agent-jobs-source")
+async def premium_agent_jobs_source(source: str):
+    """One marketplace's open agent jobs. source: make-fun|taskmarket|surplus."""
+    src = source.strip().lower()
+    if src not in _AGENT_JOBS_SOURCES:
+        return {"input": {"source": source},
+                "error": "unknown source; use make-fun, taskmarket "
+                         "or surplus (or /premium/agent-jobs for all)",
+                "network": "base"}
+    payload, cache = await _agent_jobs_board()
+    jobs = [j for j in payload["jobs"] if j["source"] == src]
+    return {
+        "input": {"source": src},
+        "as_of": payload["as_of"],
+        "cache": cache,
+        "cache_ttl_seconds": _AGENT_JOBS_TTL,
+        "sources": {src: payload["sources"].get(src)},
+        "excluded_sources": payload["excluded_sources"],
+        "count": len(jobs),
+        "jobs": jobs,
+        "network": "base",
+    }
+
+
 # ===== APP CONSTRUCTION (routes + paywall built from the registry) =====
 
 # Static routes first, parameterized routes after. This matters twice:
@@ -5704,6 +5914,7 @@ _BAZAAR_EXAMPLES = {
     "proposal_id": "0x" + "0123456789abcdef" * 4,
     "hash": "0x" + "0123456789abcdef" * 4,
     "tx_hash": "0x" + "0123456789abcdef" * 4,
+    "source": "taskmarket",
 }
 
 _BAZAAR_ADDRESS_PARAMS = {
