@@ -8174,6 +8174,9 @@ def _is_browse_request(path: str) -> bool:
     return any(_rx.match(path) for _rx, _e in _BROWSE_MATCHERS)
 
 # --- Free daily sample (Dec 21, 2026, Improvement 1) ----------------
+# Deploy re-trigger Dec 21, 2026: cap-integrity push raced tonight's
+# multi-rail pushes and its workflow did not land; registry claim
+# endpoint verified live separately.
 # One free call per wallet per UTC day on a small set of
 # representative NON-premium routes, identity = the SIWX session
 # above (signed message, no payment). Purpose: convert probers and
