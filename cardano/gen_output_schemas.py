@@ -7,7 +7,7 @@ agent can evaluate an endpoint before paying.
 
 How it works:
   1. Imports the full registry (server-cardano registers /status and
-     /tools; catalog_a/b/c register the other 208).
+     /tools; catalog_a/b/c/d register the other 222).
   2. Seeds realistic example parameter values from live chain data
      (Koios tip/block/pool/asset responses, DexScreener pairs,
      DeFiLlama lists) plus documented public constants (the USDM policy
@@ -336,8 +336,18 @@ def _value_for(name, path):
         return "cardano"
     if name == "b":
         return "ethereum"
+    if name == "slug" and path.startswith("/predict"):
+        return "will-satoshi-move-any-bitcoin-in-2026"
     if name in ("slug", "protocol"):
         return SEED.get("slug")
+    if name == "source":
+        return "taskmarket"
+    if name == "coin":
+        return "BTC"
+    if name == "call_id":
+        return "950f1a9f-7c02-4ddf-89ee-b5d37b254132"
+    if name == "receipt":
+        return "not-a-receipt"
     if name == "chain":
         return "cardano"
     if name == "token":

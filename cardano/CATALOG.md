@@ -1,4 +1,4 @@
-# Cardano x402 — Catalog Design (210 endpoints, ADA-native tiers)
+# Cardano x402 — Catalog Design (224 endpoints, ADA-native tiers)
 
 **Pricing history (all Dec 10, 2026, Alex's direction):** the catalog
 launched as USD premium tiers ($1.00 / $2.50 / $5.00 / $10.00, $488.00
@@ -33,6 +33,8 @@ and `/.well-known/x402`, Dec 10, 2026, after the ADA-native switch):
 T1 ×78 · T2 ×106 · T3 ×23 · T4 ×3 = 210 endpoints, **421.6 ADA** total
 route value. Breakdown: service 2×T1 · catalog A 32×T1/46×T2/2×T3 ·
 catalog B 38×T1/38×T2 · catalog C 6×T1/22×T2/21×T3/3×T4.
+(Dec 21, 2026 replication, catalog D below: +14×T1 → T1 ×92 ·
+T2 ×106 · T3 ×23 · T4 ×3 = 224 endpoints, **438.4 ADA** total.)
 (The design draft's earlier estimate of 118/60/24/8 was superseded by
 the per-endpoint prices in the tables below as built.)
 
@@ -318,3 +320,37 @@ CATALOG.md is updated to match it before deploy.
   `async def cardano_asset(policy_id: str, asset_name: str = "")`.
 - Koios calls go through `_koios_get` / `_koios_post` helpers with a short
   in-process cache for hot endpoints (tip, epoch, price).
+
+
+## D. Dec 21, 2026 Base replication (14) — `catalog_d.py`
+
+Four families replicated from the Base rail at Alex's approval
+(Dec 21, 2026), handler logic ported verbatim. Base prices
+($0.01–$0.10) all sit below this rail's 1.2 ADA floor tier
+(min-UTxO; ≈ $0.15 at ADA ≈ $0.126), so all 14 price at **T1
+(1.2 ADA)** — the closest tier to the Base USD value for every one
+of them; USDM/USDCx accepts derive from the tier at the live rate
+as usual. None is SIWX browse-tier.
+
+| Path | Name | Tier | Base price |
+|------|------|------|------------|
+| /receipts/verify | Signed Receipt Verification | T1 | $0.01 |
+| /receipts/status/{call_id} | Signed Receipt Settlement Status | T1 | $0.02 |
+| /premium/agent-jobs | Premium Agent Jobs Board | T1 | $0.10 |
+| /premium/agent-jobs/{source} | Premium Agent Jobs by Source | T1 | $0.05 |
+| /premium/surplus-board-intelligence | Premium Surplus Board Intelligence | T1 | $0.05 |
+| /predict/movers | Prediction Market Movers | T1 | $0.02 |
+| /predict/event/{slug} | Prediction Event Odds | T1 | $0.02 |
+| /predict/market/{slug}/odds | Prediction Market CLOB Odds | T1 | $0.02 |
+| /predict/market/{slug}/history | Prediction Market Odds History | T1 | $0.02 |
+| /perps/majors | Perps Majors Snapshot | T1 | $0.02 |
+| /perps/funding/top | Perps Funding Extremes | T1 | $0.02 |
+| /perps/open-interest/top | Perps Open Interest Leaders | T1 | $0.02 |
+| /perps/funding/predicted/{coin} | Perps Predicted Funding | T1 | $0.02 |
+| /perps/{coin} | Perp Market Snapshot | T1 | $0.01 |
+
+Receipt-verification logic lives in `receipt_verify.py` (ported
+unchanged from Base). These are this rail's first path-parameter
+routes: the payment middleware keys them as `:param` patterns and
+static routes register first, so `/perps/majors` is never shadowed
+by `/perps/{coin}`.

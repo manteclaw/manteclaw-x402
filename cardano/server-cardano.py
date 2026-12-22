@@ -1,12 +1,15 @@
 """
 Manteclaw x402 service — Cardano settlement variant (app entrypoint).
 
-ADA-native catalog (210 endpoints, fixed tiers 1.2 / 2 / 4 / 8 ADA)
+ADA-native catalog (224 endpoints, fixed tiers 1.2 / 2 / 4 / 8 ADA)
 settled in ADA, USDM and USDCx on Cardano mainnet via the Cardano
 Foundation's hosted x402 facilitator and the official x402 Python SDK.
 Shared config, helpers and the endpoint registry live in
 cardano_lib.py; the catalog lives in catalog_a.py / catalog_b.py /
-catalog_c.py (imported below so their @endpoint registrations run).
+catalog_c.py / catalog_d.py (imported below so their @endpoint
+registrations run). catalog_d.py carries the Dec 21, 2026 Base
+replication (receipt verification, agent job board, Surplus board
+intelligence, prediction/perps — 14 endpoints at the 1.2 ADA floor).
 See RESEARCH.md, CATALOG.md, MAINNET.md.
 """
 import asyncio
@@ -78,15 +81,30 @@ async def tools_list():
             "ada_usd": rate}
 
 
-# ===== generated catalog (210 total endpoints) =====
+# ===== generated catalog (224 total endpoints) =====
 
 import catalog_a  # noqa: E402,F401
 import catalog_b  # noqa: E402,F401
 import catalog_c  # noqa: E402,F401
+import catalog_d  # noqa: E402,F401
 
 # ===== routes =====
+# Static routes first, parameterized routes after (catalog_d.py
+# introduced this rail's first path parameters): FastAPI matches in
+# registration order and the x402 middleware returns the FIRST
+# matching route config, so e.g. /perps/majors must be checked
+# before /perps/{coin}. REGISTRY order itself (catalog/manifest
+# listing order) is unchanged.
+ORDERED = sorted(REGISTRY, key=lambda e: ("{" in e["path"],))
 
-for _e in REGISTRY:
+
+def _middleware_pattern(path: str) -> str:
+    """FastAPI '{param}' -> x402 ':param' (single-segment match)."""
+    import re as _re
+    return _re.sub(r"\{(\w+)\}", r":\1", path)
+
+
+for _e in ORDERED:
     app.get(_e["path"])(_e["handler"])
 
 
@@ -127,6 +145,16 @@ _JSON_TYPES = {str: "string", int: "integer", float: "number", bool: "boolean"}
 _EXT_BUDGET = 24000
 
 
+# Example values for path parameters (catalog_d.py routes), mirroring
+# the Base rail's Bazaar examples so discovery probes a real URL.
+_PATH_PARAM_EXAMPLES = {
+    "source": "taskmarket",
+    "call_id": "950f1a9f-7c02-4ddf-89ee-b5d37b254132",
+    "slug": "will-satoshi-move-any-bitcoin-in-2026",
+    "coin": "BTC",
+}
+
+
 def _bazaar_extension(entry):
     """Bazaar discovery declaration for one registry entry: query-input
     schema from the handler signature, example input from the
@@ -141,7 +169,20 @@ def _bazaar_extension(entry):
     props, required = {}, []
     stored_input = info.get("input_example") or {}
     example_input = {}
+    import re as _re
+    _path_params = _re.findall(r"\{(\w+)\}", entry["path"])
+    _path_props, _path_required = {}, []
     for pname, param in _inspect.signature(entry["handler"]).parameters.items():
+        if pname in _path_params:
+            # Path params are strings on the wire; each needs an
+            # example so discovery can build a real URL (Base rail
+            # convention, catalog_d.py routes).
+            _example = stored_input.get(pname) or _PATH_PARAM_EXAMPLES.get(
+                pname, "example")
+            _path_props[pname] = {"type": "string",
+                                  "examples": [str(_example)]}
+            _path_required.append(pname)
+            continue
         props[pname] = {"type": _JSON_TYPES.get(param.annotation, "string")}
         if param.default is _inspect.Parameter.empty:
             required.append(pname)
@@ -151,9 +192,12 @@ def _bazaar_extension(entry):
     if example is None:
         example = {"status": "ok"}
     schema = info.get("output_schema")
+    _path_schema = ({"properties": _path_props,
+                     "required": _path_required} if _path_props else None)
     ext = _declare_discovery(
         input=example_input or None,
         input_schema={"properties": props, "required": required},
+        path_params_schema=_path_schema,
         output=_OutputConfig(example=example, schema=schema),
     )
     if len(_json.dumps(ext)) <= _EXT_BUDGET:
@@ -164,6 +208,7 @@ def _bazaar_extension(entry):
     ext = _declare_discovery(
         input=example_input or None,
         input_schema={"properties": props, "required": required},
+        path_params_schema=_path_schema,
         output=_OutputConfig(example={"status": "ok"}, schema=schema),
     )
     if len(_json.dumps(ext)) <= _EXT_BUDGET:
@@ -172,6 +217,7 @@ def _bazaar_extension(entry):
     return _declare_discovery(
         input=example_input or None,
         input_schema={"properties": props, "required": required},
+        path_params_schema=_path_schema,
         output=_OutputConfig(example={"status": "ok"},
                              schema={"type": "object"}),
     )
@@ -433,7 +479,7 @@ _routes = {}
 # is derived from the ADA tier at the live rate in usdm_for_ada.
 _OPTION_EXTRA = {"assetTransferMethod": "default",
                  "confirmationPolicy": {"l1Confirmations": 1}}
-for _e in REGISTRY:
+for _e in ORDERED:
     _accepts = [PaymentOption(
         scheme="exact",
         price=AssetAmount(asset="lovelace",
@@ -455,7 +501,7 @@ for _e in REGISTRY:
                               amount=usdcx_for_ada(_e["ada"]), extra={}),
             network=NETWORK, pay_to=PAY_TO, max_timeout_seconds=600,
             extra=dict(_OPTION_EXTRA)))
-    _routes[f"GET {_e['path']}"] = RouteConfig(
+    _routes[f"GET {_middleware_pattern(_e['path'])}"] = RouteConfig(
         accepts=_accepts, description=_e["description"],
         mime_type="application/json",
         extensions=_bazaar_extension(_e))
@@ -662,8 +708,9 @@ def _skill_md_text():
         "---",
         "name: manteclaw-x402-cardano",
         "description: Manteclaw's premium pay-per-call data APIs on "
-        "Cardano — 210 endpoints (Cardano chain, stake pools, assets, "
-        "governance, ADA markets, DeFi, DEX) settled in " + _ASSETS_OR + " "
+        f"Cardano — {len(REGISTRY)} endpoints (Cardano chain, stake pools, assets, "
+        "governance, ADA markets, DeFi, DEX, receipt verification, "
+        "agent job boards, prediction/perps) settled in " + _ASSETS_OR + " "
         "via x402 v2 through the Cardano Foundation facilitator. No "
         "account, no API key; pay per call, or sign in once (CIP-30) "
         "to browse the lowest tier free for ~2 hours.",
@@ -1153,12 +1200,14 @@ _GROUP_LABELS = {
     "coins": "Coin Data", "defi": "DeFi", "dex": "DEX Data",
     "gas": "Chain Status", "block": "Chain Status", "solana": "Chain Status",
     "analytics": "Deep Analytics", "util": "Utilities",
-    "premium": "Premium Reports",
+    "premium": "Premium Reports", "receipts": "Receipt Verification",
+    "predict": "Prediction Markets", "perps": "Perps",
     "btc": "BTC", "eth": "ETH", "sol": "SOL", "xrp": "XRP",
 }
 _GROUP_ORDER = ["Service", "Cardano Chain", "ADA Market", "Market Data",
                 "Coin Data", "Exchanges", "DeFi", "DEX Data", "Chain Status",
-                "Deep Analytics", "Utilities", "Premium Reports"]
+                "Deep Analytics", "Utilities", "Premium Reports",
+                "Receipt Verification", "Prediction Markets", "Perps"]
 
 
 def _group_of(path):
@@ -2324,13 +2373,18 @@ document.getElementById("grid").addEventListener("click", (ev) => {
     card.querySelectorAll("[data-param]").forEach((input) => {
       const v = input.value.trim();
       if (!v) missing = true;
-      qs.push(encodeURIComponent(input.getAttribute("data-param")) + "=" + encodeURIComponent(v));
+      const name = input.getAttribute("data-param");
+      if (filled.includes("{" + name + "}")) {
+        filled = filled.split("{" + name + "}").join(encodeURIComponent(v));
+      } else {
+        qs.push(encodeURIComponent(name) + "=" + encodeURIComponent(v));
+      }
     });
     if (missing) {
       setStatus(card, "Fill in every parameter above first — the endpoint needs a value in each field.", "err");
       return;
     }
-    filled = path + (qs.length ? "?" + qs.join("&") : "");
+    filled = filled + (qs.length ? "?" + qs.join("&") : "");
     payAndCall(path, filled, card, confirmBtn);
     return;
   }
