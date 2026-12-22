@@ -520,6 +520,23 @@ class DualFacilitatorClient:
             name, client = self._clients[i]
             try:
                 result = await client.settle(payload, requirements)
+                # Facilitator-gas failure (Dec 21, 2026): payment
+                # is valid, nothing broadcast — alert and retry
+                # the SAME payment once on the same facilitator
+                # (SVM payloads are fee-payer-bound, so the other
+                # facilitator cannot co-sign; no cross-failover).
+                # Never send the buyer back to re-sign.
+                if (_receipts is not None
+                        and _receipts.is_facilitator_gas_failure(result)):
+                    _receipts.note_facilitator_gas(
+                        "solana", name,
+                        getattr(result, "error_reason", None))
+                    await asyncio.sleep(2.0)
+                    result = await client.settle(payload, requirements)
+                    if _receipts.is_facilitator_gas_failure(result):
+                        _receipts.note_facilitator_gas(
+                            "solana", name,
+                            getattr(result, "error_reason", None))
                 # Intro-discount accounting: a CONFIRMED settle of a
                 # discounted payment increments the payer's count by 1
                 # (exactly once — only the final result is inspected).
@@ -7040,6 +7057,15 @@ async def _x402_payment_gate(request, call_next):
                     return await call_next(request)
     # Signed receipts: refuse a replayed (already settled) payment
     # before the payment middleware can verify/settle it again.
+    # Transaction-proof (Dec 21, 2026): not advertised or
+    # accepted on this rail — answer explicitly instead of
+    # failing silently; nothing is charged.
+    if _receipts and request.url.path != "/receipt" and \
+            _receipts.transaction_proof_from_headers(
+                request.headers):
+        return JSONResponse(
+            _receipts.transaction_proof_unsupported_body(
+                "solana"), status_code=402)
     _fp = (_receipts.fingerprint_from_headers(request.headers)
            if _receipts else None)
     if _fp and _receipts.is_used(_fp) and \
