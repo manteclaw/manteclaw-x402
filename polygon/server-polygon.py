@@ -266,8 +266,28 @@ class DualFacilitatorClient:
         key = self._resource_key(payload, requirements)
         with self._lock:
             idx = self._verified_by.get(key, self._pick(payload, requirements))
-        # No fallback: see class docstring (double-settle risk).
-        return await self._clients[idx][1].settle(payload, requirements)
+        # No fallback on exceptions or ordinary failures: see class
+        # docstring (double-settle risk). Sole exception (Dec 21,
+        # 2026): a facilitator-gas failure means the payment is
+        # valid and NOTHING was broadcast, so failing over with the
+        # same single-use authorization cannot double-pay. Alert
+        # and walk the remaining facilitators; never send the
+        # buyer back to re-sign.
+        order = [idx] + [i for i in range(len(self._clients))
+                         if i != idx]
+        result = None
+        for pos, i in enumerate(order):
+            name, client = self._clients[i]
+            result = await client.settle(payload, requirements)
+            if (_receipts is not None
+                    and _receipts.is_facilitator_gas_failure(result)):
+                _receipts.note_facilitator_gas(
+                    "polygon", name,
+                    getattr(result, "error_reason", None))
+                if pos + 1 < len(order):
+                    continue
+            break
+        return result
 
     def get_supported(self):
         kinds, seen = [], set()
@@ -656,6 +676,16 @@ async def _x402_middleware(request: Request, call_next):
             return await call_next(request)
     # Signed receipts: refuse a replayed (already settled) payment
     # before the payment middleware can verify/settle it again.
+    # Transaction-proof (Dec 21, 2026): not advertised or
+    # accepted on this rail — answer explicitly instead of
+    # failing silently; nothing is charged.
+    if _receipts and request.url.path != "/receipt" and \
+            _receipts.transaction_proof_from_headers(
+                request.headers):
+        from fastapi.responses import JSONResponse
+        return JSONResponse(
+            _receipts.transaction_proof_unsupported_body(
+                "polygon"), status_code=402)
     _fp = (_receipts.fingerprint_from_headers(request.headers)
            if _receipts else None)
     if _fp and _receipts.is_used(_fp) and \
