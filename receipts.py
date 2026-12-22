@@ -919,6 +919,7 @@ def fingerprint_from_headers(headers):
 SRC_TAGS = frozenset({
     "idx402", "sml", "agentpay", "hive402", "402radar",
     "market402", "mcp", "direct-catalog", "forum", "unknown",
+    "free-sample",
 })
 
 
