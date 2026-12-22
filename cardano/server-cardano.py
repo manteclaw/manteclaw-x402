@@ -574,7 +574,9 @@ app.add_middleware(
     allow_methods=["GET", "HEAD", "OPTIONS", "POST"],
     allow_headers=["*"],
     expose_headers=["payment-required", "payment-response",
-                    "x-payment-response", "x-manteclaw-receipt"],
+                    "x-payment-response", "x-manteclaw-receipt",
+                    "x-manteclaw-sample", "x-manteclaw-sample-wallet",
+                    "x-manteclaw-sample-resets"],
 )
 
 
@@ -642,6 +644,311 @@ async def _browse_middleware(request, call_next):
     return await call_next(request)
 
 
+# ===== Free daily sample (Dec 21, 2026, Improvement 1 — Cardano port) =====
+# One free call per wallet per UTC day on a small set of
+# representative NON-premium routes, identity = the SIWX browse
+# session above (CIP-30 signData, no payment). Ported from the Base
+# rail (server-v5.py); see x402-sample-stage/REPLICATION.md.
+# Distinct from the browse tier: browse routes are 1.2 ADA
+# browse-prefix reads free per session; sample routes are 1.2 ADA
+# NON-browse analysis reads, one per day, watermarked — the sample
+# set and the browse set never overlap (the predicate below
+# excludes browse-tier routes explicitly).
+# Route picks are the Cardano equivalents of Base's $0.02 set
+# (token-security / wallet portfolio / aave markets / dex chains /
+# memes trending): the direct Cardano analogs of the first two are
+# browse-tier or 2 ADA here, so the nearest floor-tier non-browse
+# reads stand in. Price-pinned predicate: a route whose price
+# moves off the 1.2 ADA floor tier drops out automatically.
+# Abuse bounds: per-wallet 1/day + per-IP 10/day (shared-NAT
+# headroom). The wallet cap is claimed atomically in the shared
+# registry (sample_claims (day, wallet) PK; a Cardano bech32
+# address is its own namespace there), falling back to the
+# in-memory cap only when the registry is unreachable. The IP cap
+# is in-memory per machine. Worst-case giveaway is 1.2 ADA of list
+# price per wallet per day. Sample calls create no payment and get
+# NO signed receipt; the response is watermarked
+# (X-Manteclaw-Sample header + "_sample" JSON field) so it can
+# never be confused with a paid, receipted call. A request carrying
+# a payment header never consumes the sample. Kill switch:
+# SAMPLE_ENABLED=0 restores the identical paid-only flow.
+# Registered AFTER the browse middleware, so this middleware is
+# outermost: it dispatches sample calls straight to the handler
+# (like browse) and annotates the paid 402 on the way back for
+# exhausted/no-session sample-route calls. Non-sample paths pass
+# through completely untouched.
+import base64 as _base64  # noqa: E402
+import threading as _threading  # noqa: E402
+import time as _time  # noqa: E402
+
+_SAMPLE_ENABLED = os.environ.get("SAMPLE_ENABLED", "1") != "0"
+_SAMPLE_PER_WALLET_PER_DAY = 1
+_SAMPLE_PER_IP_PER_DAY = 10
+_SAMPLE_EXACT_PATHS = {
+    "/coins/market",           # token lookup (token-security analog)
+    "/util/address-validate",  # wallet/address check (portfolio analog)
+    "/defi/cardano/tvl",       # DeFi market state (aave markets analog)
+    "/defi/chains",            # dex chains analog
+    "/predict/movers",         # trending movers (memes trending analog)
+}
+
+
+def _is_sample_tier(entry) -> bool:
+    # Price-pinned to the 1.2 ADA floor tier like the browse tier:
+    # if a route's price ever moves off 1.2 ADA it drops out of the
+    # sample set automatically; browse-tier routes never enter it.
+    return entry["ada"] == 1.2 and \
+        entry["path"] in _SAMPLE_EXACT_PATHS and \
+        not _siwx.is_browse_tier(entry)
+
+
+SAMPLE_TIER_PATHS = sorted(
+    e["path"] for e in REGISTRY if _is_sample_tier(e))
+_SAMPLE_PATHS = set(SAMPLE_TIER_PATHS)
+print(f"[sample] free daily sample: {len(SAMPLE_TIER_PATHS)} routes",
+      flush=True)
+
+_sample_usage = {}   # (day, kind, key) -> count; kind wallet|ip
+_sample_lock = _threading.Lock()
+
+
+def _sample_day(now=None):
+    return _time.strftime("%Y-%m-%d",
+                          _time.gmtime(now or _time.time()))
+
+
+def _sample_reset_iso(now=None):
+    now = now or _time.time()
+    return _time.strftime(
+        "%Y-%m-%dT%H:%M:%SZ",
+        _time.gmtime(int(now - (now % 86400)) + 86400))
+
+
+def _client_ip(request) -> str:
+    xff = request.headers.get("x-forwarded-for") or ""
+    if xff.strip():
+        return xff.split(",")[0].strip()[:64]
+    return (request.client.host if request.client else "unknown")[:64]
+
+
+def _sample_consume(wallet: str, ip: str):
+    """Consume today's sample for wallet+ip. Returns (ok, reason);
+    reason is 'wallet' or 'ip' when a cap is already spent."""
+    day = _sample_day()
+    with _sample_lock:
+        if len(_sample_usage) > 20000:  # opportunistic prune
+            for _k in [k for k in _sample_usage if k[0] != day]:
+                _sample_usage.pop(_k, None)
+        wkey = (day, "wallet", wallet.lower())
+        ikey = (day, "ip", ip)
+        if _sample_usage.get(wkey, 0) >= _SAMPLE_PER_WALLET_PER_DAY:
+            return False, "wallet"
+        if _sample_usage.get(ikey, 0) >= _SAMPLE_PER_IP_PER_DAY:
+            return False, "ip"
+    # Cross-machine wallet cap: atomic claim in the shared
+    # registry. None (unreachable) falls back to the local cap
+    # above; False means another machine already served today's
+    # sample. Done outside the lock — it is a network call.
+    if _receipts is not None:
+        _claimed = _receipts.claim_sample(wallet, day)
+        if _claimed is False:
+            with _sample_lock:
+                _sample_usage[wkey] = _SAMPLE_PER_WALLET_PER_DAY
+            return False, "wallet"
+    with _sample_lock:
+        _sample_usage[wkey] = _sample_usage.get(wkey, 0) + 1
+        _sample_usage[ikey] = _sample_usage.get(ikey, 0) + 1
+        return True, None
+
+
+def _free_sample_terms() -> dict:
+    return {
+        "description": (
+            "One free sample call per wallet per UTC day on the "
+            "sample routes below. Use when evaluating this catalog "
+            "before paying: sign in once with your wallet, call one "
+            "sample route free, then pay per call for everything "
+            "else."),
+        "routes": SAMPLE_TIER_PATHS,
+        "routeExamples": {
+            "/coins/market": "/coins/market?id=cardano",
+            "/util/address-validate":
+                "/util/address-validate?address=<your bech32 address>",
+        },
+        "priceAda": 1.2,
+        "perWalletPerDay": _SAMPLE_PER_WALLET_PER_DAY,
+        "perIpPerDay": _SAMPLE_PER_IP_PER_DAY,
+        "identity": (
+            "SIWX session: GET /x402/nonce?address=<bech32>, sign "
+            "the message with CIP-30 signData (off-chain, no "
+            "transaction), POST /x402/connect, then send "
+            "'Authorization: Bearer <token>' on the sample route "
+            "with no payment header."),
+        "watermark": (
+            "Sample responses carry X-Manteclaw-Sample: free-sample "
+            "and a \"_sample\" field; no payment is taken and no "
+            "signed receipt is issued."),
+        "afterSample": (
+            "Further calls the same UTC day answer the normal x402 "
+            "402 with payment terms; the sample resets at 00:00 "
+            "UTC."),
+    }
+
+
+
+async def _response_body(response) -> bytes:
+    """Full body of a response that may be streaming (call_next
+    through the inner middlewares) or a plain JSONResponse (direct
+    handler dispatch, which has no body_iterator)."""
+    if hasattr(response, "body_iterator"):
+        body = b""
+        async for _chunk in response.body_iterator:
+            body += _chunk if isinstance(_chunk, bytes) \
+                else _chunk.encode()
+        return body
+    return getattr(response, "body", b"") or b""
+
+
+async def _sample_watermark(request, response, wallet):
+    """Mark a free-sample response: X-Manteclaw-Sample headers plus
+    a "_sample" field in JSON-object bodies. No receipt header is
+    ever attached to a sample. Body is rebuilt only when it parses
+    as a JSON object; anything else passes through with headers.
+    The sample middleware is outermost (outside CORS), so the CORS
+    headers the inner CORSMiddleware would have added are set here
+    to match its config."""
+    headers = {
+        k: v for k, v in response.headers.items()
+        if k.lower() not in ("content-length",)
+    }
+    headers["x-manteclaw-sample"] = "free-sample"
+    headers["x-manteclaw-sample-wallet"] = wallet
+    headers["x-manteclaw-sample-resets"] = _sample_reset_iso()
+    headers.setdefault("access-control-allow-origin", "*")
+    headers.setdefault(
+        "access-control-expose-headers",
+        "payment-required, payment-response, x-payment-response, "
+        "x-manteclaw-receipt, x-manteclaw-sample, "
+        "x-manteclaw-sample-wallet, x-manteclaw-sample-resets")
+    if request.method == "HEAD":
+        return Response(status_code=response.status_code,
+                        headers=headers)
+    body = await _response_body(response)
+    try:
+        data = _json.loads(body)
+    except Exception:
+        data = None
+    if isinstance(data, dict):
+        data["_sample"] = {
+            "kind": "free-sample",
+            "wallet": wallet,
+            "day": _sample_day(),
+            "resetsAt": _sample_reset_iso(),
+            "receipt": None,
+            "note": (
+                "Free daily sample — no payment taken, no signed "
+                "receipt issued. Paid calls return the same data "
+                "with a signed receipt."),
+        }
+        body = _json.dumps(data).encode()
+        headers["content-type"] = "application/json"
+    return Response(content=body, status_code=response.status_code,
+                    headers=headers)
+
+
+async def _sample_annotate_402(response, note):
+    """Annotate a paid 402 challenge for a sample route with the
+    freeSample note. The payment terms are untouched: the
+    PAYMENT-REQUIRED header passes through byte-identical, and its
+    decoded terms are mirrored into the body (replacing only the
+    SDK's empty/stub body, like the Base rail) with the note added.
+    A non-stub body (a real error) is returned exactly as-is."""
+    body = await _response_body(response)
+    headers = {
+        k: v for k, v in response.headers.items()
+        if k.lower() not in ("content-length", "content-type")
+    }
+    pr_header = response.headers.get("payment-required")
+    _body_replaceable = body.strip() in (b"", b"{}")
+    if not _body_replaceable:
+        try:
+            _body_replaceable = (
+                _json.loads(body) == {"error": "Payment required"})
+        except Exception:
+            _body_replaceable = False
+    if pr_header and _body_replaceable:
+        try:
+            terms = _json.loads(_base64.b64decode(pr_header))
+        except Exception:
+            terms = None
+        if isinstance(terms, dict) and terms.get("accepts"):
+            terms["freeSample"] = note
+            return JSONResponse(content=terms, status_code=402,
+                                headers=headers)
+    return Response(content=body, status_code=response.status_code,
+                    headers=headers,
+                    media_type=response.headers.get("content-type"))
+
+
+@app.middleware("http")
+async def _sample_middleware(request, call_next):
+    # Free daily sample: a SIWX session call to a sample route with
+    # NO payment header consumes the wallet's one free sample for
+    # the UTC day and is served watermarked, receipt-free.
+    # Exhausted (or no session): fall through to the identical paid
+    # 402 flow, annotated with the sample terms so the caller sees
+    # the free path and the reset time. A payment header always
+    # means paid intent — the sample is never consumed by a paying
+    # call.
+    if not _SAMPLE_ENABLED or request.method not in ("GET", "HEAD") \
+            or request.url.path not in _SAMPLE_PATHS \
+            or request.headers.get("payment-signature") \
+            or request.headers.get("x-payment"):
+        return await call_next(request)
+    session = _siwx.session_from_headers(request.headers)
+    if session is not None:
+        # claim_sample is a blocking registry call; keep it off the
+        # event loop (Base calls it inline — same semantics).
+        ok, why = await asyncio.to_thread(
+            _sample_consume, session["wallet"], _client_ip(request))
+        if ok:
+            resp = await _dispatch_browse(
+                request, _REGISTRY_BY_PATH[request.url.path])
+            if _receipts:
+                _receipts.note_hit(
+                    "free-sample", request.url.path,
+                    payer=session["wallet"])
+            return await _sample_watermark(
+                request, resp, session["wallet"])
+        note = {
+            "status": "exhausted",
+            "reason": why,
+            "resetsAt": _sample_reset_iso(),
+            "paidPath": (
+                "Today's free sample is used. Pay the x402 "
+                "terms in this 402 to call now, or retry "
+                "the sample after 00:00 UTC. Catalog: "
+                + PUBLIC_BASE_URL + "/catalog"),
+            "terms": _free_sample_terms(),
+        }
+    else:
+        note = {
+            "status": "available",
+            "paidPath": (
+                "This route is in the free daily sample "
+                "set: sign in with your wallet (GET "
+                "/x402/nonce, sign with CIP-30 signData, POST "
+                "/x402/connect) and call it once free today with "
+                "the session token and no payment header — or pay "
+                "the x402 terms in this 402 now."),
+            "terms": _free_sample_terms(),
+        }
+    response = await call_next(request)
+    if response.status_code == 402 and request.method != "HEAD":
+        return await _sample_annotate_402(response, note)
+    return response
+
+
 @app.get("/x402/nonce")
 async def siwx_nonce(address: str):
     """Issue a ready-to-sign SIWX-style message for CIP-30 signData.
@@ -667,6 +974,7 @@ async def siwx_connect(body: _ConnectBody):
                             body.signature, body.key)
     if not result.get("ok"):
         return JSONResponse(result, status_code=401)
+    result["freeSample"] = _free_sample_terms()
     return result
 
 
@@ -781,6 +1089,22 @@ def _skill_md_text():
                      + ", ".join(f"`{p}`" for p in sorted(paths)))
     lines += [
         "",
+        "## Free daily sample (one call, representative routes)",
+        "",
+        "Use when evaluating this catalog before paying: with the "
+        "same SIWX session, ONE call per wallet per UTC day to a "
+        "sample route runs free — "
+        + ", ".join("`" + _p + "`" for _p in SAMPLE_TIER_PATHS)
+        + " (each 1.2 ADA paid; `/coins/market` takes `?id=cardano`, "
+        "`/util/address-validate` takes `?address=<bech32>`). Send "
+        "the session token and NO payment header. The response is "
+        "watermarked (`X-Manteclaw-Sample: free-sample` plus a "
+        "`_sample` field); no payment is taken and no signed "
+        "receipt is issued. A second sample-route call the same day "
+        "answers the normal x402 402 with payment terms — pay it, "
+        "or wait for the 00:00 UTC reset. Per-IP cap: "
+        f"{_SAMPLE_PER_IP_PER_DAY} samples/day.",
+        "",
         "## Discovery",
         "",
         f"- Full machine-readable catalog (accepts, output schemas, "
@@ -873,6 +1197,7 @@ async def agent_card():
             "stateTransitionHistory": False,
             "x402Payments": True,
             "browseFreeWithWalletSignIn": True,
+            "freeSample": _free_sample_terms(),
         },
         "securitySchemes": {
             "x402PaymentSignature": {
@@ -1010,6 +1335,7 @@ def _catalog():
         "wallet": PAY_TO,
         "network": NETWORK,
         "x402Version": 2,
+        "freeSample": _free_sample_terms(),
         "resources": resources,
         "receipts": {
             "header": "X-MANTECLAW-RECEIPT",
@@ -1176,6 +1502,7 @@ async def root():
                 "browse_tier_endpoints": len(_BROWSE_PATHS),
                 "session_seconds": _siwx.SESSION_TTL_SECONDS,
             },
+            "free_sample": _free_sample_terms(),
             "sister_catalogs": [
                 {"chain": "Base",
                  "catalog": "https://manteclaw-x402.fly.dev/catalog",
