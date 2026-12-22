@@ -3,6 +3,10 @@ Manteclaw x402 — Cardano catalog D: Dec 21, 2026 offerings replicated
 from the Base rail (Alex approved Dec 21, 2026).
 
 14 endpoints in four families, handler logic ported verbatim from the
+Base rail, plus 3 premium composites added Dec 21, 2026 (agent-market
+brief, wallet risk report, derivatives risk brief; internal handler
+composition, priced at the closest ADA tier to $0.50/$0.25). The 14
+ported endpoints' handler logic is verbatim from the
 Base server (server-v5.py) with only rail adaptations:
   * registration via cardano_lib.endpoint(path, name, description, ada)
   * pricing: every Base price in these families ($0.01-$0.10) sits
@@ -40,7 +44,9 @@ import time
 from datetime import datetime, timezone
 
 from cardano_lib import (NETWORK, endpoint, http_client, _get_json,
-                         _post_json)
+                         _post_json, _koios_post, _first,
+                         USDM_POLICY_ID, USDCX_POLICY_ID,
+                         ada_price_usd_sync, refresh_ada_price)
 
 try:
     import receipts as _receipts  # noqa: E402
@@ -762,6 +768,506 @@ async def premium_surplus_board_intelligence():
 endpoint("/premium/surplus-board-intelligence", "Premium Surplus Board Intelligence",
          "SurplusLLM task-market board intelligence: every open task with reward, poster, age, entry count and fill, plus reward statistics, poster concentration, operator aggregate fill and snapshot fill-rate history. Use when deciding whether to post or enter a Surplus task, or pricing a reward against the live board, instead of scraping and aggregating the board yourself. 1.2 ADA per call.",
          1.2)(premium_surplus_board_intelligence)
+
+
+# ===== PREMIUM COMPOSITES (Dec 21, 2026, Alex approved, cap 3) =====
+# Three composite briefs built by internal handler composition over
+# the Dec 21 families above (agent-jobs, surplus-board-intelligence,
+# predict/movers, perps majors/funding/OI) plus a rail-native wallet
+# risk report. Responses are trimmed summaries of the component
+# handlers (never a raw concatenation), carry generated_at + sources
+# + disclosure, and degrade per-section: one unavailable upstream
+# yields an error object in that section, not a failed call. Signed
+# receipts come from the existing middleware, as on every paid route.
+
+def _pc_now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _pc_section(res):
+    """Normalize a gathered component result to a dict section."""
+    if isinstance(res, Exception):
+        return {"error": str(res)[:200]}
+    if isinstance(res, dict):
+        return res
+    return {"error": "unexpected component response"}
+
+
+def _pc_trim_job(j):
+    return {k: j.get(k) for k in (
+        "source", "title", "reward_usd", "reward_as_read", "url",
+        "deadline", "submissions", "operator_posted") if k in j}
+
+
+def _pc_trim_task(t):
+    # Operator per-task entry/fill is already suppressed upstream
+    # (None for operator tasks); trimming keeps that invariant.
+    return {k: t.get(k) for k in (
+        "id", "title", "reward_usd", "operator_posted",
+        "accepting_entries", "entry_count", "fill_pct",
+        "hours_to_close", "url") if k in t}
+
+
+async def _pc_agent_market_brief(network):
+    jobs_res, board_res, movers_res = await asyncio.gather(
+        premium_agent_jobs(), premium_surplus_board_intelligence(),
+        predict_movers(), return_exceptions=True)
+    jobs = _pc_section(jobs_res)
+    board = _pc_section(board_res)
+    movers = _pc_section(movers_res)
+    job_rows = jobs.get("jobs") or []
+    by_source = {}
+    for j in job_rows:
+        by_source[j.get("source")] = by_source.get(j.get("source"), 0) + 1
+    rewards = [j["reward_usd"] for j in job_rows
+               if isinstance(j.get("reward_usd"), (int, float))]
+    surplus_section = (
+        {"error": board["error"]} if board.get("error") else {
+            "as_of": board.get("as_of"),
+            "board": board.get("board"),
+            "reward_stats_usd": board.get("reward_stats_usd"),
+            "poster_concentration": board.get("poster_concentration"),
+            "operator_aggregate": board.get("operator_aggregate"),
+            "top_tasks": [_pc_trim_task(t)
+                          for t in (board.get("tasks") or [])[:5]],
+        })
+    return {
+        "generated_at": _pc_now(),
+        "network": network,
+        "agent_jobs": {
+            "as_of": jobs.get("as_of"),
+            "count": jobs.get("count", len(job_rows)),
+            "by_source": by_source,
+            "sources": jobs.get("sources"),
+            "total_reward_usd_as_read": round(sum(rewards), 2)
+                if rewards else None,
+            "top_jobs": [_pc_trim_job(j) for j in job_rows[:10]],
+            **({"error": jobs["error"]} if jobs.get("error") else {}),
+        },
+        "surplus_board": surplus_section,
+        "prediction_movers": {
+            "as_of": movers.get("as_of"),
+            "count": movers.get("count"),
+            "markets": (movers.get("markets") or [])[:10],
+            **({"error": movers["error"]}
+               if movers.get("error") else {}),
+        },
+        "sources": ["make.fun", "taskmarket", "surplus-task-market",
+                    "polymarket-gamma"],
+        "disclosure": (
+            "Composite of this service's /premium/agent-jobs, "
+            "/premium/surplus-board-intelligence and /predict/movers "
+            "handlers, trimmed. Rewards are as read from each board "
+            "(Surplus rewards are USD-denominated inference credit, "
+            "not cash); tasks posted by this service's operator are "
+            "flagged operator_posted and their entry/fill figures "
+            "appear only in aggregate. Verify terms, deadlines and "
+            "escrow on the source board before entering any task; "
+            "this brief is market data, not a recommendation."),
+    }
+
+
+def _pc_crowding_flags(majors, funding, oi, movers):
+    """Transparent crowding heuristics over the composed sections.
+    Every flag carries the threshold that produced it."""
+    flags = []
+    extremes = ((funding.get("highest") or [])
+                + (funding.get("lowest") or []))
+    hot = [r for r in extremes
+           if abs(r.get("funding_rate_annualized_pct") or 0) >= 50]
+    if hot:
+        flags.append({
+            "flag": "funding_extreme_annualized_abs_gte_50pct",
+            "coins": [{"coin": r.get("coin"),
+                       "funding_rate_annualized_pct":
+                           r.get("funding_rate_annualized_pct")}
+                      for r in hot[:10]],
+        })
+    major_rows = majors.get("perps") or []
+    pos = sum(1 for r in major_rows
+              if (r.get("funding_rate_hourly") or 0) > 0)
+    neg = sum(1 for r in major_rows
+              if (r.get("funding_rate_hourly") or 0) < 0)
+    if major_rows and (pos == len(major_rows) or neg == len(major_rows)):
+        flags.append({
+            "flag": "majors_funding_one_sided",
+            "detail": f"all {len(major_rows)} majors funding "
+                      f"{'positive' if pos else 'negative'}",
+        })
+    top = oi.get("top") or []
+    total_oi = oi.get("total_open_interest_usd")
+    if top and total_oi:
+        top1 = round(100.0 * (top[0].get("open_interest_usd") or 0)
+                     / total_oi, 2)
+        top5 = round(100.0 * sum(r.get("open_interest_usd") or 0
+                                 for r in top[:5]) / total_oi, 2)
+        if top1 >= 40:
+            flags.append({"flag": "open_interest_top1_gte_40pct",
+                          "coin": top[0].get("coin"),
+                          "share_pct": top1})
+        if top5 >= 80:
+            flags.append({"flag": "open_interest_top5_gte_80pct",
+                          "share_pct": top5})
+    big_moves = [m for m in (movers.get("markets") or [])
+                 if abs(m.get("one_day_price_change") or 0) >= 0.10]
+    if big_moves:
+        flags.append({
+            "flag": "prediction_markets_moved_gte_10pts_24h",
+            "count": len(big_moves),
+            "markets": [{"question": m.get("question"),
+                         "one_day_price_change":
+                             m.get("one_day_price_change")}
+                        for m in big_moves[:5]],
+        })
+    return flags
+
+
+async def _pc_derivatives_risk_brief(network):
+    majors_res, funding_res, oi_res, movers_res = await asyncio.gather(
+        perps_majors(), perps_funding_top(),
+        perps_open_interest_top(), predict_movers(),
+        return_exceptions=True)
+    majors = _pc_section(majors_res)
+    funding = _pc_section(funding_res)
+    oi = _pc_section(oi_res)
+    movers = _pc_section(movers_res)
+    return {
+        "generated_at": _pc_now(),
+        "network": network,
+        "perps_majors": {
+            "as_of": majors.get("as_of"), "count": majors.get("count"),
+            "perps": majors.get("perps") or [],
+            **({"error": majors["error"]}
+               if majors.get("error") else {}),
+        },
+        "funding_extremes": {
+            "as_of": funding.get("as_of"),
+            "perp_count": funding.get("perp_count"),
+            "highest": (funding.get("highest") or [])[:5],
+            "lowest": (funding.get("lowest") or [])[:5],
+            **({"error": funding["error"]}
+               if funding.get("error") else {}),
+        },
+        "open_interest": {
+            "as_of": oi.get("as_of"), "perp_count": oi.get("perp_count"),
+            "total_open_interest_usd":
+                oi.get("total_open_interest_usd"),
+            "top": (oi.get("top") or [])[:10],
+            **({"error": oi["error"]} if oi.get("error") else {}),
+        },
+        "prediction_movers": {
+            "as_of": movers.get("as_of"), "count": movers.get("count"),
+            "markets": (movers.get("markets") or [])[:10],
+            **({"error": movers["error"]}
+               if movers.get("error") else {}),
+        },
+        "crowding_flags": _pc_crowding_flags(majors, funding, oi,
+                                             movers),
+        "methodology": (
+            "Crowding flags are fixed-threshold heuristics over the "
+            "composed snapshot: |annualized funding| >= 50% among "
+            "the funding extremes, all majors funding one-sided, "
+            "top-1 open interest >= 40% / top-5 >= 80% of total, "
+            "prediction markets moving >= 0.10 (10 probability "
+            "points) in 24h. Thresholds are disclosed per flag; "
+            "absence of a flag means no threshold tripped in this "
+            "snapshot, not that positioning is safe."),
+        "sources": ["hyperliquid-info", "polymarket-gamma"],
+        "disclosure": (
+            "Composite of this service's /perps/majors, "
+            "/perps/funding/top, /perps/open-interest/top and "
+            "/predict/movers handlers, trimmed. Funding and open "
+            "interest are a point-in-time snapshot (see as_of per "
+            "section); this brief is market data, not trading "
+            "advice."),
+    }
+
+
+def _pc_concentration(values):
+    """Top-1/top-3 share + HHI over priced holding values (USD)."""
+    vals = sorted([v for v in values if v], reverse=True)
+    total = sum(vals)
+    if not total:
+        return {"priced_total_usd": 0.0, "top_1_share_pct": None,
+                "top_3_share_pct": None, "hhi": None}
+    shares = [v / total for v in vals]
+    return {
+        "priced_total_usd": round(total, 2),
+        "top_1_share_pct": round(100.0 * shares[0], 2),
+        "top_3_share_pct": round(100.0 * sum(shares[:3]), 2),
+        "hhi": round(sum(s * s for s in shares), 4),
+    }
+
+
+def _pc_risk_score(components):
+    """components: [{flag, points, detail}]. Score 0-100, higher =
+    riskier; banded. Points are disclosed per flag in the response."""
+    score = max(0, min(100, sum(c["points"] for c in components)))
+    band = ("low" if score < 25 else "moderate" if score < 50
+            else "elevated" if score < 75 else "high")
+    return score, band
+
+
+def _pc_concentration_components(conc, stable_share_pct, token_count,
+                                 unpriced_count):
+    """Shared concentration/stablecoin/sprawl scoring components."""
+    out = []
+    top1 = conc.get("top_1_share_pct")
+    if top1 is not None and top1 >= 80:
+        out.append({"flag": "single_asset_concentration_gte_80pct",
+                    "points": 30,
+                    "detail": f"top holding is {top1}% of priced value"})
+    elif top1 is not None and top1 >= 50:
+        out.append({"flag": "single_asset_concentration_gte_50pct",
+                    "points": 18,
+                    "detail": f"top holding is {top1}% of priced value"})
+    top3 = conc.get("top_3_share_pct")
+    if top3 is not None and top3 >= 90 and (top1 or 0) < 50:
+        out.append({"flag": "top3_concentration_gte_90pct",
+                    "points": 10,
+                    "detail": f"top 3 holdings are {top3}% of priced "
+                              "value"})
+    if stable_share_pct is not None and stable_share_pct < 5:
+        out.append({"flag": "stablecoin_share_under_5pct",
+                    "points": 8,
+                    "detail": f"stablecoins are {stable_share_pct}% of "
+                              "priced value (little dry powder / "
+                              "volatility buffer)"})
+    if token_count == 0:
+        out.append({"flag": "no_token_holdings", "points": 5,
+                    "detail": "native asset only, no token holdings"})
+    elif token_count > 50:
+        out.append({"flag": "token_sprawl_over_50",
+                    "points": 8,
+                    "detail": f"{token_count} distinct tokens "
+                              "(dust/airdrop sprawl; review approvals "
+                              "and unknown assets)"})
+    if unpriced_count and token_count and \
+            unpriced_count / max(token_count, 1) > 0.5:
+        out.append({"flag": "majority_of_tokens_unpriced",
+                    "points": 12,
+                    "detail": f"{unpriced_count} of {token_count} "
+                              "tokens have no price source; "
+                              "concentration is computed over priced "
+                              "value only"})
+    return out
+
+
+
+_BECH32_CHARSET_PC = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+
+
+def _pc_bech32_valid_addr(address):
+    """BIP-173 checksum validation for a mainnet payment address
+    (hrp 'addr'); returns True/False. Pure python, no network."""
+    if not isinstance(address, str):
+        return False
+    bech = address.strip()
+    if bech.lower() != bech and bech.upper() != bech:
+        return False
+    bech = bech.lower()
+    if not bech.startswith("addr1") or len(bech) > 120:
+        return False
+    pos = bech.rfind("1")
+    if pos < 1 or pos + 7 > len(bech):
+        return False
+    hrp = bech[:pos]
+    if hrp != "addr":
+        return False
+    try:
+        data = [_BECH32_CHARSET_PC.index(c) for c in bech[pos + 1:]]
+    except ValueError:
+        return False
+    values = [ord(x) >> 5 for x in hrp] + [0] + \
+        [ord(x) & 31 for x in hrp] + data
+    chk = 1
+    gen = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd,
+           0x2a1462b3]
+    for v in values:
+        top = chk >> 25
+        chk = (chk & 0x1ffffff) << 5 ^ v
+        for i in range(5):
+            if (top >> i) & 1:
+                chk ^= gen[i]
+    return chk == 1
+
+
+async def premium_wallet_risk_report(address: str):
+    """Wallet risk report: concentration over priced value (ADA +
+    USDM/USDCx at face), stablecoin share, native-asset count,
+    script-vs-key address type, activity proxy and a transparent
+    heuristic risk score. 2 ADA per call."""
+    if not _pc_bech32_valid_addr(address):
+        return {"input": {"address": address},
+                "error": "invalid Cardano mainnet payment address "
+                         "(expected bech32 addr1...)",
+                "network": NETWORK}
+    info_res, assets_res, txs_res = await asyncio.gather(
+        _koios_post("/address_info", {"_addresses": [address]}),
+        _koios_post("/address_assets", {"_addresses": [address]}),
+        _koios_post("/address_txs", {"_addresses": [address]}),
+        return_exceptions=True)
+    info = _first(info_res) \
+        if not isinstance(info_res, Exception) else {}
+    if not isinstance(info, dict) or info.get("error"):
+        return {"input": {"address": address},
+                "error": (info or {}).get("error")
+                         or "address not found",
+                "network": NETWORK}
+    await refresh_ada_price()
+    ada_price = ada_price_usd_sync()
+    balance_ada = (_fnum(info.get("balance")) or 0) / 1_000_000
+    ada_value = balance_ada * ada_price if ada_price else None
+    assets = assets_res if isinstance(assets_res, list) else []
+    stable_policies = {USDM_POLICY_ID: "USDM",
+                       USDCX_POLICY_ID: "USDCx"}
+    stable_value = 0.0
+    stable_count = 0
+    policies = {}
+    for a in assets:
+        if not isinstance(a, dict):
+            continue
+        policies[a.get("policy_id")] = \
+            policies.get(a.get("policy_id"), 0) + 1
+        if a.get("policy_id") in stable_policies:
+            qty = _fnum(a.get("quantity")) or 0
+            dec = a.get("decimals")
+            dec = dec if isinstance(dec, int) else 6
+            stable_value += qty / (10 ** dec)
+            stable_count += 1
+    priced_values = ([ada_value] if ada_value else []) + \
+        ([stable_value] if stable_value else [])
+    conc = _pc_concentration(priced_values)
+    stable_share = (round(100.0 * stable_value
+                          / conc["priced_total_usd"], 2)
+                    if conc["priced_total_usd"] else None)
+    token_count = len([a for a in assets if isinstance(a, dict)])
+    unpriced = token_count - stable_count
+    script_address = bool(info.get("script_address"))
+    stake_address = info.get("stake_address")
+    utxos = info.get("utxo_set") or []
+    datum_utxos = sum(1 for u in utxos if isinstance(u, dict)
+                      and (u.get("datum_hash")
+                           or u.get("inline_datum")
+                           or u.get("reference_script")))
+    txs = txs_res if isinstance(txs_res, list) else []
+    tx_times = [t.get("block_time") for t in txs
+                if isinstance(t, dict) and t.get("block_time")]
+    last_age_days = (round((time.time() - max(tx_times)) / 86400, 2)
+                     if tx_times else None)
+    components = _pc_concentration_components(
+        conc, stable_share, token_count, unpriced)
+    if script_address:
+        components.append({
+            "flag": "script_address", "points": 20,
+            "detail": "payment credential is a script, not a key; "
+                      "funds are controlled by validator logic"})
+    if datum_utxos:
+        components.append({
+            "flag": "datum_or_reference_script_utxos",
+            "points": 8,
+            "detail": f"{datum_utxos} UTxO(s) carry a datum or "
+                      "reference script (contract interaction)"})
+    if not stake_address:
+        components.append({
+            "flag": "no_stake_credential", "points": 5,
+            "detail": "address has no stake credential (cannot "
+                      "delegate/earn staking rewards)"})
+    if balance_ada < 2:
+        components.append({
+            "flag": "low_ada_balance", "points": 8,
+            "detail": f"ADA balance {round(balance_ada, 6)} is "
+                      "near the min-UTxO / fee headroom floor"})
+    if not txs:
+        components.append({
+            "flag": "no_recent_activity", "points": 12,
+            "detail": "no transactions returned for this address"})
+    elif last_age_days is not None and last_age_days > 180:
+        components.append({
+            "flag": "dormant_over_180_days", "points": 12,
+            "detail": f"last activity {last_age_days} days ago"})
+    score, band = _pc_risk_score(components)
+    return {
+        "input": {"address": address},
+        "address": address,
+        "generated_at": _pc_now(),
+        "account": {
+            "balance_ada": round(balance_ada, 6),
+            "ada_price_usd": ada_price,
+            "ada_value_usd": round(ada_value, 2) if ada_value else None,
+            "script_address": script_address,
+            "address_type": "script" if script_address else "key",
+            "stake_address": stake_address,
+            "utxo_count": len(utxos),
+            "datum_or_reference_script_utxos": datum_utxos,
+        },
+        "concentration": conc,
+        "stablecoin_share_pct": stable_share,
+        "stablecoin_value_usd": round(stable_value, 2),
+        "token_count": token_count,
+        "distinct_policy_count": len(policies),
+        "priced_token_count": stable_count,
+        "unpriced_token_count": unpriced,
+        "top_assets": [{
+            "policy_id": a.get("policy_id"),
+            "asset_name": a.get("asset_name"),
+            "fingerprint": a.get("fingerprint"),
+            "quantity": a.get("quantity"),
+            "decimals": a.get("decimals"),
+            "is_stablecoin": a.get("policy_id") in stable_policies,
+        } for a in assets[:10] if isinstance(a, dict)],
+        "activity": {
+            "sampled_transactions": len(txs),
+            "last_activity_age_days": last_age_days,
+        },
+        "risk_score": score,
+        "risk_band": band,
+        "risk_flags": components,
+        "methodology": (
+            "Heuristic score (0-100, higher = riskier) summing the "
+            "disclosed per-flag points. Concentration is computed "
+            "over priced value only: ADA at the live ADA/USD rate "
+            "plus USDM/USDCx at face value; other native assets "
+            "are counted but unpriced (no reliable per-asset "
+            "price), which itself scores when they are the "
+            "majority. Address type is Koios script_address "
+            "(script vs key payment credential). Activity is the "
+            "address transaction list as returned by Koios. This "
+            "is a heuristic screen, not financial advice or a "
+            "safety guarantee."),
+        "sources": ["koios", "coingecko-ada-price"],
+        "network": NETWORK,
+    }
+
+
+
+async def premium_agent_market_brief():
+    """Composite agent-market brief. 4 ADA per call."""
+    return await _pc_agent_market_brief(NETWORK)
+
+
+async def premium_derivatives_risk_brief():
+    """Composite derivatives risk brief. 2 ADA per call."""
+    return await _pc_derivatives_risk_brief(NETWORK)
+
+
+# Premium composite registrations (Cardano tiers: T3 4 ADA ~ $0.50
+# for the agent-market brief, T2 2 ADA ~ $0.25 for the wallet-risk
+# and derivatives briefs — the closest tiers to the USD prices, as
+# with the catalog D families above; USDM/USDCx accepts derive from
+# the ADA tier at the live rate).
+endpoint("/premium/agent-market-brief", "Premium Agent Market Brief",
+         "Premium agent-market brief: the open agent job board (make.fun, TaskMarket, Surplus) ranked with per-source counts, Surplus board summary (fill, reward stats, operator aggregate) and the biggest Polymarket odds movers, trimmed into one generated brief with sources and disclosure. Use when an agent is deciding where to look for paid work and wants jobs, board health and prediction-market context in one call instead of assembling three endpoints. 4 ADA per call.",
+         4.0)(premium_agent_market_brief)
+endpoint("/premium/wallet-risk-report/{address}",
+         "Premium Wallet Risk Report",
+         "Premium wallet risk report for one Cardano address: concentration of priced value, stablecoin share, token count, script-vs-key account type, activity proxy, and a transparent heuristic risk score with per-flag points and methodology. Use when screening a wallet's risk posture before transacting with it or sending it funds, instead of a plain portfolio inventory. 2 ADA per call.",
+         2.0)(premium_wallet_risk_report)
+endpoint("/premium/derivatives-risk-brief",
+         "Premium Derivatives Risk Brief",
+         "Premium derivatives risk brief: Hyperliquid majors, funding-rate extremes, open-interest leaders and Polymarket odds movers in one snapshot, with transparent crowding flags (funding, OI concentration and prediction-move thresholds disclosed per flag). Use when checking whether derivatives positioning is crowded before sizing or hedging a position, instead of assembling four endpoints. 2 ADA per call.",
+         2.0)(premium_derivatives_risk_brief)
+
 
 
 # ---------- PREDICTION + PERPS (9, Dec 21, 2026) ----------

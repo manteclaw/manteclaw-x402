@@ -1,4 +1,4 @@
-# Cardano x402 — Catalog Design (224 endpoints, ADA-native tiers)
+# Cardano x402 — Catalog Design (227 endpoints, ADA-native tiers)
 
 **Pricing history (all Dec 10, 2026, Alex's direction):** the catalog
 launched as USD premium tiers ($1.00 / $2.50 / $5.00 / $10.00, $488.00
@@ -34,7 +34,10 @@ T1 ×78 · T2 ×106 · T3 ×23 · T4 ×3 = 210 endpoints, **421.6 ADA** total
 route value. Breakdown: service 2×T1 · catalog A 32×T1/46×T2/2×T3 ·
 catalog B 38×T1/38×T2 · catalog C 6×T1/22×T2/21×T3/3×T4.
 (Dec 21, 2026 replication, catalog D below: +14×T1 → T1 ×92 ·
-T2 ×106 · T3 ×23 · T4 ×3 = 224 endpoints, **438.4 ADA** total.)
+T2 ×106 · T3 ×23 · T4 ×3 = 224 endpoints, **438.4 ADA** total.
+Dec 21, 2026 premium composites, catalog D below: +2×T2 +1×T3 →
+T1 ×92 · T2 ×108 · T3 ×24 · T4 ×3 = 227 endpoints, **446.4 ADA**
+total.)
 (The design draft's earlier estimate of 118/60/24/8 was superseded by
 the per-endpoint prices in the tables below as built.)
 
@@ -354,3 +357,17 @@ unchanged from Base). These are this rail's first path-parameter
 routes: the payment middleware keys them as `:param` patterns and
 static routes register first, so `/perps/majors` is never shadowed
 by `/perps/{coin}`.
+
+## E. Dec 21, 2026 premium composites (3) — `catalog_d.py`
+
+Composite briefs built by internal handler composition over the
+catalog D families (agent-jobs, surplus-board-intelligence,
+predict/movers, perps majors/funding/OI) plus a Koios wallet risk
+report. Priced at the closest ADA tier to the USD price (T2 ≈
+$0.25, T3 ≈ $0.50), as with the Dec 21 replication pricing method.
+
+| Path | Name | Tier | USD price |
+|------|------|------|-----------|
+| /premium/agent-market-brief | Premium Agent Market Brief | T3 | $0.50 |
+| /premium/wallet-risk-report/{address} | Premium Wallet Risk Report | T2 | $0.25 |
+| /premium/derivatives-risk-brief | Premium Derivatives Risk Brief | T2 | $0.25 |

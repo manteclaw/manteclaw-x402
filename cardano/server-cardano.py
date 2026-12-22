@@ -1,7 +1,7 @@
 """
 Manteclaw x402 service — Cardano settlement variant (app entrypoint).
 
-ADA-native catalog (224 endpoints, fixed tiers 1.2 / 2 / 4 / 8 ADA)
+ADA-native catalog (227 endpoints, fixed tiers 1.2 / 2 / 4 / 8 ADA)
 settled in ADA, USDM and USDCx on Cardano mainnet via the Cardano
 Foundation's hosted x402 facilitator and the official x402 Python SDK.
 Shared config, helpers and the endpoint registry live in
@@ -81,7 +81,7 @@ async def tools_list():
             "ada_usd": rate}
 
 
-# ===== generated catalog (224 total endpoints) =====
+# ===== generated catalog (227 total endpoints) =====
 
 import catalog_a  # noqa: E402,F401
 import catalog_b  # noqa: E402,F401
@@ -148,6 +148,7 @@ _EXT_BUDGET = 24000
 # Example values for path parameters (catalog_d.py routes), mirroring
 # the Base rail's Bazaar examples so discovery probes a real URL.
 _PATH_PARAM_EXAMPLES = {
+    "address": PAY_TO,
     "source": "taskmarket",
     "call_id": "950f1a9f-7c02-4ddf-89ee-b5d37b254132",
     "slug": "will-satoshi-move-any-bitcoin-in-2026",
