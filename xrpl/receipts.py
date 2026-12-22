@@ -303,7 +303,7 @@ def public_material():
             "paid response. The payment schemes are also "
             "single-use on-chain."),
         "retrieval_features": {
-            "version": "receipts-1.3.5 (Dec 21, 2026)",
+            "version": "receipts-1.3.6 (Dec 21, 2026)",
             "temporal_metadata": (
                 "Retrieval responses carry 'settlement_time' (the "
                 "settlement timestamp, identical to the record's "
@@ -340,7 +340,17 @@ def public_material():
                 "with the stored record before checking the "
                 "signature with that key. Challenges are consumed "
                 "on first use, success or failure. The original "
-                "payment-header retrieval path is unchanged."),
+                "payment-header retrieval path is unchanged. "
+                "Cardano settlements recorded before receipts-"
+                "1.3.6 carry no payer — the facilitator's settle "
+                "response omits it and it was not captured then — "
+                "so recovery challenges against those records "
+                "answer unsupported_no_payer_recorded and they "
+                "remain retrievable only with the original "
+                "payment header; from 1.3.6 the Cardano rail "
+                "captures the payer from the payment payload at "
+                "settlement time, so new Cardano records support "
+                "recovery like the other rails."),
         },
         "receipt_retrieval": {
             "endpoint": "GET /receipt",
@@ -982,6 +992,87 @@ def payer_from_headers(headers):
                 return str(payer)
         except Exception:
             pass
+        return None
+    except Exception:
+        return None
+
+
+# ===== Cardano payer capture (receipts-1.3.6) =====
+#
+# The Cardano Foundation facilitator's settle response carries no
+# payer (its verify path resolves one — the owner of the payment's
+# nonce UTxO — but the settle JSON omits it), so before 1.3.6 every
+# Cardano settlement was recorded with payer null and payer-bound
+# recovery answered 501 unsupported_no_payer_recorded. From 1.3.6
+# the Cardano rail captures the payer at settlement time from the
+# payment header the buyer presented: the payload's nonce UTxO ref
+# is resolved through Koios /utxo_info — the same definition the
+# facilitator itself uses (payer = owner of the nonce UTxO) — and
+# the owner's bech32 address is what gets stored, the form
+# _cardano_payment_credential reads the blake2b-224 payment
+# credential from. Records settled before the fix are untouched:
+# they keep payer null and keep answering
+# unsupported_no_payer_recorded; a signed receipt is never
+# rewritten. Any failure (undecodable payload, Koios unreachable,
+# unexpected shape) returns None and the settlement records
+# exactly as before — capture can never take a settlement down.
+
+_KOIOS_BASE = os.environ.get(
+    "KOIOS_BASE_URL", "https://api.koios.rest/api/v1").rstrip("/")
+
+
+def _cardano_payer_from_headers(headers):
+    """Payer (bech32 address) for a Cardano payment, captured from
+    the presented payment header: decode the x402 envelope, take
+    the payload's nonce UTxO ref, and resolve its owner address
+    via Koios /utxo_info. Returns None on any failure. Never
+    raises."""
+    try:
+        raw = None
+        for name in ("payment-signature", "x-payment"):
+            try:
+                raw = headers.get(name)
+            except Exception:
+                raw = None
+            if raw:
+                break
+        if not raw:
+            return None
+        envelope = None
+        try:
+            envelope = json.loads(base64.b64decode(raw))
+        except Exception:
+            try:
+                envelope = json.loads(raw)
+            except Exception:
+                envelope = None
+        if not isinstance(envelope, dict):
+            return None
+        payload = envelope.get("payload")
+        if not isinstance(payload, dict):
+            return None
+        nonce = payload.get("nonce")
+        if not isinstance(nonce, str) or "#" not in nonce:
+            return None
+        body = json.dumps({"_utxo_refs": [nonce],
+                           "_extended": False}).encode("utf-8")
+        req = urllib.request.Request(
+            _KOIOS_BASE + "/utxo_info", data=body,
+            headers={"Content-Type": "application/json",
+                     "User-Agent": "manteclaw-x402-receipts/1.3.6"},
+            method="POST")
+        with urllib.request.urlopen(req, timeout=4.0) as resp:
+            rows = json.loads(resp.read().decode("utf-8"))
+        if not isinstance(rows, list) or not rows:
+            return None
+        row = rows[0]
+        addr = row.get("address")
+        if not addr:
+            pa = row.get("payment_addr")
+            if isinstance(pa, dict):
+                addr = pa.get("bech32")
+        if isinstance(addr, str) and addr.startswith("addr1"):
+            return addr
         return None
     except Exception:
         return None
@@ -2290,6 +2381,18 @@ async def attach(request, response, *, rail_default, network_hint=None,
             return response
         body = await _read_body(response)
         accepted = _accepted_terms(request.headers)
+        if not settle.get("payer") and rail_for_network(
+                settle.get("network") or accepted.get("network")
+                or network_hint, rail_default) == "cardano":
+            # receipts-1.3.6: capture the Cardano payer from the
+            # payment header the buyer presented — the
+            # facilitator's settle response carries none.
+            # Fail-soft: no capture, no change (see
+            # _cardano_payer_from_headers).
+            _captured_payer = _cardano_payer_from_headers(
+                request.headers)
+            if _captured_payer:
+                settle = dict(settle, payer=_captured_payer)
         req_body = getattr(request, "_body", None)
         if req_body is None:
             try:
@@ -2327,3 +2430,171 @@ async def attach(request, response, *, rail_default, network_hint=None,
                      media_type=response.media_type)
     except Exception:
         return response
+
+
+# ===== facilitator failure classification + transaction-proof =====
+# Dec 21, 2026 (Alex-approved Idea, prepared for approval — not live
+# until deployed): x402 spec section 9 gained
+# invalid_exact_evm_facilitator_insufficient_balance (merged Dec
+# 15-16, 2026, PRs #4605/#4708; unreleased in published SDKs as of
+# Dec 21): "The facilitator's own native balance cannot cover the
+# gas for the settlement transaction. The payment itself is valid.
+# Clients SHOULD NOT re-sign the payment; retrying later or using
+# another facilitator may succeed." Such a failure is a facilitator
+# gas problem — never a buyer error. Rails classify it here, alert,
+# and retry/fail over with the SAME payment; a valid payment is
+# never sent back for re-signing.
+#
+# Transaction-proof (exact scheme, spec PR #4545, Dec 1, 2026;
+# spec-only, no SDK implementation as of Dec 21): the client
+# broadcasts its own transfer and presents the transaction hash.
+# No Manteclaw rail advertises or accepts it yet, so rails answer
+# explicitly (transaction_proof_unsupported_body) instead of
+# failing silently. claim_transaction_proof() is the registry-
+# backed once-only guard a future supported path must call before
+# serving: consumption key network + ":" + transactionId, recorded
+# exactly once, replay refused. No secrets in any log/alert/body.
+
+FACILITATOR_GAS_ERROR_REASONS = frozenset({
+    "invalid_exact_evm_facilitator_insufficient_balance",
+    "facilitator_insufficient_balance",
+})
+
+
+def is_facilitator_gas_failure(result):
+    """True when a settle result is a facilitator-gas failure: the
+    payment is valid, the facilitator could not pay settlement gas,
+    and nothing was broadcast. Defensive message match covers
+    facilitators that still mislabel it as a transaction failure
+    (the pre-Dec-15 behaviour the spec code replaced)."""
+    try:
+        if result is None or getattr(result, "success", False):
+            return False
+        reason = str(getattr(result, "error_reason", "") or "")
+        if reason in FACILITATOR_GAS_ERROR_REASONS or \
+                reason.endswith("facilitator_insufficient_balance"):
+            return True
+        message = str(getattr(result, "error_message", "") or "")
+        return "insufficient funds for gas" in message.lower()
+    except Exception:
+        return False
+
+
+def note_facilitator_gas(rail, facilitator_name, reason=None):
+    """Alert on a facilitator-gas failure: stderr log line plus a
+    digest-visible observability event at the shared registry.
+    Carries no payment payload, payer, or secret."""
+    code = reason or "invalid_exact_evm_facilitator_insufficient_balance"
+    print(f"[facilitator-gas] ALERT rail={rail} "
+          f"facilitator={facilitator_name} reason={code}: "
+          f"facilitator cannot cover settlement gas; payment is "
+          f"valid, retrying/failing over with the same payment "
+          f"(no re-sign requested)", flush=True)
+    _shared_note_event("facilitator_gas", reason=code)
+
+
+def facilitator_gas_body():
+    """Explicit client answer when every facilitator is gas-short:
+    the payment is valid and must not be re-signed."""
+    return {
+        "x402Version": 2,
+        "error": "invalid_exact_evm_facilitator_insufficient_balance",
+        "message": (
+            "The facilitator's own balance cannot cover the gas "
+            "for the settlement transaction. Your payment itself "
+            "is valid and nothing was charged. Do NOT re-sign or "
+            "create a new payment; retry the same payment later "
+            "or through another facilitator."),
+    }
+
+
+def transaction_proof_from_headers(headers):
+    """Detect a transaction-proof payment presentation. Returns a
+    small dict {network, transaction_id} or None. Detection only —
+    no rail accepts the method yet."""
+    try:
+        for name in ("payment-signature", "x-payment"):
+            value = None
+            try:
+                value = headers.get(name)
+            except Exception:
+                pass
+            if not value:
+                continue
+            try:
+                payload = json.loads(base64.b64decode(value))
+            except Exception:
+                continue
+            if not isinstance(payload, dict):
+                continue
+            accepted = payload.get("accepted") or {}
+            extra = accepted.get("extra") or {}
+            method = (extra.get("assetTransferMethod")
+                      or payload.get("assetTransferMethod")
+                      or (payload.get("payload") or {}).get(
+                          "assetTransferMethod"))
+            if method == "transaction-proof":
+                inner = payload.get("payload") or {}
+                return {
+                    "network": accepted.get("network"),
+                    "transaction_id": (
+                        inner.get("transactionId")
+                        or inner.get("transaction")
+                        or payload.get("transactionId")),
+                }
+    except Exception:
+        return None
+    return None
+
+
+def transaction_proof_unsupported_body(rail):
+    """Explicit answer for a transaction-proof presentation on a
+    rail that does not support it. Nothing is charged and no
+    on-chain transfer should be made for this resource."""
+    return {
+        "x402Version": 2,
+        "error": "transaction_proof_unsupported",
+        "message": (
+            f"This rail ({rail}) does not accept the "
+            "transaction-proof asset transfer method. Do not "
+            "broadcast a transfer for this resource; pay with "
+            "the authorization method in the payment "
+            "requirements instead. Nothing was charged."),
+    }
+
+
+def claim_transaction_proof(network, transaction_id, rail=None,
+                            resource=None):
+    """Registry-backed once-only claim for a transaction-proof
+    settlement (consumption key network + ':' + transactionId).
+    Returns (claimed, fingerprint): claimed=True exactly once per
+    payment, False on any replay (including a hash already
+    recorded via the authorization path). A supported
+    transaction-proof path must claim BEFORE serving and refuse
+    when claimed is False; the signed receipt then issues through
+    the normal attach() path, whose tx_known guard keeps issuance
+    to once."""
+    if not network or not transaction_id:
+        return (False, None)
+    fingerprint = hashlib.sha256(
+        f"transaction-proof:{network}:{transaction_id}"
+        .encode()).hexdigest()
+    reg = _registry()
+    if reg.is_used(fingerprint) or reg.tx_known(transaction_id):
+        return (False, fingerprint)
+    if is_used(fingerprint):
+        return (False, fingerprint)
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    claimed = reg.record({
+        "fingerprint": fingerprint,
+        "settlement_hash": transaction_id,
+        "call_id": None,
+        "ts": now,
+        "settlement_time": now,
+        "payer": None,
+        "network": network,
+        "resource": resource,
+        "method": "transaction-proof",
+        "rail": rail,
+    })
+    return (bool(claimed), fingerprint)

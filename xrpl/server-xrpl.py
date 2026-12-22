@@ -611,6 +611,15 @@ async def _receipts_middleware(request, call_next):
     # per-route payment middlewares, so it is the outermost: refuse
     # a replayed (already settled) payment before any of them can
     # verify/settle it again, and attach the receipt on the way out.
+    # Transaction-proof (Dec 21, 2026): not advertised or
+    # accepted on this rail — answer explicitly instead of
+    # failing silently; nothing is charged.
+    if _receipts and request.url.path != "/receipt" and \
+            _receipts.transaction_proof_from_headers(
+                request.headers):
+        return JSONResponse(
+            _receipts.transaction_proof_unsupported_body(
+                "xrpl"), status_code=402)
     _fp = (_receipts.fingerprint_from_headers(request.headers)
            if _receipts else None)
     if _fp and _receipts.is_used(_fp) and \
@@ -632,6 +641,37 @@ async def _receipts_middleware(request, call_next):
         from urllib.parse import urlencode as _urlencode
         request.scope["query_string"] = _urlencode(_qs).encode()
     response = await call_next(request)
+
+    # Facilitator-gas failure (Dec 21, 2026): single facilitator,
+    # no failover exists on this rail. Classify + alert and answer
+    # explicitly — payment valid, nothing charged, do not re-sign.
+    if _receipts and _fp and response.status_code == 402:
+        try:
+            import base64 as _b64
+            import json as _json
+            _pr = (response.headers.get("payment-response")
+                   or response.headers.get("x-payment-response"))
+            _settle = _json.loads(_b64.b64decode(_pr)) if _pr else {}
+            _reason = str(_settle.get("errorReason")
+                          or _settle.get("error_reason") or "")
+            _msg = str(_settle.get("errorMessage")
+                       or _settle.get("error_message") or "")
+            if (not _settle.get("success", True)) and (
+                    _reason in _receipts.FACILITATOR_GAS_ERROR_REASONS
+                    or _reason.endswith(
+                        "facilitator_insufficient_balance")
+                    or "insufficient funds for gas" in _msg.lower()):
+                _receipts.note_facilitator_gas(
+                    "xrpl", "t54", _reason or None)
+                _headers = {}
+                _req = response.headers.get("payment-required")
+                if _req:
+                    _headers["payment-required"] = _req
+                return JSONResponse(
+                    _receipts.facilitator_gas_body(),
+                    status_code=402, headers=_headers)
+        except Exception:
+            pass
 
     # Request-side attribution (Dec 21, 2026, Item 2): log the src
     # tag of every request that reached a paid endpoint (it either
