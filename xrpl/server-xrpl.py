@@ -2774,6 +2774,7 @@ for _e in REGISTRY:
 # never annotated — facilitators and registry checkers see the
 # exact spec shape they saw before, plus one extra body field.
 _UPSELL_BUNDLE_URL = "https://payhip.com/b/03t5h"
+_UPSELL_REGISTRY_URL = "https://manteclaw-x402-registry.fly.dev/signup"
 
 
 def _upsell_snippet(example):
@@ -2810,7 +2811,10 @@ def _upsell_402(terms, catalog_url):
             "All-Access Mega Bundle \u2014 171 tools for $129: "
             + _UPSELL_BUNDLE_URL + ". This endpoint is one of "
             "1,100+ endpoints across five rails (Base, Solana, "
-            "XRPL, Cardano, Polygon)."),
+            "XRPL, Cardano, Polygon). Selling x402 endpoints yourself? "
+            "Host your signed-receipt registry with Manteclaw \u2014 "
+            "100 records free on wallet bind, then $1.00 USDC per "
+            "1,000 records: " + _UPSELL_REGISTRY_URL + "."),
     }
     _snippet = _upsell_snippet(_example)
     if _snippet is not None:
@@ -2826,6 +2830,12 @@ def _upsell_402(terms, catalog_url):
         "tools": 171,
         "priceUsd": 129,
         "url": _UPSELL_BUNDLE_URL,
+    }
+    _upsell["receiptRegistry"] = {
+        "name": "Manteclaw hosted x402 receipt registry",
+        "freeRecordsOnWalletBind": 100,
+        "price": "$1.00 USDC per 1,000 records",
+        "url": _UPSELL_REGISTRY_URL,
     }
     _upsell["catalog"] = catalog_url
     return _upsell
@@ -3717,6 +3727,9 @@ fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=d
       <div class="panel"><h3>Polygon</h3>
         <p>Pay-per-call APIs on Polygon. Pay in USDC.</p>
         <p><a href="https://manteclaw-x402-polygon.fly.dev/catalog">View the Polygon catalog</a></p></div>
+      <div class="panel"><h3>Hosted receipt registry</h3>
+        <p>Selling x402 endpoints yourself? Host your signed-receipt registry with Manteclaw — 100 records free on wallet bind, then $1.00 USDC per 1,000 records.</p>
+        <p><a href="https://manteclaw-x402-registry.fly.dev/signup">Sign up for the receipt registry</a></p></div>
     </div>
   </section>
 
