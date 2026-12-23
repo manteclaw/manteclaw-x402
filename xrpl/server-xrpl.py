@@ -2927,15 +2927,21 @@ async def _receipts_middleware(request, call_next):
             async for _chunk in response.body_iterator:
                 _body += _chunk if isinstance(_chunk, bytes) \
                     else _chunk.encode()
+        # NB: the facilitator-gas block above does
+        # `import json as _json` inside this function, making
+        # _json a local that is unbound on unpaid requests —
+        # use a distinct alias here.
+        import json as _upsell_json
+
         try:
-            _payload = _json.loads(_body)
+            _payload = _upsell_json.loads(_body)
         except Exception:
             _payload = None
         if isinstance(_payload, dict) and _payload.get("accepts") \
                 and "upsell" not in _payload:
             _payload["upsell"] = _upsell_402(
                 _payload, PUBLIC_BASE_URL.rstrip("/") + "/catalog")
-            _new_body = _json.dumps(
+            _new_body = _upsell_json.dumps(
                 _payload, ensure_ascii=False, allow_nan=False,
                 separators=(",", ":")).encode()
             _headers = dict(response.headers)
