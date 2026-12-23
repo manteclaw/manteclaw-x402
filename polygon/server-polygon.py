@@ -860,6 +860,7 @@ async def _sample_watermark(request, response, wallet):
 # never annotated — facilitators and registry checkers see the
 # exact spec shape they saw before, plus one extra body field.
 _UPSELL_BUNDLE_URL = "https://payhip.com/b/03t5h"
+_UPSELL_REGISTRY_URL = "https://manteclaw-x402-registry.fly.dev/signup"
 
 
 def _upsell_snippet(example):
@@ -896,7 +897,10 @@ def _upsell_402(terms, catalog_url):
             "All-Access Mega Bundle \u2014 171 tools for $129: "
             + _UPSELL_BUNDLE_URL + ". This endpoint is one of "
             "1,100+ endpoints across five rails (Base, Solana, "
-            "XRPL, Cardano, Polygon)."),
+            "XRPL, Cardano, Polygon). Selling x402 endpoints yourself? "
+            "Host your signed-receipt registry with Manteclaw \u2014 "
+            "100 records free on wallet bind, then $1.00 USDC per "
+            "1,000 records: " + _UPSELL_REGISTRY_URL + "."),
     }
     _snippet = _upsell_snippet(_example)
     if _snippet is not None:
@@ -912,6 +916,12 @@ def _upsell_402(terms, catalog_url):
         "tools": 171,
         "priceUsd": 129,
         "url": _UPSELL_BUNDLE_URL,
+    }
+    _upsell["receiptRegistry"] = {
+        "name": "Manteclaw hosted x402 receipt registry",
+        "freeRecordsOnWalletBind": 100,
+        "price": "$1.00 USDC per 1,000 records",
+        "url": _UPSELL_REGISTRY_URL,
     }
     _upsell["catalog"] = catalog_url
     return _upsell
@@ -1643,7 +1653,8 @@ UTC day on a representative $0.02 sample route (see
 Signed receipts: every paid call returns an <code>X-MANTECLAW-RECEIPT</code>
 header binding its settlement hash and response digest — verify it with
 the public key at <a href="/.well-known/receipt-key">/.well-known/receipt-key</a>.
-A settled payment can never be replayed for a second call.</footer>
+A settled payment can never be replayed for a second call.<br>
+Selling x402 endpoints yourself? Host your signed-receipt registry with Manteclaw — 100 records free on wallet bind, then $1.00 USDC per 1,000 records: <a href="https://manteclaw-x402-registry.fly.dev/signup">https://manteclaw-x402-registry.fly.dev/signup</a></footer>
 </div>
 <script>{_CATALOG_JS}</script>
 </body></html>""")
