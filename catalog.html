@@ -4,14 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="description" content="Manteclaw x402 API Catalog — 227 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and more. Priced from $0.01 to $0.50 per call — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base. No API key, no subscription." />
+<meta name="description" content="Manteclaw x402 API Catalog — 233 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and more. Priced from $0.01 to $0.50 per call — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base. No API key, no subscription." />
 <meta property="og:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
 <meta property="og:description" content="A live x402 API service on Base: token prices, wallet analytics, DEX data, DeFi yields, NFTs, ENS and on-chain utilities. No API key, no subscription — every call is $0.01–$0.50, payable per request in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe, right from this page." />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Manteclaw" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
-<meta name="twitter:description" content="228 live endpoints on Base, priced from $0.01 to $0.50 per call via x402 — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe. Connect a wallet and pay per call from the page." />
+<meta name="twitter:description" content="234 live endpoints on Base, priced from $0.01 to $0.50 per call via x402 — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe. Connect a wallet and pay per call from the page." />
 <link rel="icon" href="data:," />
 <title>Manteclaw x402 API Catalog</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -291,11 +291,11 @@
       <a href="https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json" target="_blank" rel="noopener">Live catalog JSON</a>
     </div>
     <h1>Base data, pay per call.</h1>
-    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 228 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.50</strong>, and paid per request by your app or AI agent — in <strong>USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</strong> on Base, converted at live rates.</p>
+    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 234 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS, synthetic datasets and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.50</strong>, and paid per request by your app or AI agent — in <strong>USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</strong> on Base, converted at live rates.</p>
     <div class="baseurl">
       <code class="mono">https://manteclaw-x402.fly.dev</code>
       <a class="btn btn-ghost" href="https://manteclaw-x402.fly.dev/health" target="_blank" rel="noopener">Check it’s live ↗</a>
-      <a class="btn btn-primary" href="#catalog">Browse the 228 endpoints ↓</a>
+      <a class="btn btn-primary" href="#catalog">Browse the 234 endpoints ↓</a>
     </div>
     <div class="walletbar" id="walletBar">
       <div class="winfo">
@@ -306,7 +306,7 @@
       <button class="btn btn-ghost" id="disconnectBtn" type="button" hidden>Disconnect</button>
     </div>
     <div class="stats" role="list" aria-label="Service at a glance">
-      <div class="stat" role="listitem"><b>228</b><span>endpoints, all live</span></div>
+      <div class="stat" role="listitem"><b>234</b><span>endpoints, all live</span></div>
       <div class="stat" role="listitem"><b>9</b><span>categories of data</span></div>
       <div class="stat" role="listitem"><b>$0.01</b><span>cheapest paid call</span></div>
       <div class="stat" role="listitem"><b>8</b><span>payment assets on Base · x402 v2</span></div>
@@ -3671,7 +3671,109 @@ var ENDPOINTS = [
       "prediction"
     ],
     "params": false
-  }
+  }  ,
+  {
+      "name": "Dataset X402 Agent Payment Patterns Sample Row",
+      "path": "/datasets/x402-agent-payment-patterns/sample-row",
+      "price": "0.01",
+      "priceNum": 0.01,
+      "desc": "10 sample rows from the x402 Agent Payment Patterns dataset (2,000 modeled x402 micropayment records across Base, Solana, Polygon, XRPL and Cardano). SYNTHETIC data from documented distributions, not real transactions; every row carries synthetic=true. Page with ?offset=. Use when evaluating the dataset schema and distributions before buying a slice or the full dataset.",
+      "group": "Datasets",
+      "tags": [
+        "dataset",
+        "synthetic",
+        "x402",
+        "micropayments",
+        "agent-payments",
+        "sample"
+      ],
+      "params": false
+    },
+  {
+      "name": "Dataset X402 Agent Payment Patterns Slice",
+      "path": "/datasets/x402-agent-payment-patterns/slice",
+      "price": "0.50",
+      "priceNum": 0.5,
+      "desc": "50-row slice of the x402 Agent Payment Patterns dataset (2,000 modeled x402 micropayment records across Base, Solana, Polygon, XRPL and Cardano). SYNTHETIC data from documented distributions, not real transactions; every row carries synthetic=true. Page with ?offset=. Use when training or testing x402 payment analytics, pricing models or agent payment simulators without buying the full dataset.",
+      "group": "Datasets",
+      "tags": [
+        "dataset",
+        "synthetic",
+        "x402",
+        "micropayments",
+        "agent-payments",
+        "slice"
+      ],
+      "params": false
+    },
+  {
+      "name": "Dataset AMM LP Impermanent Loss Scenarios Sample Row",
+      "path": "/datasets/amm-lp-impermanent-loss-scenarios/sample-row",
+      "price": "0.01",
+      "priceNum": 0.01,
+      "desc": "10 sample rows from the AMM LP Impermanent Loss Scenarios dataset (1,500 modeled LP scenarios: price ratio, fee tier, volatility, holding period, impermanent loss via the exact 2*sqrt(r)/(1+r)-1 formula, modeled fee yield, net vs hold). SYNTHETIC/modeled data, not market history; every row carries synthetic=true. Page with ?offset=. Use when evaluating the dataset schema and scenario ranges before buying a slice or the full dataset.",
+      "group": "Datasets",
+      "tags": [
+        "dataset",
+        "synthetic",
+        "amm",
+        "impermanent-loss",
+        "liquidity-provider",
+        "sample"
+      ],
+      "params": false
+    },
+  {
+      "name": "Dataset AMM LP Impermanent Loss Scenarios Slice",
+      "path": "/datasets/amm-lp-impermanent-loss-scenarios/slice",
+      "price": "0.50",
+      "priceNum": 0.5,
+      "desc": "50-row slice of the AMM LP Impermanent Loss Scenarios dataset (1,500 modeled LP scenarios: price ratio, fee tier, volatility, holding period, impermanent loss via the exact 2*sqrt(r)/(1+r)-1 formula, modeled fee yield, net vs hold). SYNTHETIC/modeled data, not market history; every row carries synthetic=true. Page with ?offset=. Use when backtesting LP fee-tier or holding-period heuristics, or training IL estimators, without buying the full dataset.",
+      "group": "Datasets",
+      "tags": [
+        "dataset",
+        "synthetic",
+        "amm",
+        "impermanent-loss",
+        "liquidity-provider",
+        "slice"
+      ],
+      "params": false
+    },
+  {
+      "name": "Dataset Wallet Approval Risk Labels Sample Row",
+      "path": "/datasets/wallet-approval-risk-labels/sample-row",
+      "price": "0.01",
+      "priceNum": 0.01,
+      "desc": "10 sample rows from the Wallet Approval Risk Labels dataset (1,800 labeled synthetic token-approval records across ERC-20/721/1155/Permit2, risk score and label from a documented scoring rule). SYNTHETIC data, not real wallets; every row carries synthetic=true. Page with ?offset=. Use when evaluating the dataset schema and label balance before buying a slice or the full dataset.",
+      "group": "Datasets",
+      "tags": [
+        "dataset",
+        "synthetic",
+        "wallet-approvals",
+        "risk-labels",
+        "security",
+        "sample"
+      ],
+      "params": false
+    },
+  {
+      "name": "Dataset Wallet Approval Risk Labels Slice",
+      "path": "/datasets/wallet-approval-risk-labels/slice",
+      "price": "0.50",
+      "priceNum": 0.5,
+      "desc": "50-row slice of the Wallet Approval Risk Labels dataset (1,800 labeled synthetic token-approval records across ERC-20/721/1155/Permit2, risk score and label from a documented scoring rule). SYNTHETIC data, not real wallets; every row carries synthetic=true. Page with ?offset=. Use when training or testing approval-audit and wallet-security tools without buying the full dataset.",
+      "group": "Datasets",
+      "tags": [
+        "dataset",
+        "synthetic",
+        "wallet-approvals",
+        "risk-labels",
+        "security",
+        "slice"
+      ],
+      "params": false
+    }
 ];
 
 var GROUP_INFO = {
@@ -3690,9 +3792,10 @@ var GROUP_INFO = {
   "Memecoins":  { blurb: "New pairs, trending tokens, boosts and price moves on Base.", icon: "✦" },
   "Prediction": { blurb: "Polymarket markets, events, live CLOB odds, movers and odds history.", icon: "◔" },
   "Perps":      { blurb: "Hyperliquid perpetuals: funding rates, open interest, mark prices and cross-venue predicted funding.", icon: "∞" },
+  "Datasets":  { blurb: "Per-call slices of Manteclaw synthetic datasets: x402 payment patterns, AMM impermanent-loss scenarios, wallet-approval risk labels. Synthetic data, disclosed in every response.", icon: "▦" },
   "Service":   { blurb: "Health, MCP status, the tool list, and paid signed-receipt verification — including the free liveness probe.", icon: "✓" }
 };
-var GROUP_ORDER = ["Tokens","Chain","DEX","Wallets","DeFi","Lending","Stablecoins","Oracles","Governance","NFTs","ENS","Memecoins","Prediction","Perps","Utilities","Service"];
+var GROUP_ORDER = ["Tokens","Chain","DEX","Wallets","DeFi","Lending","Stablecoins","Oracles","Governance","NFTs","ENS","Memecoins","Prediction","Perps","Utilities","Datasets","Service"];
 
 var PICKS = [
   { path: "/health", why: "Check the service is alive. Free, no wallet needed — open it in a browser." },

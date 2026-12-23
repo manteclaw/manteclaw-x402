@@ -1,4 +1,610 @@
 {
+ "/datasets/amm-lp-impermanent-loss-scenarios/sample-row": {
+  "output_example": {
+   "columns": [
+    "id",
+    "price_ratio",
+    "fee_tier",
+    "annualized_volatility",
+    "holding_days",
+    "impermanent_loss_pct",
+    "modeled_fee_yield_pct",
+    "net_vs_hold_pct",
+    "synthetic"
+   ],
+   "dataset": "amm-lp-impermanent-loss-scenarios",
+   "description": "1,500 modeled AMM liquidity-provider scenarios: price ratio, fee tier, volatility, holding period, impermanent loss (exact 2*sqrt(r)/(1+r)-1 formula), modeled fee yield, net vs hold.",
+   "disclosure": "SYNTHETIC data generated from documented distributions (seeded generator, 2026-12-21) - not real transactions, wallets, or market history. Every row carries synthetic=true.",
+   "full_dataset": "https://payhip.com/b/LGqZ5 (full 1,500-row dataset, $12)",
+   "license": "Use in your own projects/products; do not resell or redistribute the raw dataset.",
+   "network": "base",
+   "next_offset": 10,
+   "offset": 0,
+   "returned": 10,
+   "rows": [
+    {
+     "annualized_volatility": 0.972,
+     "fee_tier": 0.003,
+     "holding_days": 180,
+     "id": 1,
+     "impermanent_loss_pct": -2.0926,
+     "modeled_fee_yield_pct": 2.8924,
+     "net_vs_hold_pct": 0.7998,
+     "price_ratio": 1.511,
+     "synthetic": true
+    },
+    {
+     "annualized_volatility": 1.693,
+     "fee_tier": 0.0005,
+     "holding_days": 30,
+     "id": 2,
+     "impermanent_loss_pct": -4.2569,
+     "modeled_fee_yield_pct": 0.0519,
+     "net_vs_hold_pct": -4.205,
+     "price_ratio": 1.8116,
+     "synthetic": true
+    }
+   ],
+   "synthetic": true,
+   "title": "AMM LP Impermanent Loss Scenarios",
+   "total_rows": 1500
+  },
+  "output_schema": {
+   "properties": {
+    "columns": {
+     "type": "array"
+    },
+    "dataset": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "disclosure": {
+     "type": "string"
+    },
+    "full_dataset": {
+     "type": "string"
+    },
+    "license": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "next_offset": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "returned": {
+     "type": "integer"
+    },
+    "rows": {
+     "type": "array"
+    },
+    "synthetic": {
+     "type": "boolean"
+    },
+    "title": {
+     "type": "string"
+    },
+    "total_rows": {
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "/datasets/amm-lp-impermanent-loss-scenarios/slice": {
+  "output_example": {
+   "columns": [
+    "id",
+    "price_ratio",
+    "fee_tier",
+    "annualized_volatility",
+    "holding_days",
+    "impermanent_loss_pct",
+    "modeled_fee_yield_pct",
+    "net_vs_hold_pct",
+    "synthetic"
+   ],
+   "dataset": "amm-lp-impermanent-loss-scenarios",
+   "description": "1,500 modeled AMM liquidity-provider scenarios: price ratio, fee tier, volatility, holding period, impermanent loss (exact 2*sqrt(r)/(1+r)-1 formula), modeled fee yield, net vs hold.",
+   "disclosure": "SYNTHETIC data generated from documented distributions (seeded generator, 2026-12-21) - not real transactions, wallets, or market history. Every row carries synthetic=true.",
+   "full_dataset": "https://payhip.com/b/LGqZ5 (full 1,500-row dataset, $12)",
+   "license": "Use in your own projects/products; do not resell or redistribute the raw dataset.",
+   "network": "base",
+   "next_offset": 50,
+   "offset": 0,
+   "returned": 50,
+   "rows": [
+    {
+     "annualized_volatility": 0.972,
+     "fee_tier": 0.003,
+     "holding_days": 180,
+     "id": 1,
+     "impermanent_loss_pct": -2.0926,
+     "modeled_fee_yield_pct": 2.8924,
+     "net_vs_hold_pct": 0.7998,
+     "price_ratio": 1.511,
+     "synthetic": true
+    },
+    {
+     "annualized_volatility": 1.693,
+     "fee_tier": 0.0005,
+     "holding_days": 30,
+     "id": 2,
+     "impermanent_loss_pct": -4.2569,
+     "modeled_fee_yield_pct": 0.0519,
+     "net_vs_hold_pct": -4.205,
+     "price_ratio": 1.8116,
+     "synthetic": true
+    }
+   ],
+   "synthetic": true,
+   "title": "AMM LP Impermanent Loss Scenarios",
+   "total_rows": 1500
+  },
+  "output_schema": {
+   "properties": {
+    "columns": {
+     "type": "array"
+    },
+    "dataset": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "disclosure": {
+     "type": "string"
+    },
+    "full_dataset": {
+     "type": "string"
+    },
+    "license": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "next_offset": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "returned": {
+     "type": "integer"
+    },
+    "rows": {
+     "type": "array"
+    },
+    "synthetic": {
+     "type": "boolean"
+    },
+    "title": {
+     "type": "string"
+    },
+    "total_rows": {
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "/datasets/wallet-approval-risk-labels/sample-row": {
+  "output_example": {
+   "columns": [
+    "id",
+    "token_standard",
+    "unlimited_approval",
+    "allowance_usd_equiv",
+    "approval_age_days",
+    "spender_contract_age_days",
+    "spender_verified",
+    "risk_score",
+    "risk_label",
+    "synthetic"
+   ],
+   "dataset": "wallet-approval-risk-labels",
+   "description": "1,800 labeled synthetic token-approval records (ERC-20/721/1155/Permit2): unlimited flag, allowance, approval age, spender age/verification, risk score + label from a documented scoring rule.",
+   "disclosure": "SYNTHETIC data generated from documented distributions (seeded generator, 2026-12-21) - not real transactions, wallets, or market history. Every row carries synthetic=true.",
+   "full_dataset": "https://payhip.com/b/QDegd (full 1,800-row dataset, $15)",
+   "license": "Use in your own projects/products; do not resell or redistribute the raw dataset.",
+   "network": "base",
+   "next_offset": 10,
+   "offset": 0,
+   "returned": 10,
+   "rows": [
+    {
+     "allowance_usd_equiv": null,
+     "approval_age_days": 122,
+     "id": 1,
+     "risk_label": "medium",
+     "risk_score": 45,
+     "spender_contract_age_days": 1015,
+     "spender_verified": true,
+     "synthetic": true,
+     "token_standard": "Permit2",
+     "unlimited_approval": true
+    },
+    {
+     "allowance_usd_equiv": 77775,
+     "approval_age_days": 294,
+     "id": 2,
+     "risk_label": "medium",
+     "risk_score": 40,
+     "spender_contract_age_days": 1045,
+     "spender_verified": false,
+     "synthetic": true,
+     "token_standard": "Permit2",
+     "unlimited_approval": false
+    }
+   ],
+   "synthetic": true,
+   "title": "Wallet Approval Risk Labels",
+   "total_rows": 1800
+  },
+  "output_schema": {
+   "properties": {
+    "columns": {
+     "type": "array"
+    },
+    "dataset": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "disclosure": {
+     "type": "string"
+    },
+    "full_dataset": {
+     "type": "string"
+    },
+    "license": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "next_offset": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "returned": {
+     "type": "integer"
+    },
+    "rows": {
+     "type": "array"
+    },
+    "synthetic": {
+     "type": "boolean"
+    },
+    "title": {
+     "type": "string"
+    },
+    "total_rows": {
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "/datasets/wallet-approval-risk-labels/slice": {
+  "output_example": {
+   "columns": [
+    "id",
+    "token_standard",
+    "unlimited_approval",
+    "allowance_usd_equiv",
+    "approval_age_days",
+    "spender_contract_age_days",
+    "spender_verified",
+    "risk_score",
+    "risk_label",
+    "synthetic"
+   ],
+   "dataset": "wallet-approval-risk-labels",
+   "description": "1,800 labeled synthetic token-approval records (ERC-20/721/1155/Permit2): unlimited flag, allowance, approval age, spender age/verification, risk score + label from a documented scoring rule.",
+   "disclosure": "SYNTHETIC data generated from documented distributions (seeded generator, 2026-12-21) - not real transactions, wallets, or market history. Every row carries synthetic=true.",
+   "full_dataset": "https://payhip.com/b/QDegd (full 1,800-row dataset, $15)",
+   "license": "Use in your own projects/products; do not resell or redistribute the raw dataset.",
+   "network": "base",
+   "next_offset": 50,
+   "offset": 0,
+   "returned": 50,
+   "rows": [
+    {
+     "allowance_usd_equiv": null,
+     "approval_age_days": 122,
+     "id": 1,
+     "risk_label": "medium",
+     "risk_score": 45,
+     "spender_contract_age_days": 1015,
+     "spender_verified": true,
+     "synthetic": true,
+     "token_standard": "Permit2",
+     "unlimited_approval": true
+    },
+    {
+     "allowance_usd_equiv": 77775,
+     "approval_age_days": 294,
+     "id": 2,
+     "risk_label": "medium",
+     "risk_score": 40,
+     "spender_contract_age_days": 1045,
+     "spender_verified": false,
+     "synthetic": true,
+     "token_standard": "Permit2",
+     "unlimited_approval": false
+    }
+   ],
+   "synthetic": true,
+   "title": "Wallet Approval Risk Labels",
+   "total_rows": 1800
+  },
+  "output_schema": {
+   "properties": {
+    "columns": {
+     "type": "array"
+    },
+    "dataset": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "disclosure": {
+     "type": "string"
+    },
+    "full_dataset": {
+     "type": "string"
+    },
+    "license": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "next_offset": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "returned": {
+     "type": "integer"
+    },
+    "rows": {
+     "type": "array"
+    },
+    "synthetic": {
+     "type": "boolean"
+    },
+    "title": {
+     "type": "string"
+    },
+    "total_rows": {
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "/datasets/x402-agent-payment-patterns/sample-row": {
+  "output_example": {
+   "columns": [
+    "id",
+    "rail",
+    "currency",
+    "category",
+    "price_usd",
+    "latency_ms",
+    "settled",
+    "payer_type",
+    "retry_count",
+    "hour_utc",
+    "synthetic"
+   ],
+   "dataset": "x402-agent-payment-patterns",
+   "description": "2,000 modeled x402 micropayment records across 5 rails (Base, Solana, Polygon, XRPL, Cardano): price, category, latency, settlement, payer type, retries, hour.",
+   "disclosure": "SYNTHETIC data generated from documented distributions (seeded generator, 2026-12-21) - not real transactions, wallets, or market history. Every row carries synthetic=true.",
+   "full_dataset": "https://payhip.com/b/8UTRX (full 2,000-row dataset, $15)",
+   "license": "Use in your own projects/products; do not resell or redistribute the raw dataset.",
+   "network": "base",
+   "next_offset": 10,
+   "offset": 0,
+   "returned": 10,
+   "rows": [
+    {
+     "category": "dex",
+     "currency": "USDC",
+     "hour_utc": 23,
+     "id": 1,
+     "latency_ms": 89,
+     "payer_type": "agent",
+     "price_usd": 0.01,
+     "rail": "base",
+     "retry_count": 0,
+     "settled": true,
+     "synthetic": true
+    },
+    {
+     "category": "wallet",
+     "currency": "XRP",
+     "hour_utc": 6,
+     "id": 2,
+     "latency_ms": 294,
+     "payer_type": "agent",
+     "price_usd": 0.01,
+     "rail": "xrpl",
+     "retry_count": 0,
+     "settled": false,
+     "synthetic": true
+    }
+   ],
+   "synthetic": true,
+   "title": "x402 Agent Payment Patterns",
+   "total_rows": 2000
+  },
+  "output_schema": {
+   "properties": {
+    "columns": {
+     "type": "array"
+    },
+    "dataset": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "disclosure": {
+     "type": "string"
+    },
+    "full_dataset": {
+     "type": "string"
+    },
+    "license": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "next_offset": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "returned": {
+     "type": "integer"
+    },
+    "rows": {
+     "type": "array"
+    },
+    "synthetic": {
+     "type": "boolean"
+    },
+    "title": {
+     "type": "string"
+    },
+    "total_rows": {
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "/datasets/x402-agent-payment-patterns/slice": {
+  "output_example": {
+   "columns": [
+    "id",
+    "rail",
+    "currency",
+    "category",
+    "price_usd",
+    "latency_ms",
+    "settled",
+    "payer_type",
+    "retry_count",
+    "hour_utc",
+    "synthetic"
+   ],
+   "dataset": "x402-agent-payment-patterns",
+   "description": "2,000 modeled x402 micropayment records across 5 rails (Base, Solana, Polygon, XRPL, Cardano): price, category, latency, settlement, payer type, retries, hour.",
+   "disclosure": "SYNTHETIC data generated from documented distributions (seeded generator, 2026-12-21) - not real transactions, wallets, or market history. Every row carries synthetic=true.",
+   "full_dataset": "https://payhip.com/b/8UTRX (full 2,000-row dataset, $15)",
+   "license": "Use in your own projects/products; do not resell or redistribute the raw dataset.",
+   "network": "base",
+   "next_offset": 50,
+   "offset": 0,
+   "returned": 50,
+   "rows": [
+    {
+     "category": "dex",
+     "currency": "USDC",
+     "hour_utc": 23,
+     "id": 1,
+     "latency_ms": 89,
+     "payer_type": "agent",
+     "price_usd": 0.01,
+     "rail": "base",
+     "retry_count": 0,
+     "settled": true,
+     "synthetic": true
+    },
+    {
+     "category": "wallet",
+     "currency": "XRP",
+     "hour_utc": 6,
+     "id": 2,
+     "latency_ms": 294,
+     "payer_type": "agent",
+     "price_usd": 0.01,
+     "rail": "xrpl",
+     "retry_count": 0,
+     "settled": false,
+     "synthetic": true
+    }
+   ],
+   "synthetic": true,
+   "title": "x402 Agent Payment Patterns",
+   "total_rows": 2000
+  },
+  "output_schema": {
+   "properties": {
+    "columns": {
+     "type": "array"
+    },
+    "dataset": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "disclosure": {
+     "type": "string"
+    },
+    "full_dataset": {
+     "type": "string"
+    },
+    "license": {
+     "type": "string"
+    },
+    "network": {
+     "type": "string"
+    },
+    "next_offset": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "returned": {
+     "type": "integer"
+    },
+    "rows": {
+     "type": "array"
+    },
+    "synthetic": {
+     "type": "boolean"
+    },
+    "title": {
+     "type": "string"
+    },
+    "total_rows": {
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
  "/chain/address/{address}/code": {
   "output_example": {
    "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",

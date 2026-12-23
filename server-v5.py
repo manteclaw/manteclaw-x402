@@ -7381,6 +7381,105 @@ async def premium_derivatives_risk_brief():
 
 
 
+# ===== DATASET ROW ENDPOINTS (Dec 22, 2026, Alex approved) =====
+# Per-call slices of the three live synthetic datasets (Payhip
+# 2026-12-21 batch). $0.01 sample-row = 10 rows, $0.50 slice = 50
+# rows, both paged with ?offset= (next_offset in every response).
+# Slice pricing keeps full reconstruction (30-40 slices, $15-20)
+# above the full-dataset Payhip price ($12-15). SYNTHETIC data:
+# disclosure in every description and every response, synthetic=true
+# on every row. Rows embedded in dataset_rows.py (gzip+base85).
+
+import dataset_rows as _dataset_rows
+
+_DATASET_SAMPLE_ROWS = 10
+_DATASET_SLICE_ROWS = 50
+
+
+def _dataset_page(slug, offset, count):
+    meta = _dataset_rows.DATASETS[slug]
+    rows = _dataset_rows.rows_for(slug)
+    total = len(rows)
+    try:
+        offset = int(offset)
+    except Exception:
+        offset = 0
+    offset = max(0, min(offset, total))
+    page = rows[offset:offset + count]
+    next_offset = offset + len(page)
+    return {
+        "dataset": slug,
+        "title": meta["title"],
+        "synthetic": True,
+        "disclosure": _dataset_rows.DISCLOSURE,
+        "license": _dataset_rows.LICENSE,
+        "description": meta["description"],
+        "total_rows": total,
+        "columns": meta["columns"],
+        "offset": offset,
+        "returned": len(page),
+        "next_offset": next_offset if next_offset < total else None,
+        "rows": page,
+        "full_dataset": meta["full_dataset"],
+        "network": "base",
+    }
+
+
+@endpoint("/datasets/x402-agent-payment-patterns/sample-row", "$0.01",
+          "10 sample rows from the x402 Agent Payment Patterns dataset (2,000 modeled x402 micropayment records across Base, Solana, Polygon, XRPL and Cardano: price, category, latency, settlement, payer type, retries, hour). SYNTHETIC data from documented distributions, not real transactions; every row carries synthetic=true. Page with ?offset= (next_offset in the response). Use when evaluating the dataset schema and distributions before buying a slice or the full dataset. $0.01 USDC per call.",
+          "datasets", ["dataset", "synthetic", "x402", "micropayments", "agent-payments", "sample"], "dataset-x402-agent-payment-patterns-sample-row")
+async def dataset_x402_patterns_sample_row(offset: int = 0):
+    """10 synthetic x402 payment-pattern rows. $0.01 USDC per call."""
+    return _dataset_page("x402-agent-payment-patterns", offset,
+                         _DATASET_SAMPLE_ROWS)
+
+
+@endpoint("/datasets/x402-agent-payment-patterns/slice", "$0.50",
+          "50-row slice of the x402 Agent Payment Patterns dataset (2,000 modeled x402 micropayment records across Base, Solana, Polygon, XRPL and Cardano: price, category, latency, settlement, payer type, retries, hour). SYNTHETIC data from documented distributions, not real transactions; every row carries synthetic=true. Page with ?offset= (next_offset in the response). Use when training or testing x402 payment analytics, pricing models or agent payment simulators without buying the full dataset. $0.50 USDC per call.",
+          "datasets", ["dataset", "synthetic", "x402", "micropayments", "agent-payments", "slice"], "dataset-x402-agent-payment-patterns-slice")
+async def dataset_x402_patterns_slice(offset: int = 0):
+    """50 synthetic x402 payment-pattern rows. $0.50 USDC per call."""
+    return _dataset_page("x402-agent-payment-patterns", offset,
+                         _DATASET_SLICE_ROWS)
+
+
+@endpoint("/datasets/amm-lp-impermanent-loss-scenarios/sample-row", "$0.01",
+          "10 sample rows from the AMM LP Impermanent Loss Scenarios dataset (1,500 modeled LP scenarios: price ratio, fee tier, volatility, holding period, impermanent loss via the exact 2*sqrt(r)/(1+r)-1 formula, modeled fee yield, net vs hold). SYNTHETIC/modeled data, not market history; every row carries synthetic=true. Page with ?offset= (next_offset in the response). Use when evaluating the dataset schema and scenario ranges before buying a slice or the full dataset. $0.01 USDC per call.",
+          "datasets", ["dataset", "synthetic", "amm", "impermanent-loss", "liquidity-provider", "sample"], "dataset-amm-lp-impermanent-loss-scenarios-sample-row")
+async def dataset_amm_il_sample_row(offset: int = 0):
+    """10 synthetic AMM IL scenario rows. $0.01 USDC per call."""
+    return _dataset_page("amm-lp-impermanent-loss-scenarios", offset,
+                         _DATASET_SAMPLE_ROWS)
+
+
+@endpoint("/datasets/amm-lp-impermanent-loss-scenarios/slice", "$0.50",
+          "50-row slice of the AMM LP Impermanent Loss Scenarios dataset (1,500 modeled LP scenarios: price ratio, fee tier, volatility, holding period, impermanent loss via the exact 2*sqrt(r)/(1+r)-1 formula, modeled fee yield, net vs hold). SYNTHETIC/modeled data, not market history; every row carries synthetic=true. Page with ?offset= (next_offset in the response). Use when backtesting LP fee-tier or holding-period heuristics, or training IL estimators, without buying the full dataset. $0.50 USDC per call.",
+          "datasets", ["dataset", "synthetic", "amm", "impermanent-loss", "liquidity-provider", "slice"], "dataset-amm-lp-impermanent-loss-scenarios-slice")
+async def dataset_amm_il_slice(offset: int = 0):
+    """50 synthetic AMM IL scenario rows. $0.50 USDC per call."""
+    return _dataset_page("amm-lp-impermanent-loss-scenarios", offset,
+                         _DATASET_SLICE_ROWS)
+
+
+@endpoint("/datasets/wallet-approval-risk-labels/sample-row", "$0.01",
+          "10 sample rows from the Wallet Approval Risk Labels dataset (1,800 labeled synthetic token-approval records across ERC-20/721/1155/Permit2: unlimited flag, allowance, approval age, spender age/verification, risk score and label from a documented scoring rule). SYNTHETIC data, not real wallets; every row carries synthetic=true. Page with ?offset= (next_offset in the response). Use when evaluating the dataset schema and label balance before buying a slice or the full dataset. $0.01 USDC per call.",
+          "datasets", ["dataset", "synthetic", "wallet-approvals", "risk-labels", "security", "sample"], "dataset-wallet-approval-risk-labels-sample-row")
+async def dataset_wallet_approval_sample_row(offset: int = 0):
+    """10 synthetic wallet-approval risk rows. $0.01 USDC per call."""
+    return _dataset_page("wallet-approval-risk-labels", offset,
+                         _DATASET_SAMPLE_ROWS)
+
+
+@endpoint("/datasets/wallet-approval-risk-labels/slice", "$0.50",
+          "50-row slice of the Wallet Approval Risk Labels dataset (1,800 labeled synthetic token-approval records across ERC-20/721/1155/Permit2: unlimited flag, allowance, approval age, spender age/verification, risk score and label from a documented scoring rule). SYNTHETIC data, not real wallets; every row carries synthetic=true. Page with ?offset= (next_offset in the response). Use when training or testing approval-audit and wallet-security tools without buying the full dataset. $0.50 USDC per call.",
+          "datasets", ["dataset", "synthetic", "wallet-approvals", "risk-labels", "security", "slice"], "dataset-wallet-approval-risk-labels-slice")
+async def dataset_wallet_approval_slice(offset: int = 0):
+    """50 synthetic wallet-approval risk rows. $0.50 USDC per call."""
+    return _dataset_page("wallet-approval-risk-labels", offset,
+                         _DATASET_SLICE_ROWS)
+
+
+
 # ===== APP CONSTRUCTION (routes + paywall built from the registry) =====
 
 # Static routes first, parameterized routes after. This matters twice:
