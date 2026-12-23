@@ -28,6 +28,15 @@ service stores records, it does not vouch for callers.
 
 Endpoints (JSON in/out):
   GET  /health                     -> {"ok": true, ...} (no auth)
+  GET  /  and  /receipts/lookup    -> public receipt lookup page
+       (HTML, no auth; read-only, Dec 22, 2026)
+  GET  /public/counts              -> per-rail + total call counts
+       (no auth; aggregates only, no payer data)
+  GET  /public/status?call_id=<id> -> minimal settlement status
+       (no auth; rail/network/resource/amount/asset/settlement
+       hash+time only — never the receipt, payer or fingerprint.
+       Receipt retrieval itself stays payer-authenticated on the
+       rails; a call_id alone is not a credential.)
   POST /records                    -> record a settled call
        body: {fingerprint, settlement_hash, call_id, ts, network,
               resource, receipt}   -> {"stored": bool}
@@ -354,6 +363,48 @@ class Store:
             }
         return out
 
+    def public_counts(self):
+        rails = ("base", "solana", "xrpl", "cardano", "polygon")
+        per = {r: self.counts(r) for r in rails}
+        total = {}
+        for name in ("last_24h", "last_7d", "last_30d", "all_time"):
+            total[name] = {
+                k: sum(per[r][name][k] for r in rails)
+                for k in ("exercised", "settled", "receipts_issued")}
+            total[name]["receipts_verified"] = None
+        return {"rails": per, "total": total}
+
+    def public_status(self, call_id):
+        """Minimal public settlement status by call_id. Never
+        returns the stored receipt, payer or fingerprint."""
+        if not call_id:
+            return None
+        with self._lock:
+            row = self._db.execute(
+                "SELECT settlement_hash, ts, network, resource,"
+                " rail, receipt, settlement_time FROM records"
+                " WHERE call_id=? LIMIT 1", (call_id,)).fetchone()
+        if not row:
+            return None
+        out = {
+            "found": True, "call_id": call_id, "settled": True,
+            "rail": row[4], "network": row[2], "resource": row[3],
+            "settlement_hash": row[0],
+            "settlement_time": row[6] or row[1],
+            "sync_status": "in_shared_registry",
+        }
+        # Amount/asset/key_id live inside the stored receipt
+        # (base64 header value); surface only those fields.
+        try:
+            import base64 as _b64
+            rec = json.loads(_b64.b64decode(row[5]))
+            for k in ("amount", "asset", "key_id", "version"):
+                if rec.get(k) is not None:
+                    out[k] = rec[k]
+        except Exception:
+            pass
+        return out
+
     # -- request-side attribution (Dec 21, 2026, Item 2) --
 
     _SRC_TAGS = frozenset({
@@ -544,6 +595,161 @@ STORE = None
 SECRET = os.environ.get("REGISTRY_SECRET", "").strip()
 
 
+LOOKUP_PAGE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manteclaw x402 Receipt Registry Lookup</title>
+<meta name="description" content="Verify a Manteclaw x402 signed receipt in your browser, check settlement status by call_id, and see live receipt counts across Base, Solana, XRPL, Cardano and Polygon.">
+<style>
+:root{color-scheme:dark;--bg:#0d1117;--card:#161b22;--line:#30363d;--tx:#e6edf3;--mut:#8b949e;--acc:#3fb950;--bad:#f85149;--link:#58a6ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+main{max-width:860px;margin:0 auto;padding:32px 18px 64px}
+h1{font-size:28px;margin:0 0 6px}h2{font-size:19px;margin:0 0 10px}
+.sub{color:var(--mut);margin:0 0 24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin:0 0 18px}
+textarea,input{width:100%;background:#0d1117;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:10px;font:13px ui-monospace,Menlo,Consolas,monospace}
+textarea{min-height:110px;resize:vertical}
+button{background:var(--acc);color:#04150a;border:0;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer;margin-top:10px}
+button:disabled{opacity:.5;cursor:wait}
+a{color:var(--link)}code{font:13px ui-monospace,Menlo,Consolas,monospace;background:#0d1117;padding:1px 5px;border-radius:4px}
+.out{margin-top:14px;white-space:pre-wrap;word-break:break-word;font:13px ui-monospace,Menlo,Consolas,monospace}
+.ok{color:var(--acc);font-weight:700}.err{color:var(--bad);font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:right}th:first-child,td:first-child{text-align:left}
+.mut{color:var(--mut);font-size:14px}.row{display:flex;gap:10px;flex-wrap:wrap}.row input{flex:1;min-width:240px}
+ul{margin:8px 0;padding-left:20px}
+</style>
+</head>
+<body>
+<main>
+<h1>Manteclaw x402 Receipt Registry</h1>
+<p class="sub">Every settled call on the Manteclaw x402 service (1,100+ endpoints across Base, Solana, XRPL, Cardano and Polygon) returns an Ed25519-signed receipt in the <code>X-MANTECLAW-RECEIPT</code> header. This page verifies receipts in your browser and reads the shared settlement registry. Nothing you paste here is sent to a server for verification.</p>
+
+<section class="card">
+<h2>Verify a receipt</h2>
+<p class="mut">Paste the <code>X-MANTECLAW-RECEIPT</code> header value (base64) or the receipt JSON. The signature is checked locally against the published key from <a href="https://manteclaw-x402.fly.dev/.well-known/receipt-key">/.well-known/receipt-key</a>. Hosted equivalent: paid <code>GET /receipts/verify</code> ($0.01) on any rail.</p>
+<textarea id="receipt" placeholder="Paste base64 receipt header value or receipt JSON here"></textarea>
+<button id="verifyBtn">Verify signature</button>
+<div class="out" id="verifyOut"></div>
+</section>
+
+<section class="card">
+<h2>Settlement status by call_id</h2>
+<p class="mut">Look up whether a call settled, by the <code>call_id</code> inside its receipt. This returns rail, resource, amount and settlement hash only — never the receipt itself or the payer. Hosted equivalent: paid <code>GET /receipts/status/{call_id}</code> ($0.02) on any rail; try it unpaid to see the 402 terms, e.g. <a href="https://manteclaw-x402.fly.dev/receipts/status/example">/receipts/status/example</a>.</p>
+<div class="row"><input id="callId" placeholder="call_id (UUID from the receipt)"><button id="statusBtn">Look up</button></div>
+<div class="out" id="statusOut"></div>
+</section>
+
+<section class="card">
+<h2>Live receipt counts</h2>
+<p class="mut">Settled calls and receipts issued, from the shared registry. <code>receipts_verified</code> is honestly null: verification happens on the caller's side and is not observable here.</p>
+<div id="counts"><span class="mut">Loading…</span></div>
+</section>
+
+<section class="card">
+<h2>Recovering a lost receipt</h2>
+<p>Receipt retrieval is <strong>payer-bound</strong>: a call_id, fingerprint or settlement hash alone is never a credential, and this page cannot hand you someone else's receipt. If you paid and lost the receipt, recover it from the rail you paid on:</p>
+<ul>
+<li><code>GET /receipt</code> on that rail, presenting the original payment header — the rail re-issues your stored receipt only to the payer.</li>
+<li>Or the payer-bound recovery flow: <code>POST /receipt-recovery/challenge</code>, sign the challenge with the paying wallet, then <code>POST /receipt-recovery/redeem</code>. Challenges are single-use.</li>
+</ul>
+<p class="mut">Failed calls are never charged and produce no receipt; a payment can be used only once; settled means succeeded, so there are no refunds.</p>
+</section>
+
+<section class="card">
+<h2>Rails</h2>
+<ul>
+<li>Base — <a href="https://manteclaw-x402.fly.dev/catalog">catalog</a> · <a href="https://manteclaw-x402.fly.dev/receipt-counts">receipt-counts</a></li>
+<li>Solana — <a href="https://manteclaw-x402-solana.fly.dev/catalog">catalog</a> · <a href="https://manteclaw-x402-solana.fly.dev/receipt-counts">receipt-counts</a></li>
+<li>XRPL — <a href="https://manteclaw-x402-xrpl.fly.dev/catalog">catalog</a> · <a href="https://manteclaw-x402-xrpl.fly.dev/receipt-counts">receipt-counts</a></li>
+<li>Cardano — <a href="https://manteclaw-x402-cardano.fly.dev/catalog">catalog</a> · <a href="https://manteclaw-x402-cardano.fly.dev/receipt-counts">receipt-counts</a></li>
+<li>Polygon — <a href="https://manteclaw-x402-polygon.fly.dev/catalog">catalog</a> · <a href="https://manteclaw-x402-polygon.fly.dev/receipt-counts">receipt-counts</a></li>
+</ul>
+<p class="mut">Signing key: <span id="keyInfo">loading…</span></p>
+</section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const b64ToBytes=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+let keyMaterial=null;
+async function loadKey(){
+  const r=await fetch("https://manteclaw-x402.fly.dev/.well-known/receipt-key");
+  if(!r.ok)throw new Error("receipt-key fetch failed: HTTP "+r.status);
+  keyMaterial=await r.json();
+  $("keyInfo").textContent=keyMaterial.key_id+" · Ed25519 · "+keyMaterial.public_key;
+  return keyMaterial;
+}
+loadKey().catch(e=>{$("keyInfo").textContent="unavailable ("+e.message+")";});
+function canonical(obj,version){
+  if(version===2)return JSON.stringify(obj);
+  const sort=v=>{
+    if(Array.isArray(v))return v.map(sort);
+    if(v&&typeof v==="object"){const o={};for(const k of Object.keys(v).sort())o[k]=sort(v[k]);return o;}
+    return v;
+  };
+  return JSON.stringify(sort(obj));
+}
+$("verifyBtn").onclick=async()=>{
+  const out=$("verifyOut");out.textContent="Verifying…";
+  try{
+    let raw=$("receipt").value.trim();
+    if(!raw)throw new Error("Paste a receipt first.");
+    let receipt;
+    if(raw.startsWith("{"))receipt=JSON.parse(raw);
+    else receipt=JSON.parse(new TextDecoder().decode(b64ToBytes(raw)));
+    if(!receipt.signature)throw new Error("No signature field — not a signed receipt.");
+    const km=keyMaterial||await loadKey();
+    if(receipt.key_id&&receipt.key_id!==km.key_id)
+      out.textContent="Note: receipt key_id "+receipt.key_id+" differs from published "+km.key_id+". Checking against the published key anyway.\n";
+    const sig=b64ToBytes(receipt.signature);
+    const unsigned={...receipt};delete unsigned.signature;
+    const msg=new TextEncoder().encode(canonical(unsigned,receipt.version));
+    let valid;
+    try{
+      const key=await crypto.subtle.importKey("raw",b64ToBytes(km.public_key),{name:"Ed25519"},false,["verify"]);
+      valid=await crypto.subtle.verify({name:"Ed25519"},key,sig,msg);
+    }catch(e){
+      throw new Error("This browser does not support Ed25519 in WebCrypto ("+e.message+"). Use the paid hosted verifier GET /receipts/verify on any rail, or the public reference verifier.");
+    }
+    const fields=["call_id","version","issued_at","rail","network","resource","method","amount","asset","settlement_hash","response_sha256","key_id"]
+      .filter(k=>receipt[k]!==undefined).map(k=>k+": "+receipt[k]).join("\n");
+    out.innerHTML=(valid?'<span class="ok">VALID signature</span>':'<span class="err">INVALID signature</span>')
+      +"\n"+fields.replace(/</g,"&lt;")
+      +"\n\nSignature validity proves this receipt was issued by the key holder and is unaltered. "
+      +"Also check response_sha256 against the response body you received, and settlement_hash against the on-chain settlement.";
+  }catch(e){out.innerHTML='<span class="err">Error:</span> '+String(e.message||e).replace(/</g,"&lt;");}
+};
+$("statusBtn").onclick=async()=>{
+  const out=$("statusOut");const id=$("callId").value.trim();
+  if(!id){out.textContent="Enter a call_id.";return;}
+  out.textContent="Looking up…";
+  try{
+    const r=await fetch("/public/status?call_id="+encodeURIComponent(id));
+    const d=await r.json();
+    out.textContent=JSON.stringify(d,null,2);
+  }catch(e){out.textContent="Error: "+e.message;}
+};
+(async()=>{
+  try{
+    const r=await fetch("/public/counts");const d=await r.json();
+    const wins=["last_24h","last_7d","last_30d","all_time"];
+    const label={last_24h:"24h",last_7d:"7d",last_30d:"30d",all_time:"All time"};
+    let h="<table><tr><th>Rail</th>"+wins.map(w=>"<th>"+label[w]+" settled</th>").join("")+"</tr>";
+    for(const rail of ["base","solana","xrpl","cardano","polygon"])
+      h+="<tr><td>"+rail+"</td>"+wins.map(w=>"<td>"+d.rails[rail][w].settled+"</td>").join("")+"</tr>";
+    h+="<tr><td><strong>All rails</strong></td>"+wins.map(w=>"<td><strong>"+d.total[w].settled+"</strong></td>").join("")+"</tr></table>";
+    h+='<p class="mut">Generated '+d.generated_at+" · receipts issued equals settled (a receipt is issued on every settled call).</p>";
+    $("counts").innerHTML=h;
+  }catch(e){$("counts").textContent="Counts unavailable: "+e.message;}
+})();
+</script>
+</body>
+</html>
+"""
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -557,6 +763,29 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _send_html(self, html):
+        body = html.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=300")
+        self.end_headers()
+        self.wfile.write(body)
+
+    _public_hits = {}
+
+    def _public_rate_ok(self):
+        now = time.time()
+        ip = self.client_address[0] if self.client_address else "?"
+        hits = [t for t in self._public_hits.get(ip, [])
+                if now - t < 60]
+        if len(hits) >= 120:
+            self._public_hits[ip] = hits
+            return False
+        hits.append(now)
+        self._public_hits[ip] = hits
+        return True
 
     def _authed(self):
         if not SECRET:
@@ -584,6 +813,42 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": True,
                 "service": "Manteclaw x402 shared settlement registry",
             })
+        if path in ("/", "/receipts/lookup"):
+            return self._send_html(LOOKUP_PAGE)
+        if path == "/public/counts":
+            if not self._public_rate_ok():
+                return self._send(429, {"error": "rate_limited"})
+            out = STORE.public_counts()
+            out["service"] = ("Manteclaw x402 receipt registry "
+                              "counts (all rails)")
+            out["generated_at"] = datetime.fromtimestamp(
+                time.time(), tz=timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ")
+            out["notes"] = [
+                "receipts_verified is null: verification is done "
+                "by callers against the published key and is not "
+                "observable here; no number is estimated.",
+                "Aggregates only: no payer, fingerprint or "
+                "receipt data is exposed on public routes.",
+            ]
+            return self._send(200, out)
+        if path == "/public/status":
+            if not self._public_rate_ok():
+                return self._send(429, {"error": "rate_limited"})
+            qs = parse_qs(parsed.query)
+            call_id = (qs.get("call_id") or [None])[0]
+            if not call_id:
+                return self._send(400, {"error": "call_id_required"})
+            out = STORE.public_status(call_id.strip()[:128])
+            if out is None:
+                return self._send(200, {
+                    "found": False, "call_id": call_id,
+                    "settled": False,
+                    "note": ("No settlement with this call_id is "
+                             "in the shared registry. It may not "
+                             "have settled, or may predate the "
+                             "shared registry (Dec 19, 2026).")})
+            return self._send(200, out)
         if not self._authed():
             return self._send(401, {"error": "unauthorized"})
         qs = parse_qs(parsed.query)
