@@ -9054,6 +9054,7 @@ async def _sample_watermark(request, response, wallet):
 # never annotated — facilitators and registry checkers see the
 # exact spec shape they saw before, plus one extra body field.
 _UPSELL_BUNDLE_URL = "https://payhip.com/b/03t5h"
+# Hosted receipt registry signup (Dec 22, 2026): 100 free on wallet bind.
 _UPSELL_REGISTRY_URL = "https://manteclaw-x402-registry.fly.dev/signup"
 
 
