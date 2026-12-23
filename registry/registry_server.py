@@ -73,8 +73,11 @@ payment fingerprint; the rail is derived from the record's network
 with the same prefix table the rails use.
 """
 
+import hashlib
 import hmac
 import json
+import re
+import secrets as _secrets
 import os
 import sqlite3
 import threading
@@ -199,6 +202,33 @@ class Store:
             "CREATE TABLE IF NOT EXISTS sample_claims ("
             " day TEXT, wallet TEXT, rail TEXT, epoch REAL,"
             " PRIMARY KEY (day, wallet))")
+        # Hosted tenants (Dec 22, 2026, free beta): other agents'
+        # settlement registries, isolated by construction in
+        # separate tables keyed by namespace. The internal rail
+        # tables above are untouched; the internal secret flow
+        # never reads or writes tenant rows. API keys are stored
+        # only as SHA-256 hashes and shown once at signup.
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS tenants ("
+            " namespace TEXT PRIMARY KEY, key_hash TEXT,"
+            " created_epoch REAL, disabled INTEGER DEFAULT 0)")
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS tenant_records ("
+            " tenant TEXT, fingerprint TEXT, settlement_hash TEXT,"
+            " call_id TEXT, ts TEXT, network TEXT, resource TEXT,"
+            " receipt TEXT, payer TEXT, settlement_time TEXT,"
+            " received_epoch REAL,"
+            " PRIMARY KEY (tenant, fingerprint))")
+        self._db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tenant_records_call"
+            " ON tenant_records(tenant, call_id)")
+        self._db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tenant_records_tx"
+            " ON tenant_records(tenant, settlement_hash)")
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS tenant_attempts ("
+            " tenant TEXT, fingerprint TEXT, epoch REAL,"
+            " PRIMARY KEY (tenant, fingerprint))")
         self._db.commit()
 
     def claim_sample(self, day, wallet, rail):
@@ -362,6 +392,146 @@ class Store:
                 "receipts_issued": st, "receipts_verified": None,
             }
         return out
+
+    # -- hosted tenants (free beta) --
+
+    TENANT_RECORD_QUOTA = 10000
+
+    def create_tenant(self, namespace):
+        key = "mcr_live_" + _secrets.token_urlsafe(32)
+        key_hash = hashlib.sha256(key.encode()).hexdigest()
+        with self._lock:
+            cur = self._db.execute(
+                "INSERT OR IGNORE INTO tenants"
+                " (namespace, key_hash, created_epoch)"
+                " VALUES (?,?,?)",
+                (namespace, key_hash, time.time()))
+            self._db.commit()
+            if cur.rowcount == 0:
+                return None
+        return key
+
+    def tenant_authed(self, namespace, presented_key):
+        if not namespace or not presented_key:
+            return False
+        with self._lock:
+            row = self._db.execute(
+                "SELECT key_hash, disabled FROM tenants"
+                " WHERE namespace=?", (namespace,)).fetchone()
+        if not row or row[1]:
+            return False
+        presented_hash = hashlib.sha256(
+            presented_key.encode()).hexdigest()
+        return hmac.compare_digest(presented_hash, row[0])
+
+    def tenant_record(self, tenant, rec):
+        with self._lock:
+            exists = self._db.execute(
+                "SELECT 1 FROM tenant_records"
+                " WHERE tenant=? AND fingerprint=?",
+                (tenant, rec.get("fingerprint"))).fetchone()
+            if exists:
+                return "exists"
+            n = self._db.execute(
+                "SELECT COUNT(*) FROM tenant_records"
+                " WHERE tenant=?", (tenant,)).fetchone()[0]
+            if n >= self.TENANT_RECORD_QUOTA:
+                return "quota"
+            self._db.execute(
+                "INSERT INTO tenant_records (tenant, fingerprint,"
+                " settlement_hash, call_id, ts, network, resource,"
+                " receipt, payer, settlement_time, received_epoch)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (tenant, rec.get("fingerprint"),
+                 rec.get("settlement_hash"), rec.get("call_id"),
+                 rec.get("ts"), rec.get("network"),
+                 rec.get("resource"), rec.get("receipt"),
+                 rec.get("payer"),
+                 rec.get("settlement_time") or rec.get("ts"),
+                 time.time()))
+            self._db.commit()
+            return "stored"
+
+    def tenant_lookup(self, tenant, key, payer=None):
+        if not key:
+            return None
+        with self._lock:
+            row = self._db.execute(
+                "SELECT fingerprint, settlement_hash, call_id, ts,"
+                " network, resource, receipt, payer,"
+                " settlement_time FROM tenant_records"
+                " WHERE tenant=? AND (fingerprint=? OR call_id=?"
+                " OR settlement_hash=?) LIMIT 1",
+                (tenant, key, key, key)).fetchone()
+        if not row:
+            return None
+        if payer is not None and (
+                not row[7]
+                or row[7].lower() != str(payer).lower()):
+            return "payer_mismatch"
+        return {
+            "fingerprint": row[0], "settlement_hash": row[1],
+            "call_id": row[2], "ts": row[3], "network": row[4],
+            "resource": row[5], "receipt": row[6],
+            "payer": row[7], "settlement_time": row[8] or row[3],
+        }
+
+    def tenant_used(self, tenant, fingerprint):
+        with self._lock:
+            row = self._db.execute(
+                "SELECT 1 FROM tenant_records"
+                " WHERE tenant=? AND fingerprint=? LIMIT 1",
+                (tenant, fingerprint)).fetchone()
+        return row is not None
+
+    def tenant_note_attempt(self, tenant, fingerprint, epoch):
+        with self._lock:
+            cur = self._db.execute(
+                "INSERT OR IGNORE INTO tenant_attempts"
+                " (tenant, fingerprint, epoch) VALUES (?,?,?)",
+                (tenant, fingerprint, float(epoch)))
+            self._db.commit()
+            return cur.rowcount > 0
+
+    def tenant_counts(self, tenant):
+        now = time.time()
+        windows = (("last_24h", 86400), ("last_7d", 7 * 86400),
+                   ("last_30d", 30 * 86400), ("all_time", None))
+        with self._lock:
+            attempts = [r[0] for r in self._db.execute(
+                "SELECT epoch FROM tenant_attempts WHERE tenant=?",
+                (tenant,)).fetchall()]
+            records = [r[0] for r in self._db.execute(
+                "SELECT ts FROM tenant_records WHERE tenant=?",
+                (tenant,)).fetchall()]
+        out = {}
+        for name, span in windows:
+            cutoff = None if span is None else now - span
+            ex = sum(1 for e in attempts
+                     if cutoff is None or e >= cutoff)
+            st = 0
+            for ts in records:
+                e = _epoch_of(ts)
+                if cutoff is None or (e is not None and e >= cutoff):
+                    st += 1
+            out[name] = {"exercised": ex, "settled": st,
+                         "receipts_issued": st,
+                         "receipts_verified": None}
+        return out
+
+    def tenant_status(self, tenant, call_id):
+        with self._lock:
+            row = self._db.execute(
+                "SELECT settlement_hash, ts, network, resource,"
+                " settlement_time FROM tenant_records"
+                " WHERE tenant=? AND call_id=? LIMIT 1",
+                (tenant, call_id)).fetchone()
+        if not row:
+            return None
+        return {"found": True, "call_id": call_id,
+                "settled": True, "network": row[2],
+                "resource": row[3], "settlement_hash": row[0],
+                "settlement_time": row[4] or row[1]}
 
     def public_counts(self):
         rails = ("base", "solana", "xrpl", "cardano", "polygon")
@@ -658,6 +828,11 @@ ul{margin:8px 0;padding-left:20px}
 </section>
 
 <section class="card">
+<h2>Hosted registry for your own service</h2>
+<p>Running an x402 service? Get a tenant namespace and API key on this registry — <a href="/docs">docs + free beta signup</a>.</p>
+</section>
+
+<section class="card">
 <h2>Rails</h2>
 <ul>
 <li>Base — <a href="https://manteclaw-x402.fly.dev/catalog">catalog</a> · <a href="https://manteclaw-x402.fly.dev/receipt-counts">receipt-counts</a></li>
@@ -750,6 +925,120 @@ $("statusBtn").onclick=async()=>{
 """
 
 
+DOCS_PAGE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manteclaw Receipt Registry — Hosted for Agents</title>
+<meta name="description" content="Hosted signed-receipt settlement registry for x402 agents: tenant namespace, API key, write-through, replay checks, payer-bound retrieval, counts. Free beta.">
+<style>
+:root{color-scheme:dark;--bg:#0d1117;--card:#161b22;--line:#30363d;--tx:#e6edf3;--mut:#8b949e;--acc:#3fb950;--bad:#f85149;--link:#58a6ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+main{max-width:860px;margin:0 auto;padding:32px 18px 64px}
+h1{font-size:28px;margin:0 0 6px}h2{font-size:19px;margin:0 0 10px}
+.sub{color:var(--mut);margin:0 0 24px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin:0 0 18px}
+input{width:100%;background:#0d1117;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:10px;font:14px ui-monospace,Menlo,Consolas,monospace}
+button{background:var(--acc);color:#04150a;border:0;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer;margin-top:10px}
+a{color:var(--link)}code{font:13px ui-monospace,Menlo,Consolas,monospace;background:#0d1117;padding:1px 5px;border-radius:4px}
+pre{background:#0d1117;border:1px solid var(--line);border-radius:8px;padding:14px;overflow-x:auto;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.out{margin-top:14px;white-space:pre-wrap;word-break:break-word;font:13px ui-monospace,Menlo,Consolas,monospace}
+.ok{color:var(--acc);font-weight:700}.err{color:var(--bad);font-weight:700}.mut{color:var(--mut);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+</style>
+</head>
+<body>
+<main>
+<h1>Receipt Registry for Agents</h1>
+<p class="sub">Hosted settlement registry for x402 services, by Manteclaw (1,100+ endpoints across Base, Solana, XRPL, Cardano and Polygon). Your service issues Ed25519-signed receipts; this registry stores the settlement records so retrieval, replay checks and counts work across all your machines — the same registry our five rails write through to. <strong>Free beta</strong> with caps below; pricing is not set yet.</p>
+
+<section class="card">
+<h2>1. Get a namespace + API key</h2>
+<p class="mut">Pick a namespace (3–32 chars, lowercase letters, digits, hyphens). Your API key is shown <strong>once</strong> — only its SHA-256 hash is stored. Lose it and you need a new namespace in the beta.</p>
+<input id="ns" placeholder="your-namespace">
+<button id="signupBtn">Create namespace</button>
+<div class="out" id="signupOut"></div>
+<pre>curl -X POST https://manteclaw-x402-registry.fly.dev/v1/signup \
+  -H 'Content-Type: application/json' \
+  -d '{"namespace":"your-namespace"}'</pre>
+</section>
+
+<section class="card">
+<h2>2. Auth</h2>
+<p>Every tenant call carries your key:</p>
+<pre>X-Tenant-Key: mcr_live_...</pre>
+<p class="mut">The key only works for its own namespace in the URL. Tenants are fully isolated: another tenant's records, counts and replay state are invisible to you, and yours to them.</p>
+</section>
+
+<section class="card">
+<h2>3. Write a settlement (write-through)</h2>
+<p class="mut">After a call settles and you issue its signed receipt, record it. <code>fingerprint</code> is your single-use payment fingerprint; re-recording the same fingerprint is a no-op (<code>stored:false</code>).</p>
+<pre>curl -X POST https://manteclaw-x402-registry.fly.dev/v1/tenants/your-namespace/records \
+  -H 'X-Tenant-Key: mcr_live_...' -H 'Content-Type: application/json' \
+  -d '{"fingerprint":"&lt;payment-fingerprint&gt;",
+       "settlement_hash":"0x...",
+       "call_id":"&lt;uuid from receipt&gt;",
+       "ts":"2026-12-22T00:00:00Z",
+       "network":"eip155:8453",
+       "resource":"/your/endpoint",
+       "receipt":"&lt;base64 X-MANTECLAW-RECEIPT-style header value&gt;",
+       "payer":"0x..."}'</pre>
+</section>
+
+<section class="card">
+<h2>4. Read back</h2>
+<table>
+<tr><th>Endpoint</th><th>What it does</th></tr>
+<tr><td><code>GET /v1/tenants/{ns}/records?key=</code></td><td>Full record by fingerprint, call_id or settlement hash. Add <code>&amp;payer=</code> to require a payer match before the receipt is returned — use this for payer-bound retrieval so a call_id alone never releases a receipt.</td></tr>
+<tr><td><code>GET /v1/tenants/{ns}/used?fingerprint=</code></td><td>Replay check: has this payment already settled?</td></tr>
+<tr><td><code>POST /v1/tenants/{ns}/attempts</code></td><td>Note a first presentation <code>{fingerprint}</code> for exercised counts.</td></tr>
+<tr><td><code>GET /v1/tenants/{ns}/counts</code></td><td>Exercised / settled / receipts-issued per window (24h, 7d, 30d, all time).</td></tr>
+<tr><td><code>GET /v1/tenants/{ns}/status?call_id=</code></td><td>Minimal settlement status (no receipt, no payer).</td></tr>
+</table>
+<pre>curl 'https://manteclaw-x402-registry.fly.dev/v1/tenants/your-namespace/used?fingerprint=...' \
+  -H 'X-Tenant-Key: mcr_live_...'</pre>
+</section>
+
+<section class="card">
+<h2>5. Verify receipts</h2>
+<p>Verification is stateless and free: check the Ed25519 signature against the issuer's published key. Try it in your browser on the <a href="/receipts/lookup">receipt lookup page</a> (paste a receipt; nothing is uploaded), or read the key document at <a href="https://manteclaw-x402.fly.dev/.well-known/receipt-key">/.well-known/receipt-key</a> for the canonical form. Hosted verdicts: paid <code>GET /receipts/verify</code> ($0.01) and <code>GET /receipts/status/{call_id}</code> ($0.02) on any Manteclaw rail.</p>
+</section>
+
+<section class="card">
+<h2>Beta limits &amp; abuse controls</h2>
+<ul>
+<li>Free beta: up to <strong>10,000 records</strong> per namespace.</li>
+<li>Rate limits: 60 writes/min and 120 reads/min per namespace; signups limited per IP.</li>
+<li>Payload caps: 64 KB per request, receipt field 16 KB.</li>
+<li>Keys are hashed at rest (SHA-256) and shown once. Treat yours like a password; never put it in client-side code.</li>
+<li>Namespaces that abuse the service (spam records, probing other tenants) get disabled.</li>
+<li>No uptime guarantee in beta. Keep your local registry as the fast path and treat this as the shared store, exactly as our rails do: if the registry is unreachable, fall back locally — on-chain single-use payments still refuse a second settlement.</li>
+</ul>
+<p class="mut">Questions or a bigger quota: manteclaw@proton.me</p>
+</section>
+</main>
+<script>
+"use strict";
+document.getElementById("signupBtn").onclick=async()=>{
+  const out=document.getElementById("signupOut");
+  const ns=document.getElementById("ns").value.trim();
+  if(!ns){out.textContent="Enter a namespace.";return;}
+  out.textContent="Creating…";
+  try{
+    const r=await fetch("/v1/signup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({namespace:ns})});
+    const d=await r.json();
+    if(!r.ok){out.innerHTML='<span class="err">'+(d.error||r.status)+"</span>";return;}
+    out.innerHTML='<span class="ok">Namespace created.</span>\nnamespace: '+d.namespace
+      +"\napi_key (shown once, save it now): "+d.api_key
+      +"\n\nNext: POST /v1/tenants/"+d.namespace+"/records with header X-Tenant-Key.";
+  }catch(e){out.textContent="Error: "+e.message;}
+};
+</script>
+</body>
+</html>
+"""
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -805,6 +1094,38 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return obj if isinstance(obj, dict) else None
 
+    _RESERVED_NS = frozenset({
+        "manteclaw", "admin", "api", "public", "health",
+        "registry", "docs", "receipts", "v1", "www", "root",
+        "support", "billing", "system", "internal", "tenant",
+        "tenants", "signup", "lookup", "status", "counts"})
+    _NS_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,31}$")
+    _tenant_hits = {}
+    _signup_hits = {}
+
+    def _rate_ok(self, bucket, key, limit, window):
+        now = time.time()
+        hits = [t for t in bucket.get(key, [])
+                if now - t < window]
+        if len(hits) >= limit:
+            bucket[key] = hits
+            return False
+        hits.append(now)
+        bucket[key] = hits
+        return True
+
+    def _tenant_route(self, path):
+        # /v1/tenants/{namespace}/{action}
+        parts = path.strip("/").split("/")
+        if len(parts) == 4 and parts[0] == "v1" \
+                and parts[1] == "tenants":
+            return parts[2], parts[3]
+        return None, None
+
+    def _tenant_authed(self, namespace):
+        return STORE.tenant_authed(
+            namespace, self.headers.get("X-Tenant-Key") or "")
+
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
@@ -849,6 +1170,49 @@ class Handler(BaseHTTPRequestHandler):
                              "have settled, or may predate the "
                              "shared registry (Dec 19, 2026).")})
             return self._send(200, out)
+        if path == "/docs":
+            return self._send_html(DOCS_PAGE)
+        _ns, _action = self._tenant_route(path)
+        if _ns is not None:
+            if not self._tenant_authed(_ns):
+                return self._send(401, {"error": "unauthorized"})
+            if not self._rate_ok(self._tenant_hits,
+                                 _ns + ":read", 120, 60):
+                return self._send(429, {"error": "rate_limited"})
+            qs = parse_qs(parsed.query)
+            if _action == "records":
+                rec = STORE.tenant_lookup(
+                    _ns, (qs.get("key") or [None])[0],
+                    payer=(qs.get("payer") or [None])[0])
+                if rec is None:
+                    return self._send(404, {"error": "not_found"})
+                if rec == "payer_mismatch":
+                    return self._send(
+                        403, {"error": "payer_mismatch"})
+                return self._send(200, {"record": rec})
+            if _action == "used":
+                fp = (qs.get("fingerprint") or [None])[0]
+                if not fp:
+                    return self._send(
+                        400, {"error": "fingerprint_required"})
+                return self._send(
+                    200, {"used": STORE.tenant_used(_ns, fp)})
+            if _action == "counts":
+                return self._send(200, {
+                    "namespace": _ns,
+                    "windows": STORE.tenant_counts(_ns)})
+            if _action == "status":
+                cid = (qs.get("call_id") or [None])[0]
+                if not cid:
+                    return self._send(
+                        400, {"error": "call_id_required"})
+                out = STORE.tenant_status(_ns, cid)
+                if out is None:
+                    return self._send(200, {
+                        "found": False, "call_id": cid,
+                        "settled": False})
+                return self._send(200, out)
+            return self._send(404, {"error": "not_found"})
         if not self._authed():
             return self._send(401, {"error": "unauthorized"})
         qs = parse_qs(parsed.query)
@@ -928,6 +1292,80 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
+        if path == "/v1/signup" or \
+                self._tenant_route(path)[0] is not None:
+            try:
+                _n = int(self.headers.get("Content-Length") or 0)
+            except Exception:
+                _n = 0
+            if _n > 65536:
+                return self._send(413, {"error": "payload_too_large"})
+            if path == "/v1/signup":
+                obj = self._body()
+                ns = ((obj or {}).get("namespace") or "").strip()
+                if not self._NS_RE.match(ns) \
+                        or ns in self._RESERVED_NS:
+                    return self._send(400, {
+                        "error": "invalid_or_reserved_namespace",
+                        "rule": "3-32 chars, lowercase letters, "
+                                "digits, hyphens; reserved names "
+                                "refused"})
+                ip = (self.client_address[0]
+                      if self.client_address else "?")
+                if not self._rate_ok(self._signup_hits, ip, 3,
+                                     86400):
+                    return self._send(
+                        429, {"error": "signup_rate_limited"})
+                key = STORE.create_tenant(ns)
+                if key is None:
+                    return self._send(
+                        409, {"error": "namespace_taken"})
+                return self._send(201, {
+                    "namespace": ns, "api_key": key,
+                    "note": "Shown once. Only its SHA-256 hash "
+                            "is stored. Send it as X-Tenant-Key.",
+                    "docs": "/docs",
+                    "quota_records": STORE.TENANT_RECORD_QUOTA})
+            _ns, _action = self._tenant_route(path)
+            if not self._tenant_authed(_ns):
+                return self._send(401, {"error": "unauthorized"})
+            if not self._rate_ok(self._tenant_hits,
+                                 _ns + ":write", 60, 60):
+                return self._send(429, {"error": "rate_limited"})
+            obj = self._body()
+            if obj is None:
+                return self._send(
+                    400, {"error": "json_object_required"})
+            if _action == "records":
+                if not obj.get("fingerprint"):
+                    return self._send(
+                        400, {"error": "fingerprint_required"})
+                if len(str(obj.get("receipt") or "")) > 16384:
+                    return self._send(
+                        413, {"error": "receipt_too_large"})
+                rec = {k: (str(v)[:512] if isinstance(v, str)
+                           and k != "receipt" else v)
+                       for k, v in obj.items()}
+                result = STORE.tenant_record(_ns, rec)
+                if result == "quota":
+                    return self._send(429, {
+                        "error": "quota_exceeded",
+                        "quota_records":
+                            STORE.TENANT_RECORD_QUOTA})
+                return self._send(
+                    200, {"stored": result == "stored"})
+            if _action == "attempts":
+                fp = obj.get("fingerprint")
+                if not fp:
+                    return self._send(
+                        400, {"error": "fingerprint_required"})
+                epoch = obj.get("epoch")
+                if not isinstance(epoch, (int, float)):
+                    epoch = time.time()
+                return self._send(200, {
+                    "noted": STORE.tenant_note_attempt(
+                        _ns, str(fp)[:512], epoch)})
+            return self._send(404, {"error": "not_found"})
         if not self._authed():
             return self._send(401, {"error": "unauthorized"})
         obj = self._body()
