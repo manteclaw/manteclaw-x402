@@ -849,6 +849,74 @@ async def _sample_watermark(request, response, wallet):
                  headers=headers)
 
 
+
+# ===== 402 error upsell (Dec 22, 2026, Alex approved) =====
+# Additive, body-only "upsell" field on UNPAID 402 challenges: a
+# sample data snippet (trimmed from this route's own bazaar output
+# example, illustrative values) plus the All-Access Mega Bundle
+# link. The payment-required header, accepts, resource, extensions
+# and error are byte-identical to the un-annotated challenge, and
+# payment-presented 402s (verify/settle failures, replays) are
+# never annotated — facilitators and registry checkers see the
+# exact spec shape they saw before, plus one extra body field.
+_UPSELL_BUNDLE_URL = "https://payhip.com/b/03t5h"
+
+
+def _upsell_snippet(example):
+    """Trim a bazaar output example to a small sample snippet."""
+    if not isinstance(example, dict) or not example:
+        return None
+    out = {}
+    for _k, _v in list(example.items())[:6]:
+        if isinstance(_v, str):
+            _v = _v[:80]
+        elif isinstance(_v, list):
+            _v = _v[:2]
+        elif isinstance(_v, dict):
+            _v = {_kk: (_vv[:80] if isinstance(_vv, str) else _vv)
+                   for _kk, _vv in list(_v.items())[:4]
+                   if not isinstance(_vv, (dict, list))}
+        out[_k] = _v
+        if len(json.dumps(out)) > 600:
+            out.pop(_k)
+            break
+    return out or None
+
+
+def _upsell_402(terms, catalog_url):
+    """The additive upsell object for an unpaid 402 body."""
+    _example = None
+    try:
+        _example = terms["extensions"]["bazaar"]["info"]["output"]["example"]
+    except Exception:
+        pass
+    _upsell = {
+        "message": (
+            "Pay per call for this endpoint, or get the Manteclaw "
+            "All-Access Mega Bundle \u2014 171 tools for $129: "
+            + _UPSELL_BUNDLE_URL + ". This endpoint is one of "
+            "1,100+ endpoints across five rails (Base, Solana, "
+            "XRPL, Cardano, Polygon)."),
+    }
+    _snippet = _upsell_snippet(_example)
+    if _snippet is not None:
+        _upsell["sample"] = {
+            "note": (
+                "Sample data snippet \u2014 example output shape "
+                "for this endpoint (illustrative values; a paid "
+                "call returns live data with a signed receipt)."),
+            "outputExample": _snippet,
+        }
+    _upsell["bundle"] = {
+        "name": "Manteclaw All-Access Mega Bundle",
+        "tools": 171,
+        "priceUsd": 129,
+        "url": _UPSELL_BUNDLE_URL,
+    }
+    _upsell["catalog"] = catalog_url
+    return _upsell
+
+
 @app.middleware("http")
 async def _x402_middleware(request: Request, call_next):
     if request.url.path in _FREE_PATHS or \
@@ -980,10 +1048,32 @@ async def _x402_middleware(request: Request, call_next):
             if isinstance(terms, dict) and terms.get("accepts"):
                 if _sample_note is not None:
                     terms["freeSample"] = _sample_note
+                if not _fp and not (
+                        request.headers.get("payment-signature") or
+                        request.headers.get("x-payment")):
+                    terms["upsell"] = _upsell_402(
+                        terms, PUBLIC_BASE_URL.rstrip("/") + "/catalog")
                 headers = {k: v for k, v in response.headers.items()
                            if k.lower() not in ("content-length",
                                                 "content-type")}
                 return JSONResponse(content=terms, status_code=402,
+                                    headers=headers)
+        if not _fp and not (request.headers.get("payment-signature") or
+                            request.headers.get("x-payment")):
+            try:
+                _terms = json.loads(body_bytes)
+            except Exception:
+                _terms = None
+            if isinstance(_terms, dict) and _terms.get("accepts") \
+                    and "upsell" not in _terms:
+                if _sample_note is not None:
+                    _terms["freeSample"] = _sample_note
+                _terms["upsell"] = _upsell_402(
+                    _terms, PUBLIC_BASE_URL.rstrip("/") + "/catalog")
+                headers = {k: v for k, v in response.headers.items()
+                           if k.lower() not in ("content-length",
+                                                "content-type")}
+                return JSONResponse(content=_terms, status_code=402,
                                     headers=headers)
     # Signed receipts: attach to settled paid responses (additive —
     # the body is never altered) and record the settlement.

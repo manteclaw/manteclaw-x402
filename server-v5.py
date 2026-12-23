@@ -7381,105 +7381,6 @@ async def premium_derivatives_risk_brief():
 
 
 
-# ===== DATASET ROW ENDPOINTS (Dec 22, 2026, Alex approved) =====
-# Per-call slices of the three live synthetic datasets (Payhip
-# 2026-12-21 batch). $0.01 sample-row = 10 rows, $0.50 slice = 50
-# rows, both paged with ?offset= (next_offset in every response).
-# Slice pricing keeps full reconstruction (30-40 slices, $15-20)
-# above the full-dataset Payhip price ($12-15). SYNTHETIC data:
-# disclosure in every description and every response, synthetic=true
-# on every row. Rows embedded in dataset_rows.py (gzip+base85).
-
-import dataset_rows as _dataset_rows
-
-_DATASET_SAMPLE_ROWS = 10
-_DATASET_SLICE_ROWS = 50
-
-
-def _dataset_page(slug, offset, count):
-    meta = _dataset_rows.DATASETS[slug]
-    rows = _dataset_rows.rows_for(slug)
-    total = len(rows)
-    try:
-        offset = int(offset)
-    except Exception:
-        offset = 0
-    offset = max(0, min(offset, total))
-    page = rows[offset:offset + count]
-    next_offset = offset + len(page)
-    return {
-        "dataset": slug,
-        "title": meta["title"],
-        "synthetic": True,
-        "disclosure": _dataset_rows.DISCLOSURE,
-        "license": _dataset_rows.LICENSE,
-        "description": meta["description"],
-        "total_rows": total,
-        "columns": meta["columns"],
-        "offset": offset,
-        "returned": len(page),
-        "next_offset": next_offset if next_offset < total else None,
-        "rows": page,
-        "full_dataset": meta["full_dataset"],
-        "network": "base",
-    }
-
-
-@endpoint("/datasets/x402-agent-payment-patterns/sample-row", "$0.01",
-          "10 sample rows from the x402 Agent Payment Patterns dataset (2,000 modeled x402 micropayment records across Base, Solana, Polygon, XRPL and Cardano: price, category, latency, settlement, payer type, retries, hour). SYNTHETIC data from documented distributions, not real transactions; every row carries synthetic=true. Page with ?offset= (next_offset in the response). Use when evaluating the dataset schema and distributions before buying a slice or the full dataset. $0.01 USDC per call.",
-          "datasets", ["dataset", "synthetic", "x402", "micropayments", "agent-payments", "sample"], "dataset-x402-agent-payment-patterns-sample-row")
-async def dataset_x402_patterns_sample_row(offset: int = 0):
-    """10 synthetic x402 payment-pattern rows. $0.01 USDC per call."""
-    return _dataset_page("x402-agent-payment-patterns", offset,
-                         _DATASET_SAMPLE_ROWS)
-
-
-@endpoint("/datasets/x402-agent-payment-patterns/slice", "$0.50",
-          "50-row slice of the x402 Agent Payment Patterns dataset (2,000 modeled x402 micropayment records across Base, Solana, Polygon, XRPL and Cardano: price, category, latency, settlement, payer type, retries, hour). SYNTHETIC data from documented distributions, not real transactions; every row carries synthetic=true. Page with ?offset= (next_offset in the response). Use when training or testing x402 payment analytics, pricing models or agent payment simulators without buying the full dataset. $0.50 USDC per call.",
-          "datasets", ["dataset", "synthetic", "x402", "micropayments", "agent-payments", "slice"], "dataset-x402-agent-payment-patterns-slice")
-async def dataset_x402_patterns_slice(offset: int = 0):
-    """50 synthetic x402 payment-pattern rows. $0.50 USDC per call."""
-    return _dataset_page("x402-agent-payment-patterns", offset,
-                         _DATASET_SLICE_ROWS)
-
-
-@endpoint("/datasets/amm-lp-impermanent-loss-scenarios/sample-row", "$0.01",
-          "10 sample rows from the AMM LP Impermanent Loss Scenarios dataset (1,500 modeled LP scenarios: price ratio, fee tier, volatility, holding period, impermanent loss via the exact 2*sqrt(r)/(1+r)-1 formula, modeled fee yield, net vs hold). SYNTHETIC/modeled data, not market history; every row carries synthetic=true. Page with ?offset= (next_offset in the response). Use when evaluating the dataset schema and scenario ranges before buying a slice or the full dataset. $0.01 USDC per call.",
-          "datasets", ["dataset", "synthetic", "amm", "impermanent-loss", "liquidity-provider", "sample"], "dataset-amm-lp-impermanent-loss-scenarios-sample-row")
-async def dataset_amm_il_sample_row(offset: int = 0):
-    """10 synthetic AMM IL scenario rows. $0.01 USDC per call."""
-    return _dataset_page("amm-lp-impermanent-loss-scenarios", offset,
-                         _DATASET_SAMPLE_ROWS)
-
-
-@endpoint("/datasets/amm-lp-impermanent-loss-scenarios/slice", "$0.50",
-          "50-row slice of the AMM LP Impermanent Loss Scenarios dataset (1,500 modeled LP scenarios: price ratio, fee tier, volatility, holding period, impermanent loss via the exact 2*sqrt(r)/(1+r)-1 formula, modeled fee yield, net vs hold). SYNTHETIC/modeled data, not market history; every row carries synthetic=true. Page with ?offset= (next_offset in the response). Use when backtesting LP fee-tier or holding-period heuristics, or training IL estimators, without buying the full dataset. $0.50 USDC per call.",
-          "datasets", ["dataset", "synthetic", "amm", "impermanent-loss", "liquidity-provider", "slice"], "dataset-amm-lp-impermanent-loss-scenarios-slice")
-async def dataset_amm_il_slice(offset: int = 0):
-    """50 synthetic AMM IL scenario rows. $0.50 USDC per call."""
-    return _dataset_page("amm-lp-impermanent-loss-scenarios", offset,
-                         _DATASET_SLICE_ROWS)
-
-
-@endpoint("/datasets/wallet-approval-risk-labels/sample-row", "$0.01",
-          "10 sample rows from the Wallet Approval Risk Labels dataset (1,800 labeled synthetic token-approval records across ERC-20/721/1155/Permit2: unlimited flag, allowance, approval age, spender age/verification, risk score and label from a documented scoring rule). SYNTHETIC data, not real wallets; every row carries synthetic=true. Page with ?offset= (next_offset in the response). Use when evaluating the dataset schema and label balance before buying a slice or the full dataset. $0.01 USDC per call.",
-          "datasets", ["dataset", "synthetic", "wallet-approvals", "risk-labels", "security", "sample"], "dataset-wallet-approval-risk-labels-sample-row")
-async def dataset_wallet_approval_sample_row(offset: int = 0):
-    """10 synthetic wallet-approval risk rows. $0.01 USDC per call."""
-    return _dataset_page("wallet-approval-risk-labels", offset,
-                         _DATASET_SAMPLE_ROWS)
-
-
-@endpoint("/datasets/wallet-approval-risk-labels/slice", "$0.50",
-          "50-row slice of the Wallet Approval Risk Labels dataset (1,800 labeled synthetic token-approval records across ERC-20/721/1155/Permit2: unlimited flag, allowance, approval age, spender age/verification, risk score and label from a documented scoring rule). SYNTHETIC data, not real wallets; every row carries synthetic=true. Page with ?offset= (next_offset in the response). Use when training or testing approval-audit and wallet-security tools without buying the full dataset. $0.50 USDC per call.",
-          "datasets", ["dataset", "synthetic", "wallet-approvals", "risk-labels", "security", "slice"], "dataset-wallet-approval-risk-labels-slice")
-async def dataset_wallet_approval_slice(offset: int = 0):
-    """50 synthetic wallet-approval risk rows. $0.50 USDC per call."""
-    return _dataset_page("wallet-approval-risk-labels", offset,
-                         _DATASET_SLICE_ROWS)
-
-
-
 # ===== APP CONSTRUCTION (routes + paywall built from the registry) =====
 
 # Static routes first, parameterized routes after. This matters twice:
@@ -9841,6 +9742,74 @@ async def _sample_watermark(request, response, wallet):
                  headers=headers)
 
 
+
+# ===== 402 error upsell (Dec 22, 2026, Alex approved) =====
+# Additive, body-only "upsell" field on UNPAID 402 challenges: a
+# sample data snippet (trimmed from this route's own bazaar output
+# example, illustrative values) plus the All-Access Mega Bundle
+# link. The payment-required header, accepts, resource, extensions
+# and error are byte-identical to the un-annotated challenge, and
+# payment-presented 402s (verify/settle failures, replays) are
+# never annotated — facilitators and registry checkers see the
+# exact spec shape they saw before, plus one extra body field.
+_UPSELL_BUNDLE_URL = "https://payhip.com/b/03t5h"
+
+
+def _upsell_snippet(example):
+    """Trim a bazaar output example to a small sample snippet."""
+    if not isinstance(example, dict) or not example:
+        return None
+    out = {}
+    for _k, _v in list(example.items())[:6]:
+        if isinstance(_v, str):
+            _v = _v[:80]
+        elif isinstance(_v, list):
+            _v = _v[:2]
+        elif isinstance(_v, dict):
+            _v = {_kk: (_vv[:80] if isinstance(_vv, str) else _vv)
+                   for _kk, _vv in list(_v.items())[:4]
+                   if not isinstance(_vv, (dict, list))}
+        out[_k] = _v
+        if len(json.dumps(out)) > 600:
+            out.pop(_k)
+            break
+    return out or None
+
+
+def _upsell_402(terms, catalog_url):
+    """The additive upsell object for an unpaid 402 body."""
+    _example = None
+    try:
+        _example = terms["extensions"]["bazaar"]["info"]["output"]["example"]
+    except Exception:
+        pass
+    _upsell = {
+        "message": (
+            "Pay per call for this endpoint, or get the Manteclaw "
+            "All-Access Mega Bundle \u2014 171 tools for $129: "
+            + _UPSELL_BUNDLE_URL + ". This endpoint is one of "
+            "1,100+ endpoints across five rails (Base, Solana, "
+            "XRPL, Cardano, Polygon)."),
+    }
+    _snippet = _upsell_snippet(_example)
+    if _snippet is not None:
+        _upsell["sample"] = {
+            "note": (
+                "Sample data snippet \u2014 example output shape "
+                "for this endpoint (illustrative values; a paid "
+                "call returns live data with a signed receipt)."),
+            "outputExample": _snippet,
+        }
+    _upsell["bundle"] = {
+        "name": "Manteclaw All-Access Mega Bundle",
+        "tools": 171,
+        "priceUsd": 129,
+        "url": _UPSELL_BUNDLE_URL,
+    }
+    _upsell["catalog"] = catalog_url
+    return _upsell
+
+
 @app.middleware("http")
 async def x402_middleware(request: Request, call_next):
     # AWS Marketplace Agentic Commerce: a request whose AWS payment
@@ -9991,6 +9960,11 @@ async def x402_middleware(request: Request, call_next):
 
                 if _sample_note is not None:
                     terms["freeSample"] = _sample_note
+                if not _fp and not (
+                        request.headers.get("payment-signature") or
+                        request.headers.get("x-payment")):
+                    terms["upsell"] = _upsell_402(
+                        terms, PUBLIC_ORIGIN + "/catalog")
 
                 headers = {
                     k: v
@@ -9998,6 +9972,27 @@ async def x402_middleware(request: Request, call_next):
                     if k.lower() not in ("content-length", "content-type")
                 }
                 return JSONResponse(content=terms, status_code=402, headers=headers)
+        if not _fp and not (request.headers.get("payment-signature") or
+                            request.headers.get("x-payment")):
+            try:
+                _terms = json.loads(body)
+            except Exception:
+                _terms = None
+            if isinstance(_terms, dict) and _terms.get("accepts") \
+                    and "upsell" not in _terms:
+                from fastapi.responses import JSONResponse
+
+                if _sample_note is not None:
+                    _terms["freeSample"] = _sample_note
+                _terms["upsell"] = _upsell_402(
+                    _terms, PUBLIC_ORIGIN + "/catalog")
+                headers = {
+                    k: v
+                    for k, v in response.headers.items()
+                    if k.lower() not in ("content-length", "content-type")
+                }
+                return JSONResponse(content=_terms, status_code=402,
+                                    headers=headers)
     # Signed receipts: attach to settled paid responses (additive —
     # the body is never altered) and record the settlement.
     if _fp and response.status_code == 200 and \

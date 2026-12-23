@@ -510,6 +510,74 @@ for _e in ORDERED:
 _pay = payment_middleware(_routes, _resource_server)
 
 
+
+# ===== 402 error upsell (Dec 22, 2026, Alex approved) =====
+# Additive, body-only "upsell" field on UNPAID 402 challenges: a
+# sample data snippet (trimmed from this route's own bazaar output
+# example, illustrative values) plus the All-Access Mega Bundle
+# link. The payment-required header, accepts, resource, extensions
+# and error are byte-identical to the un-annotated challenge, and
+# payment-presented 402s (verify/settle failures, replays) are
+# never annotated — facilitators and registry checkers see the
+# exact spec shape they saw before, plus one extra body field.
+_UPSELL_BUNDLE_URL = "https://payhip.com/b/03t5h"
+
+
+def _upsell_snippet(example):
+    """Trim a bazaar output example to a small sample snippet."""
+    if not isinstance(example, dict) or not example:
+        return None
+    out = {}
+    for _k, _v in list(example.items())[:6]:
+        if isinstance(_v, str):
+            _v = _v[:80]
+        elif isinstance(_v, list):
+            _v = _v[:2]
+        elif isinstance(_v, dict):
+            _v = {_kk: (_vv[:80] if isinstance(_vv, str) else _vv)
+                   for _kk, _vv in list(_v.items())[:4]
+                   if not isinstance(_vv, (dict, list))}
+        out[_k] = _v
+        if len(_json.dumps(out)) > 600:
+            out.pop(_k)
+            break
+    return out or None
+
+
+def _upsell_402(terms, catalog_url):
+    """The additive upsell object for an unpaid 402 body."""
+    _example = None
+    try:
+        _example = terms["extensions"]["bazaar"]["info"]["output"]["example"]
+    except Exception:
+        pass
+    _upsell = {
+        "message": (
+            "Pay per call for this endpoint, or get the Manteclaw "
+            "All-Access Mega Bundle \u2014 171 tools for $129: "
+            + _UPSELL_BUNDLE_URL + ". This endpoint is one of "
+            "1,100+ endpoints across five rails (Base, Solana, "
+            "XRPL, Cardano, Polygon)."),
+    }
+    _snippet = _upsell_snippet(_example)
+    if _snippet is not None:
+        _upsell["sample"] = {
+            "note": (
+                "Sample data snippet \u2014 example output shape "
+                "for this endpoint (illustrative values; a paid "
+                "call returns live data with a signed receipt)."),
+            "outputExample": _snippet,
+        }
+    _upsell["bundle"] = {
+        "name": "Manteclaw All-Access Mega Bundle",
+        "tools": 171,
+        "priceUsd": 129,
+        "url": _UPSELL_BUNDLE_URL,
+    }
+    _upsell["catalog"] = catalog_url
+    return _upsell
+
+
 @app.middleware("http")
 async def _x402_middleware(request, call_next):
     # Signed receipts: refuse a replayed (already settled) payment
@@ -556,6 +624,47 @@ async def _x402_middleware(request, call_next):
         _receipts.note_hit(
             _src_tag, request.url.path,
             payer=_receipts.payer_from_headers(request.headers))
+    # 402 body mirror + upsell (Dec 22, 2026, Base pattern): the
+    # SDK returns 402s whose body carries no terms (empty {} or
+    # the {"error": "Payment required"} stub) while the terms
+    # live in the payment-required header. On unpaid challenges,
+    # mirror the decoded terms into the body — identical payment
+    # terms in both places, header and status untouched — plus
+    # the additive upsell field. Payment-presented 402s and HEAD
+    # pass through exactly as before. (Sample-route 402s are
+    # annotated again by _sample_annotate_402 outside this
+    # middleware, which adds freeSample and keeps the upsell.)
+    if response.status_code == 402 and request.method != "HEAD" \
+            and not _fp and not (
+                request.headers.get("payment-signature") or
+                request.headers.get("x-payment")):
+        _pr_header = response.headers.get("payment-required")
+        _body = getattr(response, "body", b"") or b""
+        _terms = None
+        try:
+            _parsed = _json.loads(_body) if _body.strip() else {}
+        except Exception:
+            _parsed = {}
+        if isinstance(_parsed, dict) and _parsed.get("accepts"):
+            _terms = _parsed
+        elif _pr_header and _body.strip() in (
+                b"", b"{}", b'{"error":"Payment required"}',
+                b'{"error": "Payment required"}'):
+            try:
+                _decoded = _json.loads(_base64.b64decode(_pr_header))
+            except Exception:
+                _decoded = None
+            if isinstance(_decoded, dict) and _decoded.get("accepts"):
+                _terms = _decoded
+        if _terms is not None and "upsell" not in _terms:
+            _terms["upsell"] = _upsell_402(
+                _terms, PUBLIC_BASE_URL.rstrip("/") + "/catalog")
+            _headers = {
+                k: v for k, v in response.headers.items()
+                if k.lower() not in ("content-length", "content-type")
+            }
+            return JSONResponse(content=_terms, status_code=402,
+                                headers=_headers)
     # Signed receipts: attach to settled paid responses (additive —
     # the body is never altered) and record the settlement.
     if _fp and response.status_code == 200 and \
@@ -871,12 +980,24 @@ async def _sample_annotate_402(response, note):
     }
     pr_header = response.headers.get("payment-required")
     _body_replaceable = body.strip() in (b"", b"{}")
+    _parsed = None
     if not _body_replaceable:
         try:
+            _parsed = _json.loads(body)
             _body_replaceable = (
-                _json.loads(body) == {"error": "Payment required"})
+                _parsed == {"error": "Payment required"})
         except Exception:
             _body_replaceable = False
+    # The inner 402 mirror (Dec 22, 2026 upsell) may already have
+    # put the decoded terms + upsell in the body; annotate that
+    # body in place rather than requiring the SDK stub.
+    if isinstance(_parsed, dict) and _parsed.get("accepts"):
+        _parsed["freeSample"] = note
+        if "upsell" not in _parsed:
+            _parsed["upsell"] = _upsell_402(
+                _parsed, PUBLIC_BASE_URL.rstrip("/") + "/catalog")
+        return JSONResponse(content=_parsed, status_code=402,
+                            headers=headers)
     if pr_header and _body_replaceable:
         try:
             terms = _json.loads(_base64.b64decode(pr_header))
@@ -884,6 +1005,8 @@ async def _sample_annotate_402(response, note):
             terms = None
         if isinstance(terms, dict) and terms.get("accepts"):
             terms["freeSample"] = note
+            terms["upsell"] = _upsell_402(
+                terms, PUBLIC_BASE_URL.rstrip("/") + "/catalog")
             return JSONResponse(content=terms, status_code=402,
                                 headers=headers)
     return Response(content=body, status_code=response.status_code,

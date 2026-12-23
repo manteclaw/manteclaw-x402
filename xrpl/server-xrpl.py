@@ -2763,6 +2763,74 @@ for _e in REGISTRY:
     )
 
 
+
+# ===== 402 error upsell (Dec 22, 2026, Alex approved) =====
+# Additive, body-only "upsell" field on UNPAID 402 challenges: a
+# sample data snippet (trimmed from this route's own bazaar output
+# example, illustrative values) plus the All-Access Mega Bundle
+# link. The payment-required header, accepts, resource, extensions
+# and error are byte-identical to the un-annotated challenge, and
+# payment-presented 402s (verify/settle failures, replays) are
+# never annotated — facilitators and registry checkers see the
+# exact spec shape they saw before, plus one extra body field.
+_UPSELL_BUNDLE_URL = "https://payhip.com/b/03t5h"
+
+
+def _upsell_snippet(example):
+    """Trim a bazaar output example to a small sample snippet."""
+    if not isinstance(example, dict) or not example:
+        return None
+    out = {}
+    for _k, _v in list(example.items())[:6]:
+        if isinstance(_v, str):
+            _v = _v[:80]
+        elif isinstance(_v, list):
+            _v = _v[:2]
+        elif isinstance(_v, dict):
+            _v = {_kk: (_vv[:80] if isinstance(_vv, str) else _vv)
+                   for _kk, _vv in list(_v.items())[:4]
+                   if not isinstance(_vv, (dict, list))}
+        out[_k] = _v
+        if len(_json.dumps(out)) > 600:
+            out.pop(_k)
+            break
+    return out or None
+
+
+def _upsell_402(terms, catalog_url):
+    """The additive upsell object for an unpaid 402 body."""
+    _example = None
+    try:
+        _example = terms["extensions"]["bazaar"]["info"]["output"]["example"]
+    except Exception:
+        pass
+    _upsell = {
+        "message": (
+            "Pay per call for this endpoint, or get the Manteclaw "
+            "All-Access Mega Bundle \u2014 171 tools for $129: "
+            + _UPSELL_BUNDLE_URL + ". This endpoint is one of "
+            "1,100+ endpoints across five rails (Base, Solana, "
+            "XRPL, Cardano, Polygon)."),
+    }
+    _snippet = _upsell_snippet(_example)
+    if _snippet is not None:
+        _upsell["sample"] = {
+            "note": (
+                "Sample data snippet \u2014 example output shape "
+                "for this endpoint (illustrative values; a paid "
+                "call returns live data with a signed receipt)."),
+            "outputExample": _snippet,
+        }
+    _upsell["bundle"] = {
+        "name": "Manteclaw All-Access Mega Bundle",
+        "tools": 171,
+        "priceUsd": 129,
+        "url": _UPSELL_BUNDLE_URL,
+    }
+    _upsell["catalog"] = catalog_url
+    return _upsell
+
+
 @app.middleware("http")
 async def _receipts_middleware(request, call_next):
     # Signed receipts: this middleware is registered after all 227
@@ -2842,6 +2910,42 @@ async def _receipts_middleware(request, call_next):
         _receipts.note_hit(
             _src_tag, request.url.path,
             payer=_receipts.payer_from_headers(request.headers))
+    # 402 upsell (Dec 22, 2026, Alex approved): additive body-only
+    # field on unpaid challenges. The payment-required header is
+    # passed through byte-identical; payment-presented 402s
+    # (verify/settle failures, replays, facilitator-gas above)
+    # and HEAD are never annotated.
+    if response.status_code == 402 and request.method != "HEAD" \
+            and not _fp and not (
+                request.headers.get("payment-signature") or
+                request.headers.get("x-payment")):
+        _raw = getattr(response, "body", None)
+        if isinstance(_raw, (bytes, bytearray)):
+            _body = bytes(_raw)
+        else:
+            _body = b""
+            async for _chunk in response.body_iterator:
+                _body += _chunk if isinstance(_chunk, bytes) \
+                    else _chunk.encode()
+        try:
+            _payload = _json.loads(_body)
+        except Exception:
+            _payload = None
+        if isinstance(_payload, dict) and _payload.get("accepts") \
+                and "upsell" not in _payload:
+            _payload["upsell"] = _upsell_402(
+                _payload, PUBLIC_BASE_URL.rstrip("/") + "/catalog")
+            _new_body = _json.dumps(
+                _payload, ensure_ascii=False, allow_nan=False,
+                separators=(",", ":")).encode()
+            _headers = dict(response.headers)
+            _headers["content-length"] = str(len(_new_body))
+            return _Response(content=_new_body, status_code=402,
+                             headers=_headers,
+                             media_type=response.media_type)
+        return _Response(content=_body, status_code=response.status_code,
+                         headers=dict(response.headers),
+                         media_type=response.media_type)
     # Attach to settled paid responses (additive — body untouched)
     # and record the settlement in the used-settlement registry.
     if _fp and response.status_code == 200 and \
