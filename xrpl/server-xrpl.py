@@ -494,6 +494,50 @@ def _free_sample_terms() -> dict:
     }
 
 
+
+# --- Free-sample -> paid nudge (Dec 23, 2026, Alex approved) -------
+# Sample conversion was 0/9: the watermark said paid calls exist but
+# never named the price or the exact next step. The nudge below is
+# honest by construction: the price string is the sample tier's
+# pinned price (a route whose price moves leaves the sample set, so
+# this can never quote a stale price), there is no deadline,
+# discount or scarcity claim, and tomorrow's sample stays free
+# either way. It rides in the "_sample" body field plus an
+# X-Manteclaw-Next-Call header (for HEAD / non-JSON bodies).
+_SAMPLE_PAID_PRICE = '4000 drops (0.004 XRP) or 0.01 RLUSD/USDC per call'
+_SAMPLE_PAID_PRICE_SHORT = '4000 drops / 0.01 RLUSD-USDC'
+
+
+def _sample_paid_call(request):
+    route = request.url.path
+    if request.url.query:
+        route += "?" + request.url.query
+    return {
+        "route": route,
+        "price": _SAMPLE_PAID_PRICE,
+        "how": (
+            "Optional next step if this was useful: repeat the "
+            "same call with an x402 payment header added. "
+            "Requesting it without payment first returns a 402 "
+            "listing the exact payment options; paid calls "
+            "return the same data plus a signed receipt "
+            "(X-Manteclaw-Receipt header)."),
+        "catalog": "/catalog",
+        "note": (
+            "No deadline or discount is tied to this sample, "
+            "and the free sample resets at 00:00 UTC either "
+            "way."),
+    }
+
+
+def _sample_next_call_header(request):
+    import re as _re
+    path = _re.sub(r"[^A-Za-z0-9/._~%+\-]", "_",
+                   request.url.path)[:200]
+    return (f"paid {path} {_SAMPLE_PAID_PRICE_SHORT}; "
+            "catalog /catalog")
+
+
 async def _sample_watermark(request, response, wallet):
     """Mark a free-sample response: X-Manteclaw-Sample headers plus
     a "_sample" field in JSON-object bodies. No receipt header is
@@ -507,6 +551,8 @@ async def _sample_watermark(request, response, wallet):
     headers["x-manteclaw-sample"] = "free-sample"
     headers["x-manteclaw-sample-wallet"] = wallet
     headers["x-manteclaw-sample-resets"] = _sample_reset_iso()
+    headers["x-manteclaw-next-call"] = \
+        _sample_next_call_header(request)
     if request.method == "HEAD":
         return _Response(status_code=response.status_code, headers=headers)
     body = getattr(response, "body", None)
@@ -527,6 +573,7 @@ async def _sample_watermark(request, response, wallet):
             "day": _sample_day(),
             "resetsAt": _sample_reset_iso(),
             "receipt": None,
+            "paidCall": _sample_paid_call(request),
             "note": (
                 "Free daily sample — no payment taken, no signed "
                 "receipt issued. Paid calls return the same data "
@@ -2774,7 +2821,6 @@ for _e in REGISTRY:
 # never annotated — facilitators and registry checkers see the
 # exact spec shape they saw before, plus one extra body field.
 _UPSELL_BUNDLE_URL = "https://payhip.com/b/03t5h"
-_UPSELL_REGISTRY_URL = "https://manteclaw-x402-registry.fly.dev/signup"
 
 
 def _upsell_snippet(example):
@@ -2811,10 +2857,7 @@ def _upsell_402(terms, catalog_url):
             "All-Access Mega Bundle \u2014 171 tools for $129: "
             + _UPSELL_BUNDLE_URL + ". This endpoint is one of "
             "1,100+ endpoints across five rails (Base, Solana, "
-            "XRPL, Cardano, Polygon). Selling x402 endpoints yourself? "
-            "Host your signed-receipt registry with Manteclaw \u2014 "
-            "100 records free on wallet bind, then $1.00 USDC per "
-            "1,000 records: " + _UPSELL_REGISTRY_URL + "."),
+            "XRPL, Cardano, Polygon)."),
     }
     _snippet = _upsell_snippet(_example)
     if _snippet is not None:
@@ -2830,12 +2873,6 @@ def _upsell_402(terms, catalog_url):
         "tools": 171,
         "priceUsd": 129,
         "url": _UPSELL_BUNDLE_URL,
-    }
-    _upsell["receiptRegistry"] = {
-        "name": "Manteclaw hosted x402 receipt registry",
-        "freeRecordsOnWalletBind": 100,
-        "price": "$1.00 USDC per 1,000 records",
-        "url": _UPSELL_REGISTRY_URL,
     }
     _upsell["catalog"] = catalog_url
     return _upsell
@@ -2983,9 +3020,44 @@ app.add_middleware(
     expose_headers=["payment-required", "payment-response",
                     "x-payment-response", "x-manteclaw-receipt",
                     "x-manteclaw-sample", "x-manteclaw-sample-wallet",
-                    "x-manteclaw-sample-resets"],
+                    "x-manteclaw-sample-resets",
+                    "x-manteclaw-next-call"],
 )
 
+
+
+# Hosted receipt registry (Dec 23, 2026): public links only.
+# badge/verify are per-tenant-namespace templates ({namespace} is
+# replaced by the tenant's own namespace after signup); there is no
+# "manteclaw" tenant namespace, so no concrete badge is embedded.
+RECEIPT_REGISTRY = {
+    "name": "Manteclaw hosted x402 receipt registry",
+    "url": "https://manteclaw-x402-registry.fly.dev",
+    "signup": "https://manteclaw-x402-registry.fly.dev/signup",
+    "receipt_lookup": "https://manteclaw-x402-registry.fly.dev/receipts/lookup",
+    "badge_template": "https://manteclaw-x402-registry.fly.dev/badge/{namespace}.svg",
+    "verify_template": "https://manteclaw-x402-registry.fly.dev/verify/{namespace}",
+    "note": ("Verify a Manteclaw signed receipt at receipt_lookup. "
+             "Selling x402 endpoints yourself? Sign up to host your "
+             "own signed-receipt registry (100 records free on wallet "
+             "bind, then $1.00 USDC per 1,000 records) and embed your "
+             "namespace badge / verify page via the templates."),
+}
+
+# Weekly dataset subscription (Dec 23, 2026): live on the registry app.
+DATASET_SUBSCRIPTION = {
+    "name": "Manteclaw weekly dataset drop",
+    "url": "https://manteclaw-x402-registry.fly.dev/datasets/weekly",
+    "price_per_drop_usdc": "4.00",
+    "four_week_pass_usdc": "12.00",
+    "payment": "Base USDC via x402",
+    "auto_renewal": False,
+    "note": ("Weekly dataset subscription: synthetic agent endpoint "
+             "pricing and conversion benchmarks, same schema each week, "
+             "fresh documented seed. $4.00 USDC per weekly drop or "
+             "$12.00 USDC four-week pass (Base USDC via x402, no "
+             "auto-renewal); free 25-row sample at the catalog URL."),
+}
 
 def _catalog():
     resources = []
@@ -3018,6 +3090,8 @@ def _catalog():
         "network": NETWORK,
         "x402Version": 2,
         "freeSample": _free_sample_terms(),
+        "receipt_registry": RECEIPT_REGISTRY,
+        "dataset_subscription": DATASET_SUBSCRIPTION,
         "resources": resources,
         "receipts": {
             "header": "X-MANTECLAW-RECEIPT",
@@ -3178,6 +3252,8 @@ async def root():
             "free_sample": {"routes": SAMPLE_TIER_PATHS,
                             "per_wallet_per_day": _SAMPLE_PER_WALLET_PER_DAY,
                             "terms": "/.well-known/x402"},
+            "receipt_registry": RECEIPT_REGISTRY,
+            "dataset_subscription": DATASET_SUBSCRIPTION,
             "sister_catalogs": [
                 {"chain": "Base", "catalog": "https://manteclaw-x402.fly.dev/catalog",
                  "assets": ["USDC", "EURC", "AUSD", "frxUSD", "USDT", "DAI", "GHO", "USDe"]},
@@ -3727,10 +3803,12 @@ fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=d
       <div class="panel"><h3>Polygon</h3>
         <p>Pay-per-call APIs on Polygon. Pay in USDC.</p>
         <p><a href="https://manteclaw-x402-polygon.fly.dev/catalog">View the Polygon catalog</a></p></div>
-      <div class="panel"><h3>Hosted receipt registry</h3>
-        <p>Selling x402 endpoints yourself? Host your signed-receipt registry with Manteclaw — 100 records free on wallet bind, then $1.00 USDC per 1,000 records.</p>
-        <p><a href="https://manteclaw-x402-registry.fly.dev/signup">Sign up for the receipt registry</a></p></div>
     </div>
+      <div class="panel"><h3>Receipt registry</h3>
+        <p>Verify a Manteclaw signed receipt at the <a href="https://manteclaw-x402-registry.fly.dev/receipts/lookup">receipt lookup</a>. Selling x402 endpoints yourself? <a href="https://manteclaw-x402-registry.fly.dev/signup">Sign up for the hosted receipt registry</a> — 100 records free on wallet bind, then $1.00 USDC per 1,000 records — and embed your badge <code>https://manteclaw-x402-registry.fly.dev/badge/{namespace}.svg</code> / verify page <code>https://manteclaw-x402-registry.fly.dev/verify/{namespace}</code>.</p></div>
+      <div class="panel"><h3>Weekly dataset subscription</h3>
+        <p>Weekly dataset subscription: synthetic agent endpoint pricing and conversion benchmarks, same schema each week, fresh documented seed. $4.00 USDC per weekly drop or $12.00 USDC four-week pass (Base USDC via x402, no auto-renewal); free 25-row sample.</p>
+        <p><a href="https://manteclaw-x402-registry.fly.dev/datasets/weekly">Weekly dataset catalog</a></p></div>
   </section>
 
   <section aria-labelledby="share-h">
@@ -4677,7 +4755,17 @@ async def agent_card():
                          "extendedAgentCard": False,
                          "stateTransitionHistory": False, "x402Payments": True,
                          "browseFreeSession": True,
-                         "freeDailySample": True},
+                         "freeDailySample": True,
+                         "extensions": [
+                {
+                    "uri": "https://github.com/google-a2a/a2a-x402/v0.1",
+                    "description": "Supports payments using the x402 protocol for on-chain settlement.",
+                    "required": False,
+                    "params": {"x402Version": 2, "a2aVersion": "0.3",
+                               "endpoint": base + "/a2a"},
+                },
+            ],
+        },
         "freeSample": _free_sample_terms(),
         "securitySchemes": {
             "x402PaymentSignature": {
@@ -4691,6 +4779,184 @@ async def agent_card():
         "defaultOutputModes": ["application/json"],
         "skills": skills,
     }
+
+
+# A2A x402 handshake (Dec 23, 2026, ported from the Base rail):
+# JSON-RPC message/send returns payment terms inside the task
+# (input-required, x402.payment.required with x402Version 2 matching
+# the declared a2a-x402 v0.1 extension); a payment-submitted message
+# (x402.payment.payload + taskId) settles via the normal paid route
+# and returns a completed task with the result artifact + receipts.
+# The taskId is stateless (it encodes path+query) so any machine can
+# complete a task another machine issued.
+_A2A_TASKS = {}
+_A2A_EXT = "https://github.com/google-a2a/a2a-x402/v0.1"
+_A2A_ORIGIN = PUBLIC_BASE_URL.rstrip("/")
+_A2A_DEFAULT_PATH = "/ledger/current"
+
+
+def _a2a_task(task_id, state, text, metadata, artifacts=None):
+    import uuid as _uuid
+    t = {"kind": "task", "id": task_id, "contextId": task_id,
+         "status": {"state": state, "message": {
+             "kind": "message", "role": "agent",
+             "messageId": str(_uuid.uuid4()),
+             "parts": [{"kind": "text", "text": text}],
+             "metadata": metadata}}}
+    if artifacts is not None:
+        t["artifacts"] = artifacts
+    return t
+
+
+@app.post("/a2a", include_in_schema=False)
+@app.post("/", include_in_schema=False)
+async def a2a_rpc(request: Request):
+    import base64 as _b64
+    import json as _json
+    import re as _re
+    import uuid as _uuid
+
+    import httpx as _httpx
+    from fastapi.responses import JSONResponse as _JR
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    rid = body.get("id", "1") if isinstance(body, dict) else "1"
+    method = body.get("method") if isinstance(body, dict) else None
+
+    def rpc(result):
+        r = _JR({"jsonrpc": "2.0", "id": rid, "result": result})
+        r.headers["X-A2A-Extensions"] = _A2A_EXT
+        return r
+
+    if method not in ("message/send", "SendMessage", "tasks/send"):
+        return _JR({"jsonrpc": "2.0", "id": rid, "error": {
+            "code": -32601,
+            "message": "method not found; use message/send"}})
+    params = body.get("params") or {}
+    msg = params.get("message") or {}
+    meta = msg.get("metadata") or {}
+    parts = msg.get("parts") or []
+    data = {}
+    text = ""
+    for part in parts:
+        if isinstance(part, dict):
+            if isinstance(part.get("data"), dict):
+                data.update(part["data"])
+            if part.get("kind") == "text" or "text" in part:
+                text += str(part.get("text") or "") + " "
+    payload = (meta.get("x402.payment.payload")
+               or data.get("x402.payment.payload")
+               or params.get("x402.payment.payload"))
+    task_id = (msg.get("taskId") or data.get("taskId")
+               or meta.get("taskId") or params.get("taskId"))
+    if payload and task_id and (task_id in _A2A_TASKS
+                                 or "." in str(task_id)):
+        if task_id in _A2A_TASKS:
+            path, query = _A2A_TASKS.pop(task_id)
+        else:
+            try:
+                _d = _json.loads(_b64.urlsafe_b64decode(
+                    str(task_id).split(".", 1)[1] + "=="))
+                path, query = _d["path"], _d.get("query") or {}
+            except Exception:
+                path, query = _A2A_DEFAULT_PATH, {}
+        if isinstance(payload, str):
+            hdr = payload
+        else:
+            hdr = _b64.b64encode(
+                _json.dumps(payload).encode()).decode()
+        try:
+            async with _httpx.AsyncClient(timeout=60) as c:
+                resp = await c.get(_A2A_ORIGIN + path, params=query,
+                                   headers={"PAYMENT-SIGNATURE": hdr})
+        except Exception as exc:
+            return rpc(_a2a_task(task_id, "failed",
+                "Payment settlement request failed.", {
+                "x402.payment.status": "payment-failed",
+                "x402Version": 2, "detail": str(exc)[:300]}))
+        if resp.status_code != 200:
+            return rpc(_a2a_task(task_id, "failed",
+                "Payment settlement failed.", {
+                "x402.payment.status": "payment-failed",
+                "x402Version": 2, "httpStatus": resp.status_code,
+                "detail": resp.text[:500]}))
+        receipt = {}
+        pr = (resp.headers.get("payment-response")
+              or resp.headers.get("x-payment-response"))
+        if pr:
+            try:
+                receipt = _json.loads(_b64.b64decode(pr))
+            except Exception:
+                receipt = {"raw": pr}
+        signed = resp.headers.get("x-manteclaw-receipt")
+        if signed:
+            receipt = dict(receipt, signedReceipt=signed)
+        try:
+            result_data = resp.json()
+        except Exception:
+            result_data = {"raw": resp.text[:2000]}
+        return rpc(_a2a_task(task_id, "completed",
+            "Payment completed. Result attached.", {
+            "x402.payment.status": "payment-completed",
+            "x402Version": 2,
+            "x402.payment.receipts": [receipt]},
+            artifacts=[{"artifactId": str(_uuid.uuid4()),
+                        "name": "result",
+                        "parts": [{"kind": "data",
+                                    "data": result_data}]}]))
+    # New task: resolve requested path
+    inp = (data.get("input") or data.get("params")
+           or data.get("arguments") or {})
+    if not isinstance(inp, dict):
+        inp = {}
+    path = inp.get("path") or data.get("path") or data.get("resource")
+    query = inp.get("query") or inp.get("queryParams") or {}
+    if not path:
+        m = _re.search(r"(/[a-z0-9][a-z0-9/_-]*)", text)
+        path = m.group(1) if m else _A2A_DEFAULT_PATH
+    if not str(path).startswith("/") or ".." in str(path):
+        path = _A2A_DEFAULT_PATH
+    try:
+        async with _httpx.AsyncClient(timeout=30) as c:
+            resp = await c.get(_A2A_ORIGIN + path, params=query)
+    except Exception as exc:
+        return rpc(_a2a_task(str(_uuid.uuid4()), "failed",
+            f"Could not fetch payment terms for {path}.",
+            {"x402.payment.status": "payment-failed",
+             "x402Version": 2, "detail": str(exc)[:300]}))
+    if resp.status_code != 402:
+        return rpc(_a2a_task(str(_uuid.uuid4()), "failed",
+            f"No payment terms for {path} (HTTP {resp.status_code}).",
+            {"x402.payment.status": "payment-failed",
+              "x402Version": 2}))
+    # Terms live in the JSON body on most rails; the Solana SDK 402
+    # body is empty and the terms ride the PAYMENT-REQUIRED header.
+    try:
+        terms = resp.json()
+    except Exception:
+        terms = {}
+    if not isinstance(terms, dict) or not terms.get("accepts"):
+        pr = (resp.headers.get("payment-required")
+              or resp.headers.get("x-payment-required"))
+        if pr:
+            try:
+                terms = _json.loads(_b64.b64decode(pr))
+            except Exception:
+                terms = terms if isinstance(terms, dict) else {}
+    task_id = str(_uuid.uuid4()) + "." + _b64.urlsafe_b64encode(
+        _json.dumps({"path": path, "query": query}).encode()
+    ).decode().rstrip("=")
+    _A2A_TASKS[task_id] = (path, query)
+    return rpc(_a2a_task(task_id, "input-required",
+        "Payment is required. Submit x402.payment.payload "
+        "with this taskId.",
+        {"x402.payment.status": "payment-required",
+         "x402.payment.required": {
+             "x402Version": terms.get("x402Version", 2),
+             "resource": terms.get("resource"),
+             "accepts": terms.get("accepts", [])}}))
 
 
 @app.get("/mcp.json")
