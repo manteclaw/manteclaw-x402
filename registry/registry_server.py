@@ -1339,7 +1339,19 @@ class Store:
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS sample_claims ("
             " day TEXT, wallet TEXT, rail TEXT, epoch REAL,"
+            " endpoint TEXT, label TEXT,"
             " PRIMARY KEY (day, wallet))")
+        # Funnel labeling (Dec 24, 2026): claims may carry the
+        # sampled endpoint and a caller label (e.g. verification
+        # for our own end-to-end tests) so real samplers separate
+        # from verification at the source, not only in reporting.
+        # Both optional; old rails send neither and stay valid.
+        _cols = {r[1] for r in self._db.execute(
+            "PRAGMA table_info(sample_claims)")}
+        for _col in ("endpoint", "label"):
+            if _col not in _cols:
+                self._db.execute(
+                    f"ALTER TABLE sample_claims ADD COLUMN {_col} TEXT")
         # Hosted tenants (Dec 22, 2026, free beta): other agents'
         # settlement registries, isolated by construction in
         # separate tables keyed by namespace. The internal rail
@@ -1683,15 +1695,20 @@ class Store:
         return {"windows": out,
                 "first_sample_epoch_by_rail": first_ever}
 
-    def claim_sample(self, day, wallet, rail):
+    def claim_sample(self, day, wallet, rail, endpoint=None,
+                     label=None):
         if not day or not wallet:
             return False
+        label = str(label)[:32] if label in (
+            "verification", "own", "real") else None
         with self._lock:
             cur = self._db.execute(
                 "INSERT OR IGNORE INTO sample_claims"
-                " (day, wallet, rail, epoch) VALUES (?,?,?,?)",
+                " (day, wallet, rail, epoch, endpoint, label)"
+                " VALUES (?,?,?,?,?,?)",
                 (str(day)[:16], str(wallet).lower()[:128],
-                 str(rail)[:32] if rail else None, time.time()))
+                 str(rail)[:32] if rail else None, time.time(),
+                 str(endpoint)[:256] if endpoint else None, label))
             self._db.commit()
             return cur.rowcount > 0
 
@@ -1704,14 +1721,15 @@ class Store:
         Read-only; same secret auth as every other endpoint."""
         with self._lock:
             claims = self._db.execute(
-                "SELECT day, wallet, rail, epoch FROM sample_claims"
-                " ORDER BY epoch").fetchall()
+                "SELECT day, wallet, rail, epoch, endpoint, label"
+                " FROM sample_claims ORDER BY epoch").fetchall()
             hits = self._db.execute(
                 "SELECT epoch, rail, endpoint, payer FROM hits"
                 " WHERE src='free-sample' ORDER BY epoch").fetchall()
         return {
             "claims": [{"day": d, "wallet": w, "rail": r,
-                        "epoch": e} for d, w, r, e in claims],
+                        "epoch": e, "endpoint": ep, "label": lb}
+                       for d, w, r, e, ep, lb in claims],
             "hits": [{"epoch": e, "rail": r, "endpoint": ep,
                       "payer": p} for e, r, ep, p in hits],
         }
@@ -4291,7 +4309,7 @@ def recover_address(message, signature_hex):
 
 
 SIWE_DOMAIN = "manteclaw-x402-registry.fly.dev"
-SERVICE_VERSION = "2026-12-24.19"
+SERVICE_VERSION = "2026-12-24.20"
 STARTED_EPOCH = time.time()
 
 
@@ -11665,7 +11683,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {
                 "claimed": STORE.claim_sample(
                     obj.get("day"), obj.get("wallet"),
-                    obj.get("rail"))})
+                    obj.get("rail"), obj.get("endpoint"),
+                    obj.get("label"))})
         if path == "/hits":
             if not obj.get("endpoint"):
                 return self._send(400, {"error": "endpoint_required"})
