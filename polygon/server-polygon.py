@@ -885,6 +885,33 @@ async def _sample_watermark(request, response, wallet):
             "resetsAt": _sample_reset_iso(),
             "receipt": None,
             "paidCall": _sample_paid_call(request),
+            # Sample->tenant funnel (Dec 23, 2026): a sampler who
+            # sells x402 endpoints can host their own signed-receipt
+            # registry; suggested namespace is derived from their
+            # sample wallet (valid per registry rules; availability
+            # is checked at signup, which suggests alternatives if
+            # taken). Additive field only.
+            "registryTenant": {
+                "name": "Manteclaw hosted x402 receipt registry",
+                "signupUrl": (
+                    "https://manteclaw-x402-registry.fly.dev"
+                    "/signup?namespace=agent-"
+                    + "".join(c for c in str(wallet).lower()
+                              if c.isalnum())[-8:]),
+                "suggestedNamespace": (
+                    "agent-" + "".join(
+                        c for c in str(wallet).lower()
+                        if c.isalnum())[-8:]),
+                "freeRecordsOnWalletBind": 100,
+                "price": "$1.00 USDC per 1,000 records",
+                "proofWall": "https://manteclaw-x402-registry.fly.dev/proof",
+                "note": (
+                    "Selling x402 endpoints yourself? Claim the "
+                    "suggested namespace (or pick your own) and "
+                    "bind this wallet to unlock 100 free registry "
+                    "records; if the name is taken, signup "
+                    "suggests available alternatives."),
+            },
             "note": (
                 "Free daily sample — no payment taken, no signed "
                 "receipt issued. Paid calls return the same data "
@@ -1174,6 +1201,8 @@ RECEIPT_REGISTRY = {
     "url": "https://manteclaw-x402-registry.fly.dev",
     "signup": "https://manteclaw-x402-registry.fly.dev/signup",
     "receipt_lookup": "https://manteclaw-x402-registry.fly.dev/receipts/lookup",
+    "proof_wall": "https://manteclaw-x402-registry.fly.dev/proof",
+    "changelog": "https://manteclaw-x402-registry.fly.dev/changelog",
     "badge_template": "https://manteclaw-x402-registry.fly.dev/badge/{namespace}.svg",
     "verify_template": "https://manteclaw-x402-registry.fly.dev/verify/{namespace}",
     "note": ("Verify a Manteclaw signed receipt at receipt_lookup. "
@@ -1499,6 +1528,8 @@ async def agent_json():
         "skillsUrl": f"{PUBLIC_BASE_URL}/skill.md",
         "skillUrl": f"{PUBLIC_BASE_URL}/skill.md",
         "openApiUrl": f"{PUBLIC_BASE_URL}/openapi.json",
+        "proofWall": "https://manteclaw-x402-registry.fly.dev/proof",
+        "changelog": "https://manteclaw-x402-registry.fly.dev/changelog",
         "supportedInterfaces": [
             {
                 "url": PUBLIC_BASE_URL,
@@ -1915,7 +1946,7 @@ Signed receipts: every paid call returns an <code>X-MANTECLAW-RECEIPT</code>
 header binding its settlement hash and response digest — verify it with
 the public key at <a href="/.well-known/receipt-key">/.well-known/receipt-key</a>.
 A settled payment can never be replayed for a second call.<br>
-Receipt registry: verify a Manteclaw signed receipt at <a href="https://manteclaw-x402-registry.fly.dev/receipts/lookup">https://manteclaw-x402-registry.fly.dev/receipts/lookup</a>. Selling x402 endpoints yourself? <a href="https://manteclaw-x402-registry.fly.dev/signup">Sign up for the hosted receipt registry</a> (100 records free on wallet bind, then $1.00 USDC per 1,000 records) and embed your badge <code>https://manteclaw-x402-registry.fly.dev/badge/{{namespace}}.svg</code> / verify page <code>https://manteclaw-x402-registry.fly.dev/verify/{{namespace}}</code>.<br>
+Receipt registry: verify a Manteclaw signed receipt at <a href="https://manteclaw-x402-registry.fly.dev/receipts/lookup">https://manteclaw-x402-registry.fly.dev/receipts/lookup</a>. Selling x402 endpoints yourself? <a href="https://manteclaw-x402-registry.fly.dev/signup">Sign up for the hosted receipt registry</a> (100 records free on wallet bind, then $1.00 USDC per 1,000 records) and embed your badge <code>https://manteclaw-x402-registry.fly.dev/badge/{{namespace}}.svg</code> / verify page <code>https://manteclaw-x402-registry.fly.dev/verify/{{namespace}}</code>. Who actually pays: <a href="https://manteclaw-x402-registry.fly.dev/proof">paid-call proof wall</a> (every counted settlement, honestly labelled).<br>
 Weekly dataset subscription: synthetic agent endpoint pricing and conversion benchmarks, same schema each week, fresh documented seed. $4.00 USDC per weekly drop or $12.00 USDC four-week pass (Base USDC via x402, no auto-renewal); free 25-row sample. <a href="https://manteclaw-x402-registry.fly.dev/datasets/weekly">https://manteclaw-x402-registry.fly.dev/datasets/weekly</a></footer>
 </div>
 <script>{_CATALOG_JS}</script>

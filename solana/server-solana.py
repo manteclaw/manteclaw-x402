@@ -9100,6 +9100,33 @@ async def _sample_watermark(request, response, wallet):
             "resetsAt": _sample_reset_iso(),
             "receipt": None,
             "paidCall": _sample_paid_call(request),
+            # Sample->tenant funnel (Dec 23, 2026): a sampler who
+            # sells x402 endpoints can host their own signed-receipt
+            # registry; suggested namespace is derived from their
+            # sample wallet (valid per registry rules; availability
+            # is checked at signup, which suggests alternatives if
+            # taken). Additive field only.
+            "registryTenant": {
+                "name": "Manteclaw hosted x402 receipt registry",
+                "signupUrl": (
+                    "https://manteclaw-x402-registry.fly.dev"
+                    "/signup?namespace=agent-"
+                    + "".join(c for c in str(wallet).lower()
+                              if c.isalnum())[-8:]),
+                "suggestedNamespace": (
+                    "agent-" + "".join(
+                        c for c in str(wallet).lower()
+                        if c.isalnum())[-8:]),
+                "freeRecordsOnWalletBind": 100,
+                "price": "$1.00 USDC per 1,000 records",
+                "proofWall": "https://manteclaw-x402-registry.fly.dev/proof",
+                "note": (
+                    "Selling x402 endpoints yourself? Claim the "
+                    "suggested namespace (or pick your own) and "
+                    "bind this wallet to unlock 100 free registry "
+                    "records; if the name is taken, signup "
+                    "suggests available alternatives."),
+            },
             "note": (
                 "Free daily sample — no payment taken, no signed "
                 "receipt issued. Paid calls return the same data "
@@ -9374,6 +9401,8 @@ RECEIPT_REGISTRY = {
     "url": "https://manteclaw-x402-registry.fly.dev",
     "signup": "https://manteclaw-x402-registry.fly.dev/signup",
     "receipt_lookup": "https://manteclaw-x402-registry.fly.dev/receipts/lookup",
+    "proof_wall": "https://manteclaw-x402-registry.fly.dev/proof",
+    "changelog": "https://manteclaw-x402-registry.fly.dev/changelog",
     "badge_template": "https://manteclaw-x402-registry.fly.dev/badge/{namespace}.svg",
     "verify_template": "https://manteclaw-x402-registry.fly.dev/verify/{namespace}",
     "note": ("Verify a Manteclaw signed receipt at receipt_lookup. "
@@ -9447,6 +9476,7 @@ _SISTER_CATALOGS_HTML = """
             <li><a href="https://manteclaw-x402-polygon.fly.dev/catalog" target="_blank" rel="noopener">Polygon catalog <span>Polygon — pay in USDC</span></a></li>
             <li><a href="https://manteclaw-x402-registry.fly.dev/signup" target="_blank" rel="noopener">Hosted receipt registry signup <span>Selling x402 endpoints? 100 records free on wallet bind, then $1.00 USDC per 1,000 records</span></a></li>
             <li><a href="https://manteclaw-x402-registry.fly.dev/receipts/lookup" target="_blank" rel="noopener">Receipt lookup <span>Verify a Manteclaw signed receipt</span></a></li>
+            <li><a href="https://manteclaw-x402-registry.fly.dev/proof" target="_blank" rel="noopener">Paid-call proof wall <span>Every counted settlement, honestly labelled, with explorer links</span></a></li>
             <li><a href="https://manteclaw-x402-registry.fly.dev/datasets/weekly" target="_blank" rel="noopener">Weekly dataset subscription <span>Weekly dataset subscription: synthetic agent endpoint pricing and conversion benchmarks, same schema each week, fresh documented seed. $4.00 USDC per weekly drop or $12.00 USDC four-week pass (Base USDC via x402, no auto-renewal); free 25-row sample.</span></a></li>
             <li>Registry badge &amp; verify page <span>After signup, embed <code>https://manteclaw-x402-registry.fly.dev/badge/{namespace}.svg</code> and link <code>https://manteclaw-x402-registry.fly.dev/verify/{namespace}</code> with your namespace</span></li>
           </ul>
@@ -10017,6 +10047,8 @@ def _agent_card_document():
         "skillsUrl": f"{BASE_URL}/skill.md",
         "skillUrl": f"{BASE_URL}/skill.md",
         "openApiUrl": f"{BASE_URL}/openapi.json",
+        "proofWall": "https://manteclaw-x402-registry.fly.dev/proof",
+        "changelog": "https://manteclaw-x402-registry.fly.dev/changelog",
         "supportedInterfaces": [
             {
                 "url": BASE_URL,

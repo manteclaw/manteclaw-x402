@@ -8639,6 +8639,8 @@ RECEIPT_REGISTRY = {
     "url": "https://manteclaw-x402-registry.fly.dev",
     "signup": "https://manteclaw-x402-registry.fly.dev/signup",
     "receipt_lookup": "https://manteclaw-x402-registry.fly.dev/receipts/lookup",
+    "proof_wall": "https://manteclaw-x402-registry.fly.dev/proof",
+    "changelog": "https://manteclaw-x402-registry.fly.dev/changelog",
     "badge_template": "https://manteclaw-x402-registry.fly.dev/badge/{namespace}.svg",
     "verify_template": "https://manteclaw-x402-registry.fly.dev/verify/{namespace}",
     "note": ("Verify a Manteclaw signed receipt at receipt_lookup. "
@@ -9439,6 +9441,8 @@ def _agent_card() -> dict:
         "skillsUrl": PUBLIC_ORIGIN + "/skill.md",
         "skillUrl": PUBLIC_ORIGIN + "/skill.md",
         "openApiUrl": PUBLIC_ORIGIN + "/openapi.json",
+        "proofWall": "https://manteclaw-x402-registry.fly.dev/proof",
+        "changelog": "https://manteclaw-x402-registry.fly.dev/changelog",
         "supportedInterfaces": [
             {
                 "url": PUBLIC_ORIGIN,
@@ -9475,6 +9479,13 @@ def _agent_card() -> dict:
             # capabilities so the Global A2A Registry indexes this agent
             # under its x402 payment filters (previously "Unknown").
             "extensions": [
+                {
+                    "uri": "https://github.com/google-a2a/a2a-x402/v0.1",
+                    "description": "Supports payments using the x402 protocol for on-chain settlement.",
+                    "required": False,
+                    "params": {"x402Version": 2, "a2aVersion": "0.3",
+                               "endpoint": PUBLIC_ORIGIN + "/a2a"},
+                },
                 {
                     "uri": "https://a2a-registry.org/extensions/registry/v1",
                     "required": False,
@@ -9733,6 +9744,119 @@ async def receipt_counts(request: Request):
 
 
 
+
+# A2A x402 handshake (Dec 23, 2026): JSON-RPC message/send returns
+# payment terms inside the task (input-required, x402.payment.required
+# with x402Version 2 matching the declared a2a-x402 v0.1 extension);
+# payment-submitted message settles via the normal paid route.
+_A2A_TASKS = {}
+_A2A_EXT = "https://github.com/google-a2a/a2a-x402/v0.1"
+
+def _a2a_task(task_id, state, text, metadata, artifacts=None):
+    t = {"kind": "task", "id": task_id, "contextId": task_id,
+         "status": {"state": state, "message": {
+             "kind": "message", "role": "agent", "messageId": str(uuid.uuid4()),
+             "parts": [{"kind": "text", "text": text}],
+             "metadata": metadata}}}
+    if artifacts is not None:
+        t["artifacts"] = artifacts
+    return t
+
+async def a2a_rpc(request: Request):
+    from fastapi.responses import JSONResponse
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    rid = body.get("id", "1") if isinstance(body, dict) else "1"
+    method = body.get("method") if isinstance(body, dict) else None
+    def rpc(result):
+        r = JSONResponse({"jsonrpc": "2.0", "id": rid, "result": result})
+        r.headers["X-A2A-Extensions"] = _A2A_EXT
+        return r
+    if method not in ("message/send", "SendMessage", "tasks/send"):
+        return JSONResponse({"jsonrpc": "2.0", "id": rid, "error": {
+            "code": -32601, "message": "method not found; use message/send"}})
+    msg = (body.get("params") or {}).get("message") or {}
+    meta = msg.get("metadata") or {}
+    parts = msg.get("parts") or []
+    data = {}
+    text = ""
+    for part in parts:
+        if isinstance(part, dict):
+            if isinstance(part.get("data"), dict):
+                data.update(part["data"])
+            if part.get("kind") == "text" or "text" in part:
+                text += str(part.get("text") or "") + " "
+    payload = meta.get("x402.payment.payload") or data.get("x402.payment.payload")
+    task_id = msg.get("taskId") or data.get("taskId")
+    if payload and task_id and (task_id in _A2A_TASKS or "." in str(task_id)):
+        if task_id in _A2A_TASKS:
+            path, query = _A2A_TASKS.pop(task_id)
+        else:
+            try:
+                _d = json.loads(base64.urlsafe_b64decode(
+                    str(task_id).split(".", 1)[1] + "=="))
+                path, query = _d["path"], _d.get("query") or {}
+            except Exception:
+                path, query = "/dex/chains", {}
+        hdr = base64.b64encode(json.dumps(payload).encode()).decode()
+        async with httpx.AsyncClient(timeout=60) as c:
+            resp = await c.get(PUBLIC_ORIGIN + path, params=query,
+                               headers={"PAYMENT-SIGNATURE": hdr})
+        if resp.status_code != 200:
+            return rpc(_a2a_task(task_id, "failed",
+                "Payment settlement failed.", {
+                "x402.payment.status": "payment-failed",
+                "x402Version": 2, "httpStatus": resp.status_code,
+                "detail": resp.text[:500]}))
+        receipt = {}
+        pr = resp.headers.get("payment-response") or resp.headers.get("x-payment-response")
+        if pr:
+            try:
+                receipt = json.loads(base64.b64decode(pr))
+            except Exception:
+                receipt = {"raw": pr}
+        try:
+            result_data = resp.json()
+        except Exception:
+            result_data = {"raw": resp.text[:2000]}
+        return rpc(_a2a_task(task_id, "completed",
+            "Payment completed. Result attached.", {
+            "x402.payment.status": "payment-completed", "x402Version": 2,
+            "x402.payment.receipts": [receipt]},
+            artifacts=[{"artifactId": str(uuid.uuid4()), "name": "result",
+                        "parts": [{"kind": "data", "data": result_data}]}]))
+    # New task: resolve requested path
+    inp = data.get("input") or data.get("params") or data.get("arguments") or {}
+    if not isinstance(inp, dict):
+        inp = {}
+    path = inp.get("path") or data.get("path") or data.get("resource")
+    query = inp.get("query") or inp.get("queryParams") or {}
+    if not path:
+        m = _re.search(r"(/[a-z0-9][a-z0-9/_-]*)", text)
+        path = m.group(1) if m else "/dex/chains"
+    if not str(path).startswith("/") or ".." in str(path):
+        path = "/dex/chains"
+    async with httpx.AsyncClient(timeout=30) as c:
+        resp = await c.get(PUBLIC_ORIGIN + path, params=query)
+    if resp.status_code != 402:
+        return rpc(_a2a_task(str(uuid.uuid4()), "failed",
+            f"No payment terms for {path} (HTTP {resp.status_code}).",
+            {"x402.payment.status": "payment-failed", "x402Version": 2}))
+    terms = resp.json()
+    task_id = str(uuid.uuid4()) + "." + base64.urlsafe_b64encode(
+        json.dumps({"path": path, "query": query}).encode()
+    ).decode().rstrip("=")
+    _A2A_TASKS[task_id] = (path, query)
+    return rpc(_a2a_task(task_id, "input-required",
+        "Payment is required. Submit x402.payment.payload with this taskId.",
+        {"x402.payment.status": "payment-required",
+         "x402.payment.required": {
+             "x402Version": terms.get("x402Version", 2),
+             "resource": terms.get("resource"),
+             "accepts": terms.get("accepts", [])}}))
+
 # Workstream D+E routes (Dec 10, 2026) — all FREE, registered before
 # the StaticFiles mount so /.well-known/agent.json wins over the mount
 # (the mount would 404 it). The middleware exempts these paths from
@@ -9776,6 +9900,8 @@ app.add_api_route("/receipt-recovery/redeem", receipt_recovery_redeem, methods=[
                   include_in_schema=False)
 app.add_api_route("/receipt-counts", receipt_counts, methods=["GET"],
                   include_in_schema=False)
+app.add_api_route("/a2a", a2a_rpc, methods=["POST"], include_in_schema=False)
+app.add_api_route("/", a2a_rpc, methods=["POST"], include_in_schema=False)
 app.add_api_route("/mcp.json", mcp_descriptor, methods=["GET"], include_in_schema=False)
 app.add_api_route("/x402/nonce", siwx_nonce, methods=["GET"], include_in_schema=False)
 app.add_api_route("/x402/connect", siwx_connect, methods=["POST"], include_in_schema=False)
@@ -9823,7 +9949,7 @@ async def _xtoken_fx_refresher():
 # /catalog is the public shareable catalog page (LinkedIn): it must load
 # free, or nobody can open the link.
 HEALTH_PATHS = {"/health", "/", "/catalog", "/skill.md", "/llms.txt", "/mcp.json",
-                "/x402/nonce", "/x402/connect"}
+                "/x402/nonce", "/x402/connect", "/a2a"}
 
 
 # AiPayGen gateway-secret bypass. AiPayGen charges the buyer, then forwards
@@ -9935,6 +10061,33 @@ async def _sample_watermark(request, response, wallet):
             "resetsAt": _sample_reset_iso(),
             "receipt": None,
             "paidCall": _sample_paid_call(request),
+            # Sample->tenant funnel (Dec 23, 2026): a sampler who
+            # sells x402 endpoints can host their own signed-receipt
+            # registry; suggested namespace is derived from their
+            # sample wallet (valid per registry rules; availability
+            # is checked at signup, which suggests alternatives if
+            # taken). Additive field only.
+            "registryTenant": {
+                "name": "Manteclaw hosted x402 receipt registry",
+                "signupUrl": (
+                    "https://manteclaw-x402-registry.fly.dev"
+                    "/signup?namespace=agent-"
+                    + "".join(c for c in str(wallet).lower()
+                              if c.isalnum())[-8:]),
+                "suggestedNamespace": (
+                    "agent-" + "".join(
+                        c for c in str(wallet).lower()
+                        if c.isalnum())[-8:]),
+                "freeRecordsOnWalletBind": 100,
+                "price": "$1.00 USDC per 1,000 records",
+                "proofWall": "https://manteclaw-x402-registry.fly.dev/proof",
+                "note": (
+                    "Selling x402 endpoints yourself? Claim the "
+                    "suggested namespace (or pick your own) and "
+                    "bind this wallet to unlock 100 free registry "
+                    "records; if the name is taken, signup "
+                    "suggests available alternatives."),
+            },
             "note": (
                 "Free daily sample — no payment taken, no signed "
                 "receipt issued. Paid calls return the same data "
