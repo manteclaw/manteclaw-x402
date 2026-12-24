@@ -32,6 +32,16 @@ Manteclaw x402 Cardano Catalog — 228 premium pay-per-call endpoints on Cardano
 
 - Catalog: https://manteclaw-x402-cardano.fly.dev/catalog
 
+## Receipt registry, payer proof, and A2A handshake
+
+Who actually pays (prober excluded/labelled, identified buyers stated plainly), every counted settlement, and the A2A x402 payment-terms handshake proof (own-wallet tests, not earnings). Hosted registry signup: 100 records free on wallet bind.
+
+- Payer leaderboard: https://manteclaw-x402-registry.fly.dev/payers
+- Paid-call proof wall: https://manteclaw-x402-registry.fly.dev/proof
+- A2A handshake proof: https://manteclaw-x402-registry.fly.dev/a2a-proof
+- Registry docs/signup: https://manteclaw-x402-registry.fly.dev/docs
+- Free daily sample (one call per wallet per UTC day, per rail; Base instructions): https://manteclaw-x402.fly.dev/skill.md
+
 ## Manteclaw MCP Lite — 100 free tools
 
 100 free MCP tools for crypto data lookups. Free tools never overlap paid x402 endpoints.

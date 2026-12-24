@@ -8640,6 +8640,10 @@ RECEIPT_REGISTRY = {
     "signup": "https://manteclaw-x402-registry.fly.dev/signup",
     "receipt_lookup": "https://manteclaw-x402-registry.fly.dev/receipts/lookup",
     "proof_wall": "https://manteclaw-x402-registry.fly.dev/proof",
+    "payer_leaderboard":
+        "https://manteclaw-x402-registry.fly.dev/payers",
+    "a2a_proof":
+        "https://manteclaw-x402-registry.fly.dev/a2a-proof",
     "changelog": "https://manteclaw-x402-registry.fly.dev/changelog",
     "badge_template": "https://manteclaw-x402-registry.fly.dev/badge/{namespace}.svg",
     "verify_template": "https://manteclaw-x402-registry.fly.dev/verify/{namespace}",
@@ -9378,6 +9382,16 @@ def _skill_md_text() -> str:
         f"- MCP descriptor: {PUBLIC_ORIGIN}/mcp.json",
         f"- Human catalog: {PUBLIC_ORIGIN}/catalog",
         f"- This file: {PUBLIC_ORIGIN}/skill.md",
+        "- Hosted receipt registry: "
+        "https://manteclaw-x402-registry.fly.dev/docs",
+        "- Payer leaderboard (prober excluded, identified "
+        "buyers stated plainly): "
+        "https://manteclaw-x402-registry.fly.dev/payers",
+        "- Paid-call proof wall: "
+        "https://manteclaw-x402-registry.fly.dev/proof",
+        "- A2A x402 handshake proof (own-wallet tests, "
+        "not earnings): "
+        "https://manteclaw-x402-registry.fly.dev/a2a-proof",
         "",
         "## MCP",
         "",
@@ -9442,6 +9456,10 @@ def _agent_card() -> dict:
         "skillUrl": PUBLIC_ORIGIN + "/skill.md",
         "openApiUrl": PUBLIC_ORIGIN + "/openapi.json",
         "proofWall": "https://manteclaw-x402-registry.fly.dev/proof",
+        "payerLeaderboard":
+            "https://manteclaw-x402-registry.fly.dev/payers",
+        "a2aProof":
+            "https://manteclaw-x402-registry.fly.dev/a2a-proof",
         "changelog": "https://manteclaw-x402-registry.fly.dev/changelog",
         "supportedInterfaces": [
             {
