@@ -197,6 +197,11 @@ def public_material():
         "public_key": base64.b64encode(s[1]).decode(),
         "public_key_format": "raw 32-byte Ed25519 public key, base64",
         "receipt_header": "X-MANTECLAW-RECEIPT",
+        "next_call_header": (
+            "X-Manteclaw-Next-Call: an unsigned, optional "
+            "next-call suggestion beside the receipt. "
+            "It is not part of the signed receipt and "
+            "carries no deadline or discount."),
         "receipt_format": (
             "base64-encoded JSON object. Its 'signature' field is the "
             "base64 Ed25519 signature over the canonical form of the "
@@ -940,7 +945,7 @@ def fingerprint_from_headers(headers):
 SRC_TAGS = frozenset({
     "idx402", "sml", "agentpay", "hive402", "402radar",
     "market402", "mcp", "direct-catalog", "forum", "unknown",
-    "free-sample",
+    "free-sample", "qavvi", "agentbazaar",
 })
 
 
@@ -1181,6 +1186,7 @@ def retrieve(key, request_headers):
                 "receipt": receipt,
                 "receipt_header": rec["receipt"],
                 "receipt_header_name": "X-MANTECLAW-RECEIPT",
+                "next_call": next_call_suggestion(receipt),
             }
             payload.update(temporal)
             return "ok", payload
@@ -2363,6 +2369,53 @@ def header_value(receipt):
     ).encode("utf-8")).decode()
 
 
+def next_call_suggestion(receipt):
+    """Unsigned next-call suggestion that rides BESIDE a signed
+    receipt (Dec 23, 2026, Alex approved): in the
+    X-Manteclaw-Next-Call response header on the paid call and as
+    the "next_call" field of a /receipt retrieval. It is never
+    part of the signed receipt object, so receipt verification is
+    unchanged. The price quoted is the settled call's own
+    amount/asset exactly as recorded in the receipt (smallest
+    unit); a fresh 402 lists current terms before any new
+    payment. No deadline, discount or scarcity claim."""
+    if not isinstance(receipt, dict):
+        return None
+    return {
+        "route": receipt.get("resource"),
+        "price": {
+            "amount": receipt.get("amount"),
+            "asset": receipt.get("asset"),
+            "network": receipt.get("network"),
+            "note": (
+                "Same amount/asset as this settled call, in "
+                "the asset's smallest unit as recorded in "
+                "the signed receipt; request the route "
+                "without payment to see a fresh 402 with "
+                "current terms before paying."),
+        },
+        "how": (
+            "Optional: repeat the call with a new x402 "
+            "payment (payments are single-use, so this "
+            "settled payment cannot be replayed)."),
+        "catalog": "/catalog",
+        "signed": False,
+    }
+
+
+def _next_call_header(receipt):
+    import re as _re
+    route = _re.sub(r"[^A-Za-z0-9/._~%+\-]", "_",
+                    str(receipt.get("resource") or ""))[:200]
+    amount = _re.sub(r"[^A-Za-z0-9.]", "_",
+                     str(receipt.get("amount") or ""))[:40]
+    asset = _re.sub(r"[^A-Za-z0-9.]", "_",
+                    str(receipt.get("asset") or ""))[:80]
+    return (f"repeat {route} with a new x402 payment at the "
+            f"same price as this call (amount {amount} asset "
+            f"{asset}); catalog /catalog")
+
+
 async def _read_body(response):
     body = getattr(response, "body", None)
     if isinstance(body, (bytes, bytearray)):
@@ -2447,6 +2500,8 @@ async def attach(request, response, *, rail_default, network_hint=None,
         headers = {k: v for k, v in response.headers.items()
                    if k.lower() not in ("content-length",)}
         headers[RECEIPT_HEADER] = header_value(receipt)
+        headers["x-manteclaw-next-call"] = \
+            _next_call_header(receipt)
         return _Resp(content=body, status_code=response.status_code,
                      headers=headers,
                      media_type=response.media_type)

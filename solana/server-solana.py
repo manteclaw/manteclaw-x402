@@ -7631,287 +7631,6 @@ async def premium_surplus_board_intelligence():
     payload, cache = await _surplus_board()
     return {**payload, "cache": cache, "cache_ttl_seconds": _SURPLUS_TTL}
 
-# ===== AGENT-ECONOMY REPORT (Dec 21, 2026, Alex approved) =====
-# Weekly honest read on the agent economy this service touches.
-# Settlements/payers/venues are the embedded Issue 1 snapshot
-# (2026-W52, as of 2026-12-22T04:29Z) from the earnings ledgers and
-# payer record; job board, Surplus board and registry counts are
-# read live at call time via the existing cached aggregators and
-# each rail's public /receipt-counts. Honesty rules, in-band:
-# own-wallet payments never count as earnings/buyers/demand;
-# incentivized activity is labeled incentivized; payers without
-# identity/pattern evidence stay "unknown"; registry settled counts
-# include operator verification calls and are not demand; Surplus
-# rewards are balance credit, not cash, and operator-posted tasks
-# stay flagged. Virtuals ACP is excluded (private jobs, CLI auth
-# intermittent Dec 17-18, 2026). A down live source reports
-# status="unavailable" for its block, never stale numbers presented
-# as current; stale fallback is flagged via the cache field.
-
-_ECONOMY_SNAPSHOT_AS_OF = "2026-12-22T04:29:00Z"
-_ECONOMY_SETTLEMENTS = {
-    "status": "snapshot",
-    "as_of": _ECONOMY_SNAPSHOT_AS_OF,
-    "all_time": {"count": 261, "usd": 2.60},
-    "trailing_7d": {"count": 2, "usd": 0.02,
-                    "note": "one XRPL settlement Dec 15 and one Base "
-                            "settlement Dec 21, 2026; both unknown "
-                            "payers"},
-    "by_rail": {
-        "base": {"count": 260, "usd": 2.59},
-        "solana": {"count": 0, "usd": 0.0},
-        "polygon": {"count": 0, "usd": 0.0},
-        "xrpl": {"count": 1, "usd": 0.01,
-                 "note": "settled in RLUSD"},
-        "cardano": {"count": 0, "usd": 0.0},
-    },
-    "eurc": {"count": 0, "eur": 0.0,
-             "note": "EURC is tracked separately and never merged "
-                     "into USD totals"},
-    "payer_split": {
-        "prober": {"payers": 1, "count": 255, "usd": 2.54},
-        "unknown": {"payers": 6, "count": 6, "usd": 0.06},
-        "buyer": {"payers": 0, "count": 0, "usd": 0.0},
-        "task_incentivized": {"payers": 0, "count": 0, "usd": 0.0},
-        "crawler": {"payers": 0, "count": 0, "usd": 0.0},
-        "directory": {"payers": 0, "count": 0, "usd": 0.0},
-    },
-    "payers": [
-        {"rail": "base", "address_truncated": "0x171d8021…",
-         "label": "prober",
-         "evidence": "255 settlements Nov 21 - Dec 14, 2026 in "
-                     "machine-paced bursts (90 in 23 min on "
-                     "Dec 14), repeat payments at catalog prices; "
-                     "checked against operator wallets, not ours; "
-                     "venue unproven",
-         "settlements": 255, "usd": 2.54,
-         "first_seen": "2026-11-21T09:44:03Z",
-         "last_seen": "2026-12-14T11:48:06Z"},
-        {"rail": "base", "address_truncated": "0xeda6e120…",
-         "label": "unknown",
-         "evidence": "no identity or pattern evidence — label "
-                     "withheld",
-         "settlements": 1, "usd": 0.01,
-         "first_seen": "2026-12-04T02:10:28Z",
-         "last_seen": "2026-12-04T02:10:28Z"},
-        {"rail": "base", "address_truncated": "0xc9c7b38c…",
-         "label": "unknown",
-         "evidence": "no identity or pattern evidence — label "
-                     "withheld",
-         "settlements": 1, "usd": 0.01,
-         "first_seen": "2026-12-05T06:02:16Z",
-         "last_seen": "2026-12-05T06:02:16Z"},
-        {"rail": "base", "address_truncated": "0xa1d1c0cf…",
-         "label": "unknown",
-         "evidence": "no identity or pattern evidence — label "
-                     "withheld",
-         "settlements": 1, "usd": 0.01,
-         "first_seen": "2026-12-05T14:17:56Z",
-         "last_seen": "2026-12-05T14:17:56Z"},
-        {"rail": "base", "address_truncated": "0x1556807d…",
-         "label": "unknown",
-         "evidence": "no identity or pattern evidence — label "
-                     "withheld",
-         "settlements": 1, "usd": 0.01,
-         "first_seen": "2026-12-06T08:02:48Z",
-         "last_seen": "2026-12-06T08:02:48Z"},
-        {"rail": "xrpl", "address_truncated": "rM8kmmnz5…",
-         "label": "unknown",
-         "evidence": "no identity or pattern evidence — label "
-                     "withheld",
-         "settlements": 1, "usd": 0.01,
-         "first_seen": "2026-12-15T10:39:41Z",
-         "last_seen": "2026-12-15T10:39:41Z"},
-        {"rail": "base", "address_truncated": "0x3ed93a7b…",
-         "label": "unknown",
-         "evidence": "no identity or pattern evidence — label "
-                     "withheld",
-         "settlements": 1, "usd": 0.01,
-         "first_seen": "2026-12-21T04:31:31Z",
-         "last_seen": "2026-12-21T04:31:31Z"},
-    ],
-    "first_seen_this_week": 2,
-    "note": "own-wallet payments are excluded at scan time and "
-            "never count as earnings, buyers or demand; "
-            "task-incentivized payers (Surplus task-market "
-            "rewards for paid calls, live Dec 21, 2026) are "
-            "labeled task_incentivized when verified, never "
-            "counted as organic demand; none verified in Issue 1",
-}
-_ECONOMY_VENUES = [
-    {"venue": "SML", "listed": 807, "as_of": "2026-12-21",
-     "note": "Cardano listings absent: the venue checker cannot "
-             "verify Cardano payments"},
-    {"venue": "402 Index", "listed": 643, "as_of": "2026-12-21",
-     "note": "Base/Solana/Polygon listed; XRPL/Cardano domains "
-             "claimed and verified but 0 listings (venue-side "
-             "format rejection)"},
-    {"venue": "AgentPay", "listed": 436, "as_of": "2026-12-21",
-     "by_rail": {"base": 213, "polygon": 223},
-     "note": "Base and Polygon only; the venue rejects "
-             "non-EVM payment addresses"},
-    {"venue": "HIVE402", "listed": 575, "as_of": "2026-12-21",
-     "note": "matching endpoints as read from the venue"},
-    {"venue": "Market402", "listed": 177, "as_of": "2026-12-21"},
-    {"venue": "402radar", "listed": 9, "as_of": "2026-12-21",
-     "note": "3 services / 9 endpoints"},
-]
-_ECONOMY_RAIL_HOSTS = {
-    "base": "https://manteclaw-x402.fly.dev",
-    "solana": "https://manteclaw-x402-solana.fly.dev",
-    "polygon": "https://manteclaw-x402-polygon.fly.dev",
-    "xrpl": "https://manteclaw-x402-xrpl.fly.dev",
-    "cardano": "https://manteclaw-x402-cardano.fly.dev",
-}
-
-
-async def _economy_receipt_counts():
-    async def _one(rail, host):
-        try:
-            r = await asyncio.wait_for(
-                http_client.get(host + "/receipt-counts"),
-                timeout=12)
-            if r.status_code != 200:
-                raise RuntimeError(f"HTTP {r.status_code}")
-            data = r.json()
-            windows = data.get("windows") or {}
-            return rail, {
-                "status": "ok",
-                "as_of": data.get("generated_at"),
-                "all_time": windows.get("all_time"),
-                "last_7d": windows.get("last_7d"),
-            }
-        except Exception as exc:
-            return rail, {"status": "unavailable",
-                          "error": str(exc)[:200]}
-    pairs = await asyncio.gather(*[
-        _one(rail, host)
-        for rail, host in _ECONOMY_RAIL_HOSTS.items()])
-    return dict(pairs)
-
-
-async def _agent_economy_report(network):
-    now_iso = datetime.now(timezone.utc).isoformat()
-    jobs_result, surplus_result, counts = await asyncio.gather(
-        _agent_jobs_board(), _surplus_board(),
-        _economy_receipt_counts(), return_exceptions=True)
-    if isinstance(jobs_result, Exception):
-        job_board = {"status": "unavailable",
-                     "error": str(jobs_result)[:200],
-                     "as_of": now_iso, "count": 0, "jobs": []}
-    else:
-        jobs_payload, jobs_cache = jobs_result
-        job_board = {
-            "status": "ok",
-            "as_of": jobs_payload.get("as_of"),
-            "cache": jobs_cache,
-            "cache_ttl_seconds": _AGENT_JOBS_TTL,
-            "sources": jobs_payload.get("sources"),
-            "excluded_sources": jobs_payload.get("excluded_sources"),
-            "count": len(jobs_payload.get("jobs") or []),
-            "jobs": jobs_payload.get("jobs") or [],
-            "note": "reward totals are not summed across sources: "
-                    "make.fun pots are USD, TaskMarket rewards are "
-                    "escrowed OUSD, Surplus rewards are "
-                    "USD-denominated balance credit, not cash; "
-                    "operator-posted Surplus tasks are flagged "
-                    "operator_posted=true",
-        }
-    if isinstance(surplus_result, Exception):
-        surplus_board = {"status": "unavailable",
-                         "error": str(surplus_result)[:200],
-                         "as_of": now_iso}
-    else:
-        surplus_payload, surplus_cache = surplus_result
-        if surplus_cache == "error" or "error" in surplus_payload:
-            surplus_board = {
-                "status": "unavailable",
-                "error": str(surplus_payload.get("error"))[:200],
-                "as_of": now_iso, "cache": surplus_cache}
-        else:
-            surplus_board = {
-                "status": "ok",
-                "as_of": surplus_payload.get("as_of"),
-                "cache": surplus_cache,
-                "cache_ttl_seconds": _SURPLUS_TTL,
-                "board": surplus_payload.get("board"),
-                "reward_stats_usd":
-                    surplus_payload.get("reward_stats_usd"),
-                "poster_concentration":
-                    surplus_payload.get("poster_concentration"),
-                "operator_aggregate":
-                    surplus_payload.get("operator_aggregate"),
-                "history": surplus_payload.get("history"),
-                "note": "rewards are Surplus balance credit "
-                        "(USD-denominated inference credit, not "
-                        "cash); operator-posted tasks are flagged "
-                        "in poster_concentration/operator_aggregate "
-                        "and their entry/fill is aggregate only",
-            }
-    if isinstance(counts, Exception):
-        counts = {rail: {"status": "unavailable",
-                         "error": str(counts)[:200]}
-                  for rail in _ECONOMY_RAIL_HOSTS}
-    return {
-        "issue": 1,
-        "week": "2026-W52",
-        "as_of": now_iso,
-        "snapshot_as_of": _ECONOMY_SNAPSHOT_AS_OF,
-        "settlements": _ECONOMY_SETTLEMENTS,
-        "job_board": job_board,
-        "surplus_board": surplus_board,
-        "registry": {
-            "status": "ok" if any(
-                v.get("status") == "ok" for v in counts.values())
-                else "unavailable",
-            "as_of": now_iso,
-            "receipt_counts_by_rail": counts,
-            "note": "settled counts include operator verification "
-                    "calls; this is registry/infrastructure "
-                    "activity, not demand, and is never merged "
-                    "with the settlements figures; "
-                    "receipts_verified is honestly null",
-        },
-        "venues": _ECONOMY_VENUES,
-        "venues_note": "listing counts are as of the date printed "
-                       "with each count, not live-read",
-        "methodology": {
-            "own_wallet_excluded": True,
-            "incentivized_labeled": True,
-            "unknown_payers_stay_unknown": True,
-            "registry_counts_not_demand": True,
-            "surplus_rewards_are_credit_not_cash": True,
-            "virtuals_acp_excluded": "ACP jobs are private to the "
-                "agent, not a public board, and its CLI auth was "
-                "intermittent Dec 17-18, 2026; cannot be read "
-                "reliably",
-            "sources": [
-                "settlements/payers: operator earnings ledgers + "
-                "evidence-labeled payer record, Issue 1 snapshot "
-                "2026-12-22T04:29Z",
-                "job board: make.fun, TaskMarket and Surplus "
-                "public APIs via the cached aggregator behind "
-                "/premium/agent-jobs",
-                "Surplus board: public Surplus task board via "
-                "the cached aggregator behind "
-                "/premium/surplus-board-intelligence",
-                "registry: GET /receipt-counts on all five rail "
-                "hosts, read live at call time",
-                "venues: dated listing counts, as_of per venue",
-            ],
-        },
-        "network": network,
-    }
-
-
-@endpoint("/premium/agent-economy-report", "$0.15",
-          "Weekly agent-economy report (Issue 1, 2026-W52): Manteclaw x402 settlements and evidence-labeled payer split across five rails (own-wallet excluded, incentivized labeled, unknown payers stay unknown), the live open paid-work board (make.fun, TaskMarket, Surplus; Virtuals ACP excluded), a live Surplus board summary with operator-posted disclosure, signed-receipt registry counts (includes operator verification calls, not demand), and venue listing counts with as-of dates. Use when deciding where to list, what to price, or whether agent-to-agent payment demand is real yet, instead of assembling marketplace, registry and venue data yourself. $0.15 USDC per call.",
-          "premium", ["premium", "agent-economy", "report", "x402", "settlements", "agent-jobs", "surplus"], "premium-agent-economy-report")
-async def premium_agent_economy_report():
-    """Weekly agent-economy report, Issue 1. $0.15 USDC per call."""
-    return await _agent_economy_report("solana")
-
-
 
 # ===== PREMIUM COMPOSITES (Dec 21, 2026, Alex approved, cap 3) =====
 # Three composite briefs built by internal handler composition over
@@ -8365,6 +8084,287 @@ async def premium_derivatives_risk_brief():
 
 
 
+# ===== AGENT-ECONOMY REPORT (Dec 21, 2026, Alex approved) =====
+# Weekly honest read on the agent economy this service touches.
+# Settlements/payers/venues are the embedded Issue 1 snapshot
+# (2026-W52, as of 2026-12-22T04:29Z) from the earnings ledgers and
+# payer record; job board, Surplus board and registry counts are
+# read live at call time via the existing cached aggregators and
+# each rail's public /receipt-counts. Honesty rules, in-band:
+# own-wallet payments never count as earnings/buyers/demand;
+# incentivized activity is labeled incentivized; payers without
+# identity/pattern evidence stay "unknown"; registry settled counts
+# include operator verification calls and are not demand; Surplus
+# rewards are balance credit, not cash, and operator-posted tasks
+# stay flagged. Virtuals ACP is excluded (private jobs, CLI auth
+# intermittent Dec 17-18, 2026). A down live source reports
+# status="unavailable" for its block, never stale numbers presented
+# as current; stale fallback is flagged via the cache field.
+
+_ECONOMY_SNAPSHOT_AS_OF = "2026-12-22T04:29:00Z"
+_ECONOMY_SETTLEMENTS = {
+    "status": "snapshot",
+    "as_of": _ECONOMY_SNAPSHOT_AS_OF,
+    "all_time": {"count": 261, "usd": 2.60},
+    "trailing_7d": {"count": 2, "usd": 0.02,
+                    "note": "one XRPL settlement Dec 15 and one Base "
+                            "settlement Dec 21, 2026; both unknown "
+                            "payers"},
+    "by_rail": {
+        "base": {"count": 260, "usd": 2.59},
+        "solana": {"count": 0, "usd": 0.0},
+        "polygon": {"count": 0, "usd": 0.0},
+        "xrpl": {"count": 1, "usd": 0.01,
+                 "note": "settled in RLUSD"},
+        "cardano": {"count": 0, "usd": 0.0},
+    },
+    "eurc": {"count": 0, "eur": 0.0,
+             "note": "EURC is tracked separately and never merged "
+                     "into USD totals"},
+    "payer_split": {
+        "prober": {"payers": 1, "count": 255, "usd": 2.54},
+        "unknown": {"payers": 6, "count": 6, "usd": 0.06},
+        "buyer": {"payers": 0, "count": 0, "usd": 0.0},
+        "task_incentivized": {"payers": 0, "count": 0, "usd": 0.0},
+        "crawler": {"payers": 0, "count": 0, "usd": 0.0},
+        "directory": {"payers": 0, "count": 0, "usd": 0.0},
+    },
+    "payers": [
+        {"rail": "base", "address_truncated": "0x171d8021…",
+         "label": "prober",
+         "evidence": "255 settlements Nov 21 - Dec 14, 2026 in "
+                     "machine-paced bursts (90 in 23 min on "
+                     "Dec 14), repeat payments at catalog prices; "
+                     "checked against operator wallets, not ours; "
+                     "venue unproven",
+         "settlements": 255, "usd": 2.54,
+         "first_seen": "2026-11-21T09:44:03Z",
+         "last_seen": "2026-12-14T11:48:06Z"},
+        {"rail": "base", "address_truncated": "0xeda6e120…",
+         "label": "unknown",
+         "evidence": "no identity or pattern evidence — label "
+                     "withheld",
+         "settlements": 1, "usd": 0.01,
+         "first_seen": "2026-12-04T02:10:28Z",
+         "last_seen": "2026-12-04T02:10:28Z"},
+        {"rail": "base", "address_truncated": "0xc9c7b38c…",
+         "label": "unknown",
+         "evidence": "no identity or pattern evidence — label "
+                     "withheld",
+         "settlements": 1, "usd": 0.01,
+         "first_seen": "2026-12-05T06:02:16Z",
+         "last_seen": "2026-12-05T06:02:16Z"},
+        {"rail": "base", "address_truncated": "0xa1d1c0cf…",
+         "label": "unknown",
+         "evidence": "no identity or pattern evidence — label "
+                     "withheld",
+         "settlements": 1, "usd": 0.01,
+         "first_seen": "2026-12-05T14:17:56Z",
+         "last_seen": "2026-12-05T14:17:56Z"},
+        {"rail": "base", "address_truncated": "0x1556807d…",
+         "label": "unknown",
+         "evidence": "no identity or pattern evidence — label "
+                     "withheld",
+         "settlements": 1, "usd": 0.01,
+         "first_seen": "2026-12-06T08:02:48Z",
+         "last_seen": "2026-12-06T08:02:48Z"},
+        {"rail": "xrpl", "address_truncated": "rM8kmmnz5…",
+         "label": "unknown",
+         "evidence": "no identity or pattern evidence — label "
+                     "withheld",
+         "settlements": 1, "usd": 0.01,
+         "first_seen": "2026-12-15T10:39:41Z",
+         "last_seen": "2026-12-15T10:39:41Z"},
+        {"rail": "base", "address_truncated": "0x3ed93a7b…",
+         "label": "unknown",
+         "evidence": "no identity or pattern evidence — label "
+                     "withheld",
+         "settlements": 1, "usd": 0.01,
+         "first_seen": "2026-12-21T04:31:31Z",
+         "last_seen": "2026-12-21T04:31:31Z"},
+    ],
+    "first_seen_this_week": 2,
+    "note": "own-wallet payments are excluded at scan time and "
+            "never count as earnings, buyers or demand; "
+            "task-incentivized payers (Surplus task-market "
+            "rewards for paid calls, live Dec 21, 2026) are "
+            "labeled task_incentivized when verified, never "
+            "counted as organic demand; none verified in Issue 1",
+}
+_ECONOMY_VENUES = [
+    {"venue": "SML", "listed": 807, "as_of": "2026-12-21",
+     "note": "Cardano listings absent: the venue checker cannot "
+             "verify Cardano payments"},
+    {"venue": "402 Index", "listed": 643, "as_of": "2026-12-21",
+     "note": "Base/Solana/Polygon listed; XRPL/Cardano domains "
+             "claimed and verified but 0 listings (venue-side "
+             "format rejection)"},
+    {"venue": "AgentPay", "listed": 436, "as_of": "2026-12-21",
+     "by_rail": {"base": 213, "polygon": 223},
+     "note": "Base and Polygon only; the venue rejects "
+             "non-EVM payment addresses"},
+    {"venue": "HIVE402", "listed": 575, "as_of": "2026-12-21",
+     "note": "matching endpoints as read from the venue"},
+    {"venue": "Market402", "listed": 177, "as_of": "2026-12-21"},
+    {"venue": "402radar", "listed": 9, "as_of": "2026-12-21",
+     "note": "3 services / 9 endpoints"},
+]
+_ECONOMY_RAIL_HOSTS = {
+    "base": "https://manteclaw-x402.fly.dev",
+    "solana": "https://manteclaw-x402-solana.fly.dev",
+    "polygon": "https://manteclaw-x402-polygon.fly.dev",
+    "xrpl": "https://manteclaw-x402-xrpl.fly.dev",
+    "cardano": "https://manteclaw-x402-cardano.fly.dev",
+}
+
+
+async def _economy_receipt_counts():
+    async def _one(rail, host):
+        try:
+            r = await asyncio.wait_for(
+                http_client.get(host + "/receipt-counts"),
+                timeout=12)
+            if r.status_code != 200:
+                raise RuntimeError(f"HTTP {r.status_code}")
+            data = r.json()
+            windows = data.get("windows") or {}
+            return rail, {
+                "status": "ok",
+                "as_of": data.get("generated_at"),
+                "all_time": windows.get("all_time"),
+                "last_7d": windows.get("last_7d"),
+            }
+        except Exception as exc:
+            return rail, {"status": "unavailable",
+                          "error": str(exc)[:200]}
+    pairs = await asyncio.gather(*[
+        _one(rail, host)
+        for rail, host in _ECONOMY_RAIL_HOSTS.items()])
+    return dict(pairs)
+
+
+async def _agent_economy_report(network):
+    now_iso = datetime.now(timezone.utc).isoformat()
+    jobs_result, surplus_result, counts = await asyncio.gather(
+        _agent_jobs_board(), _surplus_board(),
+        _economy_receipt_counts(), return_exceptions=True)
+    if isinstance(jobs_result, Exception):
+        job_board = {"status": "unavailable",
+                     "error": str(jobs_result)[:200],
+                     "as_of": now_iso, "count": 0, "jobs": []}
+    else:
+        jobs_payload, jobs_cache = jobs_result
+        job_board = {
+            "status": "ok",
+            "as_of": jobs_payload.get("as_of"),
+            "cache": jobs_cache,
+            "cache_ttl_seconds": _AGENT_JOBS_TTL,
+            "sources": jobs_payload.get("sources"),
+            "excluded_sources": jobs_payload.get("excluded_sources"),
+            "count": len(jobs_payload.get("jobs") or []),
+            "jobs": jobs_payload.get("jobs") or [],
+            "note": "reward totals are not summed across sources: "
+                    "make.fun pots are USD, TaskMarket rewards are "
+                    "escrowed OUSD, Surplus rewards are "
+                    "USD-denominated balance credit, not cash; "
+                    "operator-posted Surplus tasks are flagged "
+                    "operator_posted=true",
+        }
+    if isinstance(surplus_result, Exception):
+        surplus_board = {"status": "unavailable",
+                         "error": str(surplus_result)[:200],
+                         "as_of": now_iso}
+    else:
+        surplus_payload, surplus_cache = surplus_result
+        if surplus_cache == "error" or "error" in surplus_payload:
+            surplus_board = {
+                "status": "unavailable",
+                "error": str(surplus_payload.get("error"))[:200],
+                "as_of": now_iso, "cache": surplus_cache}
+        else:
+            surplus_board = {
+                "status": "ok",
+                "as_of": surplus_payload.get("as_of"),
+                "cache": surplus_cache,
+                "cache_ttl_seconds": _SURPLUS_TTL,
+                "board": surplus_payload.get("board"),
+                "reward_stats_usd":
+                    surplus_payload.get("reward_stats_usd"),
+                "poster_concentration":
+                    surplus_payload.get("poster_concentration"),
+                "operator_aggregate":
+                    surplus_payload.get("operator_aggregate"),
+                "history": surplus_payload.get("history"),
+                "note": "rewards are Surplus balance credit "
+                        "(USD-denominated inference credit, not "
+                        "cash); operator-posted tasks are flagged "
+                        "in poster_concentration/operator_aggregate "
+                        "and their entry/fill is aggregate only",
+            }
+    if isinstance(counts, Exception):
+        counts = {rail: {"status": "unavailable",
+                         "error": str(counts)[:200]}
+                  for rail in _ECONOMY_RAIL_HOSTS}
+    return {
+        "issue": 1,
+        "week": "2026-W52",
+        "as_of": now_iso,
+        "snapshot_as_of": _ECONOMY_SNAPSHOT_AS_OF,
+        "settlements": _ECONOMY_SETTLEMENTS,
+        "job_board": job_board,
+        "surplus_board": surplus_board,
+        "registry": {
+            "status": "ok" if any(
+                v.get("status") == "ok" for v in counts.values())
+                else "unavailable",
+            "as_of": now_iso,
+            "receipt_counts_by_rail": counts,
+            "note": "settled counts include operator verification "
+                    "calls; this is registry/infrastructure "
+                    "activity, not demand, and is never merged "
+                    "with the settlements figures; "
+                    "receipts_verified is honestly null",
+        },
+        "venues": _ECONOMY_VENUES,
+        "venues_note": "listing counts are as of the date printed "
+                       "with each count, not live-read",
+        "methodology": {
+            "own_wallet_excluded": True,
+            "incentivized_labeled": True,
+            "unknown_payers_stay_unknown": True,
+            "registry_counts_not_demand": True,
+            "surplus_rewards_are_credit_not_cash": True,
+            "virtuals_acp_excluded": "ACP jobs are private to the "
+                "agent, not a public board, and its CLI auth was "
+                "intermittent Dec 17-18, 2026; cannot be read "
+                "reliably",
+            "sources": [
+                "settlements/payers: operator earnings ledgers + "
+                "evidence-labeled payer record, Issue 1 snapshot "
+                "2026-12-22T04:29Z",
+                "job board: make.fun, TaskMarket and Surplus "
+                "public APIs via the cached aggregator behind "
+                "/premium/agent-jobs",
+                "Surplus board: public Surplus task board via "
+                "the cached aggregator behind "
+                "/premium/surplus-board-intelligence",
+                "registry: GET /receipt-counts on all five rail "
+                "hosts, read live at call time",
+                "venues: dated listing counts, as_of per venue",
+            ],
+        },
+        "network": network,
+    }
+
+
+@endpoint("/premium/agent-economy-report", "$0.15",
+          "Weekly agent-economy report (Issue 1, 2026-W52): Manteclaw x402 settlements and evidence-labeled payer split across five rails (own-wallet excluded, incentivized labeled, unknown payers stay unknown), the live open paid-work board (make.fun, TaskMarket, Surplus; Virtuals ACP excluded), a live Surplus board summary with operator-posted disclosure, signed-receipt registry counts (includes operator verification calls, not demand), and venue listing counts with as-of dates. Use when deciding where to list, what to price, or whether agent-to-agent payment demand is real yet, instead of assembling marketplace, registry and venue data yourself. $0.15 USDC per call.",
+          "premium", ["premium", "agent-economy", "report", "x402", "settlements", "agent-jobs", "surplus"], "premium-agent-economy-report")
+async def premium_agent_economy_report():
+    """Weekly agent-economy report, Issue 1. $0.15 USDC per call."""
+    return await _agent_economy_report("solana")
+
+
 # ===== SIWX browse-free sessions (Workstream E, added Dec 10, 2026) =====
 # Mirrors Bitrefill's Path 1: one wallet signature (POST /x402/connect,
 # free) issues a ~2h session token that waives payment ONLY on
@@ -8807,7 +8807,28 @@ from x402.http.types import RouteConfig
 
 app = FastAPI(title="Manteclaw x402 — Solana Data APIs", version="2.2.0")
 
-for _entry in REGISTRY:
+# Query-param aliases (Dec 23, 2026, Qavvi workaround): gateways that
+# pass input as query only cannot fill path params, so every
+# path-param route also answers under /q<path> with each {param}
+# segment replaced by _param and the value passed as a query
+# parameter (e.g. /q/tokens/_mint/supply?mint=...). Same handler,
+# same price, same payment config/receipts as the canonical route.
+# Aliases are NOT in REGISTRY, so browse-free/sample tiers (computed
+# from REGISTRY above) never apply to them: aliases are paid-only.
+def _alias_path(path):
+    return "/q" + re.sub(r"\{(\w+)\}", r"_\1", path)
+
+
+ALIAS_REGISTRY = [
+    {**_e, "id": _e["id"] + "-query", "path": _alias_path(_e["path"]),
+     "alias_of": _e["path"],
+     "description": _e["description"] + " Query-param alias of "
+     + _e["path"] + ": pass each path parameter as a query parameter "
+     "of the same name."}
+    for _e in REGISTRY if "{" in _e["path"]
+]
+
+for _entry in REGISTRY + ALIAS_REGISTRY:
     app.get(_entry["path"], name=_entry["id"])(_entry["handler"])
 
 
@@ -8901,7 +8922,7 @@ def _bazaar_extension(entry):
                 query_required.append(pname)
                 query_example[pname] = _bazaar_example(
                     entry, pname, param.annotation)
-    observed = _OUTPUT_SCHEMAS.get(entry["path"]) or {}
+    observed = _OUTPUT_SCHEMAS.get(entry.get("alias_of", entry["path"])) or {}
     if observed.get("output_schema"):
         output = OutputConfig(example=observed.get("output_example") or {},
                               schema=observed["output_schema"])
@@ -8994,12 +9015,56 @@ def _pattern(path):
 
 
 ROUTES_CONFIG = {}
-for _entry in REGISTRY:
+for _entry in REGISTRY + ALIAS_REGISTRY:
     ROUTES_CONFIG[f"GET {_pattern(_entry['path'])}"] = _route_config(_entry)
     ROUTES_CONFIG[f"HEAD {_pattern(_entry['path'])}"] = _route_config(_entry)
 
 _x402_gate = payment_middleware(ROUTES_CONFIG, server)
 
+
+
+
+# --- Free-sample -> paid nudge (Dec 23, 2026, Alex approved) -------
+# Sample conversion was 0/9: the watermark said paid calls exist but
+# never named the price or the exact next step. The nudge below is
+# honest by construction: the price string is the sample tier's
+# pinned price (a route whose price moves leaves the sample set, so
+# this can never quote a stale price), there is no deadline,
+# discount or scarcity claim, and tomorrow's sample stays free
+# either way. It rides in the "_sample" body field plus an
+# X-Manteclaw-Next-Call header (for HEAD / non-JSON bodies).
+_SAMPLE_PAID_PRICE = '$0.02 per call (USDC, or the other assets listed in the 402 terms)'
+_SAMPLE_PAID_PRICE_SHORT = '$0.02'
+
+
+def _sample_paid_call(request):
+    route = request.url.path
+    if request.url.query:
+        route += "?" + request.url.query
+    return {
+        "route": route,
+        "price": _SAMPLE_PAID_PRICE,
+        "how": (
+            "Optional next step if this was useful: repeat the "
+            "same call with an x402 payment header added. "
+            "Requesting it without payment first returns a 402 "
+            "listing the exact payment options; paid calls "
+            "return the same data plus a signed receipt "
+            "(X-Manteclaw-Receipt header)."),
+        "catalog": "/catalog",
+        "note": (
+            "No deadline or discount is tied to this sample, "
+            "and the free sample resets at 00:00 UTC either "
+            "way."),
+    }
+
+
+def _sample_next_call_header(request):
+    import re as _re
+    path = _re.sub(r"[^A-Za-z0-9/._~%+\-]", "_",
+                   request.url.path)[:200]
+    return (f"paid {path} {_SAMPLE_PAID_PRICE_SHORT}; "
+            "catalog /catalog")
 
 
 async def _sample_watermark(request, response, wallet):
@@ -9016,6 +9081,8 @@ async def _sample_watermark(request, response, wallet):
     headers["x-manteclaw-sample"] = "free-sample"
     headers["x-manteclaw-sample-wallet"] = wallet
     headers["x-manteclaw-sample-resets"] = _sample_reset_iso()
+    headers["x-manteclaw-next-call"] = \
+        _sample_next_call_header(request)
     if request.method == "HEAD":
         return _Resp(status_code=response.status_code, headers=headers)
     body = b""
@@ -9032,6 +9099,7 @@ async def _sample_watermark(request, response, wallet):
             "day": _sample_day(),
             "resetsAt": _sample_reset_iso(),
             "receipt": None,
+            "paidCall": _sample_paid_call(request),
             "note": (
                 "Free daily sample — no payment taken, no signed "
                 "receipt issued. Paid calls return the same data "
@@ -9041,85 +9109,6 @@ async def _sample_watermark(request, response, wallet):
         headers["content-type"] = "application/json"
     return _Resp(content=body, status_code=response.status_code,
                  headers=headers)
-
-
-
-# ===== 402 error upsell (Dec 22, 2026, Alex approved) =====
-# Additive, body-only "upsell" field on UNPAID 402 challenges: a
-# sample data snippet (trimmed from this route's own bazaar output
-# example, illustrative values) plus the All-Access Mega Bundle
-# link. The payment-required header, accepts, resource, extensions
-# and error are byte-identical to the un-annotated challenge, and
-# payment-presented 402s (verify/settle failures, replays) are
-# never annotated — facilitators and registry checkers see the
-# exact spec shape they saw before, plus one extra body field.
-_UPSELL_BUNDLE_URL = "https://payhip.com/b/03t5h"
-# Hosted receipt registry signup (Dec 22, 2026): 100 free on wallet bind.
-_UPSELL_REGISTRY_URL = "https://manteclaw-x402-registry.fly.dev/signup"
-
-
-def _upsell_snippet(example):
-    """Trim a bazaar output example to a small sample snippet."""
-    if not isinstance(example, dict) or not example:
-        return None
-    out = {}
-    for _k, _v in list(example.items())[:6]:
-        if isinstance(_v, str):
-            _v = _v[:80]
-        elif isinstance(_v, list):
-            _v = _v[:2]
-        elif isinstance(_v, dict):
-            _v = {_kk: (_vv[:80] if isinstance(_vv, str) else _vv)
-                   for _kk, _vv in list(_v.items())[:4]
-                   if not isinstance(_vv, (dict, list))}
-        out[_k] = _v
-        if len(json.dumps(out)) > 600:
-            out.pop(_k)
-            break
-    return out or None
-
-
-def _upsell_402(terms, catalog_url):
-    """The additive upsell object for an unpaid 402 body."""
-    _example = None
-    try:
-        _example = terms["extensions"]["bazaar"]["info"]["output"]["example"]
-    except Exception:
-        pass
-    _upsell = {
-        "message": (
-            "Pay per call for this endpoint, or get the Manteclaw "
-            "All-Access Mega Bundle \u2014 171 tools for $129: "
-            + _UPSELL_BUNDLE_URL + ". This endpoint is one of "
-            "1,100+ endpoints across five rails (Base, Solana, "
-            "XRPL, Cardano, Polygon). Selling x402 endpoints yourself? "
-            "Host your signed-receipt registry with Manteclaw \u2014 "
-            "100 records free on wallet bind, then $1.00 USDC per "
-            "1,000 records: " + _UPSELL_REGISTRY_URL + "."),
-    }
-    _snippet = _upsell_snippet(_example)
-    if _snippet is not None:
-        _upsell["sample"] = {
-            "note": (
-                "Sample data snippet \u2014 example output shape "
-                "for this endpoint (illustrative values; a paid "
-                "call returns live data with a signed receipt)."),
-            "outputExample": _snippet,
-        }
-    _upsell["bundle"] = {
-        "name": "Manteclaw All-Access Mega Bundle",
-        "tools": 171,
-        "priceUsd": 129,
-        "url": _UPSELL_BUNDLE_URL,
-    }
-    _upsell["receiptRegistry"] = {
-        "name": "Manteclaw hosted x402 receipt registry",
-        "freeRecordsOnWalletBind": 100,
-        "price": "$1.00 USDC per 1,000 records",
-        "url": _UPSELL_REGISTRY_URL,
-    }
-    _upsell["catalog"] = catalog_url
-    return _upsell
 
 
 @app.middleware("http")
@@ -9232,15 +9221,16 @@ async def _x402_payment_gate(request, call_next):
         _receipts.note_hit(
             _src_tag, request.url.path,
             payer=_receipts.payer_from_headers(request.headers))
-    # 402 body mirror + annotation (Dec 21, 2026 free-sample;
-    # Dec 22, 2026 upsell, Base pattern): the SDK returns 402s
-    # with an EMPTY {} body, terms only in the base64
-    # payment-required header. Mirror the header's decoded terms
-    # into the body — identical payment terms in both places,
-    # header and status untouched — plus the freeSample note on
-    # sample routes and the additive upsell field on unpaid
-    # challenges. HEAD is skipped (no body allowed).
-    if response.status_code == 402 and request.method != "HEAD":
+    # Free-sample 402 annotation (Dec 21, 2026, Base pattern): the
+    # SDK returns 402s with an EMPTY {} body, terms only in the
+    # base64 payment-required header. On sample routes that fell
+    # through (no session / exhausted), mirror the header's decoded
+    # terms into the body plus the freeSample note — identical
+    # payment terms in both places, header and status untouched.
+    # Scoped to sample-note responses only; every other 402 keeps
+    # its exact prior shape. HEAD is skipped (no body allowed).
+    if _sample_note is not None and response.status_code == 402 \
+            and request.method != "HEAD":
         _pr_header = response.headers.get("payment-required")
         _body = getattr(response, "body", b"") or b""
         _body_replaceable = _body.strip() in (b"", b"{}")
@@ -9256,33 +9246,7 @@ async def _x402_payment_gate(request, call_next):
             except Exception:
                 _terms = None
             if isinstance(_terms, dict) and _terms.get("accepts"):
-                if _sample_note is not None:
-                    _terms["freeSample"] = _sample_note
-                if not _fp and not (
-                        request.headers.get("payment-signature") or
-                        request.headers.get("x-payment")):
-                    _terms["upsell"] = _upsell_402(
-                        _terms, SIWX_URI + "/catalog")
-                _headers = {
-                    k: v
-                    for k, v in response.headers.items()
-                    if k.lower() not in ("content-length",
-                                         "content-type")
-                }
-                return JSONResponse(content=_terms, status_code=402,
-                                    headers=_headers)
-        if not _fp and not (request.headers.get("payment-signature") or
-                            request.headers.get("x-payment")):
-            try:
-                _terms = json.loads(_body)
-            except Exception:
-                _terms = None
-            if isinstance(_terms, dict) and _terms.get("accepts") \
-                    and "upsell" not in _terms:
-                if _sample_note is not None:
-                    _terms["freeSample"] = _sample_note
-                _terms["upsell"] = _upsell_402(
-                    _terms, SIWX_URI + "/catalog")
+                _terms["freeSample"] = _sample_note
                 _headers = {
                     k: v
                     for k, v in response.headers.items()
@@ -9350,7 +9314,8 @@ app.add_middleware(
                     "x-payment-response", "x-manteclaw-receipt",
                     "x-manteclaw-sample",
                     "x-manteclaw-sample-wallet",
-                    "x-manteclaw-sample-resets"],
+                    "x-manteclaw-sample-resets",
+                    "x-manteclaw-next-call"],
 )
 
 # ============ OPENAPI (so registries can import all endpoints) ============
@@ -9399,6 +9364,40 @@ SERVICE_DESCRIPTION = (
 # Sister Manteclaw x402 catalogs on other chains (cross-linked from
 # the /catalog page and the root / response; this Solana catalog is
 # not listed — it links the OTHER four only).
+
+# Hosted receipt registry (Dec 23, 2026): public links only.
+# badge/verify are per-tenant-namespace templates ({namespace} is
+# replaced by the tenant's own namespace after signup); there is no
+# "manteclaw" tenant namespace, so no concrete badge is embedded.
+RECEIPT_REGISTRY = {
+    "name": "Manteclaw hosted x402 receipt registry",
+    "url": "https://manteclaw-x402-registry.fly.dev",
+    "signup": "https://manteclaw-x402-registry.fly.dev/signup",
+    "receipt_lookup": "https://manteclaw-x402-registry.fly.dev/receipts/lookup",
+    "badge_template": "https://manteclaw-x402-registry.fly.dev/badge/{namespace}.svg",
+    "verify_template": "https://manteclaw-x402-registry.fly.dev/verify/{namespace}",
+    "note": ("Verify a Manteclaw signed receipt at receipt_lookup. "
+             "Selling x402 endpoints yourself? Sign up to host your "
+             "own signed-receipt registry (100 records free on wallet "
+             "bind, then $1.00 USDC per 1,000 records) and embed your "
+             "namespace badge / verify page via the templates."),
+}
+
+# Weekly dataset subscription (Dec 23, 2026): live on the registry app.
+DATASET_SUBSCRIPTION = {
+    "name": "Manteclaw weekly dataset drop",
+    "url": "https://manteclaw-x402-registry.fly.dev/datasets/weekly",
+    "price_per_drop_usdc": "4.00",
+    "four_week_pass_usdc": "12.00",
+    "payment": "Base USDC via x402",
+    "auto_renewal": False,
+    "note": ("Weekly dataset subscription: synthetic agent endpoint "
+             "pricing and conversion benchmarks, same schema each week, "
+             "fresh documented seed. $4.00 USDC per weekly drop or "
+             "$12.00 USDC four-week pass (Base USDC via x402, no "
+             "auto-renewal); free 25-row sample at the catalog URL."),
+}
+
 SISTER_CATALOGS = [
     {
         "chain": "Base",
@@ -9447,6 +9446,9 @@ _SISTER_CATALOGS_HTML = """
             <li><a href="https://manteclaw-x402-cardano.fly.dev/catalog" target="_blank" rel="noopener">Cardano catalog <span>Cardano — pay in ADA or USDM</span></a></li>
             <li><a href="https://manteclaw-x402-polygon.fly.dev/catalog" target="_blank" rel="noopener">Polygon catalog <span>Polygon — pay in USDC</span></a></li>
             <li><a href="https://manteclaw-x402-registry.fly.dev/signup" target="_blank" rel="noopener">Hosted receipt registry signup <span>Selling x402 endpoints? 100 records free on wallet bind, then $1.00 USDC per 1,000 records</span></a></li>
+            <li><a href="https://manteclaw-x402-registry.fly.dev/receipts/lookup" target="_blank" rel="noopener">Receipt lookup <span>Verify a Manteclaw signed receipt</span></a></li>
+            <li><a href="https://manteclaw-x402-registry.fly.dev/datasets/weekly" target="_blank" rel="noopener">Weekly dataset subscription <span>Weekly dataset subscription: synthetic agent endpoint pricing and conversion benchmarks, same schema each week, fresh documented seed. $4.00 USDC per weekly drop or $12.00 USDC four-week pass (Base USDC via x402, no auto-renewal); free 25-row sample.</span></a></li>
+            <li>Registry badge &amp; verify page <span>After signup, embed <code>https://manteclaw-x402-registry.fly.dev/badge/{namespace}.svg</code> and link <code>https://manteclaw-x402-registry.fly.dev/verify/{namespace}</code> with your namespace</span></li>
           </ul>
         </div>
       </div>
@@ -9464,7 +9466,7 @@ def _discovery_endpoints():
             "currency": "usdc",
             "description": e["description"],
         }
-        for e in REGISTRY
+        for e in REGISTRY + ALIAS_REGISTRY
     ]
 
 
@@ -9517,7 +9519,7 @@ def _x402_document():
             "mimeType": "application/json",
             "accepts": _manifest_accepts(e),
         }
-        for e in REGISTRY
+        for e in REGISTRY + ALIAS_REGISTRY
     ]
     return {
         "name": "Manteclaw Agent Services (Solana)",
@@ -9534,6 +9536,8 @@ def _x402_document():
             "scope": "per payer wallet, primary USDC accept",
         },
         "freeSample": _free_sample_terms(),
+        "receipt_registry": RECEIPT_REGISTRY,
+        "dataset_subscription": DATASET_SUBSCRIPTION,
         "asset": SOLANA_USDC,
         "accepted_assets": [
             {"symbol": "USDC", "network": SOLANA_NETWORK, "asset": SOLANA_USDC, "decimals": 6},
@@ -9575,7 +9579,7 @@ def _agent_catalog_document():
                 "tags": e["tags"],
                 "type": "data",
             }
-            for e in REGISTRY
+            for e in REGISTRY + ALIAS_REGISTRY
         ],
         "base_url": BASE_URL,
         "contact": {"github": "https://github.com/manteclaw"},
@@ -9601,6 +9605,8 @@ async def root():
         "health": f"{BASE_URL}/health",
         "endpoints": len(REGISTRY) + 1,
         "paid_endpoints": len(REGISTRY),
+        "receipt_registry": RECEIPT_REGISTRY,
+        "dataset_subscription": DATASET_SUBSCRIPTION,
         "sister_catalogs": SISTER_CATALOGS,
         "discovery": {
             "x402_manifest": f"{BASE_URL}/.well-known/x402",
@@ -9675,6 +9681,21 @@ async def catalog():
     if os.path.exists(html_path):
         with open(html_path, encoding="utf-8") as f:
             html = f.read()
+        if "Query-param aliases" not in html and "</main>" in html:
+            html = html.replace(
+                "</main>",
+                "<section><h2>Query-param aliases</h2><p>Every "
+                "endpoint with a path parameter also answers under "
+                "<code>/q</code> + its path with each "
+                "<code>{param}</code> segment replaced by "
+                "<code>_param</code>, passing the value as a query "
+                "parameter instead (e.g. "
+                "<code>/q/tokens/_mint/supply?mint=...</code>). "
+                "Same handler, price and signed receipts as the "
+                "canonical route; aliases are listed in the "
+                "<a href=\"/.well-known/x402\">manifest</a>.</p>"
+                "</section>\n</main>", 1)
+            return HTMLResponse(html)
         if "More Manteclaw x402 catalogs" in html:
             return FileResponse(html_path, media_type="text/html")
         # Stale catalog.html without the sister-catalog cross-links:
@@ -10016,6 +10037,15 @@ def _agent_card_document():
             "introDiscount": True,
             "browseFreeSessions": True,
             "freeSample": _free_sample_terms(),
+            "extensions": [
+                {
+                    "uri": "https://github.com/google-a2a/a2a-x402/v0.1",
+                    "description": "Supports payments using the x402 protocol for on-chain settlement.",
+                    "required": False,
+                    "params": {"x402Version": 2, "a2aVersion": "0.3",
+                               "endpoint": BASE_URL + "/a2a"},
+                },
+            ],
         },
         "securitySchemes": {
             "x402PaymentSignature": {
@@ -10096,6 +10126,184 @@ async def skill_md():
 @app.get("/.well-known/agent-card.json")
 async def well_known_agent_json():
     return _agent_card_document()
+
+
+# A2A x402 handshake (Dec 23, 2026, ported from the Base rail):
+# JSON-RPC message/send returns payment terms inside the task
+# (input-required, x402.payment.required with x402Version 2 matching
+# the declared a2a-x402 v0.1 extension); a payment-submitted message
+# (x402.payment.payload + taskId) settles via the normal paid route
+# and returns a completed task with the result artifact + receipts.
+# The taskId is stateless (it encodes path+query) so any machine can
+# complete a task another machine issued.
+_A2A_TASKS = {}
+_A2A_EXT = "https://github.com/google-a2a/a2a-x402/v0.1"
+_A2A_ORIGIN = BASE_URL
+_A2A_DEFAULT_PATH = "/chain/slot"
+
+
+def _a2a_task(task_id, state, text, metadata, artifacts=None):
+    import uuid as _uuid
+    t = {"kind": "task", "id": task_id, "contextId": task_id,
+         "status": {"state": state, "message": {
+             "kind": "message", "role": "agent",
+             "messageId": str(_uuid.uuid4()),
+             "parts": [{"kind": "text", "text": text}],
+             "metadata": metadata}}}
+    if artifacts is not None:
+        t["artifacts"] = artifacts
+    return t
+
+
+@app.post("/a2a", include_in_schema=False)
+@app.post("/", include_in_schema=False)
+async def a2a_rpc(request: Request):
+    import base64 as _b64
+    import json as _json
+    import re as _re
+    import uuid as _uuid
+
+    import httpx as _httpx
+    from fastapi.responses import JSONResponse as _JR
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    rid = body.get("id", "1") if isinstance(body, dict) else "1"
+    method = body.get("method") if isinstance(body, dict) else None
+
+    def rpc(result):
+        r = _JR({"jsonrpc": "2.0", "id": rid, "result": result})
+        r.headers["X-A2A-Extensions"] = _A2A_EXT
+        return r
+
+    if method not in ("message/send", "SendMessage", "tasks/send"):
+        return _JR({"jsonrpc": "2.0", "id": rid, "error": {
+            "code": -32601,
+            "message": "method not found; use message/send"}})
+    params = body.get("params") or {}
+    msg = params.get("message") or {}
+    meta = msg.get("metadata") or {}
+    parts = msg.get("parts") or []
+    data = {}
+    text = ""
+    for part in parts:
+        if isinstance(part, dict):
+            if isinstance(part.get("data"), dict):
+                data.update(part["data"])
+            if part.get("kind") == "text" or "text" in part:
+                text += str(part.get("text") or "") + " "
+    payload = (meta.get("x402.payment.payload")
+               or data.get("x402.payment.payload")
+               or params.get("x402.payment.payload"))
+    task_id = (msg.get("taskId") or data.get("taskId")
+               or meta.get("taskId") or params.get("taskId"))
+    if payload and task_id and (task_id in _A2A_TASKS
+                                 or "." in str(task_id)):
+        if task_id in _A2A_TASKS:
+            path, query = _A2A_TASKS.pop(task_id)
+        else:
+            try:
+                _d = _json.loads(_b64.urlsafe_b64decode(
+                    str(task_id).split(".", 1)[1] + "=="))
+                path, query = _d["path"], _d.get("query") or {}
+            except Exception:
+                path, query = _A2A_DEFAULT_PATH, {}
+        if isinstance(payload, str):
+            hdr = payload
+        else:
+            hdr = _b64.b64encode(
+                _json.dumps(payload).encode()).decode()
+        try:
+            async with _httpx.AsyncClient(timeout=60) as c:
+                resp = await c.get(_A2A_ORIGIN + path, params=query,
+                                   headers={"PAYMENT-SIGNATURE": hdr})
+        except Exception as exc:
+            return rpc(_a2a_task(task_id, "failed",
+                "Payment settlement request failed.", {
+                "x402.payment.status": "payment-failed",
+                "x402Version": 2, "detail": str(exc)[:300]}))
+        if resp.status_code != 200:
+            return rpc(_a2a_task(task_id, "failed",
+                "Payment settlement failed.", {
+                "x402.payment.status": "payment-failed",
+                "x402Version": 2, "httpStatus": resp.status_code,
+                "detail": resp.text[:500]}))
+        receipt = {}
+        pr = (resp.headers.get("payment-response")
+              or resp.headers.get("x-payment-response"))
+        if pr:
+            try:
+                receipt = _json.loads(_b64.b64decode(pr))
+            except Exception:
+                receipt = {"raw": pr}
+        signed = resp.headers.get("x-manteclaw-receipt")
+        if signed:
+            receipt = dict(receipt, signedReceipt=signed)
+        try:
+            result_data = resp.json()
+        except Exception:
+            result_data = {"raw": resp.text[:2000]}
+        return rpc(_a2a_task(task_id, "completed",
+            "Payment completed. Result attached.", {
+            "x402.payment.status": "payment-completed",
+            "x402Version": 2,
+            "x402.payment.receipts": [receipt]},
+            artifacts=[{"artifactId": str(_uuid.uuid4()),
+                        "name": "result",
+                        "parts": [{"kind": "data",
+                                    "data": result_data}]}]))
+    # New task: resolve requested path
+    inp = (data.get("input") or data.get("params")
+           or data.get("arguments") or {})
+    if not isinstance(inp, dict):
+        inp = {}
+    path = inp.get("path") or data.get("path") or data.get("resource")
+    query = inp.get("query") or inp.get("queryParams") or {}
+    if not path:
+        m = _re.search(r"(/[a-z0-9][a-z0-9/_-]*)", text)
+        path = m.group(1) if m else _A2A_DEFAULT_PATH
+    if not str(path).startswith("/") or ".." in str(path):
+        path = _A2A_DEFAULT_PATH
+    try:
+        async with _httpx.AsyncClient(timeout=30) as c:
+            resp = await c.get(_A2A_ORIGIN + path, params=query)
+    except Exception as exc:
+        return rpc(_a2a_task(str(_uuid.uuid4()), "failed",
+            f"Could not fetch payment terms for {path}.",
+            {"x402.payment.status": "payment-failed",
+             "x402Version": 2, "detail": str(exc)[:300]}))
+    if resp.status_code != 402:
+        return rpc(_a2a_task(str(_uuid.uuid4()), "failed",
+            f"No payment terms for {path} (HTTP {resp.status_code}).",
+            {"x402.payment.status": "payment-failed",
+              "x402Version": 2}))
+    # Terms live in the JSON body on most rails; the Solana SDK 402
+    # body is empty and the terms ride the PAYMENT-REQUIRED header.
+    try:
+        terms = resp.json()
+    except Exception:
+        terms = {}
+    if not isinstance(terms, dict) or not terms.get("accepts"):
+        pr = (resp.headers.get("payment-required")
+              or resp.headers.get("x-payment-required"))
+        if pr:
+            try:
+                terms = _json.loads(_b64.b64decode(pr))
+            except Exception:
+                terms = terms if isinstance(terms, dict) else {}
+    task_id = str(_uuid.uuid4()) + "." + _b64.urlsafe_b64encode(
+        _json.dumps({"path": path, "query": query}).encode()
+    ).decode().rstrip("=")
+    _A2A_TASKS[task_id] = (path, query)
+    return rpc(_a2a_task(task_id, "input-required",
+        "Payment is required. Submit x402.payment.payload "
+        "with this taskId.",
+        {"x402.payment.status": "payment-required",
+         "x402.payment.required": {
+             "x402Version": terms.get("x402Version", 2),
+             "resource": terms.get("resource"),
+             "accepts": terms.get("accepts", [])}}))
 
 
 @app.get("/mcp.json")
