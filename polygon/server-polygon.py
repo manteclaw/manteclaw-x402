@@ -2194,6 +2194,125 @@ async def catalog():
     return HTMLResponse(_catalog_page())
 
 
+
+# ===== Dual Bazaar schemas (Dec 24, 2026, Alex approved) =====
+# 402 challenges already carry the x402 v2 extensions.bazaar
+# declaration. Add the v1 outputSchema.input alongside it (top level
+# and on every accepts[] entry, in body and PAYMENT-REQUIRED header)
+# so v1-style discovery (PayAI/CDP legacy indexers) can read the
+# input shape too. Additive only: scheme/network/amount/asset/payTo
+# and every other payment term are untouched; SDK requirement
+# matching compares only those fields and drops unknown keys, so
+# paid flow and receipts are unchanged. Fail-open: any parse error
+# returns the original 402 byte-for-byte. Non-402 responses stream
+# through untouched.
+import base64 as _dual_b64
+import json as _dual_json
+
+
+def _dual_v1_output_schema(challenge, method):
+    _info = ((challenge.get("extensions") or {}).get("bazaar") or {}).get("info") or {}
+    _inp = dict(_info.get("input") or {})
+    _inp.setdefault("type", "http")
+    _inp.setdefault("method", method or "GET")
+    return {"input": _inp}
+
+
+def _dual_inject(challenge, method):
+    if not isinstance(challenge, dict) or not challenge.get("accepts"):
+        return challenge, False
+    _v1 = _dual_v1_output_schema(challenge, method)
+    challenge["outputSchema"] = _v1
+    for _acc in challenge["accepts"]:
+        if isinstance(_acc, dict):
+            _acc["outputSchema"] = _v1
+    return challenge, True
+
+
+class _DualBazaarMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        _start = None
+        _chunks = []
+
+        async def _send(message):
+            nonlocal _start
+            if message["type"] == "http.response.start":
+                if message.get("status") != 402:
+                    await send(message)
+                    _start = False
+                else:
+                    _start = message
+                return
+            if message["type"] == "http.response.body" and _start:
+                _chunks.append(message.get("body", b""))
+                if message.get("more_body"):
+                    return
+                _body = b"".join(_chunks)
+                try:
+                    _headers = [(k, v) for k, v in _start.get("headers", [])]
+                    _method = scope.get("method", "GET")
+                    _new_body = _body
+                    _changed = False
+                    # Body challenge (most rails).
+                    try:
+                        _obj = _dual_json.loads(_body) if _body else None
+                    except Exception:
+                        _obj = None
+                    if isinstance(_obj, dict) and _obj.get("accepts"):
+                        _obj, _changed = _dual_inject(_obj, _method)
+                        if _changed and _method != "HEAD":
+                            _new_body = _dual_json.dumps(
+                                _obj, separators=(",", ":")).encode()
+                    # PAYMENT-REQUIRED header challenge (all rails;
+                    # the only copy on Solana / HEAD).
+                    _out_headers = []
+                    for _k, _v in _headers:
+                        if _k.lower() == b"payment-required":
+                            try:
+                                _hobj = _dual_json.loads(
+                                    _dual_b64.b64decode(_v + b"=="))
+                                _hobj, _hchanged = _dual_inject(
+                                    _hobj, _method)
+                                if _hchanged:
+                                    _v = _dual_b64.b64encode(
+                                        _dual_json.dumps(
+                                            _hobj,
+                                            separators=(",", ":"),
+                                        ).encode())
+                                    _changed = True
+                            except Exception:
+                                pass
+                        if _k.lower() in (b"content-length", b"etag"):
+                            continue
+                        _out_headers.append((_k, _v))
+                    if not _changed:
+                        await send(_start)
+                        await send({"type": "http.response.body",
+                                    "body": _body})
+                        return
+                    _out_headers.append(
+                        (b"content-length", str(len(_new_body)).encode()))
+                    _start = dict(_start, headers=_out_headers)
+                    await send(_start)
+                    await send({"type": "http.response.body",
+                                "body": _new_body})
+                except Exception:
+                    await send(_start)
+                    await send({"type": "http.response.body", "body": _body})
+                return
+            await send(message)
+
+        await self.app(scope, receive, _send)
+
+
+app.add_middleware(_DualBazaarMiddleware)
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=PORT)
