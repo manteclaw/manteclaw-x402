@@ -52,3 +52,10 @@ EXPOSE 8080
 
 # Fly sets $PORT (8080 by default); server-v5.py reads it, default 4020.
 CMD ["sh", "-c", "uvicorn server-v5:app --host 0.0.0.0 --port ${PORT:-8080}"]
+# AI catalog discovery (ARD, Dec 23, 2026): generated manifest files.
+COPY .well-known/ard.json ./.well-known/ard.json
+COPY .well-known/ai-catalog.json ./.well-known/ai-catalog.json
+COPY llms.txt ./llms.txt
+# MCP server card (Dec 23, 2026): /.well-known/mcp.json describing
+# MCP Lite (100 free tools, streamable HTTP, no auth).
+COPY .well-known/mcp.json ./.well-known/mcp.json

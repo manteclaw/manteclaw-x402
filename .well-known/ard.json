@@ -1,0 +1,86 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "Manteclaw",
+    "identifier": "manteclaw-x402.fly.dev"
+  },
+  "entries": [
+    {
+      "identifier": "urn:ai:manteclaw-x402.fly.dev:api:x402-base",
+      "displayName": "Manteclaw x402 API \u2014 Base rail",
+      "type": "application/vnd.x402.api+json",
+      "url": "https://manteclaw-x402.fly.dev/catalog",
+      "description": "Manteclaw x402 API Catalog \u2014 233 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and more. Priced from $0.01 to $0.50 per call \u2014 pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base. No API key, no subscription.",
+      "representativeQueries": [
+        "token prices and wallet analytics on Base paid per call",
+        "DeFi yields and DEX data API no API key",
+        "x402 micropayment API Base USDC"
+      ]
+    },
+    {
+      "identifier": "urn:ai:manteclaw-x402-solana.fly.dev:api:x402-solana",
+      "displayName": "Manteclaw x402 API \u2014 Solana rail",
+      "type": "application/vnd.x402.api+json",
+      "url": "https://manteclaw-x402-solana.fly.dev/catalog",
+      "description": "Manteclaw x402 API Catalog \u2014 227 pay-per-call endpoints for Solana chain data, SPL token prices, wallet analytics, DEX pairs, DeFi yields, Pyth oracle feeds, pump.fun memecoins, stablecoins, NFTs and utilities. Priced from $0.01 to $0.50 per call, settled on Solana \u2014 pay in USDC, EURC, USDT, PYUSD, USDe or frxUSD. No API key, no subscription.",
+      "representativeQueries": [
+        "Solana token and DEX data pay per call",
+        "x402 API Solana USDC no signup"
+      ]
+    },
+    {
+      "identifier": "urn:ai:manteclaw-x402-polygon.fly.dev:api:x402-polygon",
+      "displayName": "Manteclaw x402 API \u2014 Polygon rail",
+      "type": "application/vnd.x402.api+json",
+      "url": "https://manteclaw-x402-polygon.fly.dev/catalog",
+      "description": "Manteclaw x402 pay-per-call endpoints on Polygon.",
+      "representativeQueries": [
+        "Polygon DeFi and token data pay per call",
+        "x402 API Polygon USDC"
+      ]
+    },
+    {
+      "identifier": "urn:ai:manteclaw-x402-xrpl.fly.dev:api:x402-xrpl",
+      "displayName": "Manteclaw x402 API \u2014 XRPL rail",
+      "type": "application/vnd.x402.api+json",
+      "url": "https://manteclaw-x402-xrpl.fly.dev/catalog",
+      "description": "Manteclaw x402 XRPL Catalog \u2014 228 pay-per-call endpoints on the XRP Ledger: XRPL network data, ledger entries, accounts, order books, AMM pools, NFTs and EVM token / DEX market data. Pay per call in XRP or RLUSD or USDC via x402. No API key, no subscription.",
+      "representativeQueries": [
+        "XRPL ledger and token data pay per call",
+        "x402 API XRP RLUSD"
+      ]
+    },
+    {
+      "identifier": "urn:ai:manteclaw-x402-cardano.fly.dev:api:x402-cardano",
+      "displayName": "Manteclaw x402 API \u2014 Cardano rail",
+      "type": "application/vnd.x402.api+json",
+      "url": "https://manteclaw-x402-cardano.fly.dev/catalog",
+      "description": "Manteclaw x402 Cardano Catalog \u2014 228 premium pay-per-call endpoints on Cardano: chain data, stake pools, native assets, governance and market data. Pay per call in ADA, USDM or USDCx via x402. No API key, no subscription.",
+      "representativeQueries": [
+        "Cardano chain and token data pay per call",
+        "x402 API Cardano ADA"
+      ]
+    },
+    {
+      "identifier": "urn:ai:manteclaw-mcp-lite.fly.dev:mcp:mcp-lite",
+      "displayName": "Manteclaw MCP Lite \u2014 100 free tools",
+      "type": "application/mcp-server+json",
+      "url": "https://manteclaw-mcp-lite.fly.dev/",
+      "description": "100 free MCP tools for crypto data lookups. Free tools never overlap paid x402 endpoints.",
+      "representativeQueries": [
+        "free MCP crypto tools",
+        "MCP server token price lookup free"
+      ]
+    },
+    {
+      "identifier": "urn:ai:manteclaw-x402.fly.dev:knowledge:llms-txt",
+      "displayName": "Manteclaw x402 knowledge index (llms.txt)",
+      "type": "text/plain",
+      "url": "https://manteclaw-x402.fly.dev/llms.txt",
+      "description": "Curated index of Manteclaw x402 rails, catalogs and docs for AI agents.",
+      "representativeQueries": [
+        "what does Manteclaw x402 offer and what does it cost"
+      ]
+    }
+  ]
+}

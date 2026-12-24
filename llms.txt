@@ -1,0 +1,45 @@
+# Manteclaw x402
+
+> 1,100+ pay-per-call x402 endpoints across five rails (Base, Solana, Polygon, XRPL, Cardano). No API key, no subscription; signed receipts on every settled call; free daily sample per rail.
+
+## Manteclaw x402 API — Base rail
+
+Manteclaw x402 API Catalog — 233 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and more. Priced from $0.01 to $0.50 per call — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base. No API key, no subscription.
+
+- Catalog: https://manteclaw-x402.fly.dev/catalog
+
+## Manteclaw x402 API — Solana rail
+
+Manteclaw x402 API Catalog — 227 pay-per-call endpoints for Solana chain data, SPL token prices, wallet analytics, DEX pairs, DeFi yields, Pyth oracle feeds, pump.fun memecoins, stablecoins, NFTs and utilities. Priced from $0.01 to $0.50 per call, settled on Solana — pay in USDC, EURC, USDT, PYUSD, USDe or frxUSD. No API key, no subscription.
+
+- Catalog: https://manteclaw-x402-solana.fly.dev/catalog
+
+## Manteclaw x402 API — Polygon rail
+
+Manteclaw x402 pay-per-call endpoints on Polygon.
+
+- Catalog: https://manteclaw-x402-polygon.fly.dev/catalog
+
+## Manteclaw x402 API — XRPL rail
+
+Manteclaw x402 XRPL Catalog — 228 pay-per-call endpoints on the XRP Ledger: XRPL network data, ledger entries, accounts, order books, AMM pools, NFTs and EVM token / DEX market data. Pay per call in XRP or RLUSD or USDC via x402. No API key, no subscription.
+
+- Catalog: https://manteclaw-x402-xrpl.fly.dev/catalog
+
+## Manteclaw x402 API — Cardano rail
+
+Manteclaw x402 Cardano Catalog — 228 premium pay-per-call endpoints on Cardano: chain data, stake pools, native assets, governance and market data. Pay per call in ADA, USDM or USDCx via x402. No API key, no subscription.
+
+- Catalog: https://manteclaw-x402-cardano.fly.dev/catalog
+
+## Manteclaw MCP Lite — 100 free tools
+
+100 free MCP tools for crypto data lookups. Free tools never overlap paid x402 endpoints.
+
+- Catalog: https://manteclaw-mcp-lite.fly.dev/
+
+## Manteclaw x402 knowledge index (llms.txt)
+
+Curated index of Manteclaw x402 rails, catalogs and docs for AI agents.
+
+- Catalog: https://manteclaw-x402.fly.dev/llms.txt

@@ -8629,6 +8629,40 @@ def _option_to_accept(_opt):
     }
 
 
+
+# Hosted receipt registry (Dec 23, 2026): public links only.
+# badge/verify are per-tenant-namespace templates ({namespace} is
+# replaced by the tenant's own namespace after signup); there is no
+# "manteclaw" tenant namespace, so no concrete badge is embedded.
+RECEIPT_REGISTRY = {
+    "name": "Manteclaw hosted x402 receipt registry",
+    "url": "https://manteclaw-x402-registry.fly.dev",
+    "signup": "https://manteclaw-x402-registry.fly.dev/signup",
+    "receipt_lookup": "https://manteclaw-x402-registry.fly.dev/receipts/lookup",
+    "badge_template": "https://manteclaw-x402-registry.fly.dev/badge/{namespace}.svg",
+    "verify_template": "https://manteclaw-x402-registry.fly.dev/verify/{namespace}",
+    "note": ("Verify a Manteclaw signed receipt at receipt_lookup. "
+             "Selling x402 endpoints yourself? Sign up to host your "
+             "own signed-receipt registry (100 records free on wallet "
+             "bind, then $1.00 USDC per 1,000 records) and embed your "
+             "namespace badge / verify page via the templates."),
+}
+
+# Weekly dataset subscription (Dec 23, 2026): live on the registry app.
+DATASET_SUBSCRIPTION = {
+    "name": "Manteclaw weekly dataset drop",
+    "url": "https://manteclaw-x402-registry.fly.dev/datasets/weekly",
+    "price_per_drop_usdc": "4.00",
+    "four_week_pass_usdc": "12.00",
+    "payment": "Base USDC via x402",
+    "auto_renewal": False,
+    "note": ("Weekly dataset subscription: synthetic agent endpoint "
+             "pricing and conversion benchmarks, same schema each week, "
+             "fresh documented seed. $4.00 USDC per weekly drop or "
+             "$12.00 USDC four-week pass (Base USDC via x402, no "
+             "auto-renewal); free 25-row sample at the catalog URL."),
+}
+
 def _catalog():
     _resources = []
     for _e in ORDERED:
@@ -8680,6 +8714,8 @@ def _catalog():
         "x402Version": 2,
         "introOffer": INTRO_OFFER,
         "freeSample": _free_sample_terms(),
+        "receipt_registry": RECEIPT_REGISTRY,
+        "dataset_subscription": DATASET_SUBSCRIPTION,
         "resources": _resources,
         # --- legacy fields preserved from the static x402.json ---
         "scheme": "exact",
@@ -9702,6 +9738,28 @@ async def receipt_counts(request: Request):
 # (the mount would 404 it). The middleware exempts these paths from
 # payment explicitly (HEALTH_PATHS / the /.well-known/ prefix below).
 app.add_api_route("/skill.md", skill_md, methods=["GET"], include_in_schema=False)
+
+# AI catalog discovery (ARD, Dec 23, 2026, Alex approved): /llms.txt
+# reading layer; /.well-known/ard.json + ai-catalog.json are static
+# files in .well-known/ served by the mount below. All three are
+# generated from the live rail catalogs by
+# ai-catalog/generate_ai_catalog.py — regenerate, never hand-edit.
+_LLMS_TXT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              "llms.txt")
+
+
+async def llms_txt():
+    """GET /llms.txt — free AI-catalog knowledge index."""
+    from fastapi.responses import PlainTextResponse
+    try:
+        with open(_LLMS_TXT_PATH, encoding="utf-8") as fh:
+            return PlainTextResponse(fh.read(), media_type="text/plain")
+    except OSError:
+        return PlainTextResponse("llms.txt unavailable", status_code=503)
+
+
+app.add_api_route("/llms.txt", llms_txt, methods=["GET"],
+                  include_in_schema=False)
 app.add_api_route("/.well-known/agent.json", agent_card, methods=["GET"],
                   include_in_schema=False)
 # A2A v1.0 well-known path (Global A2A Registry, Dec 12, 2026): same card
@@ -9764,7 +9822,7 @@ async def _xtoken_fx_refresher():
 # and require a 200, not a 404.
 # /catalog is the public shareable catalog page (LinkedIn): it must load
 # free, or nobody can open the link.
-HEALTH_PATHS = {"/health", "/", "/catalog", "/skill.md", "/mcp.json",
+HEALTH_PATHS = {"/health", "/", "/catalog", "/skill.md", "/llms.txt", "/mcp.json",
                 "/x402/nonce", "/x402/connect"}
 
 
@@ -9800,6 +9858,50 @@ _AIPAYGEN_SECRETS = _load_aipaygen_secrets()
 print(f"[aipaygen] gateway-secret bypass armed for {len(_AIPAYGEN_SECRETS)} paths")
 
 
+
+# --- Free-sample -> paid nudge (Dec 23, 2026, Alex approved) -------
+# Sample conversion was 0/9: the watermark said paid calls exist but
+# never named the price or the exact next step. The nudge below is
+# honest by construction: the price string is the sample tier's
+# pinned price (a route whose price moves leaves the sample set, so
+# this can never quote a stale price), there is no deadline,
+# discount or scarcity claim, and tomorrow's sample stays free
+# either way. It rides in the "_sample" body field plus an
+# X-Manteclaw-Next-Call header (for HEAD / non-JSON bodies).
+_SAMPLE_PAID_PRICE = '$0.02 per call (USDC, or the other assets listed in the 402 terms)'
+_SAMPLE_PAID_PRICE_SHORT = '$0.02'
+
+
+def _sample_paid_call(request):
+    route = request.url.path
+    if request.url.query:
+        route += "?" + request.url.query
+    return {
+        "route": route,
+        "price": _SAMPLE_PAID_PRICE,
+        "how": (
+            "Optional next step if this was useful: repeat the "
+            "same call with an x402 payment header added. "
+            "Requesting it without payment first returns a 402 "
+            "listing the exact payment options; paid calls "
+            "return the same data plus a signed receipt "
+            "(X-Manteclaw-Receipt header)."),
+        "catalog": "/catalog",
+        "note": (
+            "No deadline or discount is tied to this sample, "
+            "and the free sample resets at 00:00 UTC either "
+            "way."),
+    }
+
+
+def _sample_next_call_header(request):
+    import re as _re
+    path = _re.sub(r"[^A-Za-z0-9/._~%+\-]", "_",
+                   request.url.path)[:200]
+    return (f"paid {path} {_SAMPLE_PAID_PRICE_SHORT}; "
+            "catalog /catalog")
+
+
 async def _sample_watermark(request, response, wallet):
     """Mark a free-sample response: X-Manteclaw-Sample headers plus
     a "_sample" field in JSON-object bodies. No receipt header is
@@ -9814,6 +9916,8 @@ async def _sample_watermark(request, response, wallet):
     headers["x-manteclaw-sample"] = "free-sample"
     headers["x-manteclaw-sample-wallet"] = wallet
     headers["x-manteclaw-sample-resets"] = _sample_reset_iso()
+    headers["x-manteclaw-next-call"] = \
+        _sample_next_call_header(request)
     if request.method == "HEAD":
         return _Resp(status_code=response.status_code, headers=headers)
     body = b""
@@ -9830,6 +9934,7 @@ async def _sample_watermark(request, response, wallet):
             "day": _sample_day(),
             "resetsAt": _sample_reset_iso(),
             "receipt": None,
+            "paidCall": _sample_paid_call(request),
             "note": (
                 "Free daily sample — no payment taken, no signed "
                 "receipt issued. Paid calls return the same data "
@@ -9839,84 +9944,6 @@ async def _sample_watermark(request, response, wallet):
         headers["content-type"] = "application/json"
     return _Resp(content=body, status_code=response.status_code,
                  headers=headers)
-
-
-
-# ===== 402 error upsell (Dec 22, 2026, Alex approved) =====
-# Additive, body-only "upsell" field on UNPAID 402 challenges: a
-# sample data snippet (trimmed from this route's own bazaar output
-# example, illustrative values) plus the All-Access Mega Bundle
-# link. The payment-required header, accepts, resource, extensions
-# and error are byte-identical to the un-annotated challenge, and
-# payment-presented 402s (verify/settle failures, replays) are
-# never annotated — facilitators and registry checkers see the
-# exact spec shape they saw before, plus one extra body field.
-_UPSELL_BUNDLE_URL = "https://payhip.com/b/03t5h"
-_UPSELL_REGISTRY_URL = "https://manteclaw-x402-registry.fly.dev/signup"
-
-
-def _upsell_snippet(example):
-    """Trim a bazaar output example to a small sample snippet."""
-    if not isinstance(example, dict) or not example:
-        return None
-    out = {}
-    for _k, _v in list(example.items())[:6]:
-        if isinstance(_v, str):
-            _v = _v[:80]
-        elif isinstance(_v, list):
-            _v = _v[:2]
-        elif isinstance(_v, dict):
-            _v = {_kk: (_vv[:80] if isinstance(_vv, str) else _vv)
-                   for _kk, _vv in list(_v.items())[:4]
-                   if not isinstance(_vv, (dict, list))}
-        out[_k] = _v
-        if len(json.dumps(out)) > 600:
-            out.pop(_k)
-            break
-    return out or None
-
-
-def _upsell_402(terms, catalog_url):
-    """The additive upsell object for an unpaid 402 body."""
-    _example = None
-    try:
-        _example = terms["extensions"]["bazaar"]["info"]["output"]["example"]
-    except Exception:
-        pass
-    _upsell = {
-        "message": (
-            "Pay per call for this endpoint, or get the Manteclaw "
-            "All-Access Mega Bundle \u2014 171 tools for $129: "
-            + _UPSELL_BUNDLE_URL + ". This endpoint is one of "
-            "1,100+ endpoints across five rails (Base, Solana, "
-            "XRPL, Cardano, Polygon). Selling x402 endpoints yourself? "
-            "Host your signed-receipt registry with Manteclaw \u2014 "
-            "100 records free on wallet bind, then $1.00 USDC per "
-            "1,000 records: " + _UPSELL_REGISTRY_URL + "."),
-    }
-    _snippet = _upsell_snippet(_example)
-    if _snippet is not None:
-        _upsell["sample"] = {
-            "note": (
-                "Sample data snippet \u2014 example output shape "
-                "for this endpoint (illustrative values; a paid "
-                "call returns live data with a signed receipt)."),
-            "outputExample": _snippet,
-        }
-    _upsell["bundle"] = {
-        "name": "Manteclaw All-Access Mega Bundle",
-        "tools": 171,
-        "priceUsd": 129,
-        "url": _UPSELL_BUNDLE_URL,
-    }
-    _upsell["receiptRegistry"] = {
-        "name": "Manteclaw hosted x402 receipt registry",
-        "freeRecordsOnWalletBind": 100,
-        "price": "$1.00 USDC per 1,000 records",
-        "url": _UPSELL_REGISTRY_URL,
-    }
-    _upsell["catalog"] = catalog_url
-    return _upsell
 
 
 @app.middleware("http")
@@ -10069,11 +10096,6 @@ async def x402_middleware(request: Request, call_next):
 
                 if _sample_note is not None:
                     terms["freeSample"] = _sample_note
-                if not _fp and not (
-                        request.headers.get("payment-signature") or
-                        request.headers.get("x-payment")):
-                    terms["upsell"] = _upsell_402(
-                        terms, PUBLIC_ORIGIN + "/catalog")
 
                 headers = {
                     k: v
@@ -10081,27 +10103,6 @@ async def x402_middleware(request: Request, call_next):
                     if k.lower() not in ("content-length", "content-type")
                 }
                 return JSONResponse(content=terms, status_code=402, headers=headers)
-        if not _fp and not (request.headers.get("payment-signature") or
-                            request.headers.get("x-payment")):
-            try:
-                _terms = json.loads(body)
-            except Exception:
-                _terms = None
-            if isinstance(_terms, dict) and _terms.get("accepts") \
-                    and "upsell" not in _terms:
-                from fastapi.responses import JSONResponse
-
-                if _sample_note is not None:
-                    _terms["freeSample"] = _sample_note
-                _terms["upsell"] = _upsell_402(
-                    _terms, PUBLIC_ORIGIN + "/catalog")
-                headers = {
-                    k: v
-                    for k, v in response.headers.items()
-                    if k.lower() not in ("content-length", "content-type")
-                }
-                return JSONResponse(content=_terms, status_code=402,
-                                    headers=headers)
     # Signed receipts: attach to settled paid responses (additive —
     # the body is never altered) and record the settlement.
     if _fp and response.status_code == 200 and \
@@ -10128,7 +10129,8 @@ app.add_middleware(
     allow_methods=["GET", "HEAD", "OPTIONS"],
     allow_headers=["*"],
     expose_headers=["payment-required", "x-payment-response",
-                    "x-manteclaw-receipt"],
+                    "x-manteclaw-receipt",
+                    "x-manteclaw-next-call"],
 )
 
 # AWS Marketplace Agentic Commerce — added Nov 23, 2026 as a SECOND
@@ -10224,6 +10226,8 @@ async def root():
         },
         "tools": "/mcp/tools",
         "docs": "https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json",
+        "receipt_registry": RECEIPT_REGISTRY,
+        "dataset_subscription": DATASET_SUBSCRIPTION,
         "sister_catalogs": [
             "https://manteclaw-x402-solana.fly.dev/catalog",
             "https://manteclaw-x402-xrpl.fly.dev/catalog",

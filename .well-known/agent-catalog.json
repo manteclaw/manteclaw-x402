@@ -3244,6 +3244,15 @@
     "github": "https://github.com/manteclaw",
     "repo": "https://github.com/manteclaw/litcoiin-solutions"
   },
+  "dataset_subscription": {
+    "auto_renewal": false,
+    "four_week_pass_usdc": "12.00",
+    "name": "Manteclaw weekly dataset drop",
+    "note": "Weekly dataset subscription: synthetic agent endpoint pricing and conversion benchmarks, same schema each week, fresh documented seed. $4.00 USDC per weekly drop or $12.00 USDC four-week pass (Base USDC via x402, no auto-renewal); free 25-row sample.",
+    "payment": "Base USDC via x402",
+    "price_per_drop_usdc": "4.00",
+    "url": "https://manteclaw-x402-registry.fly.dev/datasets/weekly"
+  },
   "description": "x402 pay-per-call API on Base. 212 endpoints: live gas prices, token prices and security, wallet analytics, DEX pairs and Uniswap V3 pools, blocks and transactions, NFTs, DeFi yields and TVL, lending markets, stablecoins, Chainlink oracles, governance, memecoins, prediction markets, ENS, and utilities \u2014 priced in USD per call \u2014 payable in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base at live converted rates (see accepted_assets), plus USD\u20ae0 on X Layer.",
   "network": "base",
   "protocols_supported": [
