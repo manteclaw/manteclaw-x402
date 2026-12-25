@@ -107,50 +107,135 @@ def _middleware_pattern(path: str) -> str:
     return _re.sub(r"\{(\w+)\}", r":\1", path)
 
 
-# ===== Upstream-error propagation (Dec 24, 2026) =====
-# Handlers signal upstream failure by RETURNING an error dict
-# ({"error": "upstream HTTP 429", ...} from cardano_lib helpers).
-# FastAPI served those as HTTP 200, so the x402 payment middleware
-# settled the payment (and the free-sample middleware burned the
-# wallet's daily sample) for a response with no data. Wrap every
-# registry handler so a top-level error dict becomes a non-200
-# BEFORE the payment middleware decides to settle: 503 for upstream
-# 429/5xx (retryable), 404 for upstream/not-found, 400 for invalid
-# input, 502 otherwise. Dicts carrying substantive payload keys
-# alongside "error" (partial composite sections) still serve 200.
-_ERROR_ONLY_KEYS = {"error", "source", "url", "upstream_status",
-                    "error_code", "coin", "symbol", "token",
-                    "rejected_price_usd", "sanity_band_usd"}
+# ===== Error-dict-as-200 fix (Dec 24, 2026) =====
+# Handlers signal failure by RETURNING an error dict ({"error": ...}
+# plus echo/meta keys only: the queried token/address, input, source,
+# url, ...). FastAPI served those as HTTP 200, so the x402 payment
+# middleware settled the payment for a response with no data (the
+# catalog's failed-call terms promise the opposite), and the free
+# daily sample burned the wallet's one sample on an error. Every
+# registry handler is wrapped at registration so a top-level error
+# dict becomes a real HTTP error BEFORE settlement is decided (the
+# x402 SDK middleware does not settle on status >= 400):
+#   400 invalid input, 404 unknown asset / not found,
+#   502 upstream failure, 503 upstream unavailable / rate-limited /
+#   timeout (retryable). The body is unchanged; an
+# X-Manteclaw-Not-Charged header marks the no-settlement guarantee.
+# Dicts carrying substantive payload keys alongside "error" (partial
+# composite sections) still serve 200, as do receipt verdicts
+# (valid/verdict, found/settled — an invalid receipt or unknown
+# call_id is a successful verdict, not a failed call) unless the
+# verifier itself is unavailable (503).
+_ERROR_ONLY_KEYS = {
+    "error", "error_code", "source", "url", "upstream_status",
+    "method", "input", "network", "chain", "address", "wallet",
+    "token", "mint", "coin", "symbol", "collection", "pool", "pair",
+    "hash", "tx_hash", "signature", "slot", "block", "number",
+    "name", "asset", "feed", "protocol", "slug", "query", "id",
+    "call_id", "found", "settled", "valid", "verdict",
+    "rejected_price_usd", "sanity_band_usd", "available", "count",
+    "blocks", "days", "amount", "n", "gwei", "gas", "to",
+    "token_id", "tokenId", "cache", "as_of", "status", "item_count",
+    "checks_performed", "freshness", "unit", "epoch",
+}
 
 
 def _error_status(result):
     """HTTP status for a handler error dict, or None if `result`
-    is not a top-level error dict."""
-    if not isinstance(result, dict) or "error" not in result:
+    is not a top-level error dict (success / partial payload)."""
+    if not isinstance(result, dict) or not result.get("error"):
         return None
     if not set(result) <= _ERROR_ONLY_KEYS:
         return None
-    upstream = result.get("upstream_status")
     msg = str(result.get("error") or "")
-    if upstream == 429 or (isinstance(upstream, int) and upstream >= 500):
-        return 503
-    if upstream == 404 or "not found" in msg:
-        return 404
-    if msg.startswith("invalid"):
+    low = msg.lower()
+    # Receipt verdicts are data, not failures (see block comment).
+    if "verdict" in result or ("found" in result
+                                and "settled" in result):
+        if "unavailable" in low or "not enabled" in low:
+            return 503
+        return None
+    upstream = result.get("upstream_status")
+    if isinstance(upstream, int):
+        if upstream == 429 or upstream >= 500:
+            return 503
+        if upstream == 404:
+            return 404
+        if upstream in (400, 422):
+            return 400
+        if upstream >= 400:
+            return 502
+    import re as _re_err
+    m = _re_err.search(r"upstream http (\d{3})", low)
+    if m:
+        code = int(m.group(1))
+        if code == 429 or code >= 500:
+            return 503
+        if code == 404:
+            return 404
+        return 502
+    if any(s in low for s in (
+            "invalid", "malformed", "must be", "must include",
+            "must carry", "body must", "json body required",
+            "expected a", "expected an", "identify the call",
+            "unsupported", "not a contract", "is not an spl",
+            "is not a stake", "warmup period", "pass drops",
+            "pass ripple_time")):
         return 400
+    if any(s in low for s in (
+            "not found", "notfound", "unknown", "not available",
+            "no dex pairs", "no pairs", "no pools", "no pool",
+            "no trading pool", "has no", "no price for",
+            "no metadata for", "no chainlink feed", "no pyth feed",
+            "no geckoterminal", "not the base asset",
+            "not an aave", "not in the current validator",
+            "no clob token", "does not exist", "no such",
+            "no predicted funding", "no hyperliquid perp")):
+        return 404
+    if any(s in low for s in (
+            "unavailable", "not enabled", "timeout", "timed out",
+            "rate limit", "too many requests", "toobusy",
+            "slowdown", "nonetwork", "could not fetch",
+            "could not read", "could not resolve",
+            "no eth price available", "no sol price available")):
+        return 503
     return 502
 
 
 def _wrap_handler(handler):
+    """Wrap a registry handler so an error dict answers non-200
+    (see block comment). Signature preserved for FastAPI binding;
+    non-dict / Response results pass through untouched."""
     import functools as _functools
     import inspect as _inspect_sig
+    from fastapi.responses import JSONResponse as _JSONResponse
 
     @_functools.wraps(handler)
     async def wrapped(*args, **kwargs):
-        result = await handler(*args, **kwargs)
+        try:
+            result = handler(*args, **kwargs)
+            if _inspect_sig.isawaitable(result):
+                result = await result
+        except ValueError as exc:
+            # e.g. checksum/int parsing of a caller-supplied
+            # address/id: invalid input, not a server fault.
+            return _JSONResponse(
+                {"error": "invalid input: " + str(exc)[:200]},
+                status_code=400,
+                headers={"x-manteclaw-not-charged": "true"})
+        except Exception as exc:
+            print(f"[error-status] handler failure "
+                  f"{handler.__name__}: {exc!r}", flush=True)
+            return _JSONResponse(
+                {"error": "handler failure (upstream); "
+                          "payment not taken"},
+                status_code=502,
+                headers={"x-manteclaw-not-charged": "true"})
         status = _error_status(result)
         if status is not None:
-            return JSONResponse(result, status_code=status)
+            return _JSONResponse(
+                result, status_code=status,
+                headers={"x-manteclaw-not-charged": "true"})
         return result
 
     wrapped.__signature__ = _inspect_sig.signature(handler)
@@ -792,7 +877,21 @@ async def _dispatch_browse(request, entry):
             return JSONResponse(
                 {"detail": f"invalid value for query parameter: {pname}"},
                 status_code=422)
-    result = await entry["handler"](**kwargs)
+    try:
+        result = await entry["handler"](**kwargs)
+    except ValueError as exc:
+        return JSONResponse(
+            {"error": "invalid input: " + str(exc)[:200]},
+            status_code=400,
+            headers={"x-manteclaw-not-charged": "true"})
+    except Exception as exc:
+        print(f"[error-status] handler failure "
+              f"{entry['path']}: {exc!r}", flush=True)
+        return JSONResponse(
+            {"error": "handler failure (upstream); "
+                      "payment not taken"},
+            status_code=502,
+            headers={"x-manteclaw-not-charged": "true"})
     if isinstance(result, Response):
         return result
     # Upstream errors are non-200 here too (see _error_status): a
@@ -2573,7 +2672,7 @@ def _catalog_page():
     <h2 id="how-h">How paying per call works</h2>
     <p class="sec-sub">x402 is an open payment protocol: the price is in the HTTP exchange itself.
       No accounts, no keys, no monthly bill — you pay for exactly the calls you make.</p>
-    <p class="sec-sub">Failed calls are never charged. Your payment is collected only when the call succeeds and returns its result — if a call fails or errors, no payment is taken. A payment can be used once only, so the same payment can never be charged twice, and every settled call comes with a signed receipt. Because failed calls are not charged, there are no refunds: a payment that settled was for a call that succeeded, and it is final. If the payment step itself is interrupted, we check the chain before retrying the same payment — never a second charge — and if we can't confirm either way, the call stops and tells you not to pay again. If a call times out after payment, do not resend the payment header; retrieve your receipt at /receipt with your call ID and your original payment header (see /.well-known/receipt-key), or contact us.</p>
+    <p class="sec-sub">Failed calls are never charged. Your payment is collected only when the call succeeds and returns its result — if a call fails or errors, no payment is taken. Errors answer a real HTTP error status (400 invalid input, 404 unknown asset, 502/503 upstream failure) — never a 200 error body — and are not settled; a free daily sample that errors is refunded so you can retry the same day. A payment can be used once only, so the same payment can never be charged twice, and every settled call comes with a signed receipt. Because failed calls are not charged, there are no refunds: a payment that settled was for a call that succeeded, and it is final. If the payment step itself is interrupted, we check the chain before retrying the same payment — never a second charge — and if we can't confirm either way, the call stops and tells you not to pay again. If a call times out after payment, do not resend the payment header; retrieve your receipt at /receipt with your call ID and your original payment header (see /.well-known/receipt-key), or contact us.</p>
     <p class="sec-sub">Receipts 1.3.6 — settlement time &amp; sync status: receipt retrieval at /receipt now returns settlement_time and sync_status (synced, pending_sync, or local_only) with the signed receipt, so a settlement still pending sync is distinguishable from one that was never settled — a record found nowhere still returns not_found. Payer-bound recovery is live on this rail via supplied-key redeem: if you lose your original payment header, POST /receipt-recovery/challenge for a single-use signed challenge (300-second TTL), sign it with the settlement wallet, and redeem it at /receipt-recovery/redeem with your signature and your payment public key (hex) — the server derives the payment key hash (blake2b-224) from the supplied key and requires an exact match with the stored payment credential before verifying the signature, so only the payer can recover the receipt. Settlements recorded from receipts-1.3.6 onward carry the payer — captured from the payment payload at settlement time, because the facilitator's settle response does not include it — which is what makes recovery possible for them; settlements recorded earlier carry no payer, recovery challenges against them answer unsupported_no_payer_recorded, and they remain retrievable only with the original payment header.</p>
     <p class="sec-sub" id="receipt-counts">Call counts (this catalog): loading… — raw counts at <a href="/receipt-counts">/receipt-counts</a>.</p>
 <script>

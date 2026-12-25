@@ -3802,8 +3802,8 @@ function fmtPrice(e){ return e.priceNum === 0 ? "Free" : "$" + e.price; }
 
 /* ---------- Accepted assets (live rates from /health) ----------
    The server converts each route's USD price into every accepted asset
-   at a live rate, rounded UP to 0.001-token granularity:
-   atomic = ceil((usd / rate) * 10^dec / 1000) * 1000.
+   at a live rate, rounded UP to 0.0001-token granularity:
+   atomic = ceil((usd / rate) * 10^dec / gran) * gran, gran = 10^(dec-4).
    This mirrors server-solana.py (_stable_atomic_amount), so the amounts
    shown here match the live 402 at the same rate. AUSD is listed in
    MINT_INFO only so live terms can be labelled if it ever appears;
@@ -3832,10 +3832,11 @@ function assetOptions(){
   }).join("");
 }
 function convAmount(usd, rate, dec){
-  return Math.ceil((usd / rate) * Math.pow(10, dec) / 1000) * 1000 / Math.pow(10, dec);
+  var gran = Math.pow(10, Math.max(dec - 4, 0));
+  return Math.ceil((usd / rate) * Math.pow(10, dec) / gran) * gran / Math.pow(10, dec);
 }
 function fmtAmt(v){
-  var t = v.toFixed(3);
+  var t = v.toFixed(4);
   if (t.indexOf(".") !== -1){ t = t.replace(/0+$/, ""); if (t.slice(-1) === ".") t = t.slice(0, -1); }
   return t;
 }

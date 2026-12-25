@@ -1099,13 +1099,18 @@ async def _eurc_fx_refresh_loop():
 def _eurc_atomic_amount(usd_price: str):
     """Atomic EURC amount for a USD price string like '$0.01'.
 
-    Converts at the cached rate and rounds UP to the nearest 1000
-    atomic units (0.001 EURC) so the EURC option never undercharges
-    versus the USD price.
+    Converts at the cached rate and rounds UP to the nearest 100
+    atomic units (0.0001 EURC) so the EURC option never undercharges
+    versus the USD price. (Dec 24, 2026: 0.001 granularity turned a
+    ~$1.08 EURC rate into 0.010 EURC for a $0.01 route — ~8%
+    overcharge, same family as the USDT 0.001 -> 0.0001 fix in
+    _stable_atomic_amount; 0.0001 caps the
+    rounding overcharge at ~$0.0001.)
     """
     rate = _EURC_FX["usd_per_eurc"] or _EURC_FX_LAST_RESORT_USD
     usd = float(str(usd_price).lstrip("$"))
-    atomic = math.ceil((usd / rate) * (10 ** EURC_DECIMALS) / 1000.0) * 1000
+    gran = 10 ** (EURC_DECIMALS - 4)
+    atomic = math.ceil((usd / rate) * (10 ** EURC_DECIMALS) / gran) * gran
     return str(int(atomic))
 
 
@@ -8793,7 +8798,13 @@ def _sample_consume(wallet: str, ip: str):
     # registry. None (unreachable) falls back to the local cap
     # above; False means another machine already served today's
     # sample. Done outside the lock — it is a network call.
-    if _receipts is not None:
+    # Upstream-error refund (Dec 24, 2026): a sample that served
+    # no data (non-200) is refunded locally; the shared registry
+    # has no unclaim, so a refunded wallet retries against the
+    # local cap only, at most _SAMPLE_MAX_REFUNDS times a day.
+    with _SAMPLE_LOCK:
+        _refunded = _sample_refunds.get((day, wallet), 0)
+    if _receipts is not None and not _refunded:
         _claimed = _receipts.claim_sample(wallet, day)
         if _claimed is False:
             with _SAMPLE_LOCK:
@@ -8803,6 +8814,27 @@ def _sample_consume(wallet: str, ip: str):
         _sample_usage[wkey] = _sample_usage.get(wkey, 0) + 1
         _sample_usage[ikey] = _sample_usage.get(ikey, 0) + 1
         return True, None
+
+
+_SAMPLE_MAX_REFUNDS = 3
+_sample_refunds = {}  # (day, wallet) -> refunds granted
+
+
+def _sample_refund(wallet: str, ip: str):
+    """Refund a sample that served no data (error response, Dec 24,
+    2026 error-dict fix): decrement the local wallet/IP counts and
+    mark the wallet refunded so its retry skips the (un-unclaimable)
+    shared-registry claim. Bounded per wallet per day. Ported from
+    the Cardano rail."""
+    day = _sample_day()
+    with _SAMPLE_LOCK:
+        key = (day, wallet)
+        if _sample_refunds.get(key, 0) >= _SAMPLE_MAX_REFUNDS:
+            return
+        _sample_refunds[key] = _sample_refunds.get(key, 0) + 1
+        for k in ((day, "wallet", wallet), (day, "ip", ip)):
+            if _sample_usage.get(k, 0) > 0:
+                _sample_usage[k] -= 1
 
 
 def _free_sample_terms() -> dict:
@@ -9070,8 +9102,145 @@ def _route_specificity(entry):
 _ORDERED_ENTRIES = sorted(REGISTRY + ALIAS_REGISTRY,
                           key=_route_specificity)
 
+
+# ===== Error-dict-as-200 fix (Dec 24, 2026) =====
+# Handlers signal failure by RETURNING an error dict ({"error": ...}
+# plus echo/meta keys only: the queried token/address, input, source,
+# url, ...). FastAPI served those as HTTP 200, so the x402 payment
+# middleware settled the payment for a response with no data (the
+# catalog's failed-call terms promise the opposite), and the free
+# daily sample burned the wallet's one sample on an error. Every
+# registry handler is wrapped at registration so a top-level error
+# dict becomes a real HTTP error BEFORE settlement is decided (the
+# x402 SDK middleware does not settle on status >= 400):
+#   400 invalid input, 404 unknown asset / not found,
+#   502 upstream failure, 503 upstream unavailable / rate-limited /
+#   timeout (retryable). The body is unchanged; an
+# X-Manteclaw-Not-Charged header marks the no-settlement guarantee.
+# Dicts carrying substantive payload keys alongside "error" (partial
+# composite sections) still serve 200, as do receipt verdicts
+# (valid/verdict, found/settled — an invalid receipt or unknown
+# call_id is a successful verdict, not a failed call) unless the
+# verifier itself is unavailable (503).
+_ERROR_ONLY_KEYS = {
+    "error", "error_code", "source", "url", "upstream_status",
+    "method", "input", "network", "chain", "address", "wallet",
+    "token", "mint", "coin", "symbol", "collection", "pool", "pair",
+    "hash", "tx_hash", "signature", "slot", "block", "number",
+    "name", "asset", "feed", "protocol", "slug", "query", "id",
+    "call_id", "found", "settled", "valid", "verdict",
+    "rejected_price_usd", "sanity_band_usd", "available", "count",
+    "blocks", "days", "amount", "n", "gwei", "gas", "to",
+    "token_id", "tokenId", "cache", "as_of", "status", "item_count",
+    "checks_performed", "freshness", "unit", "epoch",
+}
+
+
+def _error_status(result):
+    """HTTP status for a handler error dict, or None if `result`
+    is not a top-level error dict (success / partial payload)."""
+    if not isinstance(result, dict) or not result.get("error"):
+        return None
+    if not set(result) <= _ERROR_ONLY_KEYS:
+        return None
+    msg = str(result.get("error") or "")
+    low = msg.lower()
+    # Receipt verdicts are data, not failures (see block comment).
+    if "verdict" in result or ("found" in result
+                                and "settled" in result):
+        if "unavailable" in low or "not enabled" in low:
+            return 503
+        return None
+    upstream = result.get("upstream_status")
+    if isinstance(upstream, int):
+        if upstream == 429 or upstream >= 500:
+            return 503
+        if upstream == 404:
+            return 404
+        if upstream in (400, 422):
+            return 400
+        if upstream >= 400:
+            return 502
+    import re as _re_err
+    m = _re_err.search(r"upstream http (\d{3})", low)
+    if m:
+        code = int(m.group(1))
+        if code == 429 or code >= 500:
+            return 503
+        if code == 404:
+            return 404
+        return 502
+    if any(s in low for s in (
+            "invalid", "malformed", "must be", "must include",
+            "must carry", "body must", "json body required",
+            "expected a", "expected an", "identify the call",
+            "unsupported", "not a contract", "is not an spl",
+            "is not a stake", "warmup period", "pass drops",
+            "pass ripple_time")):
+        return 400
+    if any(s in low for s in (
+            "not found", "notfound", "unknown", "not available",
+            "no dex pairs", "no pairs", "no pools", "no pool",
+            "no trading pool", "has no", "no price for",
+            "no metadata for", "no chainlink feed", "no pyth feed",
+            "no geckoterminal", "not the base asset",
+            "not an aave", "not in the current validator",
+            "no clob token", "does not exist", "no such",
+            "no predicted funding", "no hyperliquid perp")):
+        return 404
+    if any(s in low for s in (
+            "unavailable", "not enabled", "timeout", "timed out",
+            "rate limit", "too many requests", "toobusy",
+            "slowdown", "nonetwork", "could not fetch",
+            "could not read", "could not resolve",
+            "no eth price available", "no sol price available")):
+        return 503
+    return 502
+
+
+def _wrap_handler(handler):
+    """Wrap a registry handler so an error dict answers non-200
+    (see block comment). Signature preserved for FastAPI binding;
+    non-dict / Response results pass through untouched."""
+    import functools as _functools
+    import inspect as _inspect_sig
+    from fastapi.responses import JSONResponse as _JSONResponse
+
+    @_functools.wraps(handler)
+    async def wrapped(*args, **kwargs):
+        try:
+            result = handler(*args, **kwargs)
+            if _inspect_sig.isawaitable(result):
+                result = await result
+        except ValueError as exc:
+            # e.g. checksum/int parsing of a caller-supplied
+            # address/id: invalid input, not a server fault.
+            return _JSONResponse(
+                {"error": "invalid input: " + str(exc)[:200]},
+                status_code=400,
+                headers={"x-manteclaw-not-charged": "true"})
+        except Exception as exc:
+            print(f"[error-status] handler failure "
+                  f"{handler.__name__}: {exc!r}", flush=True)
+            return _JSONResponse(
+                {"error": "handler failure (upstream); "
+                          "payment not taken"},
+                status_code=502,
+                headers={"x-manteclaw-not-charged": "true"})
+        status = _error_status(result)
+        if status is not None:
+            return _JSONResponse(
+                result, status_code=status,
+                headers={"x-manteclaw-not-charged": "true"})
+        return result
+
+    wrapped.__signature__ = _inspect_sig.signature(handler)
+    return wrapped
+
+
 for _entry in _ORDERED_ENTRIES:
-    app.get(_entry["path"], name=_entry["id"])(_entry["handler"])
+    app.get(_entry["path"], name=_entry["id"])(
+        _wrap_handler(_entry["handler"]))
 
 
 # EURC options are added only when EURC is enabled AND the FX seed
@@ -9417,6 +9586,11 @@ async def _x402_payment_gate(request, call_next):
                     _ssess["wallet"], _client_ip(request))
                 if _ok:
                     _resp = await call_next(request)
+                    if _resp.status_code >= 400:
+                        # No data served: refund the sample so the
+                        # wallet can retry today.
+                        _sample_refund(_ssess["wallet"],
+                                       _client_ip(request))
                     if _receipts:
                         _receipts.note_hit(
                             "free-sample", request.url.path,

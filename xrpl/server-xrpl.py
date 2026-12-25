@@ -330,6 +330,11 @@ def _with_browse(inner, entry, is_browse, is_sample=False):
                         rec["wallet"], _client_ip(request))
                     if _ok:
                         _resp = await call_next(request)
+                        if _resp.status_code >= 400:
+                            # No data served: refund the sample so
+                            # the wallet can retry today.
+                            _sample_refund(rec["wallet"],
+                                           _client_ip(request))
                         if _receipts:
                             _receipts.note_hit(
                                 "free-sample", request.url.path,
@@ -463,7 +468,13 @@ def _sample_consume(wallet: str, ip: str):
     # None (unreachable) falls back to the local cap above; False
     # means another machine already served today's sample. Done
     # outside the lock — it is a network call.
-    if _receipts is not None:
+    # Upstream-error refund (Dec 24, 2026): a sample that served
+    # no data (non-200) is refunded locally; the shared registry
+    # has no unclaim, so a refunded wallet retries against the
+    # local cap only, at most _SAMPLE_MAX_REFUNDS times a day.
+    with _sample_lock:
+        _refunded = _sample_refunds.get((day, wallet), 0)
+    if _receipts is not None and not _refunded:
         _claimed = _receipts.claim_sample(wallet, day)
         if _claimed is False:
             with _sample_lock:
@@ -473,6 +484,27 @@ def _sample_consume(wallet: str, ip: str):
         _sample_usage[wkey] = _sample_usage.get(wkey, 0) + 1
         _sample_usage[ikey] = _sample_usage.get(ikey, 0) + 1
         return True, None
+
+
+_SAMPLE_MAX_REFUNDS = 3
+_sample_refunds = {}  # (day, wallet) -> refunds granted
+
+
+def _sample_refund(wallet: str, ip: str):
+    """Refund a sample that served no data (error response, Dec 24,
+    2026 error-dict fix): decrement the local wallet/IP counts and
+    mark the wallet refunded so its retry skips the (un-unclaimable)
+    shared-registry claim. Bounded per wallet per day. Ported from
+    the Cardano rail."""
+    day = _sample_day()
+    with _sample_lock:
+        key = (day, wallet)
+        if _sample_refunds.get(key, 0) >= _SAMPLE_MAX_REFUNDS:
+            return
+        _sample_refunds[key] = _sample_refunds.get(key, 0) + 1
+        for k in ((day, "wallet", wallet), (day, "ip", ip)):
+            if _sample_usage.get(k, 0) > 0:
+                _sample_usage[k] -= 1
 
 
 def _free_sample_terms() -> dict:
@@ -2801,8 +2833,245 @@ import catalog_c  # noqa: E402,F401
 
 # ===== routes, payment middleware, discovery, health =====
 
+
+# ===== Error-dict-as-200 fix (Dec 24, 2026) =====
+# Handlers signal failure by RETURNING an error dict ({"error": ...}
+# plus echo/meta keys only: the queried token/address, input, source,
+# url, ...). FastAPI served those as HTTP 200, so the x402 payment
+# middleware settled the payment for a response with no data (the
+# catalog's failed-call terms promise the opposite), and the free
+# daily sample burned the wallet's one sample on an error. Every
+# registry handler is wrapped at registration so a top-level error
+# dict becomes a real HTTP error BEFORE settlement is decided (the
+# x402 SDK middleware does not settle on status >= 400):
+#   400 invalid input, 404 unknown asset / not found,
+#   502 upstream failure, 503 upstream unavailable / rate-limited /
+#   timeout (retryable). The body is unchanged; an
+# X-Manteclaw-Not-Charged header marks the no-settlement guarantee.
+# Dicts carrying substantive payload keys alongside "error" (partial
+# composite sections) still serve 200, as do receipt verdicts
+# (valid/verdict, found/settled — an invalid receipt or unknown
+# call_id is a successful verdict, not a failed call) unless the
+# verifier itself is unavailable (503).
+_ERROR_ONLY_KEYS = {
+    "error", "error_code", "source", "url", "upstream_status",
+    "method", "input", "network", "chain", "address", "wallet",
+    "token", "mint", "coin", "symbol", "collection", "pool", "pair",
+    "hash", "tx_hash", "signature", "slot", "block", "number",
+    "name", "asset", "feed", "protocol", "slug", "query", "id",
+    "call_id", "found", "settled", "valid", "verdict",
+    "rejected_price_usd", "sanity_band_usd", "available", "count",
+    "blocks", "days", "amount", "n", "gwei", "gas", "to",
+    "token_id", "tokenId", "cache", "as_of", "status", "item_count",
+    "checks_performed", "freshness", "unit", "epoch",
+}
+
+
+def _error_status(result):
+    """HTTP status for a handler error dict, or None if `result`
+    is not a top-level error dict (success / partial payload)."""
+    if not isinstance(result, dict) or not result.get("error"):
+        return None
+    if not set(result) <= _ERROR_ONLY_KEYS:
+        return None
+    msg = str(result.get("error") or "")
+    low = msg.lower()
+    # Receipt verdicts are data, not failures (see block comment).
+    if "verdict" in result or ("found" in result
+                                and "settled" in result):
+        if "unavailable" in low or "not enabled" in low:
+            return 503
+        return None
+    upstream = result.get("upstream_status")
+    if isinstance(upstream, int):
+        if upstream == 429 or upstream >= 500:
+            return 503
+        if upstream == 404:
+            return 404
+        if upstream in (400, 422):
+            return 400
+        if upstream >= 400:
+            return 502
+    import re as _re_err
+    m = _re_err.search(r"upstream http (\d{3})", low)
+    if m:
+        code = int(m.group(1))
+        if code == 429 or code >= 500:
+            return 503
+        if code == 404:
+            return 404
+        return 502
+    if any(s in low for s in (
+            "invalid", "malformed", "must be", "must include",
+            "must carry", "body must", "json body required",
+            "expected a", "expected an", "identify the call",
+            "unsupported", "not a contract", "is not an spl",
+            "is not a stake", "warmup period", "pass drops",
+            "pass ripple_time")):
+        return 400
+    if any(s in low for s in (
+            "not found", "notfound", "unknown", "not available",
+            "no dex pairs", "no pairs", "no pools", "no pool",
+            "no trading pool", "has no", "no price for",
+            "no metadata for", "no chainlink feed", "no pyth feed",
+            "no geckoterminal", "not the base asset",
+            "not an aave", "not in the current validator",
+            "no clob token", "does not exist", "no such",
+            "no predicted funding", "no hyperliquid perp")):
+        return 404
+    if any(s in low for s in (
+            "unavailable", "not enabled", "timeout", "timed out",
+            "rate limit", "too many requests", "toobusy",
+            "slowdown", "nonetwork", "could not fetch",
+            "could not read", "could not resolve",
+            "no eth price available", "no sol price available")):
+        return 503
+    return 502
+
+
+def _wrap_handler(handler):
+    """Wrap a registry handler so an error dict answers non-200
+    (see block comment). Signature preserved for FastAPI binding;
+    non-dict / Response results pass through untouched."""
+    import functools as _functools
+    import inspect as _inspect_sig
+    from fastapi.responses import JSONResponse as _JSONResponse
+
+    @_functools.wraps(handler)
+    async def wrapped(*args, **kwargs):
+        try:
+            result = handler(*args, **kwargs)
+            if _inspect_sig.isawaitable(result):
+                result = await result
+        except ValueError as exc:
+            # e.g. checksum/int parsing of a caller-supplied
+            # address/id: invalid input, not a server fault.
+            return _JSONResponse(
+                {"error": "invalid input: " + str(exc)[:200]},
+                status_code=400,
+                headers={"x-manteclaw-not-charged": "true"})
+        except Exception as exc:
+            print(f"[error-status] handler failure "
+                  f"{handler.__name__}: {exc!r}", flush=True)
+            return _JSONResponse(
+                {"error": "handler failure (upstream); "
+                          "payment not taken"},
+                status_code=502,
+                headers={"x-manteclaw-not-charged": "true"})
+        status = _error_status(result)
+        if status is not None:
+            return _JSONResponse(
+                result, status_code=status,
+                headers={"x-manteclaw-not-charged": "true"})
+        return result
+
+    wrapped.__signature__ = _inspect_sig.signature(handler)
+    return wrapped
+
+
+# ===== XRPL paid-error preflight (Dec 24, 2026) =====
+# Unlike the SDK rails (settle AFTER the handler, skipped on
+# status >= 400), x402_xrpl require_payment settles BEFORE calling
+# the handler, so converting an error dict to a non-200 status
+# alone would still charge the buyer. For a paid GET/HEAD to a
+# registry route, the receipts middleware therefore dispatches the
+# handler FIRST (direct call, query params bound by signature —
+# XRPL handlers take plain str/int/float query args, no path
+# params): an error result (or 422/exception) answers immediately
+# with payment never verified or settled; a success result is
+# cached in the request scope and served by the innermost cache
+# middleware after the normal verify/settle flow, so the handler
+# still runs exactly once and data is only delivered post-settle.
+# Abuse bound: a garbage payment header can trigger one handler
+# run (data withheld unless settlement succeeds), so preflights
+# are capped per IP; over the cap the request takes the legacy
+# settle-first flow unchanged.
+_REGISTRY_BY_PATH = {e["path"]: e for e in REGISTRY}
+_PREFLIGHT_PER_IP_PER_MINUTE = 30
+_PREFLIGHT_GLOBAL_PER_MINUTE = 120
+_preflight_usage = {}  # ip -> (minute_start, count)
+
+
+def _preflight_budget_ok(ip: str) -> bool:
+    now = _time.time()
+    # Global cap too (X-Forwarded-For is client-influenced, so the
+    # per-IP cap alone is rotatable): legit paid volume is a few
+    # calls/minute; over the global cap requests take the legacy
+    # settle-first flow rather than failing.
+    gstart, gcount = _preflight_usage.get("__global__", (now, 0))
+    if now - gstart >= 60:
+        gstart, gcount = now, 0
+    if gcount >= _PREFLIGHT_GLOBAL_PER_MINUTE:
+        _preflight_usage["__global__"] = (gstart, gcount)
+        return False
+    _preflight_usage["__global__"] = (gstart, gcount + 1)
+    start, count = _preflight_usage.get(ip, (now, 0))
+    if now - start >= 60:
+        start, count = now, 0
+    if count >= _PREFLIGHT_PER_IP_PER_MINUTE:
+        _preflight_usage[ip] = (start, count)
+        return False
+    _preflight_usage[ip] = (start, count + 1)
+    if len(_preflight_usage) > 10000:
+        for k in [k for k, v in _preflight_usage.items()
+                  if now - v[0] >= 60]:
+            _preflight_usage.pop(k, None)
+    return True
+
+
+async def _preflight_dispatch(request, entry):
+    """Run a registry handler directly. Returns a JSONResponse for
+    an error/422/failure (payment must not settle), or the success
+    result to cache and serve after settlement."""
+    kwargs = {}
+    for pname, param in _inspect.signature(
+            entry["handler"]).parameters.items():
+        raw = request.query_params.get(pname)
+        if raw is None:
+            if param.default is _inspect.Parameter.empty:
+                return JSONResponse(
+                    {"detail": "missing required query parameter: "
+                               + pname},
+                    status_code=422,
+                    headers={"x-manteclaw-not-charged": "true"})
+            continue
+        try:
+            if param.annotation is int:
+                kwargs[pname] = int(raw)
+            elif param.annotation is float:
+                kwargs[pname] = float(raw)
+            elif param.annotation is bool:
+                kwargs[pname] = raw.lower() in ("1", "true", "yes")
+            else:
+                kwargs[pname] = raw
+        except (TypeError, ValueError):
+            return JSONResponse(
+                {"detail": "invalid value for query parameter: "
+                           + pname},
+                status_code=422,
+                headers={"x-manteclaw-not-charged": "true"})
+    try:
+        result = entry["handler"](**kwargs)
+        if _inspect.isawaitable(result):
+            result = await result
+    except Exception as exc:
+        print(f"[preflight] handler failure {entry['path']}: {exc!r}",
+              flush=True)
+        return JSONResponse(
+            {"error": "handler failure (upstream); "
+                      "payment not taken"},
+            status_code=502,
+            headers={"x-manteclaw-not-charged": "true"})
+    status = _error_status(result)
+    if status is not None:
+        return JSONResponse(
+            result, status_code=status,
+            headers={"x-manteclaw-not-charged": "true"})
+    return result
+
+
 for _e in REGISTRY:
-    app.get(_e["path"])(_e["handler"])
+    app.get(_e["path"])(_wrap_handler(_e["handler"]))
 
 _MIN_DROPS = min(int(_e["drops"]) for _e in REGISTRY)
 BROWSE_PATHS = sorted(_e["path"] for _e in REGISTRY if _is_browse_tier(_e, _MIN_DROPS))
@@ -2810,6 +3079,17 @@ SAMPLE_TIER_PATHS = sorted(
     _e["path"] for _e in REGISTRY if _is_sample_tier(_e))
 print(f"[sample] free daily sample: {len(SAMPLE_TIER_PATHS)} routes "
       f"{SAMPLE_TIER_PATHS}", flush=True)
+
+@app.middleware("http")
+async def _preflight_cache_middleware(request, call_next):
+    # Innermost middleware (registered before every per-route
+    # payment middleware): serve the preflighted success result
+    # once settlement has happened upstream of here.
+    cached = request.scope.get("manteclaw_preflight_ok")
+    if cached is not None and request.url.path == cached[0]:
+        return JSONResponse(cached[1])
+    return await call_next(request)
+
 
 for _e in REGISTRY:
     _options = None
@@ -2950,6 +3230,27 @@ async def _receipts_middleware(request, call_next):
                request.query_params.multi_items() if k != "src"]
         from urllib.parse import urlencode as _urlencode
         request.scope["query_string"] = _urlencode(_qs).encode()
+    # Paid-error preflight (Dec 24, 2026; see _preflight_dispatch):
+    # require_payment settles before the handler, so run the
+    # handler first for paid registry calls — errors answer
+    # non-200 with payment never verified/settled, successes are
+    # cached and served post-settlement by the cache middleware.
+    _paid_header = (request.headers.get("payment-signature")
+                    or request.headers.get("x-payment"))
+    if _paid_header and request.method in ("GET", "HEAD") and \
+            request.url.path in _REGISTRY_BY_PATH and \
+            _preflight_budget_ok(_client_ip(request)):
+        _pre = await _preflight_dispatch(
+            request, _REGISTRY_BY_PATH[request.url.path])
+        if isinstance(_pre, JSONResponse):
+            if _receipts:
+                _receipts.note_hit(
+                    _src_tag, request.url.path,
+                    payer=_receipts.payer_from_headers(
+                        request.headers))
+            return _pre
+        request.scope["manteclaw_preflight_ok"] = (
+            request.url.path, _pre)
     response = await call_next(request)
 
     # Facilitator-gas failure (Dec 21, 2026): single facilitator,
@@ -3756,7 +4057,7 @@ def _catalog_page():
     <h2 id="how-h">How paying per call works</h2>
     <p class="sec-sub">x402 is an open payment protocol: the price is in the HTTP exchange itself.
       No accounts, no keys, no monthly bill — you pay for exactly the calls you make.</p>
-    <p class="sec-sub">Failed calls are never charged. Your payment is collected only when the call succeeds and returns its result — if a call fails or errors, no payment is taken. A payment can be used once only, so the same payment can never be charged twice, and every settled call comes with a signed receipt. Because failed calls are not charged, there are no refunds: a payment that settled was for a call that succeeded, and it is final. If a call times out after payment, do not resend the payment header; retrieve your receipt at /receipt with your call ID and your original payment header (see /.well-known/receipt-key), or contact us.</p>
+    <p class="sec-sub">Failed calls are never charged. Your payment is collected only when the call succeeds and returns its result — if a call fails or errors, no payment is taken. Errors answer a real HTTP error status (400 invalid input, 404 unknown asset, 502/503 upstream failure) — never a 200 error body — and are not settled; a free daily sample that errors is refunded so you can retry the same day. A payment can be used once only, so the same payment can never be charged twice, and every settled call comes with a signed receipt. Because failed calls are not charged, there are no refunds: a payment that settled was for a call that succeeded, and it is final. If a call times out after payment, do not resend the payment header; retrieve your receipt at /receipt with your call ID and your original payment header (see /.well-known/receipt-key), or contact us.</p>
     <p class="sec-sub">Receipts 1.3.5 — settlement time &amp; sync status: receipt retrieval at /receipt now returns settlement_time and sync_status (synced, pending_sync, or local_only) with the signed receipt, so a settlement still pending sync is distinguishable from one that was never settled — a record found nowhere still returns not_found. Payer-bound recovery is live on this rail via supplied-key redeem: POST /receipt-recovery/challenge for a single-use signed challenge (300-second TTL), sign it with the settlement wallet, and redeem at /receipt-recovery/redeem with your signature and public key (hex) — the server derives your classic address from the key and requires an exact match with the stored payer before verifying the signature, so only the payer can recover the receipt.</p>
     <p class="sec-sub" id="receipt-counts">Call counts (this catalog): loading… — raw counts at <a href="/receipt-counts">/receipt-counts</a>.</p>
 <script>
