@@ -7908,7 +7908,7 @@ except Exception as _exc:
 # schema reduced to its top-level fields (names + types +
 # required preserved). Full example + full schema stay in the
 # /.well-known/x402 manifest and catalog, unchanged.
-_EXT_CAP_BYTES = 1200
+_EXT_CAP_BYTES = 800  # Base accepts are multi-rail (12 options); tighter cap keeps worst header <8,192
 
 
 def _trim_example(value, budget=500):
