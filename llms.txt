@@ -4,7 +4,7 @@
 
 ## Manteclaw x402 API — Base rail
 
-Manteclaw x402 API Catalog — 233 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and more. Priced from $0.01 to $0.50 per call — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base. No API key, no subscription.
+Manteclaw x402 API Catalog — 234 pay-per-call endpoints on Base for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS and more. Priced from $0.01 to $0.50 per call — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe on Base. No API key, no subscription.
 
 - Catalog: https://manteclaw-x402.fly.dev/catalog
 
@@ -41,7 +41,6 @@ Who actually pays (prober excluded/labelled, identified buyers stated plainly), 
 - A2A handshake proof: https://manteclaw-x402-registry.fly.dev/a2a-proof
 - Registry docs/signup: https://manteclaw-x402-registry.fly.dev/docs
 - Free daily sample (one call per wallet per UTC day, per rail; Base instructions): https://manteclaw-x402.fly.dev/skill.md
-- Bug reports (free, no payment, every rail): POST https://manteclaw-x402.fly.dev/bug-report — GET it for the schema/example; something wrong with an endpoint, tell us there.
 
 ## Manteclaw MCP Lite — 100 free tools
 
@@ -54,3 +53,42 @@ Who actually pays (prober excluded/labelled, identified buyers stated plainly), 
 Curated index of Manteclaw x402 rails, catalogs and docs for AI agents.
 
 - Catalog: https://manteclaw-x402.fly.dev/llms.txt
+
+## CAIP-2 / CAIP-10 identifiers (valid + failure examples)
+
+Network ids in payment terms are CAIP-2 (`namespace:reference`);
+account ids are CAIP-10 (`namespace:reference:address`). A
+validator should accept the valid forms and reject each failure
+class below — do not silently normalise a failure into a match.
+
+Valid CAIP-2 (the five Manteclaw rails): `eip155:8453` (Base),
+`eip155:137` (Polygon),
+`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` (Solana), `xrpl:0`
+(XRPL), `cardano:mainnet` (Cardano).
+Valid CAIP-10: `eip155:8453:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`
+(Base USDC contract as an account id).
+
+Failure examples (all must be rejected):
+- Malformed / missing reference: `eip155:` , `eip155`, `:8453`,
+  `eip155:8453:extra:segments` as a CAIP-2 id.
+- Wrong namespace for the chain (version/namespace mismatch):
+  `base:8453` or `polygon:137` — friendly chain names are not
+  CAIP-2 namespaces; the EVM namespace is `eip155`.
+- Reference mismatch: `eip155:84532` is Base Sepolia, not Base
+  mainnet (`eip155:8453`) — a well-formed id for the wrong
+  network must not validate as this rail.
+- CAIP-10 with a truncated/invalid address:
+  `eip155:8453:0x833589fCD6` (not a 20-byte address), or an
+  address from another namespace pasted under `eip155:8453:`.
+- Empty/whitespace or URL forms: ``, ` eip155:8453 `,
+  `https://manteclaw-x402.fly.dev` are not chain ids.
+
+## Counts, windows and as-of dates (convention)
+
+Every count we publish carries its window and as-of beside it:
+composite responses include an `as_of_index` (one as-of or
+range per section) and a `counts_window`/`window` block naming
+each count's date window (e.g. all-time through the snapshot
+as-of, trailing 7d from/to, last_24h/last_7d/last_30d ending
+at the read time). A count without a printed window/as-of is
+not a baseline — do not rank chains or venues on it.

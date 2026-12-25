@@ -6725,6 +6725,20 @@ async def premium_market_snapshot():
         if not _is_error(dex) else None,
         "fear_greed": fng_out,
         "trending": trending,
+        "as_of_index": {
+            "sol": "live at call time",
+            "solana_tvl_usd": "live at call time",
+            "solana_dex_volume_24h_usd": "trailing 24h ending at call time",
+            "solana_dex_volume_7d_usd": "trailing 7d ending at call time",
+            "fear_greed": "daily index; see fear_greed.timestamp",
+            "trending": "live at call time",
+        },
+        "window": {"kind": "point_in_time_snapshot_with_trailing_volumes",
+                   "dex_volume_windows": ["24h", "7d"],
+                   "note": "volume counts carry their trailing "
+                           "window in the field name and end at "
+                           "call time; do not compare 24h and 7d "
+                           "figures as like denominators"},
         "network": "solana",
     }
 
@@ -8537,6 +8551,47 @@ async def _agent_economy_report(network):
         "week": "2026-W52",
         "as_of": now_iso,
         "snapshot_as_of": _ECONOMY_SNAPSHOT_AS_OF,
+        "as_of_index": {
+            "settlements": _ECONOMY_SNAPSHOT_AS_OF,
+            "job_board": job_board.get("as_of"),
+            "surplus_board": surplus_board.get("as_of"),
+            "registry": now_iso,
+            "venues": {
+                "range": [min(v["as_of"] for v in _ECONOMY_VENUES),
+                          max(v["as_of"] for v in _ECONOMY_VENUES)],
+                "per_venue": {v["venue"]: v["as_of"]
+                              for v in _ECONOMY_VENUES},
+            },
+            "note": "one as-of (or range) per composite section; "
+                    "sections are not read at the same instant — "
+                    "settlements/venues are the dated Issue 1 "
+                    "snapshot, job/surplus boards are cached "
+                    "aggregator reads, registry counts are live "
+                    "at call time",
+        },
+        "counts_window": {
+            "settlements_all_time": {
+                "window": "all_time through snapshot_as_of",
+                "from": None, "to": _ECONOMY_SNAPSHOT_AS_OF,
+                "as_of": _ECONOMY_SNAPSHOT_AS_OF},
+            "settlements_trailing_7d": {
+                "window": "trailing_7d ending at snapshot_as_of",
+                "from": "2026-12-15T04:29:00Z",
+                "to": _ECONOMY_SNAPSHOT_AS_OF,
+                "as_of": _ECONOMY_SNAPSHOT_AS_OF},
+            "registry_receipt_counts": {
+                "window": "all_time and last_7d per rail, ending "
+                          "at the live read",
+                "from": None, "to": now_iso, "as_of": now_iso},
+            "venue_listing_counts": {
+                "window": "point-in-time listing count per venue",
+                "as_of": "per-venue date printed with each count "
+                         "(see as_of_index.venues)"},
+            "note": "every count in this response is read with "
+                    "the window/as-of printed beside it here; "
+                    "counts from different windows or as-of "
+                    "dates are not like denominators",
+        },
         "settlements": _ECONOMY_SETTLEMENTS,
         "job_board": job_board,
         "surplus_board": surplus_board,
@@ -10611,7 +10666,7 @@ def _agent_card_document():
             "outputModes": ["application/json"],
         })
     return {
-        "protocolVersion": "0.3",
+        "protocolVersion": "0.3.0",
         "id": "manteclaw-x402-solana",
         "name": "Manteclaw",
         "description": SERVICE_DESCRIPTION,
@@ -10641,7 +10696,7 @@ def _agent_card_document():
             {
                 "url": BASE_URL,
                 "protocolBinding": "HTTP+JSON",
-                "protocolVersion": "0.3",
+                "protocolVersion": "0.3.0",
             },
             {
                 "url": "https://manteclaw-mcp-lite.fly.dev/mcp",
@@ -10662,7 +10717,7 @@ def _agent_card_document():
                     "uri": "https://github.com/google-a2a/a2a-x402/v0.1",
                     "description": "Supports payments using the x402 protocol for on-chain settlement.",
                     "required": False,
-                    "params": {"x402Version": 2, "a2aVersion": "0.3",
+                    "params": {"x402Version": 2, "a2aVersion": "0.3.0",
                                "endpoint": BASE_URL + "/a2a"},
                 },
             ],
@@ -11357,6 +11412,16 @@ async def llms_txt():
         "- Registry docs/signup: https://manteclaw-x402-registry.fly.dev/docs\n"
         f"- Free daily sample (one call per wallet per UTC day): "
         f"{base}/skill.md\n\n"
+        "## CAIP-2 / CAIP-10 + counts convention\n\n"
+        "Valid rail ids: eip155:8453 (Base), eip155:137 "
+        "(Polygon), solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp, "
+        "xrpl:0, cardano:mainnet. Reject malformed ids "
+        "(eip155:, :8453), friendly-name namespaces "
+        "(base:8453, polygon:137), wrong-network references "
+        "(eip155:84532 is Sepolia, not Base) and truncated "
+        "CAIP-10 addresses. Full examples + the "
+        "counts-window/as-of convention: "
+        "https://manteclaw-x402.fly.dev/skill.md\n\n"
         "## Sister catalogs\n\n"
         "- Base: https://manteclaw-x402.fly.dev/catalog\n"
         "- Solana: https://manteclaw-x402-solana.fly.dev/catalog\n"

@@ -2262,6 +2262,16 @@ async def llms_txt():
         "- Registry docs/signup: https://manteclaw-x402-registry.fly.dev/docs\n"
         f"- Free daily sample (one call per wallet per UTC day): "
         f"{base}/skill.md\n\n"
+        "## CAIP-2 / CAIP-10 + counts convention\n\n"
+        "Valid rail ids: eip155:8453 (Base), eip155:137 "
+        "(Polygon), solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp, "
+        "xrpl:0, cardano:mainnet. Reject malformed ids "
+        "(eip155:, :8453), friendly-name namespaces "
+        "(base:8453, polygon:137), wrong-network references "
+        "(eip155:84532 is Sepolia, not Base) and truncated "
+        "CAIP-10 addresses. Full examples + the "
+        "counts-window/as-of convention: "
+        "https://manteclaw-x402.fly.dev/skill.md\n\n"
         "## Sister catalogs\n\n"
         "- Base: https://manteclaw-x402.fly.dev/catalog\n"
         "- Solana: https://manteclaw-x402-solana.fly.dev/catalog\n"
@@ -2295,7 +2305,7 @@ async def agent_card():
             "outputModes": ["application/json"],
         })
     return {
-        "protocolVersion": "0.3",
+        "protocolVersion": "0.3.0",
         "id": "manteclaw-x402-cardano",
         "name": "Manteclaw",
         "description": (f"{len(REGISTRY)} premium pay-per-call data "
@@ -2329,7 +2339,7 @@ async def agent_card():
             {
                 "url": PUBLIC_BASE_URL,
                 "protocolBinding": "HTTP+JSON",
-                "protocolVersion": "0.3",
+                "protocolVersion": "0.3.0",
             },
             {
                 "url": "https://manteclaw-mcp-lite.fly.dev/mcp",
@@ -2350,7 +2360,7 @@ async def agent_card():
                     "uri": "https://github.com/google-a2a/a2a-x402/v0.1",
                     "description": "Supports payments using the x402 protocol for on-chain settlement.",
                     "required": False,
-                    "params": {"x402Version": 2, "a2aVersion": "0.3",
+                    "params": {"x402Version": 2, "a2aVersion": "0.3.0",
                                "endpoint": PUBLIC_BASE_URL + "/a2a"},
                 },
             ],

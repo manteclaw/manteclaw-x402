@@ -6230,6 +6230,18 @@ async def premium_market_snapshot():
         "fear_greed": fng_now,
         "trending_tokens": trend_rows,
         "timestamp": int(_time.time()),
+        "as_of_index": {
+            "eth_price_usd": "live at call time (timestamp)",
+            "base_gas_gwei": "live at call time (timestamp)",
+            "base_tvl_usd": "live at call time (timestamp)",
+            "fear_greed": "latest daily index value at call time",
+            "trending_tokens": "live at call time (timestamp)",
+        },
+        "window": {"kind": "point_in_time_snapshot",
+                   "as_of": "timestamp (unix seconds, call time)",
+                   "note": "no trailing-window counts in this "
+                           "response; fear_greed is a daily index, "
+                           "the rest are instantaneous reads"},
         "network": "base",
     }
 
@@ -7190,6 +7202,47 @@ async def _agent_economy_report(network):
         "week": "2026-W52",
         "as_of": now_iso,
         "snapshot_as_of": _ECONOMY_SNAPSHOT_AS_OF,
+        "as_of_index": {
+            "settlements": _ECONOMY_SNAPSHOT_AS_OF,
+            "job_board": job_board.get("as_of"),
+            "surplus_board": surplus_board.get("as_of"),
+            "registry": now_iso,
+            "venues": {
+                "range": [min(v["as_of"] for v in _ECONOMY_VENUES),
+                          max(v["as_of"] for v in _ECONOMY_VENUES)],
+                "per_venue": {v["venue"]: v["as_of"]
+                              for v in _ECONOMY_VENUES},
+            },
+            "note": "one as-of (or range) per composite section; "
+                    "sections are not read at the same instant — "
+                    "settlements/venues are the dated Issue 1 "
+                    "snapshot, job/surplus boards are cached "
+                    "aggregator reads, registry counts are live "
+                    "at call time",
+        },
+        "counts_window": {
+            "settlements_all_time": {
+                "window": "all_time through snapshot_as_of",
+                "from": None, "to": _ECONOMY_SNAPSHOT_AS_OF,
+                "as_of": _ECONOMY_SNAPSHOT_AS_OF},
+            "settlements_trailing_7d": {
+                "window": "trailing_7d ending at snapshot_as_of",
+                "from": "2026-12-15T04:29:00Z",
+                "to": _ECONOMY_SNAPSHOT_AS_OF,
+                "as_of": _ECONOMY_SNAPSHOT_AS_OF},
+            "registry_receipt_counts": {
+                "window": "all_time and last_7d per rail, ending "
+                          "at the live read",
+                "from": None, "to": now_iso, "as_of": now_iso},
+            "venue_listing_counts": {
+                "window": "point-in-time listing count per venue",
+                "as_of": "per-venue date printed with each count "
+                         "(see as_of_index.venues)"},
+            "note": "every count in this response is read with "
+                    "the window/as-of printed beside it here; "
+                    "counts from different windows or as-of "
+                    "dates are not like denominators",
+        },
         "settlements": _ECONOMY_SETTLEMENTS,
         "job_board": job_board,
         "surplus_board": surplus_board,
@@ -9855,6 +9908,45 @@ def _skill_md_text() -> str:
         "overlap the paid endpoints; browse the manifest above first, "
         "then pay per call for the data itself.",
         "",
+        '',
+        '## CAIP-2 / CAIP-10 identifiers (valid + failure examples)',
+        '',
+        'Network ids in payment terms are CAIP-2 (`namespace:reference`);',
+        'account ids are CAIP-10 (`namespace:reference:address`). A',
+        'validator should accept the valid forms and reject each failure',
+        'class below — do not silently normalise a failure into a match.',
+        '',
+        'Valid CAIP-2 (the five Manteclaw rails): `eip155:8453` (Base),',
+        '`eip155:137` (Polygon),',
+        '`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` (Solana), `xrpl:0`',
+        '(XRPL), `cardano:mainnet` (Cardano).',
+        'Valid CAIP-10: `eip155:8453:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`',
+        '(Base USDC contract as an account id).',
+        '',
+        'Failure examples (all must be rejected):',
+        '- Malformed / missing reference: `eip155:` , `eip155`, `:8453`,',
+        '  `eip155:8453:extra:segments` as a CAIP-2 id.',
+        '- Wrong namespace for the chain (version/namespace mismatch):',
+        '  `base:8453` or `polygon:137` — friendly chain names are not',
+        '  CAIP-2 namespaces; the EVM namespace is `eip155`.',
+        '- Reference mismatch: `eip155:84532` is Base Sepolia, not Base',
+        '  mainnet (`eip155:8453`) — a well-formed id for the wrong',
+        '  network must not validate as this rail.',
+        '- CAIP-10 with a truncated/invalid address:',
+        '  `eip155:8453:0x833589fCD6` (not a 20-byte address), or an',
+        '  address from another namespace pasted under `eip155:8453:`.',
+        '- Empty/whitespace or URL forms: ``, ` eip155:8453 `,',
+        '  `https://manteclaw-x402.fly.dev` are not chain ids.',
+        '',
+        '## Counts, windows and as-of dates (convention)',
+        '',
+        'Every count we publish carries its window and as-of beside it:',
+        'composite responses include an `as_of_index` (one as-of or',
+        'range per section) and a `counts_window`/`window` block naming',
+        "each count's date window (e.g. all-time through the snapshot",
+        'as-of, trailing 7d from/to, last_24h/last_7d/last_30d ending',
+        'at the read time). A count without a printed window/as-of is',
+        'not a baseline — do not rank chains or venues on it.',
         "## Sister catalogs",
         "",
         "- Solana: https://manteclaw-x402-solana.fly.dev",
@@ -9884,7 +9976,7 @@ def _agent_card() -> dict:
             "outputModes": ["application/json"],
         })
     return {
-        "protocolVersion": "0.3",
+        "protocolVersion": "0.3.0",
         "id": "manteclaw-x402-base",
         "name": "Manteclaw",
         # True A2A Registry registration time: the listing was
@@ -9920,7 +10012,7 @@ def _agent_card() -> dict:
             {
                 "url": PUBLIC_ORIGIN,
                 "protocolBinding": "HTTP+JSON",
-                "protocolVersion": "0.3",
+                "protocolVersion": "0.3.0",
             },
             {
                 "url": "https://manteclaw-mcp-lite.fly.dev/mcp",
@@ -9956,7 +10048,7 @@ def _agent_card() -> dict:
                     "uri": "https://github.com/google-a2a/a2a-x402/v0.1",
                     "description": "Supports payments using the x402 protocol for on-chain settlement.",
                     "required": False,
-                    "params": {"x402Version": 2, "a2aVersion": "0.3",
+                    "params": {"x402Version": 2, "a2aVersion": "0.3.0",
                                "endpoint": PUBLIC_ORIGIN + "/a2a"},
                 },
                 {
