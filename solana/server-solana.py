@@ -736,7 +736,7 @@ MAJOR_MINTS = {
     "PYTH": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
     "WIF": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
     "BONK": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
-    "RAY": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6P",
+    "RAY": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",  # verified vs Jupiter token search Dec 24, 2026 (was ...X6P: Jupiter price v3 returned {} -> RAY null)
 }
 
 # ===== tiny TTL cache (public RPC / free APIs are rate-limited) =====
@@ -8990,7 +8990,27 @@ ALIAS_REGISTRY = [
     for _e in REGISTRY if "{" in _e["path"]
 ]
 
-for _entry in REGISTRY + ALIAS_REGISTRY:
+# Route ordering (Dec 24, 2026 price-bug fix): literal segments must
+# register BEFORE {param} segments at the same position, or FastAPI
+# (and the x402 payment config below, built in the same order)
+# matches the param route first — /stablecoins/{asset} shadowed
+# /stablecoins/chains, /solana, /usdc, /usdt, /pyusd and /pegs
+# (paid buyers got a 200 {"error": "stablecoin not found"} and were
+# charged for it; browse-tier chains/solana were equally broken),
+# /tokens/{mint}/volume shadowed /tokens/top/volume, and
+# /memecoins/{mint} shadowed /memecoins/pools, /movers and /stats.
+# Stable sort by per-segment (literal=0, param=1) keeps REGISTRY
+# order within each specificity class; REGISTRY itself (catalog /
+# discovery order) is untouched.
+def _route_specificity(entry):
+    return tuple(1 if seg.startswith("{") else 0
+                 for seg in entry["path"].split("/"))
+
+
+_ORDERED_ENTRIES = sorted(REGISTRY + ALIAS_REGISTRY,
+                          key=_route_specificity)
+
+for _entry in _ORDERED_ENTRIES:
     app.get(_entry["path"], name=_entry["id"])(_entry["handler"])
 
 
@@ -9177,7 +9197,7 @@ def _pattern(path):
 
 
 ROUTES_CONFIG = {}
-for _entry in REGISTRY + ALIAS_REGISTRY:
+for _entry in _ORDERED_ENTRIES:  # literal-first, see above
     ROUTES_CONFIG[f"GET {_pattern(_entry['path'])}"] = _route_config(_entry)
     ROUTES_CONFIG[f"HEAD {_pattern(_entry['path'])}"] = _route_config(_entry)
 
@@ -9410,16 +9430,17 @@ async def _x402_payment_gate(request, call_next):
         _receipts.note_hit(
             _src_tag, request.url.path,
             payer=_receipts.payer_from_headers(request.headers))
-    # Free-sample 402 annotation (Dec 21, 2026, Base pattern): the
-    # SDK returns 402s with an EMPTY {} body, terms only in the
-    # base64 payment-required header. On sample routes that fell
-    # through (no session / exhausted), mirror the header's decoded
-    # terms into the body plus the freeSample note — identical
-    # payment terms in both places, header and status untouched.
-    # Scoped to sample-note responses only; every other 402 keeps
-    # its exact prior shape. HEAD is skipped (no body allowed).
-    if _sample_note is not None and response.status_code == 402 \
-            and request.method != "HEAD":
+    # 402 body terms (Dec 21, 2026 sample annotation, generalised
+    # Dec 24, 2026): the SDK returns 402s with an EMPTY {} body,
+    # terms only in the base64 payment-required header, which
+    # body-reading clients/indexers see as a termless 402. Mirror
+    # the header's decoded terms into the body on EVERY 402 whose
+    # body is empty/{} (plus the freeSample note on sample routes
+    # that fell through) — identical payment terms in both places,
+    # header and status untouched. 402s carrying a real body
+    # (replay / transaction-proof refusals) are never replaced.
+    # HEAD is skipped (no body allowed).
+    if response.status_code == 402 and request.method != "HEAD":
         _pr_header = response.headers.get("payment-required")
         _body = getattr(response, "body", b"") or b""
         _body_replaceable = _body.strip() in (b"", b"{}")
@@ -9435,7 +9456,8 @@ async def _x402_payment_gate(request, call_next):
             except Exception:
                 _terms = None
             if isinstance(_terms, dict) and _terms.get("accepts"):
-                _terms["freeSample"] = _sample_note
+                if _sample_note is not None:
+                    _terms["freeSample"] = _sample_note
                 _headers = {
                     k: v
                     for k, v in response.headers.items()
