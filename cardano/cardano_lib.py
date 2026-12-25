@@ -3,9 +3,11 @@ Manteclaw x402 service — Cardano settlement variant (shared library).
 
 Config, the endpoint registry, upstream data helpers (Koios, CoinGecko,
 DeFiLlama, DexScreener) and the ADA-native price table. Catalog prices
-are fixed in ADA per tier (1.2 / 2 / 4 / 8 ADA); the live ADA/USD feed
-is used only to derive the optional USDM accept amounts and for
-health/status display.
+are fixed per tier: ADA amounts are floored by the ~1 ADA min-UTxO
+(1.2 / 1.2 / 2 / 4 ADA by tier), while the USDM/USDCx accepts price
+at the USD market tiers ($0.01 / $0.02 / $0.25 / $0.50, matching the
+Base rail); the live ADA/USD feed is used only for health/status
+display.
 
 Config is env-driven:
   CARDANO_NETWORK          cardano:mainnet (default) | cardano:preprod
@@ -209,22 +211,31 @@ _sync_client = httpx.Client(timeout=15.0, proxy=_proxy, trust_env=False,
 
 REGISTRY = []  # {path, name, description, ada, handler}
 
-# ===== ADA-native price tiers (fixed lovelace, no live conversion) =====
+# ===== Price tiers (fixed lovelace + USD stable tiers) =====
 #
-# Prices are fixed in ADA per tier so the per-call amount a buyer pays
-# never swings with the ADA/USD conversion rate (Alex's direction,
-# Dec 10, 2026 — the catalog was USD-denominated before). Every tier
-# clears the ~1 ADA min-UTxO by construction; the floor is still
-# asserted defensively in lovelace_for_ada.
+# Registry `ada` values (1.2 / 2 / 4 / 8) are TIER KEYS, not the
+# amount charged. Repricing Dec 24, 2026: at ADA ~$0.13 the old
+# tiers (1.2 / 2 / 4 / 8 ADA, with USDM/USDCx derived from the ADA
+# tier) priced standard routes at $0.16-$0.26 vs $0.01-$0.02 on the
+# Base rail (2-16x overcharge in the accepts audit). The ADA leg
+# cannot reach $0.01: a pure-ADA payment output must clear the
+# ~1 ADA min-UTxO, so T1/T2 both sit at the 1.2 ADA floor and the
+# premium tiers halve (T3 2 ADA, T4 4 ADA). The USDM/USDCx legs
+# have no such floor, so they now price at the USD market tiers
+# matching Base ($0.01 / $0.02 / $0.25 / $0.50) instead of being
+# derived from the ADA tier at the live rate. Every ADA tier still
+# clears the min-UTxO by construction; the floor is asserted
+# defensively in lovelace_for_ada.
 
-TIER_LOVELACE = {"T1": 1_200_000, "T2": 2_000_000,
-                 "T3": 4_000_000, "T4": 8_000_000}
+TIER_LOVELACE = {"T1": 1_200_000, "T2": 1_200_000,
+                 "T3": 2_000_000, "T4": 4_000_000}
+TIER_USD = {"T1": 0.01, "T2": 0.02, "T3": 0.25, "T4": 0.50}
 assert min(TIER_LOVELACE.values()) >= 1_000_000  # min-UTxO floor
 
 
 def endpoint(path, name, description, ada):
-    """Register a paid endpoint. `ada` is the fixed ADA price (float);
-    routes use the ADA tiers 1.2 / 2 / 4 / 8 ADA — see TIER_LOVELACE."""
+    """Register a paid endpoint. `ada` is the tier key (1.2 / 2 / 4 / 8);
+    the amount charged comes from TIER_LOVELACE / TIER_USD."""
     def deco(fn):
         REGISTRY.append({"path": path, "name": name,
                          "description": description,
@@ -252,13 +263,15 @@ async def _get_json(url, params=None):
     try:
         r = await http_client.get(url, params=params)
         if r.status_code != 200:
-            return {"error": f"upstream HTTP {r.status_code}", "url": url}
+            return {"error": f"upstream HTTP {r.status_code}", "url": url,
+                    "upstream_status": r.status_code}
         try:
             return r.json()
         except Exception:
-            return {"error": "upstream returned non-JSON", "url": url}
+            return {"error": "upstream returned non-JSON", "url": url,
+                    "upstream_status": 502}
     except Exception as e:
-        return {"error": str(e)[:200], "url": url}
+        return {"error": str(e)[:200], "url": url, "upstream_status": 502}
 
 
 async def _post_json(url, body):
@@ -266,13 +279,15 @@ async def _post_json(url, body):
     try:
         r = await http_client.post(url, json=body)
         if r.status_code != 200:
-            return {"error": f"upstream HTTP {r.status_code}", "url": url}
+            return {"error": f"upstream HTTP {r.status_code}", "url": url,
+                    "upstream_status": r.status_code}
         try:
             return r.json()
         except Exception:
-            return {"error": "upstream returned non-JSON", "url": url}
+            return {"error": "upstream returned non-JSON", "url": url,
+                    "upstream_status": 502}
     except Exception as e:
-        return {"error": str(e)[:200], "url": url}
+        return {"error": str(e)[:200], "url": url, "upstream_status": 502}
 
 
 # ===== Koios (Cardano-native data) =====
@@ -330,17 +345,13 @@ async def _rpc(url, method, params):
     return data
 
 
-# ===== live ADA/USD price (USDM derivation + display only) =====
+# ===== live ADA/USD price (display only) =====
 #
-# ADA prices are fixed in the tier table above — the live feed never
-# touches the lovelace amounts. The feed exists so the optional USDM
-# accept can be derived from the ADA tier (USDM amount ≈ ADA × rate)
-# and so /health and /status can display the current rate. The x402
-# SDK's amount handling is synchronous, so the price lives in a
-# module-level cache refreshed by an async background task (server
-# startup) and opportunistically by paid handlers. EMERGENCY_SEED_USD
-# is used only if no fetch has ever succeeded; it only skews the
-# derived USDM amount during a total feed outage, never the ADA price.
+# ADA and USDM/USDCx prices are fixed in the tier tables above — the
+# live feed never touches any accept amount (since Dec 24, 2026 the
+# stable legs price at TIER_USD, not derived from the ADA tier). The
+# feed exists so /health and /status can display the current rate.
+# EMERGENCY_SEED_USD is used only if no fetch has ever succeeded.
 
 EMERGENCY_SEED_USD = 0.10
 _price = {"usd": None, "ts": 0.0}
@@ -417,7 +428,7 @@ async def refresh_ada_price() -> float | None:
 
 
 def lovelace_for_ada(ada: float) -> int:
-    """Fixed ADA price -> lovelace requirement, straight from the tier
+    """Tier key -> lovelace requirement, straight from the tier
     table. No live conversion: the amount is identical at any ADA/USD
     rate. The 1 ADA min-UTxO floor is asserted defensively even though
     every tier clears it by construction."""
@@ -426,18 +437,28 @@ def lovelace_for_ada(ada: float) -> int:
     return lovelace
 
 
+def ada_amount_for_tier(ada: float) -> float:
+    """Tier key -> actual ADA amount charged (for display; the
+    registry `ada` value itself is only a tier key since the
+    Dec 24, 2026 repricing)."""
+    return lovelace_for_ada(ada) / 1_000_000
+
+
+def usd_for_tier(ada: float) -> float:
+    """Tier key -> USD market price of the tier (stablecoin legs)."""
+    return TIER_USD[tier_of(ada)]
+
+
 def usdm_for_ada(ada: float) -> str:
-    """ADA price -> USDM atomic amount string (6 decimals), DERIVED from
-    the ADA tier at the live ADA/USD rate: round(ada × rate × 1e6).
-    USDM is a USD stablecoin, so this leg necessarily tracks the rate;
-    the ADA leg never does."""
-    return str(int(round(ada * ada_price_usd_sync() * (10 ** USDM_DECIMALS))))
+    """Tier key -> USDM atomic amount string (6 decimals) at the
+    tier's USD market price (TIER_USD). Dec 24, 2026: no longer
+    derived from the ADA tier at the live rate — that priced a
+    $0.01 route at ~0.157 USDM because the ADA leg is min-UTxO
+    floored; the stable leg has no floor and matches Base."""
+    return str(int(round(usd_for_tier(ada) * (10 ** USDM_DECIMALS))))
 
 
 def usdcx_for_ada(ada: float) -> str:
-    """ADA price -> USDCx atomic amount string (6 decimals), DERIVED
-    from the ADA tier at the live ADA/USD rate exactly like
-    usdm_for_ada: round(ada × rate × 1e6). USDCx is a USD stablecoin
-    (USDC-backed 1:1), so this leg tracks the rate; the ADA leg never
-    does."""
-    return str(int(round(ada * ada_price_usd_sync() * (10 ** USDCX_DECIMALS))))
+    """Tier key -> USDCx atomic amount string (6 decimals) at the
+    tier's USD market price, exactly like usdm_for_ada."""
+    return str(int(round(usd_for_tier(ada) * (10 ** USDCX_DECIMALS))))

@@ -276,10 +276,20 @@ def _browse_consume(rec):
 
 
 # Browse tier: lowest price tier (minimum drops in the registry) AND a
-# path in a browse-y category. Premium routes (>= 100000 drops) can never
-# qualify — the price equality alone excludes them. Token/DEX/market
-# prefixes are allowlisted per the category definition, but no route
-# there sits at the minimum tier today, so none qualify yet.
+# path in a browse-y category. Premium routes (>= 125000 drops) can never
+# qualify — the price equality alone excludes them.
+#
+# XRP tier repricing (Dec 24, 2026): drops were pinned to an implied
+# $2.00-$2.50/XRP (e.g. 5000 drops vs 0.01 RLUSD) while XRP traded
+# ~$0.81, so XRP payers paid 59-68% less than the RLUSD/USDC leg.
+# Drops now price at a $0.80/XRP reference (market $0.811 on
+# Dec 24, small buffer against dips): $0.005 -> 6250, $0.01 -> 12500,
+# $0.02 -> 25000, $0.05 -> 62500, $0.10 -> 125000, $0.15 -> 187500,
+# $0.25 -> 312500, $0.50 -> 625000 drops. The browse tier (5000
+# drops) and the five free-sample routes (10000 drops) keep a ~19%
+# discovery discount vs their RLUSD leg so the browse/sample sets
+# are unchanged; every other route is at market. Reprice again if
+# XRP moves >~20% from the $0.80 reference.
 _BROWSE_PREFIXES = ("/xrpl/", "/network/", "/scan/", "/tokens/", "/dex/", "/market/")
 _BROWSE_EXACT = ("/status", "/tools")
 
@@ -361,14 +371,16 @@ def _with_browse(inner, entry, is_browse, is_sample=False):
 # NON-premium routes, identity = the SIWX browse session above (signed
 # message, no payment). Ported from the Base rail (server-v5.py).
 # Tier choice: Base samples $0.02 routes against a <=$0.01 browse tier.
-# On XRPL the $0.02 RLUSD tier (10000 drops) holds only the predict /
+# On XRPL the $0.02 RLUSD tier (25000 drops) holds only the predict /
 # perps / receipts-status families added Dec 21 — none of them
 # representative of this catalog — so the sample tier is the next tier
-# above browse: 4000 drops / 0.01 RLUSD-USDC (browse is 2000 drops /
-# $0.005), five routes spanning token trending, account overview, the
-# XRP/RLUSD AMM pool and order book, and XRP markets. Price-pinned
-# predicate: a route whose price moves off 4000 drops / $0.01 drops
-# out of the sample set automatically.
+# above browse: 10000 drops / 0.01 RLUSD-USDC (browse is 5000 drops /
+# $0.005; both keep a ~19% discovery discount after the Dec 24, 2026
+# XRP repricing — see the browse-tier comment), five routes spanning
+# token trending, account overview, the XRP/RLUSD AMM pool and order
+# book, and XRP markets. Price-pinned predicate: a route whose price
+# moves off 10000 drops / $0.01 drops out of the sample set
+# automatically.
 # Abuse bounds: per-wallet 1/day claimed atomically in the shared
 # registry (sample_claims (day, wallet); the XRPL address string is
 # its own namespace there), falling back to the in-memory cap only
@@ -387,7 +399,7 @@ import threading as _threading
 _SAMPLE_ENABLED = os.environ.get("SAMPLE_ENABLED", "1") != "0"
 _SAMPLE_PER_WALLET_PER_DAY = 1
 _SAMPLE_PER_IP_PER_DAY = 10
-_SAMPLE_DROPS = 4000
+_SAMPLE_DROPS = 10000
 _SAMPLE_USD = "0.01"
 _SAMPLE_EXACT_PATHS = {
     "/tokens/trending",
@@ -400,7 +412,7 @@ _SAMPLE_EXACT_PATHS = {
 
 def _is_sample_tier(entry) -> bool:
     # Price-pinned like the browse tier: if a route's price ever moves
-    # off 4000 drops / $0.01 (RLUSD/USDC leg) it drops out of the
+    # off 10000 drops / $0.01 (RLUSD/USDC leg) it drops out of the
     # sample set automatically.
     try:
         drops = int(entry["drops"])
@@ -473,7 +485,7 @@ def _free_sample_terms() -> dict:
             "everything else."),
         "routes": list(globals().get("SAMPLE_TIER_PATHS") or []),
         "pricePerCall": (
-            f"{_SAMPLE_DROPS} drops (0.004 XRP) or {_SAMPLE_USD} "
+            f"{_SAMPLE_DROPS} drops (0.01 XRP) or {_SAMPLE_USD} "
             "RLUSD/USDC paid"),
         "perWalletPerDay": _SAMPLE_PER_WALLET_PER_DAY,
         "perIpPerDay": _SAMPLE_PER_IP_PER_DAY,
@@ -504,8 +516,8 @@ def _free_sample_terms() -> dict:
 # discount or scarcity claim, and tomorrow's sample stays free
 # either way. It rides in the "_sample" body field plus an
 # X-Manteclaw-Next-Call header (for HEAD / non-JSON bodies).
-_SAMPLE_PAID_PRICE = '4000 drops (0.004 XRP) or 0.01 RLUSD/USDC per call'
-_SAMPLE_PAID_PRICE_SHORT = '4000 drops / 0.01 RLUSD-USDC'
+_SAMPLE_PAID_PRICE = '10000 drops (0.01 XRP) or 0.01 RLUSD/USDC per call'
+_SAMPLE_PAID_PRICE_SHORT = '10000 drops / 0.01 RLUSD-USDC'
 
 
 def _sample_paid_call(request):
@@ -648,21 +660,21 @@ async def _annotate_sample_402(response, note):
 
 # ===== service + XRPL-native endpoints =====
 
-@endpoint('/status', 'Service Status', 'Status of this XRPL x402 service: network, payTo, endpoint count. Use when checking whether this service is online and which network and payment settings it reports before routing calls to it.', '2000', '0.005')
+@endpoint('/status', 'Service Status', 'Status of this XRPL x402 service: network, payTo, endpoint count. Use when checking whether this service is online and which network and payment settings it reports before routing calls to it.', '5000', '0.005')
 async def service_status():
     return {"status": "online", "service": "manteclaw-x402-xrpl", "network": NETWORK,
             "pay_to": PAY_TO, "endpoints": len(REGISTRY),
             "assets": ["XRP"] + (["RLUSD"] if INCLUDE_RLUSD else []) + (["USDC"] if INCLUDE_USDC else []),
             "facilitator": FACILITATOR_URL}
 
-@endpoint('/tools', 'Endpoint List', 'Full list of paid endpoints on this service with XRP prices. Use when discovering the paid endpoints and prices available from this service before selecting a call.', '2000', '0.005')
+@endpoint('/tools', 'Endpoint List', 'Full list of paid endpoints on this service with XRP prices. Use when discovering the paid endpoints and prices available from this service before selecting a call.', '5000', '0.005')
 async def tools_list():
     return {"tools": [{"name": e["name"], "endpoint": e["path"],
                        "price_drops": e["drops"], "price_xrp": int(e["drops"]) / 1_000_000}
                       for e in REGISTRY],
             "network": NETWORK, "pay_to": PAY_TO}
 
-@endpoint('/xrpl/ledger', 'XRPL Latest Ledger', 'Latest validated ledger header from the XRP Ledger (index, hash, close time, txn count). Use when inspecting chain timing, blocks, or ledgers before selecting a narrower lookup.', '3000', '0.005')
+@endpoint('/xrpl/ledger', 'XRPL Latest Ledger', 'Latest validated ledger header from the XRP Ledger (index, hash, close time, txn count). Use when inspecting chain timing, blocks, or ledgers before selecting a narrower lookup.', '6250', '0.005')
 async def xrpl_ledger():
     res = await _xrpl_rpc("ledger", {"ledger_index": "validated"})
     led = res.get("ledger", {}) if isinstance(res, dict) else {}
@@ -670,7 +682,7 @@ async def xrpl_ledger():
             "close_time_iso": led.get("close_time_iso"), "txn_count": led.get("txn_count"),
             "total_coins": led.get("total_coins")}
 
-@endpoint('/xrpl/server-info', 'XRPL Server Info', 'XRPL network server info: validated ledger, load, IO latency. Use when diagnosing the XRPL node’s validated ledger, load, and IO latency before relying on its data.', '3000', '0.005')
+@endpoint('/xrpl/server-info', 'XRPL Server Info', 'XRPL network server info: validated ledger, load, IO latency. Use when diagnosing the XRPL node’s validated ledger, load, and IO latency before relying on its data.', '6250', '0.005')
 async def xrpl_server_info():
     res = await _xrpl_rpc("server_info", {})
     info = res.get("info", {}) if isinstance(res, dict) else {}
@@ -680,7 +692,7 @@ async def xrpl_server_info():
                                  "hash": vl.get("hash"), "reserve_base_xrp": vl.get("reserve_base_xrp"),
                                  "seq": vl.get("seq")}}
 
-@endpoint('/xrpl/fees', 'XRPL Fee Levels', 'Current XRPL fee levels (minimum / median / open-ledger) from the fee command. Use when checking current XRPL fee levels before preparing a transaction.', '3000', '0.005')
+@endpoint('/xrpl/fees', 'XRPL Fee Levels', 'Current XRPL fee levels (minimum / median / open-ledger) from the fee command. Use when checking current XRPL fee levels before preparing a transaction.', '6250', '0.005')
 async def xrpl_fees():
     res = await _xrpl_rpc("fee", {})
     if not isinstance(res, dict):
@@ -689,7 +701,7 @@ async def xrpl_fees():
             "drops": res.get("drops"), "levels": res.get("levels"),
             "ledger_current_index": res.get("ledger_current_index")}
 
-@endpoint('/xrpl/account', 'XRPL Account Info', 'Account info for an XRPL classic address: XRP balance, sequence, owner count. Query: address. Use when building a current account or address profile before analysing its holdings, state, or activity.', '3000', '0.005')
+@endpoint('/xrpl/account', 'XRPL Account Info', 'Account info for an XRPL classic address: XRP balance, sequence, owner count. Query: address. Use when building a current account or address profile before analysing its holdings, state, or activity.', '6250', '0.005')
 async def xrpl_account(address: str):
     res = await _xrpl_rpc("account_info", {"account": address, "ledger_index": "validated"})
     if not isinstance(res, dict):
@@ -704,7 +716,7 @@ async def xrpl_account(address: str):
             "sequence": ad.get("Sequence"), "owner_count": ad.get("OwnerCount"),
             "flags": ad.get("Flags")}
 
-@endpoint('/xrpl/price', 'XRP Price', 'Live XRP/USD price, 24h change and market cap (CoinGecko). Use when a current price is needed for valuation, comparison, or display.', '3000', '0.005')
+@endpoint('/xrpl/price', 'XRP Price', 'Live XRP/USD price, 24h change and market cap (CoinGecko). Use when a current price is needed for valuation, comparison, or display.', '6250', '0.005')
 async def xrpl_price():
     data = await _get_json("https://api.coingecko.com/api/v3/simple/price",
                            params={"ids": "ripple", "vs_currencies": "usd",
@@ -713,7 +725,7 @@ async def xrpl_price():
     return {"asset": "XRP", "usd": r.get("usd"), "usd_24h_change": r.get("usd_24h_change"),
             "usd_market_cap": r.get("usd_market_cap")}
 
-@endpoint('/xrpl/rlusd', 'RLUSD Info', 'RLUSD on XRPL: official issuer, currency code, and how payments in RLUSD work on this service. Use when checking RLUSD’s official issuer and currency code, or how RLUSD payments work on this service, before an RLUSD lookup.', '3000', '0.005')
+@endpoint('/xrpl/rlusd', 'RLUSD Info', 'RLUSD on XRPL: official issuer, currency code, and how payments in RLUSD work on this service. Use when checking RLUSD’s official issuer and currency code, or how RLUSD payments work on this service, before an RLUSD lookup.', '6250', '0.005')
 async def xrpl_rlusd():
     return {"asset": "RLUSD", "issuer": RLUSD_ISSUER, "currency_hex": RLUSD_HEX,
             "network": "xrpl:0",
@@ -722,7 +734,7 @@ async def xrpl_rlusd():
 
 # ===== DexScreener handlers ported from server-v5.py =====
 
-@endpoint("/tokens/price", "Token Live Price", "Live USD price of an EVM token from DEX pairs (DexScreener). Query: address. Use when a current price is needed for valuation, comparison, or display.", "5000", "0.01")
+@endpoint("/tokens/price", "Token Live Price", "Live USD price of an EVM token from DEX pairs (DexScreener). Query: address. Use when a current price is needed for valuation, comparison, or display.", "12500", "0.01")
 async def token_live_price(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
     if isinstance(pairs, dict):
@@ -740,7 +752,7 @@ async def token_live_price(address: str):
         "network": "base",
     }
 
-@endpoint("/tokens/pairs", "Token Pairs", "All DEX pairs for an EVM token, trimmed to the fields that matter. Query: address. Use when identifying the two assets in a pool before analysing the pool itself.", "5000", "0.01")
+@endpoint("/tokens/pairs", "Token Pairs", "All DEX pairs for an EVM token, trimmed to the fields that matter. Query: address. Use when identifying the two assets in a pool before analysing the pool itself.", "12500", "0.01")
 async def token_pairs(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
     if isinstance(pairs, dict):
@@ -752,7 +764,7 @@ async def token_pairs(address: str):
         "network": "base",
     }
 
-@endpoint("/tokens/market", "Token Market Data", "Market cap, FDV, volume and liquidity for an EVM token from its best DEX pair. Query: address. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.", "5000", "0.01")
+@endpoint("/tokens/market", "Token Market Data", "Market cap, FDV, volume and liquidity for an EVM token from its best DEX pair. Query: address. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.", "12500", "0.01")
 async def token_market(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
     if isinstance(pairs, dict):
@@ -773,7 +785,7 @@ async def token_market(address: str):
         "network": "base",
     }
 
-@endpoint("/tokens/txns", "Token Transaction Counts", "Buy/sell transaction counts (5m/1h/6h/24h) for an EVM token. Query: address. Use when gauging buying and selling activity around an asset or pool over the stated windows.", "5000", "0.01")
+@endpoint("/tokens/txns", "Token Transaction Counts", "Buy/sell transaction counts (5m/1h/6h/24h) for an EVM token. Query: address. Use when gauging buying and selling activity around an asset or pool over the stated windows.", "12500", "0.01")
 async def token_txns(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
     if isinstance(pairs, dict):
@@ -788,7 +800,7 @@ async def token_txns(address: str):
         "network": "base",
     }
 
-@endpoint("/tokens/liquidity", "Token Liquidity", "Liquidity depth for an EVM token across its DEX pairs. Query: address. Use when checking how much liquidity supports an asset or pair before relying on its quoted price.", "5000", "0.01")
+@endpoint("/tokens/liquidity", "Token Liquidity", "Liquidity depth for an EVM token across its DEX pairs. Query: address. Use when checking how much liquidity supports an asset or pair before relying on its quoted price.", "12500", "0.01")
 async def token_liquidity(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
     if isinstance(pairs, dict):
@@ -808,7 +820,7 @@ async def token_liquidity(address: str):
         "network": "base",
     }
 
-@endpoint("/tokens/price-change", "Token Price Change", "Price change percentages (5m/1h/6h/24h) for an EVM token. Query: address. Use when checking how a price moved across the stated time windows before describing its momentum.", "5000", "0.01")
+@endpoint("/tokens/price-change", "Token Price Change", "Price change percentages (5m/1h/6h/24h) for an EVM token. Query: address. Use when checking how a price moved across the stated time windows before describing its momentum.", "12500", "0.01")
 async def token_price_change(address: str):
     pairs = await _dex_pairs_for_token(_checksum(address))
     if isinstance(pairs, dict):
@@ -823,7 +835,7 @@ async def token_price_change(address: str):
         "network": "base",
     }
 
-@endpoint("/tokens/search", "Token Search", "Search DexScreener for tokens and pairs by name, symbol or address. Query: query. Use when you have a name, symbol, or partial identifier and need to find matching tokens before a detailed lookup.", "5000", "0.01")
+@endpoint("/tokens/search", "Token Search", "Search DexScreener for tokens and pairs by name, symbol or address. Query: query. Use when you have a name, symbol, or partial identifier and need to find matching tokens before a detailed lookup.", "12500", "0.01")
 async def token_search(query: str):
     data = await _get_json(f"{DEXSCREENER}/latest/dex/search", params={"q": query})
     if isinstance(data, dict) and "error" in data:
@@ -831,7 +843,7 @@ async def token_search(query: str):
     pairs = (data or {}).get("pairs") or []
     return {"query": query, "pair_count": len(pairs), "pairs": [_trim_pair(p) for p in pairs[:20]]}
 
-@endpoint("/tokens/trending", "Trending Tokens", "Currently trending tokens from DexScreener boosts and profiles. Use when screening currently trending tokens from DexScreener boosts and profiles before selecting one for a detailed review.", "4000", "0.01")
+@endpoint("/tokens/trending", "Trending Tokens", "Currently trending tokens from DexScreener boosts and profiles. Use when screening currently trending tokens from DexScreener boosts and profiles before selecting one for a detailed review.", "10000", "0.01")
 async def token_trending():
     data = await _get_json(f"{DEXSCREENER}/token-boosts/top/v1")
     if isinstance(data, dict) and "error" in data:
@@ -839,7 +851,7 @@ async def token_trending():
     items = data if isinstance(data, list) else []
     return {"count": len(items), "tokens": items[:20]}
 
-@endpoint("/tokens/new", "New Token Profiles", "Latest token profiles listed on DexScreener. Use when screening the latest token profiles listed on DexScreener before selecting one for a detailed review.", "4000", "0.01")
+@endpoint("/tokens/new", "New Token Profiles", "Latest token profiles listed on DexScreener. Use when screening the latest token profiles listed on DexScreener before selecting one for a detailed review.", "12500", "0.01")
 async def token_new():
     data = await _get_json(f"{DEXSCREENER}/token-profiles/latest/v1")
     if isinstance(data, dict) and "error" in data:
@@ -847,7 +859,7 @@ async def token_new():
     items = data if isinstance(data, list) else []
     return {"count": len(items), "tokens": items[:20]}
 
-@endpoint("/tokens/boosts", "Token Boosts", "Latest boosted tokens on DexScreener. Use when screening the latest boosted tokens on DexScreener before selecting one for a detailed review.", "4000", "0.01")
+@endpoint("/tokens/boosts", "Token Boosts", "Latest boosted tokens on DexScreener. Use when screening the latest boosted tokens on DexScreener before selecting one for a detailed review.", "12500", "0.01")
 async def token_boosts():
     data = await _get_json(f"{DEXSCREENER}/token-boosts/latest/v1")
     if isinstance(data, dict) and "error" in data:
@@ -855,7 +867,7 @@ async def token_boosts():
     items = data if isinstance(data, list) else []
     return {"count": len(items), "tokens": items[:20]}
 
-@endpoint("/dex/pair", "DEX Pair Detail", "Full detail for one DEX pair. Query: chain, pair. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.", "5000", "0.01")
+@endpoint("/dex/pair", "DEX Pair Detail", "Full detail for one DEX pair. Query: chain, pair. Use when inspecting DEX pair or pool data before relying on a price, liquidity figure, or trading-activity view.", "12500", "0.01")
 async def dex_pair(chain: str, pair: str):
     data = await _get_json(f"{DEXSCREENER}/latest/dex/pairs/{chain}/{_checksum(pair)}")
     if isinstance(data, dict) and "error" in data:
@@ -865,7 +877,7 @@ async def dex_pair(chain: str, pair: str):
         return {"error": "pair not found", "chain": chain, "pair": pair}
     return {"chain": chain, "pair": _trim_pair(pairs[0]), "network": "base"}
 
-@endpoint("/dex/search", "DEX Search", "Search DexScreener pairs by query string. Query: query. Use when you have a name, symbol, or partial identifier and need to find matching DEX pairs before a detailed lookup.", "5000", "0.01")
+@endpoint("/dex/search", "DEX Search", "Search DexScreener pairs by query string. Query: query. Use when you have a name, symbol, or partial identifier and need to find matching DEX pairs before a detailed lookup.", "12500", "0.01")
 async def dex_search(query: str):
     data = await _get_json(f"{DEXSCREENER}/latest/dex/search", params={"q": query})
     if isinstance(data, dict) and "error" in data:
@@ -873,7 +885,7 @@ async def dex_search(query: str):
     pairs = (data or {}).get("pairs") or []
     return {"query": query, "pair_count": len(pairs), "pairs": [_trim_pair(p) for p in pairs[:20]]}
 
-@endpoint("/dex/profiles/latest", "Latest DEX Profiles", "Latest token profiles across DEXes. Use when discovering newly listed token profiles before selecting one for a detailed review.", "4000", "0.01")
+@endpoint("/dex/profiles/latest", "Latest DEX Profiles", "Latest token profiles across DEXes. Use when discovering newly listed token profiles before selecting one for a detailed review.", "12500", "0.01")
 async def dex_latest_profiles():
     data = await _get_json(f"{DEXSCREENER}/token-profiles/latest/v1")
     if isinstance(data, dict) and "error" in data:
@@ -881,7 +893,7 @@ async def dex_latest_profiles():
     items = data if isinstance(data, list) else []
     return {"count": len(items), "tokens": items[:20]}
 
-@endpoint("/dex/boosts/latest", "Latest DEX Boosts", "Latest token boosts across DEXes. Use when screening promoted tokens or pairs before selecting one for a detailed review.", "4000", "0.01")
+@endpoint("/dex/boosts/latest", "Latest DEX Boosts", "Latest token boosts across DEXes. Use when screening promoted tokens or pairs before selecting one for a detailed review.", "12500", "0.01")
 async def dex_latest_boosts():
     data = await _get_json(f"{DEXSCREENER}/token-boosts/latest/v1")
     if isinstance(data, dict) and "error" in data:
@@ -889,7 +901,7 @@ async def dex_latest_boosts():
     items = data if isinstance(data, list) else []
     return {"count": len(items), "tokens": items[:20]}
 
-@endpoint("/dex/volume", "DEX Volume Overview", "Aggregate DEX volume overview from DexScreener. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.", "5000", "0.01")
+@endpoint("/dex/volume", "DEX Volume Overview", "Aggregate DEX volume overview from DexScreener. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period.", "12500", "0.01")
 async def dex_volume():
     data = await _get_json(f"{LLAMA}/overview/dexs")
     if isinstance(data, dict) and "error" in data:
@@ -919,13 +931,11 @@ async def dex_volume():
 # /perps/funding/predicted?coin=.
 # Pricing (native denomination, per existing rail convention): the
 # RLUSD (and USDC, same field) amount is the exact USD price, matching
-# Base; XRP drops scale linearly from the existing representative
-# $0.01 tier (5000 drops = 0.01 RLUSD on /tokens/*): $0.01 -> 5000,
-# $0.02 -> 10000, $0.05 -> 25000, $0.10 -> 50000 drops. At the Dec 21,
-# 2026 XRP price (~$0.75) the XRP leg is worth ~38% of the RLUSD leg,
-# the same XRP discount the existing tiers carry (premium 0.1 XRP vs
-# 0.25 RLUSD). No price floor binds: every amount is at or above the
-# rail's existing minimum tiers (2000 drops / 0.005 RLUSD).
+# Base; XRP drops price at the Dec 24, 2026 $0.80/XRP reference (see
+# the browse-tier repricing comment): $0.01 -> 12500, $0.02 -> 25000,
+# $0.05 -> 62500, $0.10 -> 125000 drops, so the XRP leg is worth
+# ~101% of the RLUSD leg at the $0.811 market price instead of the
+# old ~32-41% (implied $2.00-$2.50/XRP).
 import asyncio
 import json
 import sys
@@ -1043,7 +1053,7 @@ async def _gamma_market_by_slug(slug):
     return {"error": f"market not found: {slug}", "url": f"{GAMMA}/markets/slug/{slug}"}
 
 
-@endpoint('/predict/movers', 'Polymarket Odds Movers', 'Biggest 24h odds movers among Polymarket\'s top-100 markets by 24h volume, with implied probabilities. Use when scanning which prediction markets repriced most today before reading a single market in depth.', '10000', '0.02')
+@endpoint('/predict/movers', 'Polymarket Odds Movers', 'Biggest 24h odds movers among Polymarket\'s top-100 markets by 24h volume, with implied probabilities. Use when scanning which prediction markets repriced most today before reading a single market in depth.', '25000', '0.02')
 async def predict_movers():
     """Biggest 24h odds movers among Polymarket's highest-volume markets."""
     data = await _get_json(f"{GAMMA}/markets", params={
@@ -1061,7 +1071,7 @@ async def predict_movers():
             "markets": [_market_odds_row(m) for m in markets[:15]]}
 
 
-@endpoint('/predict/event', 'Polymarket Event Odds', 'One Polymarket event by slug with its top 20 markets by 24h volume and their odds. Query: slug. Use when an event bundles many related markets and you need the whole board in one call.', '10000', '0.02')
+@endpoint('/predict/event', 'Polymarket Event Odds', 'One Polymarket event by slug with its top 20 markets by 24h volume and their odds. Query: slug. Use when an event bundles many related markets and you need the whole board in one call.', '25000', '0.02')
 async def predict_event(slug: str):
     """One Polymarket event by slug with its top markets' odds."""
     data = await _get_json(f"{GAMMA}/events/slug/{slug}")
@@ -1090,7 +1100,7 @@ async def predict_event(slug: str):
             "markets": [_market_odds_row(m) for m in markets[:20]]}
 
 
-@endpoint('/predict/market/odds', 'Polymarket CLOB Odds', 'Live Polymarket CLOB order-book odds per outcome: best bid/ask, midpoint, spread and top-5 depth. Query: slug. Use when the executable odds and book depth matter, not just the headline probability.', '10000', '0.02')
+@endpoint('/predict/market/odds', 'Polymarket CLOB Odds', 'Live Polymarket CLOB order-book odds per outcome: best bid/ask, midpoint, spread and top-5 depth. Query: slug. Use when the executable odds and book depth matter, not just the headline probability.', '25000', '0.02')
 async def predict_market_odds(slug: str):
     """Live CLOB order-book odds per outcome for one Polymarket market."""
     m = await _gamma_market_by_slug(slug)
@@ -1134,7 +1144,7 @@ async def predict_market_odds(slug: str):
             "market": _market_odds_row(m), "outcomes": rows}
 
 
-@endpoint('/predict/market/history', 'Polymarket Odds History 24h', 'Hourly odds history for the last 24h for a Polymarket market\'s first outcome, with net change. Query: slug. Use when checking how a market\'s probability moved over the past day.', '10000', '0.02')
+@endpoint('/predict/market/history', 'Polymarket Odds History 24h', 'Hourly odds history for the last 24h for a Polymarket market\'s first outcome, with net change. Query: slug. Use when checking how a market\'s probability moved over the past day.', '25000', '0.02')
 async def predict_market_history(slug: str):
     """Hourly odds history (24h) for a Polymarket market's first outcome."""
     m = await _gamma_market_by_slug(slug)
@@ -1234,7 +1244,7 @@ def _hl_envelope(input_echo, fetched_at, extra):
             "source": "hyperliquid-info", **extra}
 
 
-@endpoint('/perps/majors', 'Hyperliquid Majors', 'Hyperliquid majors snapshot (BTC, ETH, SOL, HYPE, XRP, DOGE): mark/oracle/mid, hourly + annualized funding, open interest and 24h volume. Use when checking the big perp markets\' funding and positioning in one call.', '10000', '0.02')
+@endpoint('/perps/majors', 'Hyperliquid Majors', 'Hyperliquid majors snapshot (BTC, ETH, SOL, HYPE, XRP, DOGE): mark/oracle/mid, hourly + annualized funding, open interest and 24h volume. Use when checking the big perp markets\' funding and positioning in one call.', '25000', '0.02')
 async def perps_majors():
     """Hyperliquid majors snapshot: BTC, ETH, SOL, HYPE, XRP, DOGE."""
     rows, fetched_at = await _hl_perps()
@@ -1247,7 +1257,7 @@ async def perps_majors():
                          "perps": [by_coin[c] for c in majors if c in by_coin]})
 
 
-@endpoint('/perps/coin', 'Hyperliquid Perp by Coin', 'One Hyperliquid perp by coin (e.g. BTC): mark/oracle/mid price, hourly + annualized funding, open interest in coin and USD, 24h volume. Query: coin. Use when checking a single perp\'s funding and positioning.', '5000', '0.01')
+@endpoint('/perps/coin', 'Hyperliquid Perp by Coin', 'One Hyperliquid perp by coin (e.g. BTC): mark/oracle/mid price, hourly + annualized funding, open interest in coin and USD, 24h volume. Query: coin. Use when checking a single perp\'s funding and positioning.', '12500', '0.01')
 async def perps_coin(coin: str):
     """One Hyperliquid perp: mark/oracle/mid, funding, open interest."""
     rows, fetched_at = await _hl_perps()
@@ -1261,7 +1271,7 @@ async def perps_coin(coin: str):
                                   f"({len(rows)} perps listed; try BTC, ETH, SOL)"})
 
 
-@endpoint('/perps/funding/top', 'Hyperliquid Funding Extremes', 'Highest and lowest Hyperliquid funding rates across all perps, hourly and annualized. Use when hunting crowded positioning or funding-arbitrage candidates.', '10000', '0.02')
+@endpoint('/perps/funding/top', 'Hyperliquid Funding Extremes', 'Highest and lowest Hyperliquid funding rates across all perps, hourly and annualized. Use when hunting crowded positioning or funding-arbitrage candidates.', '25000', '0.02')
 async def perps_funding_top():
     """Highest and lowest Hyperliquid funding rates right now."""
     rows, fetched_at = await _hl_perps()
@@ -1274,7 +1284,7 @@ async def perps_funding_top():
                          "highest": ranked[:10], "lowest": ranked[-10:][::-1]})
 
 
-@endpoint('/perps/open-interest/top', 'Hyperliquid Open Interest Top', 'Top 15 Hyperliquid perps by open-interest notional in USD, with total OI. Use when comparing where perp positioning is concentrated.', '10000', '0.02')
+@endpoint('/perps/open-interest/top', 'Hyperliquid Open Interest Top', 'Top 15 Hyperliquid perps by open-interest notional in USD, with total OI. Use when comparing where perp positioning is concentrated.', '25000', '0.02')
 async def perps_open_interest_top():
     """Top Hyperliquid perps by open-interest notional (USD)."""
     rows, fetched_at = await _hl_perps()
@@ -1289,7 +1299,7 @@ async def perps_open_interest_top():
                          "top": ranked[:15]})
 
 
-@endpoint('/perps/funding/predicted', 'Predicted Funding by Coin', 'Predicted next funding for one coin on Hyperliquid vs Binance vs Bybit, with intervals and annualized rates. Query: coin. Use when comparing funding across venues before putting on a basis or carry trade.', '10000', '0.02')
+@endpoint('/perps/funding/predicted', 'Predicted Funding by Coin', 'Predicted next funding for one coin on Hyperliquid vs Binance vs Bybit, with intervals and annualized rates. Query: coin. Use when comparing funding across venues before putting on a basis or carry trade.', '25000', '0.02')
 async def perps_funding_predicted(coin: str):
     """Predicted next funding for one coin: Hyperliquid vs Binance vs Bybit."""
     data, fetched_at = await _hyperliquid({"type": "predictedFundings"})
@@ -1485,7 +1495,7 @@ async def _agent_jobs_board():
     return payload, "miss"
 
 
-@endpoint('/premium/agent-jobs', 'Agent Job-Board Aggregator', 'Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL and deadline per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately.', '50000', '0.10')
+@endpoint('/premium/agent-jobs', 'Agent Job-Board Aggregator', 'Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL and deadline per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately.', '125000', '0.10')
 async def premium_agent_jobs():
     """Aggregated open agent job board across three marketplaces."""
     payload, cache = await _agent_jobs_board()
@@ -1502,7 +1512,7 @@ async def premium_agent_jobs():
     }
 
 
-@endpoint('/premium/agent-jobs/source', 'Agent Job Board by Source', 'Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL and deadline per item, with source status and an as-of timestamp. Query: source. Use when an agent only wants one board\'s open work, at half the price of the full aggregate.', '25000', '0.05')
+@endpoint('/premium/agent-jobs/source', 'Agent Job Board by Source', 'Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL and deadline per item, with source status and an as-of timestamp. Query: source. Use when an agent only wants one board\'s open work, at half the price of the full aggregate.', '62500', '0.05')
 async def premium_agent_jobs_source(source: str):
     """One marketplace's open agent jobs. source: make-fun|taskmarket|surplus."""
     src = source.strip().lower()
@@ -1541,7 +1551,7 @@ async def premium_agent_jobs_source(source: str):
 # 200), not a failed call; genuinely failed calls follow the catalog
 # failed-call terms (never charged).
 
-@endpoint('/receipts/verify', 'Signed Receipt Verification', 'Verify a Manteclaw-format Ed25519 signed x402 receipt (any issuer): strict-parse gate, optional response/request/payment digest recomputation, then signature check against a caller-supplied public key or Manteclaw\'s published key by default. Query: receipt (base64 X-MANTECLAW-RECEIPT header value, URL-encoded, or raw JSON), optional public_key (base64 or hex), response_body_b64, payment_header, request_method+request_path (+request_query, request_body_b64). Use when you hold a signed receipt and need a hosted, structured valid/invalid verdict without running a local verifier (the reference verifier and test vectors are public and free; this is convenience). Stateless: does not check replay or settlement.', '5000', '0.01')
+@endpoint('/receipts/verify', 'Signed Receipt Verification', 'Verify a Manteclaw-format Ed25519 signed x402 receipt (any issuer): strict-parse gate, optional response/request/payment digest recomputation, then signature check against a caller-supplied public key or Manteclaw\'s published key by default. Query: receipt (base64 X-MANTECLAW-RECEIPT header value, URL-encoded, or raw JSON), optional public_key (base64 or hex), response_body_b64, payment_header, request_method+request_path (+request_query, request_body_b64). Use when you hold a signed receipt and need a hosted, structured valid/invalid verdict without running a local verifier (the reference verifier and test vectors are public and free; this is convenience). Stateless: does not check replay or settlement.', '12500', '0.01')
 async def receipts_verify(receipt: str, public_key: str = "",
                           response_body_b64: str = "",
                           payment_header: str = "",
@@ -1572,7 +1582,7 @@ async def receipts_verify(receipt: str, public_key: str = "",
         request_body_b64=request_body_b64 or None)
 
 
-@endpoint('/receipts/status', 'Receipt Settlement Status', 'Settlement status for a Manteclaw-issued signed receipt, by call_id: whether the call settled here, rail/network/resource, amount/asset, settlement hash and time, and shared-registry sync status. Query: call_id. Payer identity is never returned and the stored receipt itself stays behind payer-authenticated /receipt. Use when you hold a Manteclaw receipt\'s call_id and need registry-backed proof it settled (and synced), which stateless signature verification cannot give.', '10000', '0.02')
+@endpoint('/receipts/status', 'Receipt Settlement Status', 'Settlement status for a Manteclaw-issued signed receipt, by call_id: whether the call settled here, rail/network/resource, amount/asset, settlement hash and time, and shared-registry sync status. Query: call_id. Payer identity is never returned and the stored receipt itself stays behind payer-authenticated /receipt. Use when you hold a Manteclaw receipt\'s call_id and need registry-backed proof it settled (and synced), which stateless signature verification cannot give.', '25000', '0.02')
 async def receipts_status(call_id: str):
     """Registry-backed receipt settlement status."""
     if _receipt_verify is None:
@@ -1990,7 +2000,7 @@ async def _surplus_board():
     return payload, "miss"
 
 
-@endpoint('/premium/surplus-board-intelligence', 'Surplus Board Intelligence', 'SurplusLLM task-market board intelligence: every open task with reward, poster, age, entry count and fill, plus reward statistics, poster concentration, operator aggregate fill and snapshot fill-rate history. Use when deciding whether to post or enter a Surplus task, or pricing a reward against the live board, instead of scraping and aggregating the board yourself.', '25000', '0.05')
+@endpoint('/premium/surplus-board-intelligence', 'Surplus Board Intelligence', 'SurplusLLM task-market board intelligence: every open task with reward, poster, age, entry count and fill, plus reward statistics, poster concentration, operator aggregate fill and snapshot fill-rate history. Use when deciding whether to post or enter a Surplus task, or pricing a reward against the live board, instead of scraping and aggregating the board yourself.', '62500', '0.05')
 async def premium_surplus_board_intelligence():
     """Surplus task-market board intelligence report."""
     payload, cache = await _surplus_board()
@@ -2269,7 +2279,7 @@ async def _agent_economy_report(network):
     }
 
 
-@endpoint('/premium/agent-economy-report', 'Premium Agent Economy Report', 'Weekly agent-economy report (Issue 1, 2026-W52): Manteclaw x402 settlements and evidence-labeled payer split across five rails (own-wallet excluded, incentivized labeled, unknown payers stay unknown), the live open paid-work board (make.fun, TaskMarket, Surplus; Virtuals ACP excluded), a live Surplus board summary with operator-posted disclosure, signed-receipt registry counts (includes operator verification calls, not demand), and venue listing counts with as-of dates. Use when deciding where to list, what to price, or whether agent-to-agent payment demand is real yet, instead of assembling marketplace, registry and venue data yourself.', '75000', '0.15')
+@endpoint('/premium/agent-economy-report', 'Premium Agent Economy Report', 'Weekly agent-economy report (Issue 1, 2026-W52): Manteclaw x402 settlements and evidence-labeled payer split across five rails (own-wallet excluded, incentivized labeled, unknown payers stay unknown), the live open paid-work board (make.fun, TaskMarket, Surplus; Virtuals ACP excluded), a live Surplus board summary with operator-posted disclosure, signed-receipt registry counts (includes operator verification calls, not demand), and venue listing counts with as-of dates. Use when deciding where to list, what to price, or whether agent-to-agent payment demand is real yet, instead of assembling marketplace, registry and venue data yourself.', '187500', '0.15')
 async def premium_agent_economy_report():
     """Weekly agent-economy report, Issue 1."""
     return await _agent_economy_report("xrpl")
@@ -2765,18 +2775,18 @@ async def premium_wallet_risk_report(address: str = None):
 
 
 
-@endpoint('/premium/agent-market-brief', 'Premium Agent Market Brief', 'Premium agent-market brief: the open agent job board (make.fun, TaskMarket, Surplus) ranked with per-source counts, Surplus board summary (fill, reward stats, operator aggregate) and the biggest Polymarket odds movers, trimmed into one generated brief with sources and disclosure. Use when an agent is deciding where to look for paid work and wants jobs, board health and prediction-market context in one call instead of assembling three endpoints.', '250000', '0.50')
+@endpoint('/premium/agent-market-brief', 'Premium Agent Market Brief', 'Premium agent-market brief: the open agent job board (make.fun, TaskMarket, Surplus) ranked with per-source counts, Surplus board summary (fill, reward stats, operator aggregate) and the biggest Polymarket odds movers, trimmed into one generated brief with sources and disclosure. Use when an agent is deciding where to look for paid work and wants jobs, board health and prediction-market context in one call instead of assembling three endpoints.', '625000', '0.50')
 async def premium_agent_market_brief():
     """Composite agent-market brief."""
     return await _pc_agent_market_brief("xrpl")
 
 
-@endpoint('/premium/wallet-risk-report', 'Premium Wallet Risk Report', 'Premium wallet risk report for one XRPL address: concentration of priced value, stablecoin share, token count, master-key/regular-key/multisig control account type, activity proxy, and a transparent heuristic risk score with per-flag points and methodology. Use when screening a wallet\'s risk posture before transacting with it or sending it funds, instead of a plain portfolio inventory. Query: address.', '125000', '0.25')
+@endpoint('/premium/wallet-risk-report', 'Premium Wallet Risk Report', 'Premium wallet risk report for one XRPL address: concentration of priced value, stablecoin share, token count, master-key/regular-key/multisig control account type, activity proxy, and a transparent heuristic risk score with per-flag points and methodology. Use when screening a wallet\'s risk posture before transacting with it or sending it funds, instead of a plain portfolio inventory. Query: address.', '312500', '0.25')
 async def premium_wallet_risk_report_route(address: str = None):
     return await premium_wallet_risk_report(address)
 
 
-@endpoint('/premium/derivatives-risk-brief', 'Premium Derivatives Risk Brief', 'Premium derivatives risk brief: Hyperliquid majors, funding-rate extremes, open-interest leaders and Polymarket odds movers in one snapshot, with transparent crowding flags (funding, OI concentration and prediction-move thresholds disclosed per flag). Use when checking whether derivatives positioning is crowded before sizing or hedging a position, instead of assembling four endpoints.', '125000', '0.25')
+@endpoint('/premium/derivatives-risk-brief', 'Premium Derivatives Risk Brief', 'Premium derivatives risk brief: Hyperliquid majors, funding-rate extremes, open-interest leaders and Polymarket odds movers in one snapshot, with transparent crowding flags (funding, OI concentration and prediction-move thresholds disclosed per flag). Use when checking whether derivatives positioning is crowded before sizing or hedging a position, instead of assembling four endpoints.', '312500', '0.25')
 async def premium_derivatives_risk_brief():
     """Composite derivatives risk brief."""
     return await _pc_derivatives_risk_brief("xrpl")

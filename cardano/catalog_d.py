@@ -1382,7 +1382,7 @@ async def premium_wallet_risk_report(address: str):
     """Wallet risk report: concentration over priced value (ADA +
     USDM/USDCx at face), stablecoin share, native-asset count,
     script-vs-key address type, activity proxy and a transparent
-    heuristic risk score. 2 ADA per call."""
+    heuristic risk score. 1.2 ADA or 0.02 USDM/USDCx per call."""
     if not _pc_bech32_valid_addr(address):
         return {"input": {"address": address},
                 "error": "invalid Cardano mainnet payment address "
@@ -1528,12 +1528,12 @@ async def premium_wallet_risk_report(address: str):
 
 
 async def premium_agent_market_brief():
-    """Composite agent-market brief. 4 ADA per call."""
+    """Composite agent-market brief. 2 ADA or 0.25 USDM/USDCx per call."""
     return await _pc_agent_market_brief(NETWORK)
 
 
 async def premium_derivatives_risk_brief():
-    """Composite derivatives risk brief. 2 ADA per call."""
+    """Composite derivatives risk brief. 1.2 ADA or 0.02 USDM/USDCx per call."""
     return await _pc_derivatives_risk_brief(NETWORK)
 
 
@@ -1543,15 +1543,15 @@ async def premium_derivatives_risk_brief():
 # with the catalog D families above; USDM/USDCx accepts derive from
 # the ADA tier at the live rate).
 endpoint("/premium/agent-market-brief", "Premium Agent Market Brief",
-         "Premium agent-market brief: the open agent job board (make.fun, TaskMarket, Surplus) ranked with per-source counts, Surplus board summary (fill, reward stats, operator aggregate) and the biggest Polymarket odds movers, trimmed into one generated brief with sources and disclosure. Use when an agent is deciding where to look for paid work and wants jobs, board health and prediction-market context in one call instead of assembling three endpoints. 4 ADA per call.",
+         "Premium agent-market brief: the open agent job board (make.fun, TaskMarket, Surplus) ranked with per-source counts, Surplus board summary (fill, reward stats, operator aggregate) and the biggest Polymarket odds movers, trimmed into one generated brief with sources and disclosure. Use when an agent is deciding where to look for paid work and wants jobs, board health and prediction-market context in one call instead of assembling three endpoints. 2 ADA or 0.25 USDM/USDCx per call.",
          4.0)(premium_agent_market_brief)
 endpoint("/premium/wallet-risk-report/{address}",
          "Premium Wallet Risk Report",
-         "Premium wallet risk report for one Cardano address: concentration of priced value, stablecoin share, token count, script-vs-key account type, activity proxy, and a transparent heuristic risk score with per-flag points and methodology. Use when screening a wallet's risk posture before transacting with it or sending it funds, instead of a plain portfolio inventory. 2 ADA per call.",
+         "Premium wallet risk report for one Cardano address: concentration of priced value, stablecoin share, token count, script-vs-key account type, activity proxy, and a transparent heuristic risk score with per-flag points and methodology. Use when screening a wallet's risk posture before transacting with it or sending it funds, instead of a plain portfolio inventory. 1.2 ADA or 0.02 USDM/USDCx per call.",
          2.0)(premium_wallet_risk_report)
 endpoint("/premium/derivatives-risk-brief",
          "Premium Derivatives Risk Brief",
-         "Premium derivatives risk brief: Hyperliquid majors, funding-rate extremes, open-interest leaders and Polymarket odds movers in one snapshot, with transparent crowding flags (funding, OI concentration and prediction-move thresholds disclosed per flag). Use when checking whether derivatives positioning is crowded before sizing or hedging a position, instead of assembling four endpoints. 2 ADA per call.",
+         "Premium derivatives risk brief: Hyperliquid majors, funding-rate extremes, open-interest leaders and Polymarket odds movers in one snapshot, with transparent crowding flags (funding, OI concentration and prediction-move thresholds disclosed per flag). Use when checking whether derivatives positioning is crowded before sizing or hedging a position, instead of assembling four endpoints. 1.2 ADA or 0.02 USDM/USDCx per call.",
          2.0)(premium_derivatives_risk_brief)
 
 

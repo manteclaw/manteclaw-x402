@@ -1349,24 +1349,88 @@ for _tcfg in _EXTRA_TOKENS.values():
 _TOKEN_FX_REFRESH_SECONDS = 3600
 
 
+# Quote assets that make a DexScreener pair a direct peg read: known
+# USD stablecoins (EURC excluded — it tracks EUR/USD, not $1).
+_USD_STABLE_QUOTES = {
+    addr for addr, (_sym, _band) in _KNOWN_STABLECOINS.items()
+    if _band == _STABLE_USD_BAND
+}
+
+
+def _weighted_median_rate(pairs):
+    """Liquidity-weighted median priceUsd of DexScreener pairs."""
+    rows = []
+    for p in pairs:
+        try:
+            price = float(p.get("priceUsd"))
+            liq = float((p.get("liquidity") or {}).get("usd") or 0)
+        except (TypeError, ValueError):
+            continue
+        if price > 0 and liq > 0:
+            rows.append((price, liq))
+    if not rows:
+        return None
+    rows.sort()
+    half = sum(liq for _price, liq in rows) / 2
+    acc = 0.0
+    for price, liq in rows:
+        acc += liq
+        if acc >= half:
+            return price
+    return rows[-1][0]
+
+
 def _xtoken_rate_from_dex_pairs(cfg, pairs):
-    """USD per token from DexScreener pairs where the token is the base."""
+    """USD per token from DexScreener pairs where the token is the base.
+
+    Dec 24, 2026 fix: the deepest pair alone priced Base USDT at
+    $1.025 (USDT/GROW, ~$793k) while USDT/USDC pools (~$500k) read
+    $0.9992, so USDT payers underpaid ~2.2%. A thin non-stable quote
+    must not set the conversion rate: prefer pairs quoted in a known
+    USD stablecoin (a direct peg read) and take the
+    liquidity-weighted median, never a single pool's price."""
     if not pairs:
         return None
+    lo, hi = cfg["band"]
+    def _in_band(p):
+        try:
+            return lo <= float(p.get("priceUsd")) <= hi
+        except (TypeError, ValueError):
+            return False
     base_pairs = [
         p for p in pairs
-        if (p.get("baseToken") or {}).get("address", "").lower()
+        if p.get("chainId") == "base"
+        and (p.get("baseToken") or {}).get("address", "").lower()
         == cfg["address"].lower()
+        and _in_band(p)
     ]
-    best = _best_pair(base_pairs)
-    if not best:
+    if not base_pairs:
         return None
-    try:
-        rate = float(best.get("priceUsd"))
-    except Exception:
+    stable_quoted = [
+        p for p in base_pairs
+        if (p.get("quoteToken") or {}).get("address", "").lower()
+        in _USD_STABLE_QUOTES
+    ]
+    return _weighted_median_rate(stable_quoted or base_pairs)
+
+
+def _xtoken_combine_rates(local_rate, global_rate):
+    """Sane conversion rate from a local (DexScreener) and a global
+    (CoinGecko) candidate. Both present: median with the $1 peg, so
+    one wrong source cannot move the rate (a genuine depeg both
+    sources agree on still passes through). One present: clamp to
+    within 1% of peg — a lone thin-pool read must not undercharge."""
+    cands = [r for r in (local_rate, global_rate) if r]
+    if not cands:
         return None
-    lo, hi = cfg["band"]
-    return rate if lo <= rate <= hi else None
+    if len(cands) == 2:
+        if abs(local_rate / global_rate - 1) > 0.02:
+            # Local market disagrees with global by >2%: broken or
+            # empty local market — withhold the option (seed) or
+            # keep the last good rate (refresh), never guess.
+            return None
+        return sorted([local_rate, global_rate, 1.0])[1]
+    return min(max(cands[0], 0.99), 1.01)
 
 
 def _xtoken_rate_from_coingecko(cfg, data):
@@ -1380,16 +1444,17 @@ def _xtoken_rate_from_coingecko(cfg, data):
 
 
 def _xtoken_rate_sync_fetch(sym, cfg):
-    """Blocking USD-per-token fetch: DexScreener, then CoinGecko."""
+    """Blocking USD-per-token fetch: DexScreener AND CoinGecko,
+    combined by _xtoken_combine_rates (median with peg)."""
+    local_rate = global_rate = None
     try:
         r = httpx.get(
             f"{DEXSCREENER}/latest/dex/tokens/{cfg['address']}",
             timeout=10.0, follow_redirects=True,
         )
         if r.status_code == 200:
-            rate = _xtoken_rate_from_dex_pairs(cfg, r.json().get("pairs"))
-            if rate:
-                return rate, "dexscreener"
+            local_rate = _xtoken_rate_from_dex_pairs(
+                cfg, r.json().get("pairs"))
     except Exception:
         pass
     try:
@@ -1399,32 +1464,37 @@ def _xtoken_rate_sync_fetch(sym, cfg):
             timeout=10.0, follow_redirects=True,
         )
         if r.status_code == 200:
-            rate = _xtoken_rate_from_coingecko(cfg, r.json())
-            if rate:
-                return rate, "coingecko"
+            global_rate = _xtoken_rate_from_coingecko(cfg, r.json())
     except Exception:
         pass
+    rate = _xtoken_combine_rates(local_rate, global_rate)
+    if rate:
+        src = "+".join(s for s, r in (("dexscreener", local_rate),
+                                      ("coingecko", global_rate)) if r)
+        return rate, src + " median-peg"
     return None, None
 
 
 async def _xtoken_rate_async_fetch(sym, cfg):
     """Async twin of _xtoken_rate_sync_fetch, via the shared HTTP client."""
+    local_rate = global_rate = None
     pairs = await _dex_pairs_for_token(cfg["address"])
     if not isinstance(pairs, dict):
-        rate = _xtoken_rate_from_dex_pairs(cfg, pairs)
-        if rate:
-            return rate, "dexscreener"
+        local_rate = _xtoken_rate_from_dex_pairs(cfg, pairs)
     try:
         r = await http_client.get(
             "https://api.coingecko.com/api/v3/simple/token_price/base"
             f"?contract_addresses={cfg['address']}&vs_currencies=usd"
         )
         if r.status_code == 200:
-            rate = _xtoken_rate_from_coingecko(cfg, r.json())
-            if rate:
-                return rate, "coingecko"
+            global_rate = _xtoken_rate_from_coingecko(cfg, r.json())
     except Exception:
         pass
+    rate = _xtoken_combine_rates(local_rate, global_rate)
+    if rate:
+        src = "+".join(s for s, r in (("dexscreener", local_rate),
+                                      ("coingecko", global_rate)) if r)
+        return rate, src + " median-peg"
     return None, None
 
 
@@ -1477,11 +1547,14 @@ async def _xtoken_fx_refresh_loop():
 
 def _xtoken_atomic_amount(cfg, usd_price: str):
     """Atomic amount for a USD price string like '$0.01', converted at
-    the cached rate and rounded UP to 0.001-token granularity so the
-    option never undercharges versus the USD price."""
+    the cached rate and rounded UP to 0.0001-token granularity so the
+    option never undercharges versus the USD price. (Dec 24, 2026:
+    0.001 granularity turned a sane ~$0.9995 USDT rate into 0.011
+    USDT for a $0.01 route — a 10% overcharge; 0.0001 caps the
+    rounding overcharge at $0.0001.)"""
     rate = cfg["fx"]["usd_per_token"] or cfg["last_resort_usd"]
     usd = float(str(usd_price).lstrip("$"))
-    gran = 10 ** (cfg["decimals"] - 3)
+    gran = 10 ** (cfg["decimals"] - 4)
     atomic = math.ceil((usd / rate) * (10 ** cfg["decimals"]) / gran) * gran
     return str(int(atomic))
 

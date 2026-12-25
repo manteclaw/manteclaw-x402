@@ -1175,8 +1175,45 @@ def _stable_rate_from_dex_pairs(pairs, mint):
     return _fnum(best.get("priceUsd"))
 
 
+def _stable_combine_rates(local_rates, global_rate):
+    """Sane conversion rate from local (Jupiter/DexScreener — the
+    same thin Solana pools, so one candidate) and global
+    (CoinGecko) reads. Both present: median with the $1 peg, so a
+    thin local pool cannot move the rate (Dec 24, 2026: frxUSD
+    Solana liquidity ~$444 priced it $0.9875 vs $0.9999 global, a
+    ~1.3% misprice on every frxUSD accept; a genuine depeg both
+    sides agree on still passes through). Local only: clamp to
+    within 1% of peg."""
+    local = None
+    # A numeric local read outside the peg band is a broken/empty
+    # local market (AUSD Solana ~$0.34), not missing data: stay
+    # dark instead of pricing at the global rate.
+    if any(isinstance(r, (int, float)) and r
+           and not _stable_rate_in_band(r) for r in local_rates) and \
+            not any(_stable_rate_in_band(r) for r in local_rates):
+        return None
+    vals = sorted(r for r in local_rates if _stable_rate_in_band(r))
+    if vals:
+        local = vals[len(vals) // 2] if len(vals) % 2 else \
+            (vals[len(vals) // 2 - 1] + vals[len(vals) // 2]) / 2
+    glob = global_rate if _stable_rate_in_band(global_rate) else None
+    if local and glob:
+        if abs(local / glob - 1) > 0.02:
+            # Local market is broken/empty (AUSD Solana ~$0.66 vs
+            # $1 global): stay dark rather than price at global.
+            return None
+        return sorted([local, glob, 1.0])[1]
+    if local:
+        return min(max(local, 0.99), 1.01)
+    if glob:
+        return min(max(glob, 0.99), 1.01)
+    return None
+
+
 def _stable_rate_sync_fetch(spec):
-    """Blocking USD-per-token fetch: Jupiter price v3, then DexScreener."""
+    """Blocking USD-per-token fetch: Jupiter + DexScreener (local)
+    and CoinGecko (global), combined by _stable_combine_rates."""
+    local_rates, global_rate = [], None
     try:
         r = httpx.get(
             f"{JUPITER}/price/v3", params={"ids": spec["mint"]},
@@ -1185,9 +1222,7 @@ def _stable_rate_sync_fetch(spec):
         if r.status_code == 200:
             entry = (r.json() or {}).get(spec["mint"])
             if isinstance(entry, dict):
-                rate = _fnum(entry.get("usdPrice"))
-                if _stable_rate_in_band(rate):
-                    return rate, "jupiter"
+                local_rates.append(_fnum(entry.get("usdPrice")))
     except Exception:
         pass
     try:
@@ -1196,31 +1231,53 @@ def _stable_rate_sync_fetch(spec):
             timeout=10.0, follow_redirects=True,
         )
         if r.status_code == 200:
-            rate = _stable_rate_from_dex_pairs(
-                r.json().get("pairs"), spec["mint"])
-            if _stable_rate_in_band(rate):
-                return rate, "dexscreener"
+            local_rates.append(_stable_rate_from_dex_pairs(
+                r.json().get("pairs"), spec["mint"]))
     except Exception:
         pass
+    try:
+        r = httpx.get(
+            f"{COINGECKO}/simple/token_price/solana",
+            params={"contract_addresses": spec["mint"],
+                    "vs_currencies": "usd"},
+            timeout=10.0, follow_redirects=True,
+        )
+        if r.status_code == 200:
+            entry = (r.json() or {}).get(spec["mint"])
+            if isinstance(entry, dict):
+                global_rate = _fnum(entry.get("usd"))
+    except Exception:
+        pass
+    rate = _stable_combine_rates(local_rates, global_rate)
+    if rate:
+        return rate, "local+coingecko median-peg"
     return None, None
 
 
 async def _stable_rate_async_fetch(spec):
-    """Async USD-per-token: Jupiter price v3, then DexScreener."""
+    """Async USD-per-token: Jupiter + DexScreener (local) and
+    CoinGecko (global), combined by _stable_combine_rates."""
+    local_rates, global_rate = [], None
     data = await _jupiter_prices([spec["mint"]], ttl=30)
     entry = data.get(spec["mint"]) if isinstance(data, dict) else None
     if isinstance(entry, dict):
-        rate = _fnum(entry.get("usdPrice"))
-        if _stable_rate_in_band(rate):
-            return rate, "jupiter"
+        local_rates.append(_fnum(entry.get("usdPrice")))
     pairs_data = await _get_json(
         f"{DEXSCREENER}/latest/dex/tokens/{spec['mint']}", ttl=30
     )
     if isinstance(pairs_data, dict) and not _is_error(pairs_data):
-        rate = _stable_rate_from_dex_pairs(
-            pairs_data.get("pairs"), spec["mint"])
-        if _stable_rate_in_band(rate):
-            return rate, "dexscreener"
+        local_rates.append(_stable_rate_from_dex_pairs(
+            pairs_data.get("pairs"), spec["mint"]))
+    cg = await _get_json(
+        f"{COINGECKO}/simple/token_price/solana"
+        f"?contract_addresses={spec['mint']}&vs_currencies=usd", ttl=30)
+    if isinstance(cg, dict) and not _is_error(cg):
+        entry = cg.get(spec["mint"])
+        if isinstance(entry, dict):
+            global_rate = _fnum(entry.get("usd"))
+    rate = _stable_combine_rates(local_rates, global_rate)
+    if rate:
+        return rate, "local+coingecko median-peg"
     return None, None
 
 
@@ -1279,14 +1336,17 @@ async def _stable_fx_refresh_loop():
 def _stable_atomic_amount(spec, usd_price: str):
     """Atomic amount for a USD price string like '$0.01'.
 
-    Converts at the cached rate and rounds UP to the nearest 1000
-    atomic units so the option never undercharges versus the USD
-    price (the EURC block's rounding rule).
+    Converts at the cached rate and rounds UP to 0.0001-token
+    granularity so the option never undercharges versus the USD
+    price. (Dec 24, 2026: the old nearest-1000-atomic rule was
+    0.001-token granularity on 6-decimal mints, turning a sane
+    ~$0.999 rate into 0.011 token for a $0.01 route — 10% over.)
     """
     cache = _STABLE_FX.get(spec["symbol"]) or {}
     rate = cache.get("usd_per_token") or _STABLE_FX_LAST_RESORT_USD
     usd = float(str(usd_price).lstrip("$"))
-    atomic = math.ceil((usd / rate) * (10 ** spec["decimals"]) / 1000.0) * 1000
+    gran = 10 ** max(spec["decimals"] - 4, 0)
+    atomic = math.ceil((usd / rate) * (10 ** spec["decimals"]) / gran) * gran
     return str(int(atomic))
 
 

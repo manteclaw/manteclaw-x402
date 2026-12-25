@@ -1,7 +1,8 @@
 """
 Manteclaw x402 service — Cardano settlement variant (app entrypoint).
 
-ADA-native catalog (227 endpoints, fixed tiers 1.2 / 2 / 4 / 8 ADA)
+ADA-native catalog (227 endpoints; ADA tiers 1.2 / 1.2 / 2 / 4 ADA
+min-UTxO-floored, USDM/USDCx at $0.01 / $0.02 / $0.25 / $0.50)
 settled in ADA, USDM and USDCx on Cardano mainnet via the Cardano
 Foundation's hosted x402 facilitator and the official x402 Python SDK.
 Shared config, helpers and the endpoint registry live in
@@ -27,6 +28,7 @@ from cardano_lib import (REGISTRY, endpoint, http_client, _get_json,
                          PUBLIC_BASE_URL, PAY_TO, USDM_ASSET, USDCX_ASSET,
                          fetch_ada_price_sync, refresh_ada_price,
                          lovelace_for_ada, usdm_for_ada, usdcx_for_ada,
+                         ada_amount_for_tier, usd_for_tier,
                          ada_price_usd_sync,
                          tier_of)
 
@@ -42,9 +44,9 @@ _ASSETS_OR = " or ".join(_ASSET_NAMES) if len(_ASSET_NAMES) < 3 \
 _ASSETS_SLASH = "/".join(_ASSET_NAMES)
 _ASSETS_TAGS = [n.lower() for n in _ASSET_NAMES]
 
-# Fetch a live ADA/USD rate at boot so the derived USDM accepts start
-# from a real rate, not the emergency seed. ADA amounts are fixed in
-# the tier table and never depend on this.
+# Fetch a live ADA/USD rate at boot for health/status display. ADA
+# and USDM/USDCx amounts are fixed in the tier tables (cardano_lib)
+# and never depend on this.
 fetch_ada_price_sync()
 
 app = FastAPI(title="Manteclaw x402 — Cardano", version="1.0.0")
@@ -71,11 +73,12 @@ async def service_status():
 async def tools_list():
     rate = ada_price_usd_sync()
     return {"tools": [{"name": e["name"], "endpoint": e["path"],
-                       "price_ada": e["ada"],
+                       "price_ada": ada_amount_for_tier(e["ada"]),
                        "price_lovelace": lovelace_for_ada(e["ada"]),
                        "price_usdm": usdm_for_ada(e["ada"]) if INCLUDE_USDM else None,
                        "price_usdcx": usdcx_for_ada(e["ada"]) if INCLUDE_USDCX else None,
-                       "price_usd_approx": round(e["ada"] * rate, 4)}
+                       "price_usd_approx": round(ada_amount_for_tier(e["ada"]) * rate, 4),
+                       "price_usd_tier": usd_for_tier(e["ada"])}
                       for e in REGISTRY],
             "network": NETWORK, "pay_to": PAY_TO,
             "ada_usd": rate}
@@ -104,8 +107,58 @@ def _middleware_pattern(path: str) -> str:
     return _re.sub(r"\{(\w+)\}", r":\1", path)
 
 
+# ===== Upstream-error propagation (Dec 24, 2026) =====
+# Handlers signal upstream failure by RETURNING an error dict
+# ({"error": "upstream HTTP 429", ...} from cardano_lib helpers).
+# FastAPI served those as HTTP 200, so the x402 payment middleware
+# settled the payment (and the free-sample middleware burned the
+# wallet's daily sample) for a response with no data. Wrap every
+# registry handler so a top-level error dict becomes a non-200
+# BEFORE the payment middleware decides to settle: 503 for upstream
+# 429/5xx (retryable), 404 for upstream/not-found, 400 for invalid
+# input, 502 otherwise. Dicts carrying substantive payload keys
+# alongside "error" (partial composite sections) still serve 200.
+_ERROR_ONLY_KEYS = {"error", "source", "url", "upstream_status",
+                    "error_code", "coin", "symbol", "token",
+                    "rejected_price_usd", "sanity_band_usd"}
+
+
+def _error_status(result):
+    """HTTP status for a handler error dict, or None if `result`
+    is not a top-level error dict."""
+    if not isinstance(result, dict) or "error" not in result:
+        return None
+    if not set(result) <= _ERROR_ONLY_KEYS:
+        return None
+    upstream = result.get("upstream_status")
+    msg = str(result.get("error") or "")
+    if upstream == 429 or (isinstance(upstream, int) and upstream >= 500):
+        return 503
+    if upstream == 404 or "not found" in msg:
+        return 404
+    if msg.startswith("invalid"):
+        return 400
+    return 502
+
+
+def _wrap_handler(handler):
+    import functools as _functools
+    import inspect as _inspect_sig
+
+    @_functools.wraps(handler)
+    async def wrapped(*args, **kwargs):
+        result = await handler(*args, **kwargs)
+        status = _error_status(result)
+        if status is not None:
+            return JSONResponse(result, status_code=status)
+        return result
+
+    wrapped.__signature__ = _inspect_sig.signature(handler)
+    return wrapped
+
+
 for _e in ORDERED:
-    app.get(_e["path"])(_e["handler"])
+    app.get(_e["path"])(_wrap_handler(_e["handler"]))
 
 
 # ===== discovery output schemas (Phase A) =====
@@ -476,8 +529,8 @@ _routes = {}
 # confirmationPolicy passes through untouched and makes the 402
 # self-describing; the facilitator default is also l1Confirmations=1.
 # Both accepts are explicit AssetAmounts: the ADA amount is the fixed
-# tier lovelace (no money parser, no live conversion); the USDM amount
-# is derived from the ADA tier at the live rate in usdm_for_ada.
+# tier lovelace (no money parser, no live conversion); the USDM/USDCx
+# amounts are the tier's USD market price (usdm_for_ada/usdcx_for_ada).
 _OPTION_EXTRA = {"assetTransferMethod": "default",
                  "confirmationPolicy": {"l1Confirmations": 1}}
 for _e in ORDERED:
@@ -742,7 +795,9 @@ async def _dispatch_browse(request, entry):
     result = await entry["handler"](**kwargs)
     if isinstance(result, Response):
         return result
-    return JSONResponse(result)
+    # Upstream errors are non-200 here too (see _error_status): a
+    # browse/sample call that got no data must not read as success.
+    return JSONResponse(result, status_code=_error_status(result) or 200)
 
 
 @app.middleware("http")
@@ -856,11 +911,17 @@ def _sample_consume(wallet: str, ip: str):
             return False, "wallet"
         if _sample_usage.get(ikey, 0) >= _SAMPLE_PER_IP_PER_DAY:
             return False, "ip"
+    # Upstream-error refund (Dec 24, 2026): a sample that served no
+    # data (non-200) is refunded locally; the shared registry has no
+    # unclaim, so a refunded wallet retries against the local cap
+    # only, at most _SAMPLE_MAX_REFUNDS times a day.
+    with _sample_lock:
+        _refunded = _sample_refunds.get((day, wallet.lower()), 0)
     # Cross-machine wallet cap: atomic claim in the shared
     # registry. None (unreachable) falls back to the local cap
     # above; False means another machine already served today's
     # sample. Done outside the lock — it is a network call.
-    if _receipts is not None:
+    if _receipts is not None and not _refunded:
         _claimed = _receipts.claim_sample(wallet, day)
         if _claimed is False:
             with _sample_lock:
@@ -870,6 +931,26 @@ def _sample_consume(wallet: str, ip: str):
         _sample_usage[wkey] = _sample_usage.get(wkey, 0) + 1
         _sample_usage[ikey] = _sample_usage.get(ikey, 0) + 1
         return True, None
+
+
+_SAMPLE_MAX_REFUNDS = 3
+_sample_refunds = {}  # (day, wallet) -> refunds granted
+
+
+def _sample_refund(wallet: str, ip: str):
+    """Refund a sample that served no data (upstream non-200):
+    decrement the local wallet/IP counts and mark the wallet
+    refunded so its retry skips the (un-unclaimable) registry
+    claim. Bounded per wallet per day."""
+    day = _sample_day()
+    with _sample_lock:
+        key = (day, wallet.lower())
+        if _sample_refunds.get(key, 0) >= _SAMPLE_MAX_REFUNDS:
+            return
+        _sample_refunds[key] = _sample_refunds.get(key, 0) + 1
+        for k in ((day, "wallet", wallet.lower()), (day, "ip", ip)):
+            if _sample_usage.get(k, 0) > 0:
+                _sample_usage[k] -= 1
 
 
 def _free_sample_terms() -> dict:
@@ -930,7 +1011,7 @@ async def _response_body(response) -> bytes:
 # discount or scarcity claim, and tomorrow's sample stays free
 # either way. It rides in the "_sample" body field plus an
 # X-Manteclaw-Next-Call header (for HEAD / non-JSON bodies).
-_SAMPLE_PAID_PRICE = '1.2 ADA per call (USDM/USDCx options are listed in the 402 terms)'
+_SAMPLE_PAID_PRICE = '1.2 ADA or 0.01 USDM/USDCx per call'
 _SAMPLE_PAID_PRICE_SHORT = '1.2 ADA'
 
 
@@ -1113,6 +1194,12 @@ async def _sample_middleware(request, call_next):
         if ok:
             resp = await _dispatch_browse(
                 request, _REGISTRY_BY_PATH[request.url.path])
+            if resp.status_code >= 400:
+                # No data served: refund the local sample claim so
+                # the wallet can retry today (the shared-registry
+                # claim has no unclaim; the local cap is the one
+                # this machine enforces on retry).
+                _sample_refund(session["wallet"], _client_ip(request))
             if _receipts:
                 _receipts.note_hit(
                     "free-sample", request.url.path,
@@ -1208,7 +1295,8 @@ def _skill_md_text():
     browse = [e for e in REGISTRY if _siwx.is_browse_tier(e)]
     tier_counts = {}
     for e in REGISTRY:
-        tier_counts[e["ada"]] = tier_counts.get(e["ada"], 0) + 1
+        amt = ada_amount_for_tier(e["ada"])
+        tier_counts[amt] = tier_counts.get(amt, 0) + 1
     tiers = ", ".join(f"{ada:g} ADA × {n}"
                       for ada, n in sorted(tier_counts.items()))
     lines = [
@@ -1235,10 +1323,11 @@ def _skill_md_text():
         "",
         f"- payTo: `{PAY_TO}`",
         f"- Assets: **ADA** at fixed tiers ({tiers}) — amounts are "
-        "fixed in lovelace and never float with the exchange rate"
+        "fixed in lovelace (min-UTxO floored) and never float with "
+        "the exchange rate"
         + (("; " + " and ".join(
             f"**{n}**" for n in _ASSET_NAMES[1:])
-            + " derived from the ADA tier at the live ADA/USD rate")
+            + " at the USD market tiers $0.01 / $0.02 / $0.25 / $0.50")
            if len(_ASSET_NAMES) > 1 else "")
         + ".",
         "- Flow: `GET` an endpoint → `402` with a `PAYMENT-REQUIRED` "
@@ -1408,7 +1497,8 @@ async def agent_card():
                         "mainnet via x402 v2: Cardano chain, stake-pool, "
                         "asset and governance data, ADA markets, "
                         "Cardano DeFi, DEX data and composite premium "
-                        "reports. Fixed ADA tiers 1.2 / 2 / 4 / 8."),
+                        "reports. ADA tiers 1.2-4 ADA (min-UTxO floored); USDM/USDCx "
+                        "at $0.01-$0.50."),
         "summary": "Pay-per-call Cardano data APIs via x402 — "
                    + _ASSETS_SLASH + ", no account.",
         "category": "data",
@@ -1812,7 +1902,7 @@ def _catalog():
         resources.append(resource)
     return {
         "name": "Manteclaw Agent Services (Cardano)",
-        "description": "Premium pay-per-call data APIs settled in " + _ASSETS_OR + " on Cardano via x402: Cardano chain, stake-pool, asset and governance data (Koios), ADA markets, Cardano DeFi, DEX data and composite premium reports. Prices are fixed in ADA (1.2 / 2 / 4 / 8 ADA tiers).",
+        "description": "Premium pay-per-call data APIs settled in " + _ASSETS_OR + " on Cardano via x402: Cardano chain, stake-pool, asset and governance data (Koios), ADA markets, Cardano DeFi, DEX data and composite premium reports. ADA tiers 1.2 / 1.2 / 2 / 4 ADA (min-UTxO floored); USDM/USDCx at $0.01 / $0.02 / $0.25 / $0.50.",
         "version": "1.0.0",
         "wallet": PAY_TO,
         "network": NETWORK,
@@ -2033,7 +2123,7 @@ def _ada_str(ada):
 
 
 def _usd_approx(ada):
-    return ada * ada_price_usd_sync()
+    return ada_amount_for_tier(ada) * ada_price_usd_sync()
 
 
 _CATALOG_PAGE_CACHE = None
@@ -2059,7 +2149,7 @@ def _catalog_page():
     esc = _html.escape
     base = PUBLIC_BASE_URL.rstrip("/")
     total = len(REGISTRY)
-    total_ada = sum(e["ada"] for e in REGISTRY)
+    total_ada = sum(ada_amount_for_tier(e["ada"]) for e in REGISTRY)
 
     groups = {}
     for e in REGISTRY:
@@ -2072,7 +2162,7 @@ def _catalog_page():
         tiers.setdefault(tier_of(e["ada"]), []).append(e)
 
     def _chips(e):
-        chips = (f'<span class="price">{_ada_str(e["ada"])} ADA</span>'
+        chips = (f'<span class="price">{_ada_str(ada_amount_for_tier(e["ada"]))} ADA</span>'
                  f'<span class="price alt">≈ ${_usd_approx(e["ada"]):.2f}</span>')
         if INCLUDE_USDM:
             chips += f'<span class="price alt">{_usdm_str(e)} USDM</span>'
@@ -2101,7 +2191,7 @@ def _catalog_page():
             picker = (f'<label class="assetpick">Pay with '
                       f'<select data-assetpick aria-label="Payment asset">'
                       f'{opts}</select></label>')
-        label = f'Pay {_ada_str(e["ada"])} ADA &amp; Call'
+        label = f'Pay {_ada_str(ada_amount_for_tier(e["ada"]))} ADA &amp; Call'
         required = [pname for pname, param
                     in _inspect.signature(e["handler"]).parameters.items()
                     if param.default is _inspect.Parameter.empty]
@@ -2212,8 +2302,8 @@ def _catalog_page():
         usdm_panel = (
             '<div class="panel"><h3>USDM</h3>'
             "<p>Cardano's regulated dollar stablecoin. Every endpoint also quotes a "
-            "USDM amount, derived from the ADA tier at the live ADA/USD rate — "
-            "the 1.2 ADA tier runs ≈ " + _usdm_str(by_path["/status"]) + " USDM.</p>"
+            "USDM amount at the USD market tier ($0.01 / $0.02 / $0.25 / $0.50) — "
+            "the floor tier runs " + _usdm_str(by_path["/status"]) + " USDM.</p>"
             '<p class="mono small">Asset ' + esc(USDM_ASSET) + "</p></div>"
         )
 
@@ -2222,8 +2312,8 @@ def _catalog_page():
         usdcx_panel = (
             '<div class="panel"><h3>USDCx</h3>'
             "<p>Circle's USDC bridged to Cardano through xReserve, backed 1:1 "
-            "by USDC. Every endpoint also quotes a USDCx amount, derived from "
-            "the ADA tier at the live ADA/USD rate — the 1.2 ADA tier runs ≈ "
+            "by USDC. Every endpoint also quotes a USDCx amount at the USD "
+            "market tier ($0.01 / $0.02 / $0.25 / $0.50) — the floor tier runs "
             + _usdcx_str(by_path["/status"]) + " USDCx.</p>"
             '<p class="mono small">Asset ' + esc(USDCX_ASSET) + "</p></div>"
         )
@@ -2506,9 +2596,11 @@ fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=d
     <p class="sec-sub">__ASSET_COUNT__, one wallet. Prices are quoted per call in every asset.</p>
     <div class="pay-grid">
       <div class="panel"><h3>ADA</h3>
-        <p>The native asset of Cardano. Prices are fixed in ADA at four tiers —
-           T1 1.2 ADA, T2 2 ADA, T3 4 ADA, T4 8 ADA — and every tier clears the
-           ~1 ADA min-UTxO on its own. Total route value __TOTAL_ADA__ ADA.</p></div>
+        <p>The native asset of Cardano. ADA prices are fixed at four tiers —
+           T1 1.2 ADA, T2 1.2 ADA, T3 2 ADA, T4 4 ADA — floored by the
+           ~1 ADA min-UTxO a pure-ADA payment output must clear; USDM/USDCx
+           price at the USD market tiers ($0.01 / $0.02 / $0.25 / $0.50).
+           Total route value __TOTAL_ADA__ ADA.</p></div>
       __USDM_PANEL__
       __USDCX_PANEL__
     </div>
@@ -2517,7 +2609,7 @@ fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=d
   <section aria-labelledby="cat-h">
     <h2 id="cat-h">What&rsquo;s inside</h2>
     <p class="sec-sub">__TOTAL__ endpoints in __N_GROUPS__ groups — all premium composite-grade
-      calls, priced 1.2&ndash;8 ADA per call.</p>
+      calls, priced 1.2&ndash;4 ADA (or $0.01&ndash;$0.50 in USDM/USDCx) per call.</p>
     <ul class="inside">__INSIDE__</ul>
   </section>
 
@@ -2600,7 +2692,7 @@ fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=d
         <div><dt>Network</dt><dd>Cardano mainnet (__NETWORK__)</dd></div>
         <div><dt>Protocol</dt><dd>x402 v2 &middot; exact scheme</dd></div>
         <div><dt>Currency</dt><dd>ADA__ASSETS_FACT__</dd></div>
-        <div><dt>Price range</dt><dd>1.2&ndash;8 ADA per call &middot; __TOTAL_ADA__ ADA total route value</dd></div>
+        <div><dt>Price range</dt><dd>1.2&ndash;4 ADA / $0.01&ndash;$0.50 stable per call &middot; __TOTAL_ADA__ ADA total route value</dd></div>
         <div><dt>Payments to</dt><dd class="mono">__PAYTO__</dd></div>
       </dl>
     </div>
