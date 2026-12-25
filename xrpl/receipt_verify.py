@@ -193,6 +193,7 @@ _SUMMARY_FIELDS = (
     "type", "version", "call_id", "issued_at", "rail", "network",
     "resource", "method", "amount", "asset", "settlement_hash",
     "key_id", "algorithm", "not_bound",
+    "client_reference_sha256",
 )
 
 _REPLAY_NOTE = (

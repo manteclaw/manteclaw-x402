@@ -1,7 +1,7 @@
 """
 Manteclaw x402 service — Cardano settlement variant (app entrypoint).
 
-ADA-native catalog (228 paid endpoints; ADA tiers 1.2 / 1.2 / 2 / 4 ADA
+ADA-native catalog (227 endpoints; ADA tiers 1.2 / 1.2 / 2 / 4 ADA
 min-UTxO-floored, USDM/USDCx at $0.01 / $0.02 / $0.25 / $0.50)
 settled in ADA, USDM and USDCx on Cardano mainnet via the Cardano
 Foundation's hosted x402 facilitator and the official x402 Python SDK.
@@ -60,7 +60,7 @@ app = FastAPI(title="Manteclaw x402 — Cardano", version="1.0.0")
 async def service_status():
     return {"status": "online", "service": "manteclaw-x402-cardano",
             "network": NETWORK, "pay_to": PAY_TO,
-            "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY),
+            "endpoints": len(REGISTRY),
             "assets": ["ADA"] + (["USDM"] if INCLUDE_USDM else []) + (["USDCx"] if INCLUDE_USDCX else []),
             "facilitator": FACILITATOR_URL,
             "ada_usd": ada_price_usd_sync()}
@@ -2050,7 +2050,6 @@ def install_bug_report(app, rail, public_base_url,
             "price": ("Free. No payment header, no API key, no account. "
                       "Not a paid endpoint and not counted in the "
                       "catalog's paid-endpoint counts."),
-            "handling": ("Handling convention: signed acknowledgment immediately on filing; triaged in the daily digest; counted reports are reproduced; a dated correction is posted when fixed. No faster turnaround is promised beyond daily triage."),
             "rate_limit": ("%d accepted reports per UTC day per IP and "
                            "per contact" % rate_limit_per_day),
             "max_body_bytes": _BUG_MAX_BODY_BYTES,
@@ -2873,13 +2872,13 @@ async def well_known_x402_json():
 async def health():
     return {"status": "ok", "service": "manteclaw-x402-cardano",
             "network": NETWORK, "pay_to": PAY_TO,
-            "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY), "ada_usd": ada_price_usd_sync()}
+            "endpoints": len(REGISTRY), "ada_usd": ada_price_usd_sync()}
 
 
 @app.get("/")
 async def root():
     return {"service": "manteclaw-x402-cardano", "network": NETWORK,
-            "pay_to": PAY_TO, "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY),
+            "pay_to": PAY_TO, "endpoints": len(REGISTRY),
             "catalog": "/.well-known/x402", "catalog_page": "/catalog",
             "health": "/health",
             "agent_card": "/.well-known/agent.json",
@@ -3523,7 +3522,7 @@ fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=d
     <span>Signed receipts: every paid call returns an <code>X-MANTECLAW-RECEIPT</code> header binding its settlement hash and response digest — verify it with the public key at <a href="/.well-known/receipt-key">/.well-known/receipt-key</a>. A settled payment can never be replayed for a second call.</span>
     <span>This page is generated from the server&rsquo;s live endpoint registry — the
       <a href="/.well-known/x402">JSON catalog</a> is the machine-readable source of truth.</span>
-    <span>Bug reports (free): <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>) — signed acknowledgment + report ID, rate limited. Handling: signed ack immediately, triaged in the daily digest, counted reports reproduced, dated correction posted when fixed — no faster turnaround promised beyond daily triage.</span>
+    <span>Bug reports (free): <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>) — signed acknowledgment + report ID, rate limited.</span>
   </div>
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -4272,6 +4271,210 @@ class _DualBazaarMiddleware:
 
         await self.app(scope, receive, _send)
 
+
+
+# ===== Feature-ask rails batch (Alex approved Dec 25, 2026) =====
+# Groups 1 (dated-neighbour convention), 5-rails (optional signed
+# client reference, in receipts.py), 7-rails (agent-card counts match
+# served catalog, ?src= attribution doorway, /agent.json alias).
+# One additive ASGI layer over the free discovery surfaces only:
+# paid routes, 402 terms, pricing and receipt signing are untouched.
+# Agent-card paid_endpoints is computed from the live registry at
+# request time (never a hardcoded count), so the card cannot drift
+# from the served catalog. ?src= is observability only: known tags
+# are logged via receipts.note_hit and echoed in X-Manteclaw-Src,
+# unknown values echo as "unknown" (never raw). /agent.json is an
+# alias rewritten to /.well-known/agent.json.
+_DATED_NEIGHBOUR_TEXT = """## Dated-neighbour conventions (2026-12-25)
+
+- Dispute neighbour (dated 2026-12-25): if a settlement or count line is disputed, the dispute note is printed beside that line, with its own date and author/hand, at the same size and prominence; the original settlement line is not edited, moved, or shrunk by the dispute.
+- Old-window / definition-change neighbour (dated 2026-12-25): when a reporting window changes, the old window stays printed beside the old line at the same size; when a definition changes -- even with the window unchanged -- the line splits and both definitions are printed, each dated. Lines are never silently redefined.
+- Verification neighbour (dated 2026-12-25): receipt retrieval (GET /receipt) returns a verification_neighbour beside the receipt -- verified date/time, signing-key fingerprint and key_id, receipt format version, and signature_valid as checked at retrieval. The signed receipt itself is unchanged.
+- Not built yet (dated 2026-12-25): no rail-side dispute/challenge endpoint and no card (fiat) payment fallback on this rail -- x402 crypto settlement only. The dispute line above is a printing convention, not a live guarantee of a dispute mechanism.
+- Optional signed client reference (built 2026-12-25): send X-Manteclaw-Reference (or X-Reference) on the paid call and the SHA-256 of its value is bound inside the signed receipt as client_reference_sha256 (the raw reference is never stored or logged); no header = receipt exactly as before.
+- Attribution doorway (dated 2026-12-25): append ?src=<directory> to /catalog, /.well-known/x402, /.well-known/agent.json (alias: /agent.json), /skill.md or /llms.txt. Known tags are logged and echoed in the X-Manteclaw-Src response header; unknown values echo as "unknown". src never changes pricing, payment terms, or content selection.
+- Endpoint count (dated 2026-12-25): the agent card's paid_endpoints is computed from the live served registry at request time and matches the served catalog's paid routes; free discovery, health and bug-report routes are not counted as paid.
+"""
+_DISCOVERY_PATHS = frozenset({
+    "/catalog", "/skill.md", "/llms.txt", "/mcp.json",
+    "/.well-known/x402", "/.well-known/x402.json",
+    "/.well-known/agent.json", "/.well-known/agent-card.json",
+    "/.well-known/agent-catalog.json", "/.well-known/receipt-key",
+})
+_AGENT_CARD_PATHS = frozenset({
+    "/.well-known/agent.json", "/.well-known/agent-card.json"})
+
+
+def _live_paid_endpoints():
+    try:
+        return len(REGISTRY)
+    except Exception:
+        return None
+
+
+class _FeatureAskDiscoveryMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" or scope.get("method") != "GET":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path") or ""
+        if path == "/agent.json":
+            scope = dict(scope)
+            scope["path"] = "/.well-known/agent.json"
+            scope["raw_path"] = b"/.well-known/agent.json"
+            path = "/.well-known/agent.json"
+        if path not in _DISCOVERY_PATHS:
+            await self.app(scope, receive, send)
+            return
+        import urllib.parse as _up
+        _qs = _up.parse_qs(
+            (scope.get("query_string") or b"").decode("utf-8", "replace"))
+        _src_raw = (_qs.get("src") or [None])[0]
+        _src = None
+        if _src_raw is not None:
+            try:
+                _src = (_receipts.normalize_src(_src_raw)
+                        if _receipts is not None else "unknown")
+            except Exception:
+                _src = "unknown"
+            try:
+                if _receipts is not None:
+                    _receipts.note_hit(_src_raw, path)
+            except Exception:
+                pass
+        _paid = _live_paid_endpoints()
+        _transform = path in _AGENT_CARD_PATHS or path in (
+            "/skill.md", "/llms.txt", "/catalog")
+        _start = None
+        _chunks = []
+
+        async def _send(message):
+            nonlocal _start
+            if message["type"] == "http.response.start":
+                _start = message
+                if not _transform:
+                    _headers = [(k, v) for k, v in
+                                message.get("headers", [])]
+                    if _src is not None:
+                        _headers.append(
+                            (b"x-manteclaw-src", _src.encode()))
+                    if _paid is not None:
+                        _headers.append(
+                            (b"x-manteclaw-paid-endpoints",
+                             str(_paid).encode()))
+                    message = dict(message, headers=_headers)
+                    await send(message)
+                return
+            if message["type"] == "http.response.body" and _transform:
+                _chunks.append(message.get("body") or b"")
+                if message.get("more_body"):
+                    return
+                _body = b"".join(_chunks)
+                if _start is not None and _start.get("status") == 200:
+                    try:
+                        _body = self._rewrite(path, _body, _src, _paid)
+                    except Exception:
+                        pass  # discovery must never break on this layer
+                _headers = [(k, v) for k, v in
+                            (_start.get("headers", []) if _start else [])
+                            if k.lower() not in
+                            (b"content-length", b"etag",
+                             b"last-modified")]
+                _headers.append(
+                    (b"content-length", str(len(_body)).encode()))
+                if _src is not None:
+                    _headers.append((b"x-manteclaw-src", _src.encode()))
+                if _paid is not None:
+                    _headers.append(
+                        (b"x-manteclaw-paid-endpoints",
+                         str(_paid).encode()))
+                if _start is not None:
+                    await send(dict(_start, headers=_headers))
+                await send({"type": "http.response.body",
+                            "body": _body, "more_body": False})
+                return
+            await send(message)
+
+        await self.app(scope, receive, _send)
+
+    @staticmethod
+    def _rewrite(path, body, src, paid):
+        if path in _AGENT_CARD_PATHS:
+            import json as _json
+            card = _json.loads(body.decode("utf-8"))
+            if not isinstance(card, dict):
+                return body
+            card["paid_endpoints"] = paid
+            card["endpoint_counts"] = {
+                "paid_endpoints": paid,
+                "as_of": "2026-12-25",
+                "source": ("computed from the live served registry "
+                           "at request time; matches the served "
+                           "catalog's paid routes (free discovery, "
+                           "health and bug-report routes excluded; "
+                           "a manifest may additionally list "
+                           "query-param aliases of paid routes)"),
+                "catalog": "/catalog",
+                "manifest": "/.well-known/x402",
+                "agent_card": "/.well-known/agent.json",
+                "agent_card_alias": "/agent.json",
+            }
+            card["attribution"] = {
+                "src": src,
+                "doorway": ("append ?src=<directory> to /catalog, "
+                            "/.well-known/x402, "
+                            "/.well-known/agent.json (alias "
+                            "/agent.json), /skill.md or /llms.txt; "
+                            "known tags are logged and echoed in "
+                            "X-Manteclaw-Src, unknown values echo "
+                            "as 'unknown'; src never changes "
+                            "pricing, payment terms, or content"),
+                "dated": "2026-12-25",
+            }
+            card["dated_neighbour_conventions"] = [
+                line[2:] for line in
+                _DATED_NEIGHBOUR_TEXT.splitlines()
+                if line.startswith("- ")]
+            card["client_reference"] = {
+                "header": "X-Manteclaw-Reference (or X-Reference)",
+                "bound_field": "client_reference_sha256",
+                "note": ("optional; SHA-256 of the header value is "
+                         "bound inside the signed receipt, raw "
+                         "reference never stored; absent header = "
+                         "receipt unchanged"),
+                "dated": "2026-12-25",
+            }
+            return _json.dumps(card).encode("utf-8")
+        text = body.decode("utf-8", "replace")
+        if "Dated-neighbour conventions (2026-12-25)" in text:
+            return body
+        if path == "/catalog":
+            import html as _html
+            items = "".join(
+                "<li>%s</li>" % _html.escape(line[2:])
+                for line in _DATED_NEIGHBOUR_TEXT.splitlines()
+                if line.startswith("- "))
+            section = (
+                '<section aria-labelledby="dated-neighbour-h">'
+                '<h2 id="dated-neighbour-h">Dated-neighbour '
+                'conventions (2026-12-25)</h2><ul>' + items +
+                "</ul></section>")
+            if "</main>" in text:
+                text = text.replace("</main>", section + "</main>", 1)
+            elif "</body>" in text:
+                text = text.replace("</body>", section + "</body>", 1)
+            else:
+                text += section
+            return text.encode("utf-8")
+        sep = "" if text.endswith("\n") else "\n"
+        return (text + sep + "\n" +
+                _DATED_NEIGHBOUR_TEXT).encode("utf-8")
+
+
+app.add_middleware(_FeatureAskDiscoveryMiddleware)
 
 app.add_middleware(_DualBazaarMiddleware)
 

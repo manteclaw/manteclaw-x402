@@ -378,6 +378,41 @@ def public_material():
                 "receipt cannot be re-issued. Retrieval returns only "
                 "the receipt — never the paid response body."),
         },
+        "client_reference": {
+            "header": "X-Manteclaw-Reference (or X-Reference)",
+            "dated": "2026-12-25",
+            "note": (
+                "Optional signed reference (built Dec 25, 2026): "
+                "send the header on the paid call and the SHA-256 "
+                "of its value is bound inside the signed receipt "
+                "as 'client_reference_sha256', so a payment can be "
+                "bound to a task/delivery/acceptance hash without "
+                "publishing the raw reference (never stored or "
+                "logged). Absent header = receipt exactly as "
+                "before; receipts-1.3.6 verification is unchanged "
+                "(v2 signs the transmitted bytes, extra signed "
+                "field included). Retrieval echoes presence + "
+                "hash in 'client_reference'."),
+        },
+        "verification_neighbour": {
+            "dated": "2026-12-25",
+            "note": (
+                "Receipt retrieval (GET /receipt and recovery "
+                "redeem) returns 'verification_neighbour' beside "
+                "the receipt: verified_at / verified_date (when "
+                "this server re-checked the signature), key_id, "
+                "key_fingerprint (SHA-256 of the raw public key), "
+                "receipt_format_version and signature_valid. "
+                "Additive response metadata only; the signed "
+                "receipt is never rewritten. Dispute neighbour "
+                "convention (dated 2026-12-25): a dispute note "
+                "is printed beside the settlement line it "
+                "concerns, with its own date and author/hand, at "
+                "the same size; the settlement line itself is "
+                "unchanged. Not built yet (dated 2026-12-25): no "
+                "rail-side dispute/challenge endpoint and no "
+                "card (fiat) payment fallback."),
+        },
         "call_counts": (
             "Exercised / settled / receipts-issued counts per window "
             "are published at GET /receipt-counts. A receipt is "
@@ -1151,6 +1186,79 @@ def note_attempt(fingerprint):
     _registry().note_attempt(fingerprint)
 
 
+def _verification_neighbour(receipt):
+    """Verification neighbour for retrieval responses (Dec 25,
+    2026): dated, beside the receipt, never inside it. Re-checks
+    the stored receipt's signature against the current public key
+    at retrieval time. Never raises."""
+    now = datetime.fromtimestamp(time.time(), tz=timezone.utc)
+    out = {
+        "verified_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "verified_date": now.strftime("%Y-%m-%d"),
+        "convention_dated": "2026-12-25",
+        "key_id": None,
+        "key_fingerprint": None,
+        "receipt_format_version": None,
+        "signature_valid": None,
+        "note": (
+            "Checked by this server at retrieval time; verify "
+            "independently with the public key at "
+            "/.well-known/receipt-key. The signed receipt itself "
+            "is unchanged by retrieval."),
+    }
+    try:
+        s = _load_signer()
+        if s:
+            out["key_fingerprint"] = (
+                "sha256:" + hashlib.sha256(s[1]).hexdigest())
+            out["key_id"] = key_id()
+        if isinstance(receipt, dict):
+            out["receipt_format_version"] = receipt.get("version")
+            if receipt.get("key_id"):
+                out["key_id"] = receipt["key_id"]
+            if s and receipt.get("signature"):
+                r = {k: v for k, v in receipt.items()
+                     if k != "signature"}
+                if r.get("version") == 1:
+                    data = json.dumps(
+                        r, sort_keys=True, separators=(",", ":"),
+                        ensure_ascii=False).encode("utf-8")
+                else:
+                    data = json.dumps(
+                        r, separators=(",", ":"),
+                        ensure_ascii=False).encode("utf-8")
+                try:
+                    sig = base64.b64decode(receipt["signature"])
+                    out["signature_valid"] = bool(
+                        _ed25519_verify(s[1], data, sig))
+                except Exception:
+                    out["signature_valid"] = False
+    except Exception:
+        pass
+    return out
+
+
+def _client_reference_echo(receipt):
+    """Presence + hash of the optional signed client reference
+    (Dec 25, 2026). The raw reference is never stored."""
+    ref = (receipt.get("client_reference_sha256")
+           if isinstance(receipt, dict) else None)
+    return {
+        "present": bool(ref),
+        "client_reference_sha256": ref,
+        "signed": bool(ref),
+        "dated": "2026-12-25",
+        "note": (
+            "Bound inside the signed receipt at issuance when "
+            "the payer sent X-Manteclaw-Reference / X-Reference; "
+            "absent on receipts issued without one."
+            if ref else
+            "No client reference was bound to this receipt "
+            "(optional X-Manteclaw-Reference header, built "
+            "2026-12-25)."),
+    }
+
+
 def retrieve(key, request_headers):
     """Caller-facing receipt retrieval (advisement item 1).
 
@@ -1209,6 +1317,10 @@ def retrieve(key, request_headers):
                 "next_call": next_call_suggestion(receipt),
             }
             payload.update(temporal)
+            payload["verification_neighbour"] = \
+                _verification_neighbour(receipt)
+            payload["client_reference"] = \
+                _client_reference_echo(receipt)
             return "ok", payload
     payload = {
         "error": "receipt_not_stored",
@@ -1229,6 +1341,8 @@ def retrieve(key, request_headers):
     payload.update(temporal)
     payload["settlement_record"]["settlement_time"] = \
         temporal["settlement_time"]
+    payload["verification_neighbour"] = _verification_neighbour(None)
+    payload["client_reference"] = _client_reference_echo(None)
     return "legacy", payload
 
 
@@ -2104,6 +2218,9 @@ def _recovery_redeem_impl(challenge_id, signature, public_key=None):
         "recovered_via": "payer_signature",
     }
     payload.update(_temporal_fields(rec, source))
+    payload["verification_neighbour"] = \
+        _verification_neighbour(receipt)
+    payload["client_reference"] = _client_reference_echo(receipt)
     return "ok", payload
 
 
@@ -2343,7 +2460,8 @@ _NOT_BOUND_V2 = ["result_coverage", "response_headers"]
 
 def issue_receipt(*, rail_default, network_hint, resource, method,
                   response_body, settle, accepted, fingerprint,
-                  pay_to_default, req_digest=None):
+                  pay_to_default, req_digest=None,
+                  client_reference_sha256=None):
     s = _load_signer()
     if not s:
         return None
@@ -2370,6 +2488,8 @@ def issue_receipt(*, rail_default, network_hint, resource, method,
         "request_sha256": req_digest,
         "response_sha256": hashlib.sha256(response_body).hexdigest(),
         "payment_fingerprint": fingerprint,
+        **({"client_reference_sha256": client_reference_sha256}
+           if client_reference_sha256 else {}),
         "not_bound": list(_NOT_BOUND_V2),
         "key_id": key_id(),
         "algorithm": "Ed25519",
@@ -2497,12 +2617,26 @@ async def attach(request, response, *, rail_default, network_hint=None,
         req_digest = request_digest(
             request.method, request.url.path,
             request.url.query or "", req_body)
+        _ref_raw = None
+        for _ref_name in ("x-manteclaw-reference", "x-reference"):
+            try:
+                _ref_raw = request.headers.get(_ref_name)
+            except Exception:
+                _ref_raw = None
+            if _ref_raw:
+                break
+        _ref_hash = None
+        if _ref_raw and str(_ref_raw).strip():
+            _ref_hash = "sha256:" + hashlib.sha256(
+                str(_ref_raw).strip()[:512].encode("utf-8")
+            ).hexdigest()
         receipt = issue_receipt(
             rail_default=rail_default, network_hint=network_hint,
             resource=request.url.path, method=request.method,
             response_body=body, settle=settle, accepted=accepted,
             fingerprint=fingerprint, pay_to_default=pay_to_default,
-            req_digest=req_digest)
+            req_digest=req_digest,
+            client_reference_sha256=_ref_hash)
         if receipt is None:
             return response
         reg.record({
@@ -2522,6 +2656,9 @@ async def attach(request, response, *, rail_default, network_hint=None,
         headers[RECEIPT_HEADER] = header_value(receipt)
         headers["x-manteclaw-next-call"] = \
             _next_call_header(receipt)
+        if receipt.get("client_reference_sha256"):
+            headers["x-manteclaw-reference-sha256"] = \
+                receipt["client_reference_sha256"]
         return _Resp(content=body, status_code=response.status_code,
                      headers=headers,
                      media_type=response.media_type)
