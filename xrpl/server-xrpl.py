@@ -840,7 +840,7 @@ async def _annotate_sample_402(response, note):
 @endpoint('/status', 'Service Status', 'Status of this XRPL x402 service: network, payTo, endpoint count. Use when checking whether this service is online and which network and payment settings it reports before routing calls to it.', '5000', '0.005')
 async def service_status():
     return {"status": "online", "service": "manteclaw-x402-xrpl", "network": NETWORK,
-            "pay_to": PAY_TO, "endpoints": len(REGISTRY),
+            "pay_to": PAY_TO, "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY),
             "assets": ["XRP"] + (["RLUSD"] if INCLUDE_RLUSD else []) + (["USDC"] if INCLUDE_USDC else []),
             "facilitator": FACILITATOR_URL}
 
@@ -3727,13 +3727,13 @@ async def receipt_counts(request: Request):
 @app.get("/health")
 async def health():
     return {"status": "ok", "service": "manteclaw-x402-xrpl", "network": NETWORK,
-            "pay_to": PAY_TO, "endpoints": len(REGISTRY)}
+            "pay_to": PAY_TO, "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY)}
 
 
 @app.get("/")
 async def root():
     return {"service": "manteclaw-x402-xrpl", "network": NETWORK, "pay_to": PAY_TO,
-            "endpoints": len(REGISTRY), "catalog": "/.well-known/x402",
+            "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY), "catalog": "/.well-known/x402",
             "catalog_page": "/catalog", "health": "/health",
             "agent_card": "/.well-known/agent.json",
             "skill": "/skill.md",
@@ -4331,7 +4331,7 @@ fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=d
     <span>Signed receipts: every paid call returns an <code>X-MANTECLAW-RECEIPT</code> header binding its settlement hash and response digest — verify it with the public key at <a href="/.well-known/receipt-key">/.well-known/receipt-key</a>. A settled payment can never be replayed for a second call.</span>
     <span>This page is generated from the server&rsquo;s live endpoint registry — the
       <a href="/.well-known/x402">JSON catalog</a> is the machine-readable source of truth.</span>
-    <span>Bug reports (free): <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>) — signed acknowledgment + report ID, rate limited.</span>
+    <span>Bug reports (free): <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>) — signed acknowledgment + report ID, rate limited. Handling: signed ack immediately, triaged in the daily digest, counted reports reproduced, dated correction posted when fixed — no faster turnaround promised beyond daily triage.</span>
   </div>
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -5527,6 +5527,7 @@ def install_bug_report(app, rail, public_base_url,
             "price": ("Free. No payment header, no API key, no account. "
                       "Not a paid endpoint and not counted in the "
                       "catalog's paid-endpoint counts."),
+            "handling": ("Handling convention: signed acknowledgment immediately on filing; triaged in the daily digest; counted reports are reproduced; a dated correction is posted when fixed. No faster turnaround is promised beyond daily triage."),
             "rate_limit": ("%d accepted reports per UTC day per IP and "
                            "per contact" % rate_limit_per_day),
             "max_body_bytes": _BUG_MAX_BODY_BYTES,

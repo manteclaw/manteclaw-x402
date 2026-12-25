@@ -1,6 +1,7 @@
 # Manteclaw x402 service — SOLANA-NATIVE EDITION (FastAPI + x402 2.9.0)
 #
-# 227 endpoints total: 226 paid + free /health. Most endpoints serve
+# 227 paid endpoints. Paid-only counting: free /health and
+# /bug-report are not counted (Dec 25, 2026). Most endpoints serve
 # SOLANA data (14 chain-agnostic families ported from Base Dec 21,
 # 2026: prediction/perps, agent job board, receipt verification,
 # Surplus board intelligence), and payments settle in USDC on Solana mainnet via the
@@ -1791,7 +1792,7 @@ def endpoint(path, price, description, category, tags, eid):
           "MCP server status for the Solana x402 service. Use when checking whether this service is online before routing calls to it. $0.01 USDC per call.",
           "status", ["status", "mcp", "solana"], "mcp-status")
 async def mcp_status():
-    return {"status": "online", "version": "5.0", "endpoints": len(REGISTRY) + 1,
+    return {"status": "online", "version": "5.0", "endpoints": len(REGISTRY),
             "network": "solana", "data_chain": "solana", "x402_version": "2.9.0"}
 
 
@@ -9997,7 +9998,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 BASE_URL = "https://manteclaw-x402-solana.fly.dev"
 SERVICE_NAME = "Manteclaw x402 — Solana Data APIs"
 SERVICE_DESCRIPTION = (
-    "226 pay-per-call data APIs (Solana-native plus chain-agnostic prediction/perps, agent job-board, receipt-verification and Surplus board families): chain state, SPL tokens, wallets, "
+    "227 pay-per-call data APIs (Solana-native plus chain-agnostic prediction/perps, agent job-board, receipt-verification and Surplus board families): chain state, SPL tokens, wallets, "
     "transactions, DEX pairs, DeFi, Pyth oracle feeds, pump.fun memecoins, "
     "stablecoins, markets, NFTs, utilities and premium composites "
     "($0.05-$0.50 deep-dive and brief endpoints). Paid in USDC on Solana "
@@ -10257,7 +10258,7 @@ async def root():
         "base_url": BASE_URL,
         "catalog": f"{BASE_URL}/catalog",
         "health": f"{BASE_URL}/health",
-        "endpoints": len(REGISTRY) + 1,
+        "endpoints": len(REGISTRY),
         "paid_endpoints": len(REGISTRY),
         "receipt_registry": RECEIPT_REGISTRY,
         "dataset_subscription": DATASET_SUBSCRIPTION,
@@ -10293,7 +10294,7 @@ async def health():
         "chain": "solana",
         "network": SOLANA_NETWORK,
         "payee": WALLET_ADDRESS,
-        "endpoints": len(REGISTRY) + 1,
+        "endpoints": len(REGISTRY),
         "paid_endpoints": len(REGISTRY),
         "facilitator": FACILITATOR_URL,
         "facilitator_failover": (
@@ -10533,7 +10534,7 @@ def _skill_md_document():
     lines = [
         "---",
         "name: manteclaw-x402-solana",
-        "description: Manteclaw's 226 pay-per-call data APIs (Solana settlement) "
+        "description: Manteclaw's 227 pay-per-call data APIs (Solana settlement) "
         "(x402 v2 on Solana) — chain state, SPL tokens, wallets, DEX, "
         "DeFi, oracles, memecoins, markets, NFTs and a premium tier. "
         "Browse-tier routes are free with a SIWX session.",
@@ -11200,6 +11201,7 @@ def install_bug_report(app, rail, public_base_url,
             "price": ("Free. No payment header, no API key, no account. "
                       "Not a paid endpoint and not counted in the "
                       "catalog's paid-endpoint counts."),
+            "handling": ("Handling convention: signed acknowledgment immediately on filing; triaged in the daily digest; counted reports are reproduced; a dated correction is posted when fixed. No faster turnaround is promised beyond daily triage."),
             "rate_limit": ("%d accepted reports per UTC day per IP and "
                            "per contact" % rate_limit_per_day),
             "max_body_bytes": _BUG_MAX_BODY_BYTES,

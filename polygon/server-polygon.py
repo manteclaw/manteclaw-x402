@@ -1,6 +1,7 @@
 # Manteclaw x402 service — Polygon rail (FastAPI + x402 2.30.0)
 #
-# 226 paid endpoints: 209 Polygon-native data (Bor chain, gas,
+# 227 paid endpoints (paid-only counting; free /health +
+# /bug-report not counted, Dec 25, 2026): 209 Polygon-native data (Bor chain, gas,
 # staking/validators/checkpoints, bridges, Polygon DeFi, DEX,
 # tokens, NFTs, wallets, POL markets, premium composites) plus 17
 # chain-agnostic offerings replicated from Base Dec 21, 2026
@@ -87,7 +88,7 @@ from polygon_lib import endpoint  # noqa: E402
 async def service_status():
     return {"status": "online", "service": "manteclaw-x402-polygon",
             "network": NETWORK, "pay_to": PAY_TO,
-            "endpoints": len(REGISTRY),
+            "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY),
             "assets": ["USDC"],
             "facilitators": [FACILITATOR_URL, FACILITATOR_FALLBACK_URL],
             "pol_usd": await _pol_price_usd()}
@@ -1718,7 +1719,7 @@ async def receipt_counts(request: Request):
 async def health():
     return {"status": "ok", "service": "manteclaw-x402-polygon",
             "network": NETWORK, "payTo": PAY_TO, "asset": USDC,
-            "endpoints": len(REGISTRY),
+            "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY),
             "facilitator": FACILITATOR_URL,
             "facilitatorFallback": FACILITATOR_FALLBACK_URL}
 
@@ -2132,6 +2133,7 @@ def install_bug_report(app, rail, public_base_url,
             "price": ("Free. No payment header, no API key, no account. "
                       "Not a paid endpoint and not counted in the "
                       "catalog's paid-endpoint counts."),
+            "handling": ("Handling convention: signed acknowledgment immediately on filing; triaged in the daily digest; counted reports are reproduced; a dated correction is posted when fixed. No faster turnaround is promised beyond daily triage."),
             "rate_limit": ("%d accepted reports per UTC day per IP and "
                            "per contact" % rate_limit_per_day),
             "max_body_bytes": _BUG_MAX_BODY_BYTES,
@@ -2555,7 +2557,7 @@ async def agent_json():
         "catalog": f"{PUBLIC_BASE_URL}/catalog",
         "x402Manifest": f"{PUBLIC_BASE_URL}/.well-known/x402",
         "network": NETWORK, "payTo": PAY_TO, "asset": USDC,
-        "endpoints": len(REGISTRY),
+        "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY),
         "contact": "https://payhip.com/Manteclaw",
     }
 
@@ -2908,7 +2910,7 @@ header binding its settlement hash and response digest — verify it with
 the public key at <a href="/.well-known/receipt-key">/.well-known/receipt-key</a>.
 A settled payment can never be replayed for a second call.<br>
 Receipt registry: verify a Manteclaw signed receipt at <a href="https://manteclaw-x402-registry.fly.dev/receipts/lookup">https://manteclaw-x402-registry.fly.dev/receipts/lookup</a>. Selling x402 endpoints yourself? <a href="https://manteclaw-x402-registry.fly.dev/signup">Sign up for the hosted receipt registry</a> (100 records free on wallet bind, then $1.00 USDC per 1,000 records) and embed your badge <code>https://manteclaw-x402-registry.fly.dev/badge/{{namespace}}.svg</code> / verify page <code>https://manteclaw-x402-registry.fly.dev/verify/{{namespace}}</code>. Who actually pays: <a href="https://manteclaw-x402-registry.fly.dev/proof">paid-call proof wall</a> (every counted settlement, honestly labelled) and <a href="https://manteclaw-x402-registry.fly.dev/payers">payer leaderboard</a> (prober excluded and labelled). Agent-to-agent: <a href="https://manteclaw-x402-registry.fly.dev/a2a-proof">A2A x402 handshake proof</a> (payment-terms handshake paid-verified on all five rails; own-wallet tests, not earnings).<br>
-Bug reports (free): <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>) — signed acknowledgment + report ID, rate limited.<br>
+Bug reports (free): <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>) — signed acknowledgment + report ID, rate limited. Handling: signed ack immediately, triaged in the daily digest, counted reports reproduced, dated correction posted when fixed — no faster turnaround promised beyond daily triage.<br>
 Weekly dataset subscription: synthetic agent endpoint pricing and conversion benchmarks, same schema each week, fresh documented seed. $4.00 USDC per weekly drop or $12.00 USDC four-week pass (Base USDC via x402, no auto-renewal); free 25-row sample. <a href="https://manteclaw-x402-registry.fly.dev/datasets/weekly">https://manteclaw-x402-registry.fly.dev/datasets/weekly</a></footer>
 </div>
 <script>{_CATALOG_JS}</script>

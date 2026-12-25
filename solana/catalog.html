@@ -291,11 +291,11 @@
       <a href="https://manteclaw-x402-solana.fly.dev/.well-known/agent-catalog.json" target="_blank" rel="noopener">Live catalog JSON</a>
     </div>
     <h1>Solana data, pay per call.</h1>
-    <p class="lede">Manteclaw is a live <strong>x402 API service</strong> for <strong>Solana data</strong>, paid on Solana in USDC, EURC, USDT, PYUSD, USDe or frxUSD — 228 endpoints for chain state, SPL token prices, wallet analytics, DEX pairs, DeFi yields, Pyth oracle feeds, pump.fun memecoins, stablecoins, NFTs and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.50</strong>, converted at live rates into the asset you pay with, and paid per request by your app or AI agent.</p>
+    <p class="lede">Manteclaw is a live <strong>x402 API service</strong> for <strong>Solana data</strong>, paid on Solana in USDC, EURC, USDT, PYUSD, USDe or frxUSD — 227 paid endpoints for chain state, SPL token prices, wallet analytics, DEX pairs, DeFi yields, Pyth oracle feeds, pump.fun memecoins, stablecoins, NFTs and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.50</strong>, converted at live rates into the asset you pay with, and paid per request by your app or AI agent.</p>
     <div class="baseurl">
       <code class="mono">https://manteclaw-x402-solana.fly.dev</code>
       <a class="btn btn-ghost" href="https://manteclaw-x402-solana.fly.dev/health" target="_blank" rel="noopener">Check it’s live ↗</a>
-      <a class="btn btn-primary" href="#catalog">Browse the 228 endpoints ↓</a>
+      <a class="btn btn-primary" href="#catalog">Browse the 227 paid endpoints ↓</a>
     </div>
     <div class="walletbar" id="walletBar">
       <div class="winfo">
@@ -306,7 +306,7 @@
       <button class="btn btn-ghost" id="disconnectBtn" type="button" hidden>Disconnect</button>
     </div>
     <div class="stats" role="list" aria-label="Service at a glance">
-      <div class="stat" role="listitem"><b>228</b><span>endpoints, all live</span></div>
+      <div class="stat" role="listitem"><b>227</b><span>paid endpoints, all live</span></div>
       <div class="stat" role="listitem"><b>16</b><span>categories of data</span></div>
       <div class="stat" role="listitem"><b>$0.01</b><span>cheapest paid call</span></div>
       <div class="stat" role="listitem"><b>6</b><span>payment assets on Solana · x402 v2</span></div>
@@ -364,7 +364,7 @@ const data = await res.json();
 <span class="cm">#   "version": "2.0.0", "chain": "solana",</span>
 <span class="cm">#   "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",</span>
 <span class="cm">#   "payee": "Bkd6W9THp8qKgCYcamEkYx4Rk6TTHkUnRsegMaDZXwz2",</span>
-<span class="cm">#   "endpoints": 227, "paid_endpoints": 226 }</span></code></pre>
+<span class="cm">#   "endpoints": 227, "paid_endpoints": 227 }</span></code></pre>
     </div>
     <p class="code-note">The first accepts entry is Solana USDC (mint EPjFWdd5…Dt1v, 6 decimals — amount 10000 = $0.01); the live terms also list EURC, USDT, PYUSD, USDe and frxUSD, each with its amount converted at the live rate. The <span class="mono">feePayer</span> in the payment terms is the facilitator's Solana account: it pays the network fee, so callers need no SOL for gas.</p>
   </section>
@@ -470,7 +470,7 @@ const data = await res.json();
     </div>
   </section>
 
-<section><h2>Bug reports (free)</h2><p>Found a broken endpoint, wrong price or bad data? File a free bug report: <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>). You get a signed acknowledgment with a report ID; rate limited.</p></section>
+<section><h2>Bug reports (free)</h2><p>Found a broken endpoint, wrong price or bad data? File a free bug report: <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>). You get a signed acknowledgment with a report ID; rate limited. Handling: signed ack immediately, triaged in the daily digest, counted reports reproduced, dated correction posted when fixed — no faster turnaround promised beyond daily triage.</p></section>
 </main>
 
 <footer>

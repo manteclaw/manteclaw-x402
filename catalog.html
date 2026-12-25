@@ -11,7 +11,7 @@
 <meta property="og:site_name" content="Manteclaw" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Manteclaw x402 API Catalog — 200 pay-per-call APIs on Base" />
-<meta name="twitter:description" content="234 live endpoints on Base, priced from $0.01 to $0.50 per call via x402 — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe. Connect a wallet and pay per call from the page." />
+<meta name="twitter:description" content="233 paid endpoints on Base, priced from $0.01 to $0.50 per call via x402 — pay in USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe. Connect a wallet and pay per call from the page." />
 <link rel="icon" href="data:," />
 <title>Manteclaw x402 API Catalog</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -291,11 +291,11 @@
       <a href="https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json" target="_blank" rel="noopener">Live catalog JSON</a>
     </div>
     <h1>Base data, pay per call.</h1>
-    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 234 endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS, synthetic datasets and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.50</strong>, and paid per request by your app or AI agent — in <strong>USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</strong> on Base, converted at live rates.</p>
+    <p class="lede">Manteclaw is a live <strong>x402 API service on Base</strong> — 233 paid endpoints for token prices, wallet analytics, DEX data, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, Hyperliquid perps, ENS, synthetic datasets and on-chain utilities. <strong>No account, no API key, no subscription.</strong> Each call is priced in USD, from <strong>$0.01 to $0.50</strong>, and paid per request by your app or AI agent — in <strong>USDC, EURC, AUSD, frxUSD, USDT, DAI, GHO or USDe</strong> on Base, converted at live rates.</p>
     <div class="baseurl">
       <code class="mono">https://manteclaw-x402.fly.dev</code>
       <a class="btn btn-ghost" href="https://manteclaw-x402.fly.dev/health" target="_blank" rel="noopener">Check it’s live ↗</a>
-      <a class="btn btn-primary" href="#catalog">Browse the 234 endpoints ↓</a>
+      <a class="btn btn-primary" href="#catalog">Browse the 233 paid endpoints ↓</a>
     </div>
     <div class="walletbar" id="walletBar">
       <div class="winfo">
@@ -306,7 +306,7 @@
       <button class="btn btn-ghost" id="disconnectBtn" type="button" hidden>Disconnect</button>
     </div>
     <div class="stats" role="list" aria-label="Service at a glance">
-      <div class="stat" role="listitem"><b>234</b><span>endpoints, all live</span></div>
+      <div class="stat" role="listitem"><b>233</b><span>paid endpoints, all live</span></div>
       <div class="stat" role="listitem"><b>9</b><span>categories of data</span></div>
       <div class="stat" role="listitem"><b>$0.01</b><span>cheapest paid call</span></div>
       <div class="stat" role="listitem"><b>8</b><span>payment assets on Base · x402 v2</span></div>
@@ -375,7 +375,7 @@ curl -i https://manteclaw-x402.fly.dev/mcp/status
 curl https://manteclaw-x402.fly.dev/health
 
 <span class="cm"># { "status": "ok", "service": "x402-service", "version": "4.0",
-#   "network": "base", "rpc_connected": true, "endpoints": 200 }</span></code></pre>
+#   "network": "base", "rpc_connected": true, "endpoints": 233, "paid_endpoints": 233 }</span></code></pre>
     </div>
     <p class="code-note">Cheapest way to test a wallet setup end-to-end: <span class="mono">GET /mcp/status</span> at $0.01. Or skip the code entirely — connect a wallet at the top of this page and use any endpoint’s <strong>Pay &amp; Call</strong> button below; the result comes back right on the card. Full developer docs are in the <a href="https://github.com/manteclaw/manteclaw-x402/blob/main/README.md" target="_blank" rel="noopener">service README on GitHub</a>.</p>
   </section>
@@ -457,7 +457,7 @@ curl https://manteclaw-x402.fly.dev/health
             <li><a href="https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json" target="_blank" rel="noopener">Agent catalog <span>/.well-known/agent-catalog.json</span></a></li>
             <li><a href="https://manteclaw-x402.fly.dev/.well-known/x402.json" target="_blank" rel="noopener">x402 discovery file <span>/.well-known/x402.json</span></a></li>
             <li><a href="https://manteclaw-x402.fly.dev/health" target="_blank" rel="noopener">Health check <span>/health — free</span></a></li>
-            <li><a href="https://hive402.scriptmasterlabs.com/api/public/catalog" target="_blank" rel="noopener">HIVE402 listing <span>all 199 paid endpoints</span></a></li>
+            <li><a href="https://hive402.scriptmasterlabs.com/api/public/catalog" target="_blank" rel="noopener">HIVE402 listing <span>all 233 paid endpoints</span></a></li>
             <li><a href="https://github.com/manteclaw/manteclaw-x402/blob/main/README.md" target="_blank" rel="noopener">Developer README <span>github.com/manteclaw</span></a></li>
           </ul>
         </div>
@@ -473,7 +473,7 @@ curl https://manteclaw-x402.fly.dev/health
     </div>
   </section>
 
-<section><h2>Bug reports (free)</h2><p>Found a broken endpoint, wrong price or bad data? File a free bug report: <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>). You get a signed acknowledgment with a report ID; rate limited.</p></section>
+<section><h2>Bug reports (free)</h2><p>Found a broken endpoint, wrong price or bad data? File a free bug report: <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>). You get a signed acknowledgment with a report ID; rate limited. Handling: signed ack immediately, triaged in the daily digest, counted reports reproduced, dated correction posted when fixed — no faster turnaround promised beyond daily triage.</p></section>
 </main>
 
 <footer>
