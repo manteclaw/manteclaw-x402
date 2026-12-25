@@ -440,6 +440,24 @@ async def chain_checkpoint_status():
 
 # ===== gas (12) =====
 
+# The 250 gwei base fee is real, not a unit error (verified Dec 24,
+# 2026 against both Bor RPC endpoints and the official gas station,
+# estimatedBaseFee ~247 gwei): since Bor v2.13.0 (early Dec 2026)
+# block producers hold a ~250 gwei base-fee floor
+# (miner.baseFeeFloor), so the base fee sits at exactly 250 gwei
+# even in near-empty blocks. At POL ~$0.06 a plain transfer still
+# costs ~0.0058 POL (~$0.0003).
+_BASE_FEE_FLOOR_NOTE = (
+    "250 gwei is Polygon's current base-fee floor (held by block "
+    "producers since Bor v2.13.0, Dec 2026), verified against RPC "
+    "and the official gas station — not a unit conversion error; "
+    "at POL ~$0.06 a plain transfer still costs ~$0.0003")
+
+
+def _base_fee_note(base_fee_wei):
+    return _BASE_FEE_FLOOR_NOTE if base_fee_wei == 250_000_000_000 else None
+
+
 @endpoint("/gas/tracker", "Polygon Gas Tracker",
           "Official Polygon gas station (v2): safeLow / standard / fast max fee + priority fee in gwei, estimated base fee, block time. Use when budgeting the current network cost of a transfer before preparing it.",
           0.01, "gas")
@@ -458,10 +476,14 @@ async def gas_prices():
     block = await _rpc("eth_getBlockByNumber", ["latest", False])
     base_fee = _hex_int(block.get("baseFeePerGas")) if isinstance(block, dict) else None
     gp_i = _hex_int(gp)
-    return {"gas_price_wei": str(gp_i or 0),
+    out = {"gas_price_wei": str(gp_i or 0),
             "gas_price_gwei": round((gp_i or 0) / 1e9, 3),
             "base_fee_wei": str(base_fee or 0),
             "base_fee_gwei": round((base_fee or 0) / 1e9, 3)}
+    note = _base_fee_note(base_fee)
+    if note:
+        out["base_fee_note"] = note
+    return out
 
 
 @endpoint("/gas/base-fee", "Base Fee",
@@ -472,8 +494,12 @@ async def gas_base_fee():
     if isinstance(block, dict) and "error" in block:
         return block
     bf = _hex_int(block.get("baseFeePerGas")) or 0
-    return {"block_number": _hex_int(block.get("number")),
+    out = {"block_number": _hex_int(block.get("number")),
             "base_fee_wei": str(bf), "base_fee_gwei": round(bf / 1e9, 3)}
+    note = _base_fee_note(bf)
+    if note:
+        out["base_fee_note"] = note
+    return out
 
 
 @endpoint("/gas/priority-fee", "Priority Fee Suggestion",

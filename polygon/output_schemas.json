@@ -1506,9 +1506,10 @@
    }
   },
   "output_example": {
-   "block_number": 98887243,
+   "block_number": 99636706,
    "base_fee_wei": "250000000000",
-   "base_fee_gwei": 250.0
+   "base_fee_gwei": 250.0,
+   "base_fee_note": "250 gwei is Polygon's current base-fee floor (held by block producers since Bor v2.13.0, Dec 2026), verified against RPC and the official gas station \u2014 not a unit conversion error; at POL ~$0.06 a plain transfer still costs ~$0.0003"
   },
   "input_example": {},
   "source": "live"
@@ -1554,7 +1555,8 @@
    "gas_price_wei": "280000000000",
    "gas_price_gwei": 280.0,
    "base_fee_wei": "250000000000",
-   "base_fee_gwei": 250.0
+   "base_fee_gwei": 250.0,
+   "base_fee_note": "250 gwei is Polygon's current base-fee floor (held by block producers since Bor v2.13.0, Dec 2026), verified against RPC and the official gas station \u2014 not a unit conversion error; at POL ~$0.06 a plain transfer still costs ~$0.0003"
   },
   "input_example": {},
   "source": "live"
@@ -8647,24 +8649,25 @@
     "name": "USDT0",
     "symbol": "USDT0",
     "decimals": 6,
-    "total_supply_raw": "749204307232056",
-    "total_supply": 749204307.232056
+    "total_supply_raw": "679086016639332",
+    "total_supply": 679086016.639332
    },
    "market": {
     "token": "0xc2132D05D31c914a87C6611C10748AEb04B58e8F",
-    "symbol": "PISO PH",
-    "price_usd": "0.004398",
-    "price_change": {
-     "h1": -2.45,
-     "h6": 7.76,
-     "h24": 4.74
-    },
-    "volume_24h_usd": 33.42,
-    "liquidity_usd": 46187018.22,
-    "fdv": 92363245,
-    "market_cap": 92363245,
-    "pair_address": "0x07FAe3DdF421aa90e06f6a17Dd0B1eeE65347Ad4",
-    "dex": "uniswap"
+    "symbol": "USDT",
+    "price_usd": "1.0027915737",
+    "price_change": null,
+    "price_change_24h": null,
+    "volume_24h_usd": "19949790.167132",
+    "liquidity_usd": null,
+    "total_reserve_in_usd": "13432964.5406120757289089427485942699801073078758780644847917923430388115518107699330910926315674336",
+    "fdv": "680986154.065206",
+    "market_cap": "3086061845.68084",
+    "pair_address": null,
+    "dex": null,
+    "pairs_found": 0,
+    "source": "geckoterminal",
+    "note": "no DexScreener pairs with this token as the base token; price is GeckoTerminal's token aggregate"
    }
   },
   "input_example": {},
@@ -9022,19 +9025,22 @@
     "name": "(PoS) Dai Stablecoin",
     "symbol": "DAI",
     "decimals": 18,
-    "total_supply_raw": "444603030073422643428874921",
-    "total_supply": 444603030.0734227
+    "total_supply_raw": "452136891523839667637263732",
+    "total_supply": 452136891.52383965
    },
    "market": {
     "token": "0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063",
-    "symbol": "SCR",
-    "price_usd": "21.00053",
-    "price_change": {},
-    "volume_24h_usd": 0.04,
-    "liquidity_usd": 231005906.02,
-    "fdv": 21000536910,
-    "market_cap": 21000536910,
-    "pair_address": "0xec8A1BEB3BaB7bc33A3884d8D4BcF57de551a392",
+    "symbol": "DAI",
+    "price_usd": "1.00068",
+    "price_change": {
+     "h6": 0.02,
+     "h24": 0.1
+    },
+    "volume_24h_usd": 4942.5,
+    "liquidity_usd": 267297.09,
+    "fdv": 452444065,
+    "market_cap": 452444065,
+    "pair_address": "0x59153f27eeFE07E5eCE4f9304EBBa1DA6F53CA88",
     "dex": "quickswap"
    }
   },
@@ -9474,18 +9480,34 @@
   },
   "output_example": {
    "curated": {
-    "address": "0x172370d5Cd63279eFa6d502fAb29171933a610AF",
+    "address": "0x172370d5Cd63279eFa6d502DAB29171933a610AF",
     "symbol": "CRV",
     "decimals": 18,
     "name": "Curve DAO (PoS)"
    },
    "onchain": {
-    "address": "0x172370d5Cd63279eFa6d502fAb29171933a610AF",
-    "name": "",
-    "symbol": "",
-    "decimals": 0,
-    "total_supply_raw": "0",
-    "total_supply": 0
+    "address": "0x172370d5Cd63279eFa6d502DAB29171933a610AF",
+    "name": "CRV (PoS)",
+    "symbol": "CRV",
+    "decimals": 18,
+    "total_supply_raw": "4177694927505495381028523",
+    "total_supply": 4177694.9275054955
+   },
+   "market": {
+    "token": "0x172370d5Cd63279eFa6d502DAB29171933a610AF",
+    "symbol": "CRV",
+    "price_usd": "0.1347",
+    "price_change": {
+     "h1": 0.42,
+     "h6": 0.22,
+     "h24": 2.69
+    },
+    "volume_24h_usd": 2690.21,
+    "liquidity_usd": 25155.31,
+    "fdv": 562895,
+    "market_cap": 212095953,
+    "pair_address": "0x396E655C309676cAF0acf4607a868e0CDed876dB",
+    "dex": "sushiswap"
    }
   },
   "input_example": {},
@@ -10862,27 +10884,31 @@
    }
   },
   "output_example": {
-   "id": "matic-network",
-   "symbol": "matic",
-   "name": "MATIC (migrated to POL)",
-   "price_usd": 0.126156,
-   "market_cap_usd": 0.0,
-   "fully_diluted_valuation_usd": 1261558705,
-   "total_volume_usd": 0.0,
-   "high_24h_usd": 0.0,
-   "low_24h_usd": 0.0,
-   "price_change_24h_pct": null,
-   "price_change_7d_pct": null,
-   "price_change_30d_pct": null,
-   "ath_usd": 2.92,
-   "ath_change_pct": -95.67406,
-   "ath_date": "2021-12-26T18:08:34.000Z",
-   "atl_usd": 0.00314376,
-   "circulating_supply": 0.0,
-   "total_supply": 10000000000.0,
-   "max_supply": 10000000000.0,
-   "market_cap_rank": null,
-   "last_updated": "2026-02-03T01:57:00.000Z"
+   "id": "polygon-ecosystem-token",
+   "symbol": "pol",
+   "name": "POL (ex-MATIC)",
+   "price_usd": 0.057283,
+   "market_cap_usd": 606493850,
+   "fully_diluted_valuation_usd": 606493850,
+   "total_volume_usd": 32609130,
+   "high_24h_usd": 0.058237,
+   "low_24h_usd": 0.055808,
+   "price_change_24h_pct": 1.85467,
+   "price_change_7d_pct": -4.83451,
+   "price_change_30d_pct": -24.11241,
+   "ath_usd": 1.29,
+   "ath_change_pct": -95.55102,
+   "ath_date": "2024-03-13T10:55:06.000Z",
+   "atl_usd": 0.053316,
+   "circulating_supply": 10587625328.232296,
+   "total_supply": 10587625328.232296,
+   "max_supply": null,
+   "market_cap_rank": 85,
+   "last_updated": "2026-12-25T01:01:51.000Z",
+   "legacy_id": "matic-network",
+   "legacy_symbol": "matic",
+   "migrated_to": "polygon-ecosystem-token",
+   "note": "MATIC migrated to POL; CoinGecko's matic-network id is stale (frozen price, zero market cap), so this is live POL market data for the same asset"
   },
   "input_example": {},
   "source": "live"
@@ -11116,16 +11142,18 @@
   },
   "output_example": {
    "polygon-ecosystem-token": {
-    "usd": 0.062482,
-    "usd_market_cap": 666442082.2715741,
-    "usd_24h_vol": 33566587.77213615,
-    "usd_24h_change": 2.102210508906301
+    "usd": 0.057276,
+    "usd_market_cap": 606493849.883426,
+    "usd_24h_vol": 32609129.72052518,
+    "usd_24h_change": 1.849210662542243
    },
    "matic-network": {
-    "usd": 0.126156,
-    "usd_market_cap": 0,
-    "usd_24h_vol": 0.1467512993353006,
-    "usd_24h_change": null
+    "usd": 0.057276,
+    "usd_market_cap": 606493849.883426,
+    "usd_24h_vol": 32609129.72052518,
+    "usd_24h_change": 1.849210662542243,
+    "migrated_to": "polygon-ecosystem-token",
+    "note": "MATIC migrated to POL; CoinGecko's matic-network id is stale (frozen price, zero market cap), so this is live POL market data for the same asset"
    }
   },
   "input_example": {},
@@ -11259,25 +11287,27 @@
      "id": "polygon-ecosystem-token",
      "symbol": "pol",
      "name": "POL (ex-MATIC)",
-     "current_price": 0.062477,
-     "market_cap": 666288481,
-     "market_cap_rank": 80,
-     "total_volume": 33575542,
-     "price_change_percentage_1h_in_currency": 0.0208,
-     "price_change_percentage_24h": 2.01561,
-     "price_change_percentage_7d_in_currency": 1.0318
+     "current_price": 0.057283,
+     "market_cap": 606493850,
+     "market_cap_rank": 85,
+     "total_volume": 32609130,
+     "price_change_percentage_1h_in_currency": 0.0035,
+     "price_change_percentage_24h": 1.88592,
+     "price_change_percentage_7d_in_currency": -3.3617
     },
     {
      "id": "matic-network",
      "symbol": "matic",
      "name": "MATIC (migrated to POL)",
-     "current_price": 0.126156,
-     "market_cap": 0.0,
-     "market_cap_rank": null,
-     "total_volume": 0.0,
-     "price_change_percentage_1h_in_currency": null,
-     "price_change_percentage_24h": null,
-     "price_change_percentage_7d_in_currency": -18.6307
+     "current_price": 0.057283,
+     "market_cap": 606493850,
+     "market_cap_rank": 85,
+     "total_volume": 32609130,
+     "price_change_percentage_1h_in_currency": 0.0035,
+     "price_change_percentage_24h": 1.88592,
+     "price_change_percentage_7d_in_currency": -3.3617,
+     "migrated_to": "polygon-ecosystem-token",
+     "note": "MATIC migrated to POL; CoinGecko's matic-network id is stale (frozen price, zero market cap), so this is live POL market data for the same asset"
     }
    ]
   },

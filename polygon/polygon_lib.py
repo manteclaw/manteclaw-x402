@@ -106,7 +106,12 @@ CURATED_TOKENS = [
     {"address": "0xD6DF932A45C0f255f85145f286eA0b292B21C90B", "symbol": "AAVE", "decimals": 18, "name": "Aave (PoS)"},
     {"address": "0x53E0bca35eC356BD5ddDFebbD1Fc0fD03FaBad39", "symbol": "LINK", "decimals": 18, "name": "ChainLink (PoS)"},
     {"address": "0xb33EaAd8d922B1083446DC23f610c2567fB5180f", "symbol": "UNI", "decimals": 18, "name": "Uniswap (PoS)"},
-    {"address": "0x172370d5Cd63279eFa6d502fAb29171933a610AF", "symbol": "CRV", "decimals": 18, "name": "Curve DAO (PoS)"},
+    # CRV address corrected Dec 24, 2026: the previous value had one
+    # wrong hex digit (...502fAb... for ...502DAB...) and pointed at a
+    # dead address with no code; this is Curve's official Polygon
+    # Bridge CRV (docs.curve.finance supported-chains), verified
+    # on-chain (code + name/symbol) and on DexScreener/GeckoTerminal.
+    {"address": "0x172370d5Cd63279eFa6d502DAB29171933a610AF", "symbol": "CRV", "decimals": 18, "name": "Curve DAO (PoS)"},
 ]
 CURATED_BY_SYMBOL = {t["symbol"]: t for t in CURATED_TOKENS}
 
@@ -188,18 +193,42 @@ def _stablecoin_cg_guard_error(coin, price):
 
 
 def _sane_ds_pairs(pairs, token):
-    """DexScreener pairs for `token` with insane stablecoin pairs
-    dropped. Returns the kept list, or a guard-error dict when the
-    token is a known stablecoin and every pair was rejected.
-    Non-stablecoins pass through untouched."""
+    """DexScreener pairs for `token`, base-token filtered, with
+    insane stablecoin pairs dropped.
+
+    DexScreener's priceUsd / priceChange / fdv / marketCap describe
+    the pair's BASE token, and token-pairs also returns pairs where
+    the queried token is merely the quote currency. Picking the
+    deepest pair unfiltered priced USDT as PISO PH ($0.001241, the
+    deepest USDT-quoted pair) and DAI as DLGNS ($1.32) on Dec 24,
+    2026 — and the stablecoin band alone cannot catch it, since the
+    next-deepest wrong pair (PUDS/USDT, $0.9999) sits inside the
+    band. Same fix as Base USDC (NVDAc/USDC ~$140.89): keep only
+    pairs whose baseToken is the queried token, for every token,
+    then drop known-stablecoin pairs priced out of band. Returns
+    the kept list, or an error dict when nothing remains."""
     if not isinstance(pairs, list) or not pairs:
         return pairs
-    if str(token or "").lower() not in _KNOWN_STABLECOINS:
-        return pairs
-    kept = [p for p in pairs
+    addr = str(token or "").lower()
+    base = [p for p in pairs
+            if str((p.get("baseToken") or {}).get("address") or "")
+            .lower() == addr]
+    if not base:
+        return {
+            "error": (
+                f"no DexScreener pairs with {token} as the base "
+                f"token on Polygon; quote-side pairs are excluded "
+                f"because their price describes the other asset"),
+            "error_code": "no_base_token_pairs",
+            "token": token,
+        }
+    if addr not in _KNOWN_STABLECOINS:
+        return base
+    kept = [p for p in base
             if not _stablecoin_sanity(token, p.get("priceUsd"))]
     if kept:
         return kept
+    pairs = base
     def _liq(p):
         try:
             return float((p.get("liquidity") or {}).get("usd") or 0)
@@ -245,6 +274,38 @@ def _flag_pair_sanity(out, pair, price_key="price_usd"):
             out["rejected_price_usd"] = rej["rejected_price_usd"]
             out["sanity_band_usd"] = rej["sanity_band_usd"]
     return out
+
+async def _gt_token_price(token):
+    """GeckoTerminal token-aggregate price, for tokens with no
+    DexScreener base-token pairs (USDT on Polygon trades almost
+    entirely as the quote currency, so base filtering alone would
+    leave it priceless). Returns a price dict in the token_price /
+    dex_price shape (superset of both), a stablecoin guard-error
+    dict, or None when GeckoTerminal has no price either."""
+    data = await _get_json(
+        GT_BASE + f"/networks/polygon_pos/tokens/{token}")
+    row = data.get("data") if isinstance(data, dict) else None
+    a = (row or {}).get("attributes") or {}
+    price = a.get("price_usd")
+    if price is None:
+        return None
+    guard = _stablecoin_guard_error(token, price)
+    if guard:
+        return guard
+    return {"token": token, "symbol": a.get("symbol"),
+            "price_usd": price,
+            "price_change": None, "price_change_24h": None,
+            "volume_24h_usd": (a.get("volume_usd") or {}).get("h24"),
+            "liquidity_usd": None,
+            "total_reserve_in_usd": a.get("total_reserve_in_usd"),
+            "fdv": a.get("fdv_usd"),
+            "market_cap": a.get("market_cap_usd"),
+            "pair_address": None, "dex": None, "pairs_found": 0,
+            "source": "geckoterminal",
+            "note": ("no DexScreener pairs with this token as the "
+                     "base token; price is GeckoTerminal's token "
+                     "aggregate")}
+
 
 # Explicit proxy + trust_env=False: this VM's NO_PROXY env contains
 # bracketed IPv6 entries that crash httpx's env parsing, and all VM

@@ -14,6 +14,7 @@ from polygon_lib import (
     CG_BASE, DS_BASE, GT_BASE, AAVE_V3_POOL, USDC,
     CURATED_TOKENS, CURATED_BY_SYMBOL,
     _sane_ds_pairs, _stablecoin_guard_error, _stablecoin_cg_guard_error,
+    _gt_token_price,
 )
 
 _TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
@@ -45,9 +46,15 @@ async def token_info(address: str):
 async def token_price(address: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{address}")
     if not isinstance(data, list) or not data:
-        return {"error": "no Polygon pairs for token", "token": address}
+        gt = await _gt_token_price(address)
+        return gt if gt else {"error": "no Polygon pairs for token",
+                              "token": address}
     data = _sane_ds_pairs(data, address)
     if isinstance(data, dict):
+        if data.get("error_code") == "no_base_token_pairs":
+            gt = await _gt_token_price(address)
+            if gt:
+                return gt
         return data
     pairs = sorted(data, key=lambda p: (p.get("liquidity") or {}).get("usd") or 0,
                    reverse=True)
@@ -180,6 +187,9 @@ async def token_txns(address: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{address}")
     if not isinstance(data, list) or not data:
         return {"error": "no Polygon pairs for token", "token": address}
+    data = _sane_ds_pairs(data, address)
+    if isinstance(data, dict):
+        return data
     out = {"token": address, "pairs": len(data)}
     for window in ("m5", "h1", "h6", "h24"):
         buys = sum((p.get("txns") or {}).get(window, {}).get("buys") or 0 for p in data)
@@ -294,6 +304,13 @@ async def tokens_list_top():
             row["price_sanity"] = "rejected_out_of_band"
             row["rejected_price_usd"] = guard["rejected_price_usd"]
             row["sanity_band_usd"] = guard["sanity_band_usd"]
+        if tok.get("id") == "matic-network":
+            # Stale legacy id (frozen ~$0.126, zero mcap): never
+            # serve its price as live; POL is the same asset.
+            row["rejected_price_usd"] = row["current_price"]
+            row["current_price"] = None
+            row["price_sanity"] = "stale_legacy_id"
+            row["migrated_to"] = "polygon-ecosystem-token"
         rows.append(row)
     return {"count": len(data), "tokens": rows}
 
@@ -370,6 +387,8 @@ async def tokens_search(q: str):
           "Full CoinGecko market trim for any coin id (price, market cap, changes, ATH, supply) — works for Polygon ecosystem tokens and any other listed asset. Path: coin_id. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           0.01, "tokens")
 async def token_by_id(coin_id: str):
+    if str(coin_id).lower() == "matic-network":
+        return await pol_matic()
     return _cg_market_trim(await _cg_coin(coin_id))
 
 
@@ -763,7 +782,15 @@ async def wallet_nft_balance(address: str, collection: str):
 # ===== pol market (19) =====
 
 _CG_POL = "polygon-ecosystem-token"
+# CoinGecko's legacy matic-network id is STALE since the MATIC->POL
+# migration: frozen ~$0.126 price, zero market cap/volume, null
+# changes (verified Dec 24, 2026, vs live POL ~$0.057). Never serve
+# it as a live price; the MATIC surfaces below alias to POL (the
+# same asset post-migration) with the legacy id annotated.
 _CG_MATIC = "matic-network"
+_MATIC_NOTE = ("MATIC migrated to POL; CoinGecko's matic-network id "
+               "is stale (frozen price, zero market cap), so this "
+               "is live POL market data for the same asset")
 
 
 async def _cg_coin(coin_id, market=True):
@@ -815,10 +842,15 @@ async def pol_price():
 
 
 @endpoint("/pol/matic", "Legacy MATIC Market",
-          "Legacy MATIC market data from CoinGecko (the migrated id): price, market cap, changes — MATIC and POL are the same asset post-migration. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
+          "Legacy MATIC market data: MATIC migrated to POL (same asset), and CoinGecko's matic-network id is stale, so this returns live POL price, market cap and changes with the legacy id annotated. Use when comparing an asset’s market size, trading activity, and liquidity before a narrower review.",
           0.01, "pol")
 async def pol_matic():
-    return _cg_market_trim(await _cg_coin(_CG_MATIC))
+    data = _cg_market_trim(await _cg_coin(_CG_POL))
+    if isinstance(data, dict) and "error" not in data:
+        data = {**data, "legacy_id": _CG_MATIC,
+                "legacy_symbol": "matic", "migrated_to": _CG_POL,
+                "note": _MATIC_NOTE}
+    return data
 
 
 @endpoint("/pol/simple", "POL Simple Price",
@@ -826,9 +858,12 @@ async def pol_matic():
           0.01, "pol")
 async def pol_simple():
     data = await _get_json(CG_BASE + "/simple/price", params={
-        "ids": f"{_CG_POL},{_CG_MATIC}", "vs_currencies": "usd",
+        "ids": _CG_POL, "vs_currencies": "usd",
         "include_market_cap": "true", "include_24hr_vol": "true",
         "include_24hr_change": "true"})
+    if isinstance(data, dict) and isinstance(data.get(_CG_POL), dict):
+        data[_CG_MATIC] = {**data[_CG_POL], "migrated_to": _CG_POL,
+                           "note": _MATIC_NOTE}
     return data
 
 
@@ -901,7 +936,7 @@ async def pol_history(date: str):
           0.01, "pol")
 async def pol_markets():
     data = await _get_json(CG_BASE + "/coins/markets", params={
-        "vs_currency": "usd", "ids": f"{_CG_POL},{_CG_MATIC}",
+        "vs_currency": "usd", "ids": _CG_POL,
         "price_change_percentage": "1h,24h,7d"})
     if not isinstance(data, list):
         return data
@@ -910,7 +945,12 @@ async def pol_markets():
             "price_change_percentage_1h_in_currency",
             "price_change_percentage_24h",
             "price_change_percentage_7d_in_currency"]
-    return {"markets": [{k: t.get(k) for k in keep} for t in data]}
+    rows = [{k: t.get(k) for k in keep} for t in data]
+    if rows:
+        rows.append({**rows[0], "id": _CG_MATIC, "symbol": "matic",
+                     "name": "MATIC (migrated to POL)",
+                     "migrated_to": _CG_POL, "note": _MATIC_NOTE})
+    return {"markets": rows}
 
 
 @endpoint("/pol/global", "Crypto Global Stats",
@@ -981,6 +1021,9 @@ async def pol_pairs():
     wpol = CURATED_BY_SYMBOL["WPOL"]["address"]
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{wpol}")
     if not isinstance(data, list):
+        return data
+    data = _sane_ds_pairs(data, wpol)
+    if isinstance(data, dict):
         return data
     pairs = sorted(data, key=lambda p: (p.get("liquidity") or {}).get("usd") or 0,
                    reverse=True)

@@ -13,7 +13,7 @@ from polygon_lib import (
     LLAMA_BASE, YIELDS_BASE, STABLES_BASE, DS_BASE, GT_BASE, CG_BASE,
     AAVE_V3_POOL, UNISWAP_V3_FACTORY, QUICKSWAP_V2_FACTORY,
     _sane_ds_pairs, _flag_pair_sanity, _stablecoin_guard_error,
-    _flag_gt_pool_sanity,
+    _flag_gt_pool_sanity, _gt_token_price,
 )
 
 _LLAMA_CHAIN = "Polygon"
@@ -770,9 +770,15 @@ async def dex_boosts_top():
 async def dex_price(token: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{token}")
     if not isinstance(data, list) or not data:
-        return {"error": "no Polygon pairs for token", "token": token}
+        gt = await _gt_token_price(token)
+        return gt if gt else {"error": "no Polygon pairs for token",
+                              "token": token}
     data = _sane_ds_pairs(data, token)
     if isinstance(data, dict):
+        if data.get("error_code") == "no_base_token_pairs":
+            gt = await _gt_token_price(token)
+            if gt:
+                return gt
         return data
     pairs = sorted(data, key=lambda p: (p.get("liquidity") or {}).get("usd") or 0,
                    reverse=True)
@@ -793,6 +799,11 @@ async def dex_volume(token: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{token}")
     if not isinstance(data, list) or not data:
         return {"error": "no Polygon pairs for token", "token": token}
+    # Base-token pairs only: buys/sells are base-relative, so
+    # quote-side pairs would invert the direction for this token.
+    data = _sane_ds_pairs(data, token)
+    if isinstance(data, dict):
+        return data
     def agg(field, key):
         return round(sum((p.get(field) or {}).get(key) or 0 for p in data), 2)
     buys = sum((p.get("txns") or {}).get("h24", {}).get("buys") or 0 for p in data)
