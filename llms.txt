@@ -41,6 +41,7 @@ Who actually pays (prober excluded/labelled, identified buyers stated plainly), 
 - A2A handshake proof: https://manteclaw-x402-registry.fly.dev/a2a-proof
 - Registry docs/signup: https://manteclaw-x402-registry.fly.dev/docs
 - Free daily sample (one call per wallet per UTC day, per rail; Base instructions): https://manteclaw-x402.fly.dev/skill.md
+- Bug reports (free, no payment, every rail): POST https://manteclaw-x402.fly.dev/bug-report — GET it for the schema/example; something wrong with an endpoint, tell us there.
 
 ## Manteclaw MCP Lite — 100 free tools
 
