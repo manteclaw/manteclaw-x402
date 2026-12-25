@@ -512,10 +512,15 @@ def _middleware_pattern(path: str) -> str:
 
 
 def _resource_for(path: str) -> str:
-    """The resource URL: absolute, up to the first path parameter
-    (CDP Bazaar requires https:// absolute resource URLs)."""
-    idx = path.find("/{")
-    return PUBLIC_BASE_URL + (path if idx == -1 else path[:idx])
+    """The resource is the route's full colon-template path, made
+    absolute with PUBLIC_BASE_URL (CDP Bazaar requires https://).
+    Declaring the full template (e.g. /chain/block/:number) is what
+    lets Bazaar routeTemplate matching pass for parameterized
+    routes; truncating at the first parameter (the old convention)
+    published dead or wrong resource URLs for 80 of 227 manifest
+    entries (SovereignBench report, verified Dec 25, 2026). Mirrors
+    the Base rail's _resource_for."""
+    return PUBLIC_BASE_URL + _middleware_pattern(path)
 
 
 _routes = {}
