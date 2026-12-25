@@ -1,7 +1,7 @@
 """
 Manteclaw x402 service — Cardano settlement variant (app entrypoint).
 
-ADA-native catalog (227 endpoints; ADA tiers 1.2 / 1.2 / 2 / 4 ADA
+ADA-native catalog (228 paid endpoints; ADA tiers 1.2 / 1.2 / 2 / 4 ADA
 min-UTxO-floored, USDM/USDCx at $0.01 / $0.02 / $0.25 / $0.50)
 settled in ADA, USDM and USDCx on Cardano mainnet via the Cardano
 Foundation's hosted x402 facilitator and the official x402 Python SDK.
@@ -60,7 +60,7 @@ app = FastAPI(title="Manteclaw x402 — Cardano", version="1.0.0")
 async def service_status():
     return {"status": "online", "service": "manteclaw-x402-cardano",
             "network": NETWORK, "pay_to": PAY_TO,
-            "endpoints": len(REGISTRY),
+            "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY),
             "assets": ["ADA"] + (["USDM"] if INCLUDE_USDM else []) + (["USDCx"] if INCLUDE_USDCX else []),
             "facilitator": FACILITATOR_URL,
             "ada_usd": ada_price_usd_sync()}
@@ -2050,6 +2050,7 @@ def install_bug_report(app, rail, public_base_url,
             "price": ("Free. No payment header, no API key, no account. "
                       "Not a paid endpoint and not counted in the "
                       "catalog's paid-endpoint counts."),
+            "handling": ("Handling convention: signed acknowledgment immediately on filing; triaged in the daily digest; counted reports are reproduced; a dated correction is posted when fixed. No faster turnaround is promised beyond daily triage."),
             "rate_limit": ("%d accepted reports per UTC day per IP and "
                            "per contact" % rate_limit_per_day),
             "max_body_bytes": _BUG_MAX_BODY_BYTES,
@@ -2872,13 +2873,13 @@ async def well_known_x402_json():
 async def health():
     return {"status": "ok", "service": "manteclaw-x402-cardano",
             "network": NETWORK, "pay_to": PAY_TO,
-            "endpoints": len(REGISTRY), "ada_usd": ada_price_usd_sync()}
+            "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY), "ada_usd": ada_price_usd_sync()}
 
 
 @app.get("/")
 async def root():
     return {"service": "manteclaw-x402-cardano", "network": NETWORK,
-            "pay_to": PAY_TO, "endpoints": len(REGISTRY),
+            "pay_to": PAY_TO, "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY),
             "catalog": "/.well-known/x402", "catalog_page": "/catalog",
             "health": "/health",
             "agent_card": "/.well-known/agent.json",
@@ -3522,7 +3523,7 @@ fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=d
     <span>Signed receipts: every paid call returns an <code>X-MANTECLAW-RECEIPT</code> header binding its settlement hash and response digest — verify it with the public key at <a href="/.well-known/receipt-key">/.well-known/receipt-key</a>. A settled payment can never be replayed for a second call.</span>
     <span>This page is generated from the server&rsquo;s live endpoint registry — the
       <a href="/.well-known/x402">JSON catalog</a> is the machine-readable source of truth.</span>
-    <span>Bug reports (free): <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>) — signed acknowledgment + report ID, rate limited.</span>
+    <span>Bug reports (free): <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>) — signed acknowledgment + report ID, rate limited. Handling: signed ack immediately, triaged in the daily digest, counted reports reproduced, dated correction posted when fixed — no faster turnaround promised beyond daily triage.</span>
   </div>
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

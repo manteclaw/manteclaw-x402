@@ -1,6 +1,7 @@
 # Manteclaw x402 service — v5.3 (FastAPI + x402 2.9.0, Base)
 #
-# 227 endpoints total: 226 paid (USDC on Base via x402) + free /health.
+# 233 paid endpoints (USDC on Base via x402). Paid-only counting:
+# free /health and /bug-report are not counted (Dec 25, 2026).
 # Dec 21, 2026: +3 premium composites (agent-market brief $0.50,
 # wallet risk report $0.25, derivatives risk brief $0.25).
 # Dec 21, 2026: +2 paid receipt-verification endpoints
@@ -1771,7 +1772,7 @@ async def token_security(token_address: str):
           "MCP server status. Use when checking whether this service is online before routing calls to it. $0.01 USDC per call.",
           "status", ["status", "mcp"], "mcp-status")
 async def mcp_status():
-    return {"status": "online", "version": "5.0", "endpoints": len(REGISTRY) + 1, "network": "base", "x402_version": "2.9.0"}
+    return {"status": "online", "version": "5.0", "endpoints": len(ORDERED), "paid_endpoints": len(ORDERED), "network": "base", "x402_version": "2.9.0"}
 
 
 @endpoint("/mcp/tools", "$0.01",
@@ -10902,7 +10903,8 @@ async def health():
         "network": "base",
         "payee": WALLET_ADDRESS,
         "rpc_connected": w3.is_connected(),
-        "endpoints": len(ORDERED) + 1,  # 199 paid + /health = 200
+        "endpoints": len(ORDERED),  # paid-only (233); free /health + /bug-report not counted
+        "paid_endpoints": len(ORDERED),
         "eurc_accepted": _EURC_LIVE,
         "eurc_usd_rate": _EURC_FX["usd_per_eurc"],
         "ausd_accepted": _EXTRA_TOKENS["AUSD"]["live"],
@@ -10941,7 +10943,8 @@ async def root():
             )
         ),
         "payee": WALLET_ADDRESS,
-        "endpoints": len(ORDERED) + 1,  # 199 paid + /health = 200
+        "endpoints": len(ORDERED),  # paid-only (233); free /health + /bug-report not counted
+        "paid_endpoints": len(ORDERED),
         "health": "/health",
         "catalog": "/.well-known/agent-catalog.json",
         "discovery": "/.well-known/x402.json",
@@ -11853,6 +11856,7 @@ def install_bug_report(app, rail, public_base_url,
             "price": ("Free. No payment header, no API key, no account. "
                       "Not a paid endpoint and not counted in the "
                       "catalog's paid-endpoint counts."),
+            "handling": ("Handling convention: signed acknowledgment immediately on filing; triaged in the daily digest; counted reports are reproduced; a dated correction is posted when fixed. No faster turnaround is promised beyond daily triage."),
             "rate_limit": ("%d accepted reports per UTC day per IP and "
                            "per contact" % rate_limit_per_day),
             "max_body_bytes": _BUG_MAX_BODY_BYTES,
