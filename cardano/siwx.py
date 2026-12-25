@@ -343,3 +343,19 @@ def browse_allow(session: dict) -> bool:
     rec["total"] += 1
     window.append(now)
     return True
+
+
+def browse_refund(session: dict) -> None:
+    """Refund one browse call that served no data (error response
+    or handler exception, Dec 24, 2026 — same rule as the free
+    daily sample): decrement the per-session total and drop one
+    per-minute window entry, so errors never consume the browse
+    budget."""
+    key = (session["wallet"], int(session["exp"]))
+    rec = _browse_usage.get(key)
+    if rec is None:
+        return
+    if rec["total"] > 0:
+        rec["total"] -= 1
+    if rec["window"]:
+        rec["window"].pop()

@@ -905,8 +905,17 @@ async def _browse_middleware(request, call_next):
     if request.method == "GET" and request.url.path in _BROWSE_PATHS:
         session = _siwx.session_from_headers(request.headers)
         if session is not None and _siwx.browse_allow(session):
-            return await _dispatch_browse(
-                request, _REGISTRY_BY_PATH[request.url.path])
+            try:
+                _bresp = await _dispatch_browse(
+                    request, _REGISTRY_BY_PATH[request.url.path])
+            except Exception:
+                _siwx.browse_refund(session)
+                raise
+            if _bresp.status_code >= 400:
+                # No data served: refund the browse budget so the
+                # wallet can retry (free-sample rule).
+                _siwx.browse_refund(session)
+            return _bresp
     return await call_next(request)
 
 
@@ -1481,7 +1490,8 @@ def _skill_md_text():
         "4. Send `Authorization: Bearer <token>` (or "
         "`X-Browse-Session: <token>`) on browse-tier requests. "
         "Caps: 120 free calls per session, ~30/minute per wallet; "
-        " past the cap the normal 402 applies.",
+        "past the cap the normal 402 applies. Error responses "
+        "(HTTP >= 400) do not consume the browse budget.",
         "",
         "Browse-tier endpoints:",
         "",

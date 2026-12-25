@@ -900,6 +900,22 @@ def _browse_budget_ok(wallet: str, session_exp: int) -> bool:
         return True
 
 
+def _browse_refund(wallet: str, session_exp: int) -> None:
+    """Refund one browse call that served no data (error response
+    or handler exception, Dec 24, 2026 — same rule as the free
+    daily sample): decrement the per-session count and drop one
+    per-minute window entry, so errors never consume the browse
+    budget. No-op if the wallet has since started a new session."""
+    with _siwx_lock:
+        usage = _browse_usage.get(wallet)
+        if usage is None or usage["session_exp"] != session_exp:
+            return
+        if usage["calls"] > 0:
+            usage["calls"] -= 1
+        if usage["window"]:
+            usage["window"].pop()
+
+
 def _is_browse_request(path: str) -> bool:
     return any(_rx.match(path) for _rx, _e in _BROWSE_MATCHERS)
 
@@ -1184,7 +1200,16 @@ async def _x402_middleware(request: Request, call_next):
         _sess = _browse_session(request)
         if _sess and _is_browse_request(request.url.path) and \
                 _browse_budget_ok(_sess["wallet"], _sess["exp"]):
-            return await call_next(request)
+            try:
+                _bresp = await call_next(request)
+            except Exception:
+                _browse_refund(_sess["wallet"], _sess["exp"])
+                raise
+            if _bresp.status_code >= 400:
+                # No data served: refund the browse budget so the
+                # wallet can retry (free-sample rule).
+                _browse_refund(_sess["wallet"], _sess["exp"])
+            return _bresp
     # Free daily sample (Dec 21, 2026, Improvement 1): a SIWX
     # session call to a sample route with NO payment header
     # consumes the wallet's one free sample for the UTC day and is
@@ -1675,7 +1700,8 @@ async def skill_md():
         "Send it as `Authorization: Bearer <token>` (or "
         "`X-Browse-Session: <token>`) to read the $0.01 endpoints in "
         "the chain, gas, defi, dex, tokens and pol categories free "
-        "(120 calls per session, ~30/min). All other endpoints "
+        "(120 calls per session, ~30/min; error responses do not "
+        "consume the budget). All other endpoints "
         "require payment, except the one free daily sample below.",
         "",
         "## Free daily sample (one call, representative routes)",

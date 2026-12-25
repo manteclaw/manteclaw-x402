@@ -9220,6 +9220,22 @@ def _browse_budget_ok(wallet: str, session_exp: int) -> bool:
         return True
 
 
+def _browse_refund(wallet: str, session_exp: int) -> None:
+    """Refund one browse call that served no data (error response
+    or handler exception, Dec 24, 2026 — same rule as the free
+    daily sample): decrement the per-session count and drop one
+    per-minute window entry, so errors never consume the browse
+    budget. No-op if the wallet has since started a new session."""
+    with _siwx_lock:
+        usage = _browse_usage.get(wallet)
+        if usage is None or usage["session_exp"] != session_exp:
+            return
+        if usage["calls"] > 0:
+            usage["calls"] -= 1
+        if usage["window"]:
+            usage["window"].pop()
+
+
 # --- Browse tier ------------------------------------------------------
 # Predicate: registry price <= $0.01 AND the path is one of the
 # discovery/basic-lookup families below (catalog/search/screener
@@ -9657,7 +9673,8 @@ def _skill_md_text() -> str:
         "`X-Browse-Session: <token>`) on browse-tier routes — they run "
         "with no payment. Budgets: 120 free browse calls per session, "
         "~30/minute per wallet; past the budget the normal 402 flow "
-        "applies.",
+        "applies. Error responses (HTTP >= 400) do not consume "
+        "the browse budget.",
         "",
         "Composition: browse-free calls never create a payment, so "
         "they never consume intro-discount calls (the discount applies "
@@ -10469,7 +10486,16 @@ async def x402_middleware(request: Request, call_next):
         _sess = _browse_session(request)
         if _sess and _is_browse_request(request.url.path) and \
                 _browse_budget_ok(_sess["wallet"], _sess["exp"]):
-            return await call_next(request)
+            try:
+                _bresp = await call_next(request)
+            except Exception:
+                _browse_refund(_sess["wallet"], _sess["exp"])
+                raise
+            if _bresp.status_code >= 400:
+                # No data served: refund the browse budget so the
+                # wallet can retry (free-sample rule).
+                _browse_refund(_sess["wallet"], _sess["exp"])
+            return _bresp
     # Free daily sample (Dec 21, 2026, Improvement 1): a SIWX
     # session call to a sample route with NO payment header
     # consumes the wallet's one free sample for the UTC day and is

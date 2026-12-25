@@ -9013,6 +9013,22 @@ def _browse_budget_ok(wallet, token):
         return True
 
 
+def _browse_refund(wallet, token):
+    """Refund one browse call that served no data (error response
+    or handler exception, Dec 24, 2026 — same rule as the free
+    daily sample): decrement the per-session count and drop one
+    per-minute rate entry, so errors never consume the browse
+    budget."""
+    fingerprint = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    with _BROWSE_LOCK:
+        used = _BROWSE_SESSION_CALLS.get(fingerprint, 0)
+        if used > 0:
+            _BROWSE_SESSION_CALLS[fingerprint] = used - 1
+        window = _BROWSE_RATE.get(wallet)
+        if window:
+            window.pop()
+
+
 def _verify_solana_signature(address, message, signature_text):
     """ed25519 verify of `signature_text` over the exact message bytes
     against the base58 pubkey `address`. Accepts base58 or base64
@@ -9582,7 +9598,16 @@ async def _x402_payment_gate(request, call_next):
                     rx.match(request.url.path)
                     for rx in _BROWSE_PATTERNS):
                 if _browse_budget_ok(_session["wallet"], _token):
-                    return await call_next(request)
+                    try:
+                        _bresp = await call_next(request)
+                    except Exception:
+                        _browse_refund(_session["wallet"], _token)
+                        raise
+                    if _bresp.status_code >= 400:
+                        # No data served: refund the browse budget
+                        # so the wallet can retry (sample rule).
+                        _browse_refund(_session["wallet"], _token)
+                    return _bresp
     # Free daily sample (Dec 21, 2026, ported from Base): a SIWX
     # session call to a sample route with NO payment header
     # consumes the wallet's one free sample for the UTC day and is
@@ -10399,7 +10424,9 @@ def _skill_md_document():
         "expired tokens simply fall back to the normal 402 flow. "
         f"Limits: {SIWX_MAX_FREE_PER_SESSION} free browse calls per "
         f"session, {SIWX_RATE_LIMIT_PER_MINUTE} per wallet per "
-        "minute; exceeding either falls back to 402, not an error.",
+        "minute; exceeding either falls back to 402, not an error. "
+        "Error responses (HTTP >= 400) do not consume the browse "
+        "budget.",
         "",
         "## Free daily sample (one call, representative routes)",
         "",

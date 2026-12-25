@@ -275,6 +275,19 @@ def _browse_consume(rec):
     return True
 
 
+def _browse_refund(rec):
+    """Refund one browse call that served no data (error response
+    or handler exception, Dec 24, 2026 — same rule as the free
+    daily sample): decrement the per-session count and, if still
+    in the same minute window, the per-minute count, so errors
+    never consume the browse budget."""
+    if rec["count"] > 0:
+        rec["count"] -= 1
+    if rec["minute_count"] > 0 and \
+            _time.time() - rec["minute_start"] < 60:
+        rec["minute_count"] -= 1
+
+
 # Browse tier: lowest price tier (minimum drops in the registry) AND a
 # path in a browse-y category. Premium routes (>= 125000 drops) can never
 # qualify — the price equality alone excludes them.
@@ -319,7 +332,16 @@ def _with_browse(inner, entry, is_browse, is_sample=False):
             if is_browse:
                 rec = _valid_session(request)
                 if rec is not None and _browse_consume(rec):
-                    return await call_next(request)
+                    try:
+                        _bresp = await call_next(request)
+                    except Exception:
+                        _browse_refund(rec)
+                        raise
+                    if _bresp.status_code >= 400:
+                        # No data served: refund the browse budget
+                        # so the wallet can retry (sample rule).
+                        _browse_refund(rec)
+                    return _bresp
             elif is_sample and _SAMPLE_ENABLED and \
                     request.method in ("GET", "HEAD") and not (
                         request.headers.get("payment-signature") or
@@ -5070,7 +5092,7 @@ Standard browse-tier endpoints can be read **free for ~2 hours** after one walle
 1. `GET /x402/nonce?address=<your classic address>` (free) → returns a ready-to-sign message, a `nonce`, and its expiry (10 minutes).
 2. Sign the message's **exact UTF-8 bytes** with your XRPL keypair — the raw-message convention of xrpl-py (`xrpl.core.keypairs.sign(message_bytes, private_key)`); no prefix is added. Both ed25519 and secp256k1 keys work. The signature is hex.
 3. `POST /x402/connect` (free) with JSON `{{"address", "publicKey", "message", "signature"}}` — `publicKey` (hex) is required because an XRPL address is a hash of the public key and cannot be reversed; the server checks it derives your address. Returns a session `token` valid ~2 hours.
-4. Send the token as `Authorization: Bearer <token>` (or `X-Browse-Session: <token>`) on browse-tier routes — they answer `200` with no payment. Limits: 120 free browse calls per session, ~30 per minute per wallet; beyond that the normal `402` applies (not an error).
+4. Send the token as `Authorization: Bearer <token>` (or `X-Browse-Session: <token>`) on browse-tier routes — they answer `200` with no payment. Limits: 120 free browse calls per session, ~30 per minute per wallet; beyond that the normal `402` applies (not an error). Error responses (HTTP >= 400) do not consume the browse budget.
 
 Browse-tier routes (lowest price tier — {_xrp_str(_MIN_DROPS)} XRP — in browse categories; premium routes are never browse-tier):
 
