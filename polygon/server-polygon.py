@@ -2412,6 +2412,9 @@ async def skill_md():
                          f" — {e['description']}")
         lines.append("")
     lines += ["## Discovery", "",
+              f"- Free bug reports: POST {PUBLIC_BASE_URL}/bug-report "
+              f"(schema: GET {PUBLIC_BASE_URL}/bug-report) — signed "
+              "acknowledgment + report ID, rate limited.",
               "- Hosted receipt registry: https://manteclaw-x402-registry.fly.dev/docs",
               "- Payer leaderboard (prober excluded, identified "
               "buyers stated plainly): "
@@ -2895,6 +2898,7 @@ header binding its settlement hash and response digest — verify it with
 the public key at <a href="/.well-known/receipt-key">/.well-known/receipt-key</a>.
 A settled payment can never be replayed for a second call.<br>
 Receipt registry: verify a Manteclaw signed receipt at <a href="https://manteclaw-x402-registry.fly.dev/receipts/lookup">https://manteclaw-x402-registry.fly.dev/receipts/lookup</a>. Selling x402 endpoints yourself? <a href="https://manteclaw-x402-registry.fly.dev/signup">Sign up for the hosted receipt registry</a> (100 records free on wallet bind, then $1.00 USDC per 1,000 records) and embed your badge <code>https://manteclaw-x402-registry.fly.dev/badge/{{namespace}}.svg</code> / verify page <code>https://manteclaw-x402-registry.fly.dev/verify/{{namespace}}</code>. Who actually pays: <a href="https://manteclaw-x402-registry.fly.dev/proof">paid-call proof wall</a> (every counted settlement, honestly labelled) and <a href="https://manteclaw-x402-registry.fly.dev/payers">payer leaderboard</a> (prober excluded and labelled). Agent-to-agent: <a href="https://manteclaw-x402-registry.fly.dev/a2a-proof">A2A x402 handshake proof</a> (payment-terms handshake paid-verified on all five rails; own-wallet tests, not earnings).<br>
+Bug reports (free): <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>) — signed acknowledgment + report ID, rate limited.<br>
 Weekly dataset subscription: synthetic agent endpoint pricing and conversion benchmarks, same schema each week, fresh documented seed. $4.00 USDC per weekly drop or $12.00 USDC four-week pass (Base USDC via x402, no auto-renewal); free 25-row sample. <a href="https://manteclaw-x402-registry.fly.dev/datasets/weekly">https://manteclaw-x402-registry.fly.dev/datasets/weekly</a></footer>
 </div>
 <script>{_CATALOG_JS}</script>

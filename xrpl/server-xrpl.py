@@ -4331,6 +4331,7 @@ fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=d
     <span>Signed receipts: every paid call returns an <code>X-MANTECLAW-RECEIPT</code> header binding its settlement hash and response digest — verify it with the public key at <a href="/.well-known/receipt-key">/.well-known/receipt-key</a>. A settled payment can never be replayed for a second call.</span>
     <span>This page is generated from the server&rsquo;s live endpoint registry — the
       <a href="/.well-known/x402">JSON catalog</a> is the machine-readable source of truth.</span>
+    <span>Bug reports (free): <code>POST /bug-report</code> (schema at <code>GET /bug-report</code>) — signed acknowledgment + report ID, rate limited.</span>
   </div>
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -5816,6 +5817,7 @@ Full machine-readable catalog with per-endpoint prices, accepts, output schemas 
 - Agent card (A2A): {base}/.well-known/agent.json
 - MCP descriptor: {base}/mcp.json
 - This skill file: {base}/skill.md
+- Free bug reports: POST {base}/bug-report (schema: GET {base}/bug-report) — signed acknowledgment + report ID, rate limited.
 - Hosted receipt registry: https://manteclaw-x402-registry.fly.dev/docs
 - Payer leaderboard (prober excluded, identified buyers stated plainly): https://manteclaw-x402-registry.fly.dev/payers
 - Paid-call proof wall: https://manteclaw-x402-registry.fly.dev/proof

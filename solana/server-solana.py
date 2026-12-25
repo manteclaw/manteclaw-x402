@@ -10559,6 +10559,9 @@ def _skill_md_document():
         f"- Agent card: {BASE_URL}/.well-known/agent.json",
         f"- MCP descriptor: {BASE_URL}/mcp.json",
         f"- This skill file: {BASE_URL}/skill.md",
+        f"- Free bug reports: POST {BASE_URL}/bug-report "
+        f"(schema: GET {BASE_URL}/bug-report) — signed "
+        "acknowledgment + report ID, rate limited.",
         "- Hosted receipt registry: "
         "https://manteclaw-x402-registry.fly.dev/docs",
         "- Payer leaderboard (prober excluded, identified "

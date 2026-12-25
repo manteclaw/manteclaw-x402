@@ -9834,6 +9834,9 @@ def _skill_md_text() -> str:
         f"- MCP descriptor: {PUBLIC_ORIGIN}/mcp.json",
         f"- Human catalog: {PUBLIC_ORIGIN}/catalog",
         f"- This file: {PUBLIC_ORIGIN}/skill.md",
+        f"- Free bug reports: POST {PUBLIC_ORIGIN}/bug-report "
+        f"(schema: GET {PUBLIC_ORIGIN}/bug-report) — signed "
+        "acknowledgment + report ID, rate limited.",
         "- Hosted receipt registry: "
         "https://manteclaw-x402-registry.fly.dev/docs",
         "- Payer leaderboard (prober excluded, identified "
