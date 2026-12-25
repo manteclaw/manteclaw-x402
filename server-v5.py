@@ -737,14 +737,36 @@ def _best_pair(pairs):
     return max(pairs, key=liq)
 
 
-async def _dex_pairs_for_token(addr: str):
+async def _dex_pairs_for_token(addr: str, any_side: bool = False):
+    """DexScreener pairs for a Base token where it is the BASE asset.
+
+    The /tokens endpoint also returns pairs where the token is merely
+    the quote currency (e.g. NVDAc/USDC for a USDC query); those pairs'
+    priceUsd/marketCap/priceChange describe the OTHER asset, so picking
+    the deepest-liquidity pair unfiltered priced USDC at ~$140.89 (the
+    NVDAc price) on Dec 24, 2026. Filter to chain=base + baseToken=addr
+    so every caller's price/market stats describe the queried token.
+    any_side=True keeps the raw cross-chain, either-side list for the
+    one endpoint that looks up a pair involving a token on any chain
+    (its response labels base/quote explicitly).
+    """
     data = await _get_json(f"{DEXSCREENER}/latest/dex/tokens/{addr}")
     if isinstance(data, dict) and "error" in data:
         return data
     pairs = data.get("pairs") if isinstance(data, dict) else None
     if not pairs:
         return {"error": "no DEX pairs found for token", "token": addr}
-    return pairs
+    if any_side:
+        return pairs
+    base_pairs = [
+        p for p in pairs
+        if p.get("chainId") == "base"
+        and (p.get("baseToken") or {}).get("address", "").lower()
+        == addr.lower()
+    ]
+    if not base_pairs:
+        return {"error": "no DEX pairs found for token", "token": addr}
+    return base_pairs
 
 
 async def _eth_price_usd():
@@ -4459,7 +4481,7 @@ async def dex_pair_chain(token: str, chain: str):
         addr = _checksum(token)
     except Exception:
         return {"error": "invalid address", "token": token}
-    pairs = await _dex_pairs_for_token(addr)
+    pairs = await _dex_pairs_for_token(addr, any_side=True)
     if isinstance(pairs, dict):
         return pairs
     mine = [p for p in pairs if str(p.get("chainId", "")).lower() == chain.lower()]
