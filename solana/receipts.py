@@ -919,6 +919,26 @@ def claim_sample(wallet, day):
     return bool(out["claimed"])
 
 
+def release_sample(wallet, day):
+    """Release a wallet's free-sample claim in the shared registry
+    (Dec 24, 2026): a sample that served no data (error response)
+    is refunded, and rails are multi-machine, so the shared claim
+    must be deleted or a retry on another machine stays blocked.
+    True = released, False = no such claim, None = registry
+    unreachable/unconfigured (caller keeps its local refund).
+    Never raises."""
+    cfg = _shared_cfg()
+    if not cfg:
+        return None
+    out = _shared_call(
+        "POST", "/sample-release",
+        {"day": str(day), "wallet": str(wallet),
+         "rail": cfg[2]},
+        timeout=3.0)
+    if out is None or "released" not in out:
+        return None
+    return bool(out["released"])
+
 def fingerprint_from_headers(headers):
     """SHA-256 of the exact payment header value presented. A replay
     re-presents the identical header, so the fingerprint matches; a

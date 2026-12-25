@@ -1712,6 +1712,22 @@ class Store:
             self._db.commit()
             return cur.rowcount > 0
 
+    def release_sample(self, day, wallet):
+        """Delete a free-sample claim (Dec 24, 2026 error-dict fix):
+        a sample that served no data is refunded, and rails are
+        multi-machine, so the refund must release the shared claim
+        or a retry landing on another machine stays blocked.
+        Wallet lowercased exactly as claim_sample stores it."""
+        if not day or not wallet:
+            return False
+        with self._lock:
+            cur = self._db.execute(
+                "DELETE FROM sample_claims"
+                " WHERE day=? AND wallet=?",
+                (str(day)[:16], str(wallet).lower()[:128]))
+            self._db.commit()
+            return cur.rowcount > 0
+
     def sample_claims(self):
         """All free-sample claims + free-sample hits (Dec 21,
         2026, Improvement 4: sample conversion tracking). Claims
@@ -4309,7 +4325,7 @@ def recover_address(message, signature_hex):
 
 
 SIWE_DOMAIN = "manteclaw-x402-registry.fly.dev"
-SERVICE_VERSION = "2026-12-24.20"
+SERVICE_VERSION = "2026-12-24.21"
 STARTED_EPOCH = time.time()
 
 
@@ -11685,6 +11701,12 @@ class Handler(BaseHTTPRequestHandler):
                     obj.get("day"), obj.get("wallet"),
                     obj.get("rail"), obj.get("endpoint"),
                     obj.get("label"))})
+        if path == "/sample-release":
+            if not obj.get("day") or not obj.get("wallet"):
+                return self._send(400, {"error": "day_and_wallet_required"})
+            return self._send(200, {
+                "released": STORE.release_sample(
+                    obj.get("day"), obj.get("wallet"))})
         if path == "/hits":
             if not obj.get("endpoint"):
                 return self._send(400, {"error": "endpoint_required"})

@@ -505,6 +505,14 @@ def _sample_refund(wallet: str, ip: str):
         for k in ((day, "wallet", wallet), (day, "ip", ip)):
             if _sample_usage.get(k, 0) > 0:
                 _sample_usage[k] -= 1
+    # Release the shared-registry claim too (multi-machine rails:
+    # a retry may land on another machine). Best-effort; the local
+    # refund above stands if the registry is unreachable.
+    if _receipts is not None:
+        try:
+            _receipts.release_sample(wallet, day)
+        except Exception:
+            pass
 
 
 def _free_sample_terms() -> dict:
