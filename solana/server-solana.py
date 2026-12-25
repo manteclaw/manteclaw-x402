@@ -205,6 +205,72 @@ EXTRA_STABLE_TOKENS = [
      "enabled": _env_flag_on("FRXUSD_ENABLED")},
 ]
 
+# ===== Stablecoin price sanity guard (Dec 24, 2026) =====
+# A KNOWN stablecoin mint priced outside its sanity band is
+# upstream / wrong-pair data (the Dec 24, 2026 Base NVDAc/USDC
+# ~$140.89 bug family), never a price to serve. DexScreener pairs
+# failing the guard are dropped in favour of sane pairs (honest
+# stablecoin_price_sanity error if none remain); Jupiter entries
+# failing it have usdPrice nulled + annotated in _jupiter_prices so
+# every downstream price/value computation fails safe; pair/pool
+# listings null + flag the rejected price. USD stables $0.90-$1.10;
+# EURC tracks EUR/USD, band $0.90-$1.30 (outside it the EURC
+# option/price is withheld rather than mispriced).
+_STABLE_USD_BAND = (0.90, 1.10)
+_EURC_USD_BAND = (0.90, 1.30)
+_KNOWN_STABLECOINS = {
+    SOLANA_USDC: ("USDC", _STABLE_USD_BAND),
+    SOLANA_USDT: ("USDT", _STABLE_USD_BAND),
+    SOLANA_PYUSD: ("PYUSD", _STABLE_USD_BAND),
+    SOLANA_AUSD: ("AUSD", _STABLE_USD_BAND),
+    SOLANA_USDE: ("USDe", _STABLE_USD_BAND),
+    SOLANA_FRXUSD: ("frxUSD", _STABLE_USD_BAND),
+    SOLANA_EURC: ("EURC", _EURC_USD_BAND),
+}
+
+
+def _stablecoin_sanity(mint, price):
+    """None if sane / not a known stablecoin; else rejection dict.
+    A missing/unparseable price for a known stable also rejects."""
+    entry = _KNOWN_STABLECOINS.get(mint)
+    if not entry:
+        return None
+    symbol, (lo, hi) = entry
+    try:
+        p = float(price)
+    except (TypeError, ValueError):
+        p = None
+    if p is not None and lo <= p <= hi:
+        return None
+    return {"symbol": symbol, "rejected_price_usd": p,
+            "sanity_band_usd": [lo, hi]}
+
+
+def _stablecoin_guard_error(mint, price):
+    rej = _stablecoin_sanity(mint, price)
+    if not rej:
+        return None
+    lo, hi = rej["sanity_band_usd"]
+    return {
+        "error": (
+            f"stablecoin price sanity check failed: {rej['symbol']} "
+            f"priced at ${rej['rejected_price_usd']} outside the "
+            f"${lo:.2f}-${hi:.2f} sanity band; refusing to serve a "
+            f"possibly wrong price (upstream/wrong-pair data)"),
+        "error_code": "stablecoin_price_sanity",
+        "mint": mint,
+        **rej,
+    }
+
+
+def _jupiter_guard_error(mint, entry):
+    """Guard error from a _jupiter_prices annotation, else None."""
+    rej = (entry or {}).get("stablecoin_sanity_rejected")
+    if not rej:
+        return None
+    return _stablecoin_guard_error(mint, rej["rejected_price_usd"])
+
+
 # Port: env-overridable, default 4020 (the port v3 has always used).
 PORT = int(os.environ.get("PORT", "4020"))
 
@@ -861,7 +927,19 @@ async def _jupiter_prices(mints, ttl=15):
     )
     if _is_error(data) or not isinstance(data, dict):
         return data if _is_error(data) else {}
-    return data
+    # Stablecoin sanity guard: null + annotate out-of-band known-
+    # stable entries (on copies — the cached payload stays raw) so
+    # no caller can ship or compute from a possibly wrong price.
+    out = dict(data)
+    for mint, entry in data.items():
+        if isinstance(entry, dict):
+            rej = _stablecoin_sanity(mint, entry.get("usdPrice"))
+            if rej:
+                entry = dict(entry)
+                entry["usdPrice"] = None
+                entry["stablecoin_sanity_rejected"] = rej
+                out[mint] = entry
+    return out
 
 
 async def _sol_price_usd():
@@ -908,7 +986,8 @@ def _eurc_rate_from_dex_pairs(pairs):
     if not best:
         return None
     rate = _fnum(best.get("priceUsd"))
-    return rate if rate and 0.5 < rate < 2.0 else None
+    lo, hi = _EURC_USD_BAND
+    return rate if rate and lo <= rate <= hi else None
 
 
 def _eurc_rate_sync_fetch():
@@ -931,8 +1010,10 @@ def _eurc_rate_sync_fetch():
         )
         if r.status_code == 200:
             eur_per_usd = float(r.json()["rates"]["EUR"])
-            if 0.5 < eur_per_usd < 2.0:
-                return 1.0 / eur_per_usd, "frankfurter"
+            rate = 1.0 / eur_per_usd if eur_per_usd else None
+            lo, hi = _EURC_USD_BAND
+            if rate and lo <= rate <= hi:
+                return rate, "frankfurter"
     except Exception:
         pass
     return None, None
@@ -944,7 +1025,8 @@ async def _eurc_rate_async_fetch():
     entry = data.get(SOLANA_EURC) if isinstance(data, dict) else None
     if isinstance(entry, dict):
         rate = _fnum(entry.get("usdPrice"))
-        if rate and 0.5 < rate < 2.0:
+        lo, hi = _EURC_USD_BAND
+        if rate and lo <= rate <= hi:
             return rate, "jupiter"
     pairs_data = await _get_json(
         f"{DEXSCREENER}/latest/dex/tokens/{SOLANA_EURC}", ttl=30
@@ -965,8 +1047,10 @@ def _eurc_rate_sync_fetch_frankfurter():
         )
         if r.status_code == 200:
             eur_per_usd = float(r.json()["rates"]["EUR"])
-            if 0.5 < eur_per_usd < 2.0:
-                return 1.0 / eur_per_usd, "frankfurter"
+            rate = 1.0 / eur_per_usd if eur_per_usd else None
+            lo, hi = _EURC_USD_BAND
+            if rate and lo <= rate <= hi:
+                return rate, "frankfurter"
     except Exception:
         pass
     return None, None
@@ -1060,7 +1144,7 @@ _eurc_seed_fx_cache()
 # a dollar again, while the other four seed inside the band.)
 _STABLE_FX = {}  # symbol -> {"usd_per_token", "fetched_at", "source"}
 _STABLE_FX_REFRESH_SECONDS = 3600
-_STABLE_USD_BAND = (0.90, 1.10)  # plausible USD range for a USD stable
+# _STABLE_USD_BAND (0.90, 1.10) is defined by the sanity guard above.
 # Defensive only: used if a price is ever requested with an empty
 # cache (unreachable while the route builder gates on a seeded rate).
 # Chosen above the peg so it can only overcharge, never undercharge.
@@ -1068,7 +1152,7 @@ _STABLE_FX_LAST_RESORT_USD = 1.10
 
 
 def _stable_rate_in_band(rate):
-    return rate is not None and _STABLE_USD_BAND[0] < rate < _STABLE_USD_BAND[1]
+    return rate is not None and _STABLE_USD_BAND[0] <= rate <= _STABLE_USD_BAND[1]
 
 
 def _stable_rate_from_dex_pairs(pairs, mint):
@@ -1287,7 +1371,17 @@ async def _ds_base_pairs(mint, ttl=20):
     pairs = await _ds_token_pairs(mint, ttl=ttl)
     if _is_error(pairs):
         return pairs
-    return [p for p in pairs if (p.get("baseToken") or {}).get("address") == mint]
+    base_pairs = [p for p in pairs
+                  if (p.get("baseToken") or {}).get("address") == mint]
+    if mint in _KNOWN_STABLECOINS and base_pairs:
+        kept = [p for p in base_pairs
+                if not _stablecoin_sanity(mint, p.get("priceUsd"))]
+        if not kept:
+            deepest = max(base_pairs, key=lambda p: _fnum(
+                (p.get("liquidity") or {}).get("usd")) or 0.0)
+            return _stablecoin_guard_error(mint, deepest.get("priceUsd"))
+        return kept
+    return base_pairs
 
 
 def _best_pair(pairs):
@@ -1300,7 +1394,7 @@ def _best_pair(pairs):
 
 
 def _trim_pair(p):
-    return {
+    out = {
         "chain": p.get("chainId"),
         "dex": p.get("dexId"),
         "pair": p.get("pairAddress"),
@@ -1317,6 +1411,16 @@ def _trim_pair(p):
         "fdv": p.get("fdv"),
         "pair_created_at": p.get("pairCreatedAt"),
     }
+    if p.get("chainId") == "solana":
+        rej = _stablecoin_sanity(
+            (p.get("baseToken") or {}).get("address"), p.get("priceUsd"))
+        if rej:
+            out["price_usd"] = None
+            out["price_sanity"] = "rejected_out_of_band"
+            out["stablecoin_symbol"] = rej["symbol"]
+            out["rejected_price_usd"] = rej["rejected_price_usd"]
+            out["sanity_band_usd"] = rej["sanity_band_usd"]
+    return out
 
 
 async def _ds_search(query, ttl=20):
@@ -1360,7 +1464,7 @@ async def _gt(path, ttl=30):
 def _gt_pool_trim(pool):
     a = pool.get("attributes") or {}
     rel = pool.get("relationships") or {}
-    return {
+    out = {
         "pool": a.get("address"),
         "name": a.get("name"),
         "dex": ((rel.get("dex") or {}).get("data") or {}).get("id"),
@@ -1377,6 +1481,16 @@ def _gt_pool_trim(pool):
         "fdv_usd": _round(_fnum(a.get("fdv_usd")), 2),
         "market_cap_usd": _round(_fnum(a.get("market_cap_usd")), 2),
     }
+    for side in ("base", "quote"):
+        token_id = str(out.get(f"{side}_token") or "")
+        mint = token_id.rsplit("_", 1)[-1]
+        rej = _stablecoin_sanity(mint, out.get(f"{side}_price_usd"))
+        if rej:
+            out[f"{side}_price_usd"] = None
+            out[f"{side}_price_sanity"] = "rejected_out_of_band"
+            out[f"{side}_rejected_price_usd"] = rej["rejected_price_usd"]
+            out["sanity_band_usd"] = rej["sanity_band_usd"]
+    return out
 
 
 # ===== DeFiLlama (cached heavy payloads) =====
@@ -2445,6 +2559,9 @@ async def token_price(mint: str):
     entry = data.get(mint)
     if not entry:
         return {"error": "Jupiter has no price for this mint", "mint": mint}
+    guard = _jupiter_guard_error(mint, entry)
+    if guard:
+        return guard
     return {
         "mint": mint,
         "price_usd": _round(_fnum(entry.get("usdPrice")), 10),
@@ -2958,10 +3075,16 @@ async def token_prices_batch(mints: str):
     out = {}
     for m in mint_list:
         entry = data.get(m) or {}
-        out[m] = {
+        row = {
             "price_usd": _round(_fnum(entry.get("usdPrice")), 10),
             "price_change_24h_percent": _round(_fnum(entry.get("priceChange24h")), 4),
         }
+        rej = entry.get("stablecoin_sanity_rejected")
+        if rej:
+            row["price_sanity"] = "rejected_out_of_band"
+            row["rejected_price_usd"] = rej["rejected_price_usd"]
+            row["sanity_band_usd"] = rej["sanity_band_usd"]
+        out[m] = row
     return {"prices": out, "count": len(out), "source": "jupiter", "network": "solana"}
 
 
@@ -2975,12 +3098,18 @@ async def token_majors_prices():
     out = {}
     for symbol, mint in MAJOR_MINTS.items():
         entry = data.get(mint) or {}
-        out[symbol] = {
+        row = {
             "mint": mint,
             "price_usd": _round(_fnum(entry.get("usdPrice")), 8),
             "price_change_24h_percent": _round(_fnum(entry.get("priceChange24h")), 4),
             "liquidity_usd": _round(_fnum(entry.get("liquidity")), 2),
         }
+        rej = entry.get("stablecoin_sanity_rejected")
+        if rej:
+            row["price_sanity"] = "rejected_out_of_band"
+            row["rejected_price_usd"] = rej["rejected_price_usd"]
+            row["sanity_band_usd"] = rej["sanity_band_usd"]
+        out[symbol] = row
     return {"tokens": out, "source": "jupiter", "network": "solana"}
 
 
@@ -4658,14 +4787,23 @@ async def oracle_pyth_feed(symbol: str):
 
 async def _cross_source_price(mint, coingecko_id=None):
     """Jupiter vs Dexscreener (vs CoinGecko) price cross-check."""
+    rejected = []
     prices = await _jupiter_prices([mint])
     jup = None
     if isinstance(prices, dict) and not _is_error(prices):
         entry = prices.get(mint) or {}
         jup = _fnum(entry.get("usdPrice"))
+        if entry.get("stablecoin_sanity_rejected"):
+            rejected.append({"source": "jupiter",
+                             **entry["stablecoin_sanity_rejected"]})
     ds_price = None
     pairs = await _ds_base_pairs(mint)
-    if not _is_error(pairs):
+    if _is_error(pairs) and pairs.get("error_code") == "stablecoin_price_sanity":
+        rejected.append({"source": "dexscreener",
+                         "symbol": pairs.get("symbol"),
+                         "rejected_price_usd": pairs.get("rejected_price_usd"),
+                         "sanity_band_usd": pairs.get("sanity_band_usd")})
+    elif not _is_error(pairs):
         best = _best_pair(pairs)
         if best:
             ds_price = _fnum(best.get("priceUsd"))
@@ -4676,6 +4814,10 @@ async def _cross_source_price(mint, coingecko_id=None):
                              ttl=60)
         if not _is_error(cg):
             cg_price = _fnum((cg.get(coingecko_id) or {}).get("usd"))
+            rej = _stablecoin_sanity(mint, cg_price)
+            if rej:
+                rejected.append({"source": "coingecko", **rej})
+                cg_price = None
     values = [v for v in (jup, ds_price, cg_price) if v]
     median = None
     max_dev = None
@@ -4692,6 +4834,7 @@ async def _cross_source_price(mint, coingecko_id=None):
         "median_usd": _round(median, 8),
         "max_deviation_percent": max_dev,
         "sources_reporting": len(values),
+        "stablecoin_sanity_rejected": rejected or None,
         "network": "solana",
     }
 
@@ -4780,6 +4923,9 @@ async def oracle_jupiter(mint: str):
     entry = data.get(mint)
     if not entry:
         return {"error": "Jupiter has no price for this mint", "mint": mint}
+    guard = _jupiter_guard_error(mint, entry)
+    if guard:
+        return guard
     return {
         "mint": mint,
         "price_usd": _round(_fnum(entry.get("usdPrice")), 10),
@@ -4828,6 +4974,10 @@ async def oracle_coingecko(mint: str):
     if _is_error(data):
         return data
     md = data.get("market_data") or {}
+    guard = _stablecoin_guard_error(
+        mint, (md.get("current_price") or {}).get("usd"))
+    if guard:
+        return guard
     return {
         "mint": mint,
         "name": data.get("name"),
@@ -4957,6 +5107,9 @@ async def memecoin_price(mint: str):
     if not pools:
         return {"error": "no trading pool found for this mint", "mint": mint}
     a = pools[0].get("attributes") or {}
+    guard = _stablecoin_guard_error(mint, a.get("base_token_price_usd"))
+    if guard:
+        return guard
     return {"mint": mint, "price_usd": _fnum(a.get("base_token_price_usd")),
             "source": "geckoterminal", "pool": a.get("address"), "network": "solana"}
 
@@ -6393,7 +6546,7 @@ async def premium_pair_analysis(pair: str):
     if not _is_error(gt) and isinstance(gt, dict) and gt.get("data"):
         gt_out = _gt_pool_trim(gt["data"])
     info = p.get("info") or {}
-    return {
+    out = {
         "pair": pair,
         "dex": p.get("dexId"),
         "url": p.get("url"),
@@ -6421,6 +6574,15 @@ async def premium_pair_analysis(pair: str):
         "geckoterminal": gt_out,
         "network": "solana",
     }
+    rej = _stablecoin_sanity(
+        (p.get("baseToken") or {}).get("address"), p.get("priceUsd"))
+    if rej:
+        out["price_usd"] = None
+        out["price_sanity"] = "rejected_out_of_band"
+        out["stablecoin_symbol"] = rej["symbol"]
+        out["rejected_price_usd"] = rej["rejected_price_usd"]
+        out["sanity_band_usd"] = rej["sanity_band_usd"]
+    return out
 
 
 @endpoint("/premium/solana-yields", "$0.15",

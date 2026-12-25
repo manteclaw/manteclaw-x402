@@ -12,6 +12,8 @@ from polygon_lib import (
     _sel, _enc_addr, _dec_addr, _dec_uint, _hex_int,
     LLAMA_BASE, YIELDS_BASE, STABLES_BASE, DS_BASE, GT_BASE, CG_BASE,
     AAVE_V3_POOL, UNISWAP_V3_FACTORY, QUICKSWAP_V2_FACTORY,
+    _sane_ds_pairs, _flag_pair_sanity, _stablecoin_guard_error,
+    _flag_gt_pool_sanity,
 )
 
 _LLAMA_CHAIN = "Polygon"
@@ -660,7 +662,7 @@ async def defi_summary():
 def _trim_ds_pair(p):
     if not isinstance(p, dict):
         return p
-    return {"chain_id": p.get("chainId"), "dex": p.get("dexId"),
+    return _flag_pair_sanity({"chain_id": p.get("chainId"), "dex": p.get("dexId"),
             "pair_address": p.get("pairAddress"),
             "base_token": p.get("baseToken"),
             "quote_token": p.get("quoteToken"),
@@ -671,7 +673,7 @@ def _trim_ds_pair(p):
             "liquidity": p.get("liquidity"),
             "fdv": p.get("fdv"), "market_cap": p.get("marketCap"),
             "pair_created_at": p.get("pairCreatedAt"),
-            "url": p.get("url")}
+            "url": p.get("url")}, p)
 
 
 @endpoint("/dex/pair/{pair}", "DEX Pair (DexScreener)",
@@ -692,6 +694,9 @@ async def dex_token_pairs(token: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{token}")
     if not isinstance(data, list):
         return data
+    data = _sane_ds_pairs(data, token)
+    if isinstance(data, dict):
+        return data
     pairs = [_trim_ds_pair(p) for p in data]
     pairs.sort(key=lambda p: (p.get("liquidity") or {}).get("usd") or 0,
                reverse=True)
@@ -706,6 +711,9 @@ async def dex_token_pairs_top(token: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{token}")
     if not isinstance(data, list) or not data:
         return {"error": "no Polygon pairs for token", "token": token}
+    data = _sane_ds_pairs(data, token)
+    if isinstance(data, dict):
+        return data
     pairs = sorted(data, key=lambda p: (p.get("liquidity") or {}).get("usd") or 0,
                    reverse=True)
     return _trim_ds_pair(pairs[0])
@@ -763,6 +771,9 @@ async def dex_price(token: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{token}")
     if not isinstance(data, list) or not data:
         return {"error": "no Polygon pairs for token", "token": token}
+    data = _sane_ds_pairs(data, token)
+    if isinstance(data, dict):
+        return data
     pairs = sorted(data, key=lambda p: (p.get("liquidity") or {}).get("usd") or 0,
                    reverse=True)
     best = pairs[0]
@@ -796,14 +807,14 @@ async def dex_volume(token: str):
 
 def _trim_gt_pool(p):
     a = (p or {}).get("attributes") or {}
-    return {"pool": a.get("address"), "name": a.get("name"),
+    return _flag_gt_pool_sanity({"pool": a.get("address"), "name": a.get("name"),
             "base_token_price_usd": a.get("base_token_price_usd"),
             "quote_token_price_usd": a.get("quote_token_price_usd"),
             "reserve_usd": a.get("reserve_in_usd"),
             "volume_24h_usd": (a.get("volume_usd") or {}).get("h24"),
             "txns_24h": (a.get("transactions") or {}).get("h24"),
             "price_change_24h_pct": (a.get("price_change_percentage") or {}).get("h24"),
-            "pool_created_at": a.get("pool_created_at")}
+            "pool_created_at": a.get("pool_created_at")}, p)
 
 
 @endpoint("/dex/gt/pools/trending", "Trending Pools (GeckoTerminal)",
@@ -888,6 +899,9 @@ async def dex_gt_token(token: str):
             "total_supply", "normalized_total_supply", "price_usd",
             "fdv_usd", "total_reserve_in_usd", "volume_usd",
             "market_cap_usd"]
+    guard = _stablecoin_guard_error(token, a.get("price_usd"))
+    if guard:
+        return guard
     return {k: a.get(k) for k in keep}
 
 
@@ -953,11 +967,18 @@ async def dex_gt_tokens_multi(addresses: str):
     out = []
     for row in rows:
         a = row.get("attributes") or {}
-        out.append({"address": a.get("address"), "name": a.get("name"),
-                    "symbol": a.get("symbol"),
-                    "price_usd": a.get("price_usd"),
-                    "fdv_usd": a.get("fdv_usd"),
-                    "volume_24h_usd": (a.get("volume_usd") or {}).get("h24")})
+        entry = {"address": a.get("address"), "name": a.get("name"),
+                 "symbol": a.get("symbol"),
+                 "price_usd": a.get("price_usd"),
+                 "fdv_usd": a.get("fdv_usd"),
+                 "volume_24h_usd": (a.get("volume_usd") or {}).get("h24")}
+        guard = _stablecoin_guard_error(a.get("address"), a.get("price_usd"))
+        if guard:
+            entry["price_usd"] = None
+            entry["price_sanity"] = "rejected_out_of_band"
+            entry["rejected_price_usd"] = guard["rejected_price_usd"]
+            entry["sanity_band_usd"] = guard["sanity_band_usd"]
+        out.append(entry)
     return {"count": len(out), "tokens": out}
 
 
@@ -992,6 +1013,9 @@ async def dex_gt_price(token: str):
     if price is None:
         return {"error": "no GeckoTerminal price for this token",
                 "token": token}
+    guard = _stablecoin_guard_error(token, price)
+    if guard:
+        return guard
     return {"chain": "polygon", "token": token.lower(),
             "price_usd": price}
 
@@ -1002,11 +1026,13 @@ async def dex_gt_price(token: str):
 async def dex_pools_trending():
     d = await _get_json(
         "https://api.geckoterminal.com/api/v2/networks/polygon_pos/trending_pools")
-    pools = [{"id": p.get("id"),
-              "name": (p.get("attributes") or {}).get("name"),
-              "baseTokenPriceUsd": (p.get("attributes") or {}).get("base_token_price_usd"),
-              "volumeUsd24h": ((p.get("attributes") or {}).get("volume_usd") or {}).get("h24"),
-              "reserveUsd": (p.get("attributes") or {}).get("reserve_in_usd")}
+    pools = [_flag_gt_pool_sanity(
+                 {"id": p.get("id"),
+                  "name": (p.get("attributes") or {}).get("name"),
+                  "baseTokenPriceUsd": (p.get("attributes") or {}).get("base_token_price_usd"),
+                  "volumeUsd24h": ((p.get("attributes") or {}).get("volume_usd") or {}).get("h24"),
+                  "reserveUsd": (p.get("attributes") or {}).get("reserve_in_usd")},
+                 p, base_key="baseTokenPriceUsd", quote_key=None)
              for p in (d.get("data") or [])[:20]]
     return {"chain": "polygon", "count": len(pools), "pools": pools}
 

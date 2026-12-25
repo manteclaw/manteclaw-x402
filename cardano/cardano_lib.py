@@ -54,6 +54,118 @@ USDCX_ASSET_NAME_HEX = "5553444378"
 USDCX_ASSET = f"{USDCX_POLICY_ID}.{USDCX_ASSET_NAME_HEX}"
 USDCX_DECIMALS = 6
 
+# ===== Stablecoin price sanity guard (Dec 24, 2026) =====
+# A KNOWN Cardano USD stablecoin (USDM / USDCx, by unit) priced
+# outside $0.90-$1.10 is upstream / wrong-pair data (the Dec 24,
+# 2026 Base NVDAc/USDC ~$140.89 bug family), never a price to
+# serve or derive from. Pair listings null + flag the rejected
+# price; the ADA/USD DexScreener fallback below only derives from
+# a USDM price inside the band. CoinGecko stablecoin ids get the
+# same band (EURC $0.90-$1.30, tracking EUR/USD).
+_STABLE_USD_BAND = (0.90, 1.10)
+_EURC_USD_BAND = (0.90, 1.30)
+_KNOWN_STABLECOINS = {
+    (USDM_POLICY_ID + USDM_ASSET_NAME_HEX).lower():
+        ("USDM", _STABLE_USD_BAND),
+    (USDCX_POLICY_ID + USDCX_ASSET_NAME_HEX).lower():
+        ("USDCx", _STABLE_USD_BAND),
+}
+_KNOWN_STABLECOIN_CG_IDS = {
+    "usd-coin": ("USDC", _STABLE_USD_BAND),
+    "tether": ("USDT", _STABLE_USD_BAND),
+    "dai": ("DAI", _STABLE_USD_BAND),
+    "euro-coin": ("EURC", _EURC_USD_BAND),
+}
+
+
+def _stablecoin_sanity(unit, price):
+    """None if sane / not a known stablecoin; else rejection dict.
+    Units may arrive dotted (policy.asset) or concatenated."""
+    key = str(unit or "").replace(".", "").lower()
+    entry = _KNOWN_STABLECOINS.get(key)
+    if not entry:
+        return None
+    symbol, (lo, hi) = entry
+    try:
+        p = float(price)
+    except (TypeError, ValueError):
+        p = None
+    if p is not None and lo <= p <= hi:
+        return None
+    return {"symbol": symbol, "rejected_price_usd": p,
+            "sanity_band_usd": [lo, hi]}
+
+
+def _stablecoin_cg_guard_error(coin, price):
+    known = _KNOWN_STABLECOIN_CG_IDS.get(str(coin or "").lower())
+    if not known:
+        return None
+    symbol, (lo, hi) = known
+    try:
+        p = float(price)
+    except (TypeError, ValueError):
+        p = None
+    if p is not None and lo <= p <= hi:
+        return None
+    return {
+        "error": (
+            f"stablecoin price sanity check failed: {symbol} priced "
+            f"at ${p} outside the ${lo:.2f}-${hi:.2f} sanity band; "
+            f"refusing to serve a possibly wrong price "
+            f"(upstream/wrong-pair data)"),
+        "error_code": "stablecoin_price_sanity",
+        "coin": coin, "symbol": symbol,
+        "rejected_price_usd": p, "sanity_band_usd": [lo, hi],
+    }
+
+
+def _sane_ds_pairs(pairs, unit):
+    """Pairs with insane known-stablecoin pairs dropped; guard-error
+    dict when every pair was rejected, else the kept list."""
+    if not isinstance(pairs, list) or not pairs:
+        return pairs
+    if str(unit or "").replace(".", "").lower() not in _KNOWN_STABLECOINS:
+        return pairs
+    kept = [p for p in pairs
+            if not _stablecoin_sanity(unit, p.get("priceUsd"))]
+    if kept:
+        return kept
+    def _liq(p):
+        try:
+            return float((p.get("liquidity") or {}).get("usd") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+    deepest = max(pairs, key=_liq)
+    rej = _stablecoin_sanity(unit, deepest.get("priceUsd"))
+    lo, hi = rej["sanity_band_usd"]
+    return {
+        "error": (
+            f"stablecoin price sanity check failed: {rej['symbol']} "
+            f"priced at ${rej['rejected_price_usd']} outside the "
+            f"${lo:.2f}-${hi:.2f} sanity band; refusing to serve a "
+            f"possibly wrong price (upstream/wrong-pair data)"),
+        "error_code": "stablecoin_price_sanity",
+        "token": unit,
+        **rej,
+    }
+
+
+def _flag_pair_sanity(out, pair):
+    """Null + flag out["priceUsd"] when the pair's BASE token is a
+    known Cardano stablecoin priced out of band."""
+    if pair.get("chainId") == "cardano":
+        rej = _stablecoin_sanity(
+            (pair.get("baseToken") or {}).get("address"),
+            pair.get("priceUsd"))
+        if rej:
+            out["priceUsd"] = None
+            out["price_sanity"] = "rejected_out_of_band"
+            out["stablecoin_symbol"] = rej["symbol"]
+            out["rejected_price_usd"] = rej["rejected_price_usd"]
+            out["sanity_band_usd"] = rej["sanity_band_usd"]
+    return out
+
+
 CG_BASE = "https://api.coingecko.com/api/v3"
 LLAMA_BASE = "https://api.llama.fi"
 YIELDS_BASE = "https://yields.llama.fi"
@@ -280,7 +392,9 @@ def fetch_ada_price_sync() -> float | None:
                     pn = float(p.get("priceNative") or 0)
                 except (TypeError, ValueError):
                     continue
-                if pu > 0 and pn > 0:
+                # pu is USDM's USD price: only derive ADA/USD from
+                # it inside the stablecoin sanity band.
+                if _STABLE_USD_BAND[0] <= pu <= _STABLE_USD_BAND[1] and pn > 0:
                     derived = pu / pn
                     if 0.01 < derived < 10:  # sanity band
                         _set_price(derived)

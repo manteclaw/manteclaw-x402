@@ -16,7 +16,8 @@ from cardano_lib import (endpoint, _get_json, _post_json, _koios_get,
                          _koios_post, _cg, _llama, _yields, _stables,
                          _bridges, _ds, _rpc, _first, USDM_ASSET,
                          USDM_POLICY_ID, refresh_ada_price,
-                         ada_price_usd_sync)
+                         ada_price_usd_sync,
+                         _stablecoin_cg_guard_error)
 
 MAX_SUPPLY_ADA = 45_000_000_000
 USDM_NAME_HEX = USDM_ASSET.split(".", 1)[1] if "." in USDM_ASSET else ""
@@ -746,6 +747,9 @@ async def analytics_ath(id: str = "cardano"):
         v = md.get(field)
         return v.get("usd") if isinstance(v, dict) else v
     current = _usd("current_price")
+    guard = _stablecoin_cg_guard_error(id, current)
+    if guard:
+        return guard
     ath = _usd("ath")
     distance = None
     if current is not None and ath:

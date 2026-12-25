@@ -13,6 +13,7 @@ from polygon_lib import (
     _token_meta, _erc20_uint, _pol_price_usd, _checksum,
     CG_BASE, DS_BASE, GT_BASE, AAVE_V3_POOL, USDC,
     CURATED_TOKENS, CURATED_BY_SYMBOL,
+    _sane_ds_pairs, _stablecoin_guard_error, _stablecoin_cg_guard_error,
 )
 
 _TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
@@ -45,6 +46,9 @@ async def token_price(address: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{address}")
     if not isinstance(data, list) or not data:
         return {"error": "no Polygon pairs for token", "token": address}
+    data = _sane_ds_pairs(data, address)
+    if isinstance(data, dict):
+        return data
     pairs = sorted(data, key=lambda p: (p.get("liquidity") or {}).get("usd") or 0,
                    reverse=True)
     best = pairs[0]
@@ -66,6 +70,9 @@ async def token_market(address: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{address}")
     if not isinstance(data, list) or not data:
         return {"error": "no Polygon pairs for token", "token": address}
+    data = _sane_ds_pairs(data, address)
+    if isinstance(data, dict):
+        return data
     liq = sum((p.get("liquidity") or {}).get("usd") or 0 for p in data)
     vol = sum((p.get("volume") or {}).get("h24") or 0 for p in data)
     buys = sum((p.get("txns") or {}).get("h24", {}).get("buys") or 0 for p in data)
@@ -86,6 +93,9 @@ async def token_market(address: str):
 async def token_pairs(address: str):
     data = await _get_json(DS_BASE + f"/token-pairs/v1/polygon/{address}")
     if not isinstance(data, list):
+        return data
+    data = _sane_ds_pairs(data, address)
+    if isinstance(data, dict):
         return data
     pairs = sorted(data, key=lambda p: (p.get("liquidity") or {}).get("usd") or 0,
                    reverse=True)
@@ -274,8 +284,18 @@ async def tokens_list_top():
     keep = ["id", "symbol", "name", "current_price", "market_cap",
             "market_cap_rank", "total_volume", "price_change_percentage_24h",
             "price_change_percentage_7d_in_currency", "circulating_supply"]
-    return {"count": len(data),
-            "tokens": [{k: t.get(k) for k in keep} for t in data]}
+    rows = []
+    for tok in data:
+        row = {k: tok.get(k) for k in keep}
+        guard = _stablecoin_cg_guard_error(tok.get("id"),
+                                           tok.get("current_price"))
+        if guard:
+            row["current_price"] = None
+            row["price_sanity"] = "rejected_out_of_band"
+            row["rejected_price_usd"] = guard["rejected_price_usd"]
+            row["sanity_band_usd"] = guard["sanity_band_usd"]
+        rows.append(row)
+    return {"count": len(data), "tokens": rows}
 
 
 @endpoint("/tokens/trending", "Trending Tokens on Polygon",
@@ -302,9 +322,17 @@ async def tokens_trending():
             seen.add(tid)
             info = names.get(tid) or {}
             a = p.get("attributes") or {}
-            out.append({**info,
-                        "price_usd": a.get("base_token_price_usd"),
-                        "pool": a.get("address")})
+            row = {**info,
+                   "price_usd": a.get("base_token_price_usd"),
+                   "pool": a.get("address")}
+            guard = _stablecoin_guard_error(
+                info.get("address"), a.get("base_token_price_usd"))
+            if guard:
+                row["price_usd"] = None
+                row["price_sanity"] = "rejected_out_of_band"
+                row["rejected_price_usd"] = guard["rejected_price_usd"]
+                row["sanity_band_usd"] = guard["sanity_band_usd"]
+            out.append(row)
     return {"count": len(out), "tokens": out[:20]}
 
 
@@ -324,10 +352,17 @@ async def tokens_search(q: str):
         addr = (bt.get("address") or "").lower()
         if addr and addr not in seen:
             seen.add(addr)
-            out.append({"address": bt.get("address"),
-                        "name": bt.get("name"), "symbol": bt.get("symbol"),
-                        "price_usd": p.get("priceUsd"),
-                        "liquidity_usd": (p.get("liquidity") or {}).get("usd")})
+            row = {"address": bt.get("address"),
+                   "name": bt.get("name"), "symbol": bt.get("symbol"),
+                   "price_usd": p.get("priceUsd"),
+                   "liquidity_usd": (p.get("liquidity") or {}).get("usd")}
+            guard = _stablecoin_guard_error(addr, p.get("priceUsd"))
+            if guard:
+                row["price_usd"] = None
+                row["price_sanity"] = "rejected_out_of_band"
+                row["rejected_price_usd"] = guard["rejected_price_usd"]
+                row["sanity_band_usd"] = guard["sanity_band_usd"]
+            out.append(row)
     return {"query": q, "count": len(out), "tokens": out[:25]}
 
 
@@ -350,6 +385,9 @@ async def token_gt(address: str):
     keep = ["address", "name", "symbol", "decimals", "price_usd",
             "fdv_usd", "market_cap_usd", "total_supply",
             "normalized_total_supply", "total_reserve_in_usd"]
+    guard = _stablecoin_guard_error(address, a.get("price_usd"))
+    if guard:
+        return guard
     out = {k: a.get(k) for k in keep}
     out["volume_24h_usd"] = (a.get("volume_usd") or {}).get("h24")
     return out
@@ -740,6 +778,12 @@ def _cg_market_trim(data):
     md = data.get("market_data") if isinstance(data, dict) else None
     if not isinstance(md, dict):
         return data
+    guard = _stablecoin_cg_guard_error(
+        data.get("id"),
+        ((md.get("current_price") or {}).get("usd")
+         if isinstance(md.get("current_price"), dict) else None))
+    if guard:
+        return guard
     def usd(field):
         v = md.get(field) or {}
         return v.get("usd") if isinstance(v, dict) else None

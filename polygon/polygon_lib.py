@@ -110,6 +110,142 @@ CURATED_TOKENS = [
 ]
 CURATED_BY_SYMBOL = {t["symbol"]: t for t in CURATED_TOKENS}
 
+# ===== Stablecoin price sanity guard (Dec 24, 2026) =====
+# A KNOWN Polygon stablecoin contract priced outside $0.90-$1.10 is
+# upstream / wrong-pair data (the Dec 24, 2026 Base NVDAc/USDC
+# ~$140.89 bug family), never a price to serve. DexScreener pairs
+# failing the guard are dropped in favour of sane pairs (honest
+# stablecoin_price_sanity error if none remain); pair listings null
+# + flag the rejected price. No EURC on this rail, so one USD band.
+_STABLE_USD_BAND = (0.90, 1.10)
+_KNOWN_STABLECOINS = {
+    t["address"].lower(): (t["symbol"], _STABLE_USD_BAND)
+    for t in CURATED_TOKENS
+    if t["symbol"] in ("USDC", "USDC.e", "USDT", "DAI")
+}
+_KNOWN_STABLECOIN_CG_IDS = {
+    "usd-coin": ("USDC", _STABLE_USD_BAND),
+    "tether": ("USDT", _STABLE_USD_BAND),
+    "dai": ("DAI", _STABLE_USD_BAND),
+}
+
+
+def _stablecoin_sanity(addr, price):
+    """None if sane / not a known stablecoin; else rejection dict.
+    A missing/unparseable price for a known stable also rejects."""
+    entry = _KNOWN_STABLECOINS.get(str(addr or "").lower())
+    if not entry:
+        return None
+    symbol, (lo, hi) = entry
+    try:
+        p = float(price)
+    except (TypeError, ValueError):
+        p = None
+    if p is not None and lo <= p <= hi:
+        return None
+    return {"symbol": symbol, "rejected_price_usd": p,
+            "sanity_band_usd": [lo, hi]}
+
+
+def _stablecoin_guard_error(addr, price, token_key="token"):
+    rej = _stablecoin_sanity(addr, price)
+    if not rej:
+        return None
+    lo, hi = rej["sanity_band_usd"]
+    return {
+        "error": (
+            f"stablecoin price sanity check failed: {rej['symbol']} "
+            f"priced at ${rej['rejected_price_usd']} outside the "
+            f"${lo:.2f}-${hi:.2f} sanity band; refusing to serve a "
+            f"possibly wrong price (upstream/wrong-pair data)"),
+        "error_code": "stablecoin_price_sanity",
+        token_key: addr,
+        **rej,
+    }
+
+
+def _stablecoin_cg_guard_error(coin, price):
+    known = _KNOWN_STABLECOIN_CG_IDS.get(str(coin or "").lower())
+    if not known:
+        return None
+    symbol, (lo, hi) = known
+    try:
+        p = float(price)
+    except (TypeError, ValueError):
+        p = None
+    if p is not None and lo <= p <= hi:
+        return None
+    return {
+        "error": (
+            f"stablecoin price sanity check failed: {symbol} priced "
+            f"at ${p} outside the ${lo:.2f}-${hi:.2f} sanity band; "
+            f"refusing to serve a possibly wrong price "
+            f"(upstream/wrong-pair data)"),
+        "error_code": "stablecoin_price_sanity",
+        "coin": coin, "symbol": symbol,
+        "rejected_price_usd": p, "sanity_band_usd": [lo, hi],
+    }
+
+
+def _sane_ds_pairs(pairs, token):
+    """DexScreener pairs for `token` with insane stablecoin pairs
+    dropped. Returns the kept list, or a guard-error dict when the
+    token is a known stablecoin and every pair was rejected.
+    Non-stablecoins pass through untouched."""
+    if not isinstance(pairs, list) or not pairs:
+        return pairs
+    if str(token or "").lower() not in _KNOWN_STABLECOINS:
+        return pairs
+    kept = [p for p in pairs
+            if not _stablecoin_sanity(token, p.get("priceUsd"))]
+    if kept:
+        return kept
+    def _liq(p):
+        try:
+            return float((p.get("liquidity") or {}).get("usd") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+    deepest = max(pairs, key=_liq)
+    return _stablecoin_guard_error(token, deepest.get("priceUsd"))
+
+
+def _flag_gt_pool_sanity(out, pool, base_key="base_token_price_usd",
+                         quote_key="quote_token_price_usd"):
+    """Null + flag GeckoTerminal pool prices whose base/quote token
+    (relationships ids are "polygon_pos_<address>") is a known
+    Polygon stablecoin priced out of band."""
+    rel = (pool or {}).get("relationships") or {}
+    for side, key in (("base", base_key), ("quote", quote_key)):
+        if not key or key not in out:
+            continue
+        token_id = str(((rel.get(f"{side}_token") or {}).get("data")
+                        or {}).get("id") or "")
+        addr = token_id.rsplit("_", 1)[-1]
+        rej = _stablecoin_sanity(addr, out.get(key))
+        if rej:
+            out[key] = None
+            out[f"{side}_price_sanity"] = "rejected_out_of_band"
+            out[f"{side}_rejected_price_usd"] = rej["rejected_price_usd"]
+            out["sanity_band_usd"] = rej["sanity_band_usd"]
+    return out
+
+
+def _flag_pair_sanity(out, pair, price_key="price_usd"):
+    """Null + flag out[price_key] when the pair's BASE token is a
+    known Polygon stablecoin priced out of band (priceUsd describes
+    the base token). Returns out."""
+    if pair.get("chainId") == "polygon":
+        rej = _stablecoin_sanity(
+            (pair.get("baseToken") or {}).get("address"),
+            pair.get("priceUsd"))
+        if rej:
+            out[price_key] = None
+            out["price_sanity"] = "rejected_out_of_band"
+            out["stablecoin_symbol"] = rej["symbol"]
+            out["rejected_price_usd"] = rej["rejected_price_usd"]
+            out["sanity_band_usd"] = rej["sanity_band_usd"]
+    return out
+
 # Explicit proxy + trust_env=False: this VM's NO_PROXY env contains
 # bracketed IPv6 entries that crash httpx's env parsing, and all VM
 # egress must go through the proxy. On Fly there are no proxy env

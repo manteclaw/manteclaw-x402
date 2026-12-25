@@ -8,7 +8,8 @@ cardano_lib; upstream failures surface as {"error": ...} dicts.
 """
 from cardano_lib import (endpoint, _get_json, _post_json, _cg, _llama,
                          _yields, _stables, _bridges, _ds, _rpc, _first,
-                         USDM_ASSET)
+                         USDM_ASSET, _flag_pair_sanity, _sane_ds_pairs,
+                         _stablecoin_cg_guard_error)
 
 # DexScreener addresses Cardano tokens by unit (policyId + assetNameHex
 # concatenated, no separator). USDM_ASSET in cardano_lib is the dotted
@@ -52,6 +53,13 @@ def _trim_market_rows(data):
         if not isinstance(r, dict):
             continue
         row = _pick(r, _MARKET_KEYS)
+        guard = _stablecoin_cg_guard_error(r.get("id"),
+                                           r.get("current_price"))
+        if guard:
+            row["current_price"] = None
+            row["price_sanity"] = "rejected_out_of_band"
+            row["rejected_price_usd"] = guard["rejected_price_usd"]
+            row["sanity_band_usd"] = guard["sanity_band_usd"]
         sp = r.get("sparkline_in_7d")
         if isinstance(sp, dict) and isinstance(sp.get("price"), list):
             row["sparkline_in_7d"] = {"price": sp["price"]}
@@ -64,6 +72,13 @@ def _trim_coin_detail(data):
         return data
     if not isinstance(data, dict):
         return {"error": "unexpected upstream shape"}
+    md = data.get("market_data") or {}
+    guard = _stablecoin_cg_guard_error(
+        data.get("id"),
+        ((md.get("current_price") or {}).get("usd")
+         if isinstance(md.get("current_price"), dict) else None))
+    if guard:
+        return guard
     out = _pick(data, ("id", "symbol", "name", "market_cap_rank",
                        "genesis_date", "last_updated"))
     out["market_data"] = data.get("market_data")
@@ -91,10 +106,11 @@ def _trim_chart(data, series=("prices", "market_caps", "total_volumes"),
 def _trim_pair(p):
     if not isinstance(p, dict):
         return {}
-    return _pick(p, ("chainId", "dexId", "pairAddress", "url", "baseToken",
-                     "quoteToken", "priceUsd", "priceNative", "txns",
-                     "volume", "priceChange", "liquidity", "fdv",
-                     "marketCap", "pairCreatedAt", "info", "labels"))
+    return _flag_pair_sanity(_pick(
+        p, ("chainId", "dexId", "pairAddress", "url", "baseToken",
+            "quoteToken", "priceUsd", "priceNative", "txns",
+            "volume", "priceChange", "liquidity", "fdv",
+            "marketCap", "pairCreatedAt", "info", "labels")), p)
 
 
 def _trim_pairs(data, cap=20):
@@ -932,7 +948,7 @@ async def dex_cardano_pair(pair: str):
         return data
     pairs = data.get("pairs") if isinstance(data, dict) else None
     if isinstance(pairs, list) and pairs and isinstance(pairs[0], dict):
-        return pairs[0]
+        return _flag_pair_sanity(dict(pairs[0]), pairs[0])
     return {"error": "pair not found upstream"}
 
 
@@ -947,7 +963,11 @@ async def dex_cardano_majors():
             out.append({"symbol": symbol, "unit": unit, "error": data})
             continue
         pairs = data if isinstance(data, list) else []
-        best = _best_pair(pairs)
+        sane = _sane_ds_pairs(pairs, unit)
+        if isinstance(sane, dict):
+            out.append({"symbol": symbol, "unit": unit, "error": sane})
+            continue
+        best = _best_pair(sane)
         out.append({"symbol": symbol, "unit": unit,
                     "pairs_found": len(pairs),
                     "best_pair": _trim_pair(best) if best else None})
@@ -995,7 +1015,7 @@ async def dex_pair(chain: str, pair: str):
         return data
     pairs = data.get("pairs") if isinstance(data, dict) else None
     if isinstance(pairs, list) and pairs and isinstance(pairs[0], dict):
-        return pairs[0]
+        return _flag_pair_sanity(dict(pairs[0]), pairs[0])
     return {"error": "pair not found upstream"}
 
 
@@ -1242,7 +1262,15 @@ async def coins_compare(a: str, b: str):
     if isinstance(data, list):
         for r in data:
             if isinstance(r, dict) and r.get("id") in (a, b):
-                rows[r["id"]] = _pick(r, _MARKET_KEYS)
+                row = _pick(r, _MARKET_KEYS)
+                guard = _stablecoin_cg_guard_error(
+                    r.get("id"), r.get("current_price"))
+                if guard:
+                    row["current_price"] = None
+                    row["price_sanity"] = "rejected_out_of_band"
+                    row["rejected_price_usd"] = guard["rejected_price_usd"]
+                    row["sanity_band_usd"] = guard["sanity_band_usd"]
+                rows[r["id"]] = row
     ra, rb = rows.get(a), rows.get(b)
     ratios = {}
     if ra and rb:

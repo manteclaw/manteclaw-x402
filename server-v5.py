@@ -629,6 +629,128 @@ CURATED_TOKENS = [
     {"address": "0x0578d8A44db98B23BF096A382e016e29a5Ce0FFE", "symbol": "HIGHER", "decimals": 18, "name": "Higher"},
 ]
 
+# ===== Stablecoin price sanity guard (Dec 24, 2026) =====
+# Second line of defence after the baseToken pair filter in
+# _dex_pairs_for_token (which fixed USDC being priced at the NVDAc
+# ~$140.89 quote-side pair price): a KNOWN stablecoin contract priced
+# outside its sanity band is upstream / wrong-pair data, never a real
+# price to serve. Such pairs are dropped in favour of sane pairs; if
+# none remain, callers get an honest stablecoin_price_sanity error
+# instead of a silently wrong price. Pair listings that label the
+# base token (_trim_pair) null the price and flag the rejection.
+# USD stables: $0.90-$1.10. EURC tracks EUR/USD, so its band is wider
+# ($0.90-$1.30): outside it the EURC option/price is withheld rather
+# than mispriced (a genuine EUR/USD move past $1.30 fails safe).
+# Addresses are the contracts already verified/used elsewhere in
+# this file (CURATED_TOKENS, EURC, _EXTRA_TOKENS below).
+_STABLE_USD_BAND = (0.90, 1.10)
+_EURC_USD_BAND = (0.90, 1.30)
+_KNOWN_STABLECOINS = {
+    USDC.lower(): ("USDC", _STABLE_USD_BAND),
+    "0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca": ("USDbC", _STABLE_USD_BAND),
+    "0x50c5725949a6f0c72e6c4a641f24049a917db0cb": ("DAI", _STABLE_USD_BAND),
+    "0xfde4c96c8593536e31f229ea8f37b2ada2699bb2": ("USDT", _STABLE_USD_BAND),
+    "0x00000000efe302beaa2b3e6e1b18d08d69a9012a": ("AUSD", _STABLE_USD_BAND),
+    "0xe5020a6d073a794b6e7f05678707de47986fb0b6": ("frxUSD", _STABLE_USD_BAND),
+    "0x6bb7a212910682dcfdbd5bcbb3e28fb4e8da10ee": ("GHO", _STABLE_USD_BAND),
+    "0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34": ("USDe", _STABLE_USD_BAND),
+    EURC.lower(): ("EURC", _EURC_USD_BAND),
+}
+# CoinGecko ids for the same assets (utils/coin-price guard).
+_KNOWN_STABLECOIN_CG_IDS = {
+    "usd-coin": ("USDC", _STABLE_USD_BAND),
+    "tether": ("USDT", _STABLE_USD_BAND),
+    "dai": ("DAI", _STABLE_USD_BAND),
+    "euro-coin": ("EURC", _EURC_USD_BAND),
+}
+
+
+def _stablecoin_sanity(addr, price):
+    """None if `price` is sane (or addr is not a known stablecoin);
+    else a rejection dict {symbol, rejected_price_usd, sanity_band_usd}.
+    A missing/unparseable price for a known stablecoin also rejects:
+    it cannot be verified sane."""
+    entry = _KNOWN_STABLECOINS.get(str(addr or "").lower())
+    if not entry:
+        return None
+    symbol, (lo, hi) = entry
+    try:
+        p = float(price)
+    except (TypeError, ValueError):
+        p = None
+    if p is not None and lo <= p <= hi:
+        return None
+    return {"symbol": symbol, "rejected_price_usd": p,
+            "sanity_band_usd": [lo, hi]}
+
+
+def _stablecoin_guard_error(addr, price, token_key="token"):
+    """Honest error dict for an out-of-band known-stablecoin price,
+    or None when the price is sane / the token is not a known stable."""
+    rej = _stablecoin_sanity(addr, price)
+    if not rej:
+        return None
+    lo, hi = rej["sanity_band_usd"]
+    return {
+        "error": (
+            f"stablecoin price sanity check failed: {rej['symbol']} "
+            f"priced at ${rej['rejected_price_usd']} outside the "
+            f"${lo:.2f}-${hi:.2f} sanity band; refusing to serve a "
+            f"possibly wrong price (upstream/wrong-pair data)"),
+        "error_code": "stablecoin_price_sanity",
+        token_key: addr,
+        **rej,
+    }
+
+
+def _stablecoin_cg_guard_error(coin, price):
+    """Guard error for a known stablecoin CoinGecko id, else None."""
+    known = _KNOWN_STABLECOIN_CG_IDS.get(str(coin or "").lower())
+    if not known:
+        return None
+    symbol, (lo, hi) = known
+    try:
+        p = float(price)
+    except (TypeError, ValueError):
+        p = None
+    if p is not None and lo <= p <= hi:
+        return None
+    return {
+        "error": (
+            f"stablecoin price sanity check failed: {symbol} priced "
+            f"at ${p} outside the ${lo:.2f}-${hi:.2f} sanity band; "
+            f"refusing to serve a possibly wrong price "
+            f"(upstream/wrong-pair data)"),
+        "error_code": "stablecoin_price_sanity",
+        "coin": coin, "symbol": symbol,
+        "rejected_price_usd": p, "sanity_band_usd": [lo, hi],
+    }
+
+
+def _filter_sane_pairs(pairs, addr):
+    """Drop pairs whose priceUsd fails the stablecoin guard for addr.
+    Returns (kept_pairs, deepest_rejection_or_None). Non-stablecoin
+    tokens pass through untouched."""
+    if str(addr or "").lower() not in _KNOWN_STABLECOINS:
+        return pairs, None
+    kept, rejected = [], []
+    for pair in pairs:
+        rej = _stablecoin_sanity(addr, pair.get("priceUsd"))
+        if rej:
+            rejected.append((pair, rej))
+        else:
+            kept.append(pair)
+    if not rejected:
+        return kept, None
+    def _liq(pr):
+        try:
+            return float((pr[0].get("liquidity") or {}).get("usd") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+    deepest = max(rejected, key=_liq)
+    return kept, deepest[1]
+
+
 # ===== helpers =====
 
 async def _get_json(url, params=None):
@@ -766,6 +888,10 @@ async def _dex_pairs_for_token(addr: str, any_side: bool = False):
     ]
     if not base_pairs:
         return {"error": "no DEX pairs found for token", "token": addr}
+    base_pairs, rej = _filter_sane_pairs(base_pairs, addr)
+    if not base_pairs:
+        return _stablecoin_guard_error(
+            addr, rej["rejected_price_usd"] if rej else None)
     return base_pairs
 
 
@@ -975,7 +1101,8 @@ def _eurc_rate_from_dex_pairs(pairs):
         rate = float(best.get("priceUsd"))
     except Exception:
         return None
-    return rate if 0.5 < rate < 2.0 else None
+    lo, hi = _EURC_USD_BAND
+    return rate if lo <= rate <= hi else None
 
 
 def _eurc_rate_sync_fetch():
@@ -998,8 +1125,10 @@ def _eurc_rate_sync_fetch():
         )
         if r.status_code == 200:
             eur_per_usd = float(r.json()["rates"]["EUR"])
-            if 0.5 < eur_per_usd < 2.0:
-                return 1.0 / eur_per_usd, "frankfurter"
+            rate = 1.0 / eur_per_usd if eur_per_usd else None
+            lo, hi = _EURC_USD_BAND
+            if rate and lo <= rate <= hi:
+                return rate, "frankfurter"
     except Exception:
         pass
     return None, None
@@ -1018,8 +1147,10 @@ async def _eurc_rate_async_fetch():
         )
         if r.status_code == 200:
             eur_per_usd = float(r.json()["rates"]["EUR"])
-            if 0.5 < eur_per_usd < 2.0:
-                return 1.0 / eur_per_usd, "frankfurter"
+            rate = 1.0 / eur_per_usd if eur_per_usd else None
+            lo, hi = _EURC_USD_BAND
+            if rate and lo <= rate <= hi:
+                return rate, "frankfurter"
     except Exception:
         pass
     return None, None
@@ -1235,7 +1366,7 @@ def _xtoken_rate_from_dex_pairs(cfg, pairs):
     except Exception:
         return None
     lo, hi = cfg["band"]
-    return rate if lo < rate < hi else None
+    return rate if lo <= rate <= hi else None
 
 
 def _xtoken_rate_from_coingecko(cfg, data):
@@ -1245,7 +1376,7 @@ def _xtoken_rate_from_coingecko(cfg, data):
     except Exception:
         return None
     lo, hi = cfg["band"]
-    return rate if lo < rate < hi else None
+    return rate if lo <= rate <= hi else None
 
 
 def _xtoken_rate_sync_fetch(sym, cfg):
@@ -1386,7 +1517,7 @@ _xtoken_seed_fx_caches()
 
 
 def _trim_pair(p):
-    return {
+    out = {
         "chain": p.get("chainId"),
         "dex": p.get("dexId"),
         "pair": p.get("pairAddress"),
@@ -1400,6 +1531,18 @@ def _trim_pair(p):
         "market_cap": p.get("marketCap"),
         "fdv": p.get("fdv"),
     }
+    # priceUsd describes the BASE token: if that is a known Base
+    # stablecoin priced out of band, null + flag it, never ship it.
+    if p.get("chainId") == "base":
+        rej = _stablecoin_sanity(
+            (p.get("baseToken") or {}).get("address"), p.get("priceUsd"))
+        if rej:
+            out["price_usd"] = None
+            out["price_sanity"] = "rejected_out_of_band"
+            out["stablecoin_symbol"] = rej["symbol"]
+            out["rejected_price_usd"] = rej["rejected_price_usd"]
+            out["sanity_band_usd"] = rej["sanity_band_usd"]
+    return out
 
 
 # ===== endpoint registry =====
@@ -1832,6 +1975,9 @@ async def token_coingecko(address: str):
     entry = (data or {}).get(token.lower()) or (data or {}).get(token)
     if not entry:
         return {"error": "CoinGecko has no price for this contract", "token": token}
+    guard = _stablecoin_guard_error(token, entry.get("usd"))
+    if guard:
+        return guard
     return {"token": token, "price_usd": entry.get("usd"), "source": "coingecko", "network": "base"}
 
 
@@ -3138,6 +3284,9 @@ async def utils_coin_price(coin: str):
     entry = (data or {}).get(coin)
     if not entry:
         return {"error": "coin not found on CoinGecko", "coin": coin}
+    guard = _stablecoin_cg_guard_error(coin, entry.get("usd"))
+    if guard:
+        return guard
     return {"coin": coin, "price_usd": entry.get("usd"), "source": "coingecko"}
 
 
@@ -3193,17 +3342,22 @@ async def utils_market_top():
     if isinstance(data, dict) and "error" in data:
         return data
     coins = data if isinstance(data, list) else []
-    return {
-        "coins": [
-            {
-                "rank": c.get("market_cap_rank"), "id": c.get("id"), "symbol": c.get("symbol"),
-                "name": c.get("name"), "price_usd": c.get("current_price"),
-                "market_cap_usd": c.get("market_cap"), "volume_24h_usd": c.get("total_volume"),
-                "change_24h_pct": c.get("price_change_percentage_24h"),
-            }
-            for c in coins
-        ],
-    }
+    rows = []
+    for c in coins:
+        row = {
+            "rank": c.get("market_cap_rank"), "id": c.get("id"), "symbol": c.get("symbol"),
+            "name": c.get("name"), "price_usd": c.get("current_price"),
+            "market_cap_usd": c.get("market_cap"), "volume_24h_usd": c.get("total_volume"),
+            "change_24h_pct": c.get("price_change_percentage_24h"),
+        }
+        guard = _stablecoin_cg_guard_error(c.get("id"), c.get("current_price"))
+        if guard:
+            row["price_usd"] = None
+            row["price_sanity"] = "rejected_out_of_band"
+            row["rejected_price_usd"] = guard["rejected_price_usd"]
+            row["sanity_band_usd"] = guard["sanity_band_usd"]
+        rows.append(row)
+    return {"coins": rows}
 
 
 @endpoint("/utils/fear-greed", "$0.01",
@@ -3235,6 +3389,10 @@ async def utils_coin(coin: str):
     if not isinstance(data, dict) or not data.get("id"):
         return {"error": "coin not found on CoinGecko", "coin": coin}
     md = data.get("market_data") or {}
+    guard = _stablecoin_cg_guard_error(
+        coin, (md.get("current_price") or {}).get("usd"))
+    if guard:
+        return guard
     return {
         "id": data.get("id"),
         "symbol": data.get("symbol"),
@@ -4454,11 +4612,21 @@ async def dex_pair_txns(chain: str, pair: str):
     if not pairs:
         return {"error": f"pair not found: {chain}/{pair}"}
     p = pairs[0]
-    return {"chain": chain, "pair": pair, "dex": p.get("dexId"),
-            "base_token": p.get("baseToken"), "quote_token": p.get("quoteToken"),
-            "price_usd": p.get("priceUsd"), "liquidity_usd": (p.get("liquidity") or {}).get("usd"),
-            "volume_24h_usd": (p.get("volume") or {}).get("h24"),
-            "txns": p.get("txns"), "url": p.get("url")}
+    out = {"chain": chain, "pair": pair, "dex": p.get("dexId"),
+           "base_token": p.get("baseToken"), "quote_token": p.get("quoteToken"),
+           "price_usd": p.get("priceUsd"), "liquidity_usd": (p.get("liquidity") or {}).get("usd"),
+           "volume_24h_usd": (p.get("volume") or {}).get("h24"),
+           "txns": p.get("txns"), "url": p.get("url")}
+    if chain == "base":
+        rej = _stablecoin_sanity(
+            (p.get("baseToken") or {}).get("address"), p.get("priceUsd"))
+        if rej:
+            out["price_usd"] = None
+            out["price_sanity"] = "rejected_out_of_band"
+            out["stablecoin_symbol"] = rej["symbol"]
+            out["rejected_price_usd"] = rej["rejected_price_usd"]
+            out["sanity_band_usd"] = rej["sanity_band_usd"]
+    return out
 
 
 async def dex_pairs_token(token: str):
@@ -5417,6 +5585,10 @@ async def utils_coin_ath(coin: str):
     if isinstance(data, dict) and "error" in data:
         return data
     md = (data or {}).get("market_data") or {}
+    guard = _stablecoin_cg_guard_error(
+        coin, (md.get("current_price") or {}).get("usd"))
+    if guard:
+        return guard
     return {"coin": coin, "name": data.get("name"), "symbol": data.get("symbol"),
             "current_price_usd": (md.get("current_price") or {}).get("usd"),
             "ath_usd": (md.get("ath") or {}).get("usd"),
@@ -5489,6 +5661,10 @@ async def utils_coin_change(coin: str):
     if isinstance(data, dict) and "error" in data:
         return data
     md = (data or {}).get("market_data") or {}
+    guard = _stablecoin_cg_guard_error(
+        coin, (md.get("current_price") or {}).get("usd"))
+    if guard:
+        return guard
     return {"coin": coin, "name": data.get("name"), "symbol": data.get("symbol"),
             "current_price_usd": (md.get("current_price") or {}).get("usd"),
             "change_24h_pct": md.get("price_change_percentage_24h"),
