@@ -11329,14 +11329,28 @@ app.openapi = _custom_openapi
 # ===== Dual Bazaar schemas (Dec 24, 2026, Alex approved) =====
 # 402 challenges already carry the x402 v2 extensions.bazaar
 # declaration. Add the v1 outputSchema.input alongside it (top level
-# and on every accepts[] entry, in body and PAYMENT-REQUIRED header)
-# so v1-style discovery (PayAI/CDP legacy indexers) can read the
-# input shape too. Additive only: scheme/network/amount/asset/payTo
-# and every other payment term are untouched; SDK requirement
-# matching compares only those fields and drops unknown keys, so
-# paid flow and receipts are unchanged. Fail-open: any parse error
-# returns the original 402 byte-for-byte. Non-402 responses stream
-# through untouched.
+# and on the Base USDC accepts[] entries, in body and
+# PAYMENT-REQUIRED header) so v1-style discovery (PayAI/CDP legacy
+# indexers) can read the input shape too. Additive only:
+# scheme/network/amount/asset/payTo and every other payment term
+# are untouched; SDK requirement matching compares only those
+# fields and drops unknown keys, so paid flow and receipts are
+# unchanged. Fail-open: any parse error returns the original 402
+# byte-for-byte. Non-402 responses stream through untouched.
+#
+# Header trim (Dec 25, 2026): this used to stamp outputSchema on
+# EVERY accepts[] entry. Base routes offer 12-13 accepts (USDC +
+# intro USDC + EURC + extra tokens + OKX + Solana/XRPL/Cardano
+# front door), so the identical v1 blob was duplicated 12-13x and
+# 33 endpoints' PAYMENT-REQUIRED headers exceeded 8,192 bytes
+# (worst 10,244) even after the bazaar extension cap. The v1
+# declaration now rides only where v1 indexing reads it: the top
+# level plus the two Base USDC accepts (full price + intro offer;
+# CDP/PayAI v1 refresh pays those, and the refresh tooling reads
+# accepts[0]). v2 extensions.bazaar is untouched, so buyers paying
+# any other accept still echo the full v2 declaration; the manifest
+# and catalog are unchanged. Simulated on all 233 live 402s before
+# deploy: worst header 10,244 -> ~7,124 bytes, none over 8,192.
 import base64 as _dual_b64
 import json as _dual_json
 
@@ -11355,8 +11369,16 @@ def _dual_inject(challenge, method):
     _v1 = _dual_v1_output_schema(challenge, method)
     challenge["outputSchema"] = _v1
     for _acc in challenge["accepts"]:
-        if isinstance(_acc, dict):
+        if not isinstance(_acc, dict):
+            continue
+        # v1 outputSchema only on the Base USDC accepts (see the
+        # header-trim note above); strip it anywhere else so a
+        # future SDK/route change cannot re-duplicate it.
+        if (str(_acc.get("network")) == "eip155:8453"
+                and str(_acc.get("asset", "")).lower() == USDC.lower()):
             _acc["outputSchema"] = _v1
+        else:
+            _acc.pop("outputSchema", None)
     return challenge, True
 
 
