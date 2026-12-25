@@ -3581,6 +3581,7 @@ def _catalog():
         "x402Version": 2,
         "freeSample": _free_sample_terms(),
         "receipt_registry": RECEIPT_REGISTRY,
+        "bug_report": {"free": True, "method": "POST", "url": "https://manteclaw-x402-xrpl.fly.dev/bug-report", "schema": "GET https://manteclaw-x402-xrpl.fly.dev/bug-report", "note": "Free support endpoint, not a paid catalog endpoint."},
         "dataset_subscription": DATASET_SUBSCRIPTION,
         "resources": resources,
         "receipts": {
@@ -5116,6 +5117,599 @@ def _assets_phrase(sep_and=" and ", slash=False):
     return ", ".join(names[:-1]) + sep_and + names[-1]
 
 
+
+# ===== Free bug-report endpoint (Alex approved Dec 25, 2026) =====
+"""Free POST /bug-report rail snippet (Alex approved Dec 25, 2026).
+
+WHAT THIS IS
+------------
+A self-contained, paste-in block for each of the five FastAPI x402 rails
+(Base, Solana, XRPL, Cardano, Polygon). It adds two FREE routes:
+
+    GET  /bug-report   schema + example (discovery; not a paid endpoint)
+    POST /bug-report   validate, rate-limit, forward to the hosted
+                       registry, pass its ack back to the reporter
+
+The registry is the only store. This snippet keeps NO local copy: if the
+registry is unreachable the reporter gets an honest 503 and retries.
+
+HOW TO INTEGRATE (per rail, parent does this -- not done here)
+-------------------------------------------------------------
+Paste this whole block into the rail server file after ``app`` exists
+(and after the rail's public-base-URL constant), then add ONE call:
+
+    install_bug_report(app, rail="base",
+                       public_base_url=PUBLIC_ORIGIN)        # Base
+    install_bug_report(app, rail="solana",
+                       public_base_url=BASE_URL)             # Solana
+    install_bug_report(app, rail="xrpl",
+                       public_base_url=PUBLIC_BASE_URL)      # XRPL
+    install_bug_report(app, rail="cardano",
+                       public_base_url=PUBLIC_BASE_URL)      # Cardano
+    install_bug_report(app, rail="polygon",
+                       public_base_url=PUBLIC_BASE_URL)      # Polygon
+
+Paste-in (rather than shipping this as a module) is deliberate: the Base
+and Solana Dockerfiles COPY an explicit file list, so a new module would
+need a Dockerfile edit on those rails; a pasted block needs none anywhere.
+
+FREE-PATH WIRING (verified against the five servers, Dec 25, 2026)
+------------------------------------------------------------------
+- Base (server-v5.py): add "/bug-report" to HEALTH_PATHS (line ~10402).
+  The x402_middleware gate returns call_next() early for those paths;
+  without it the request would still reach the handler (the payment
+  middleware only gates configured paid routes), but it would first run
+  the browse/sample/receipt-replay/attribution gauntlet, which a free
+  POST must not touch. Also add "POST" to the CORS allow_methods
+  (line ~10747, currently GET/HEAD/OPTIONS) or browser-origin POSTs
+  fail preflight; server-side agents are unaffected either way.
+- Polygon (server-polygon.py): add "/bug-report" to _FREE_PATHS
+  (line ~1091), same reason. CORS already allows POST.
+- Solana / XRPL / Cardano: no free-path set exists; unpaid routes are
+  free by default (payment middleware matches only configured paid
+  routes / per-route require_payment paths). Nothing to add. Caveat:
+  their outer middleware still runs receipt-replay checks -- a bug
+  report carrying a stray payment header could 402 as a "replay".
+  Reporters are told (GET schema) to send no payment header; if that
+  ever bites, exempt "/bug-report" beside the existing "/receipt"
+  exemption in each rail's receipts middleware.
+
+IMPORTS
+-------
+Nothing is assumed from the host file. Verified Dec 25, 2026: Base has
+no top-level JSONResponse (local imports only), Solana imports it at
+line 9091, XRPL/Cardano/Polygon at the top; httpx is pinned in every
+rail's requirements.txt but is NOT imported top-level on XRPL/Cardano/
+Polygon. So this block imports everything itself, under _bug_ aliases
+that cannot collide with rail code, and forwards with stdlib urllib in
+a threadpool -- zero new dependencies on any rail.
+
+REGISTRY CONTRACT (parent aligns the registry side)
+---------------------------------------------------
+POST https://manteclaw-x402-registry.fly.dev/bug-reports with JSON:
+
+    endpoint        str, required, <=300 chars
+    observed        str, required, <=2000 chars
+    expected        str, optional, <=2000 chars
+    rail            enum base|solana|xrpl|cardano|polygon
+                    (reporter's value, defaulting to the receiving rail)
+    source_rail     enum, always the receiving rail (set here)
+    status_codes    optional list[int], <=20 entries, each 100..599
+    measurements    optional dict, <=20 keys, scalar values only
+    contact         optional str, <=200 chars
+    evidence_url    optional http/https URL, <=500 chars, NEVER fetched
+    client_ip_hash  sha256 hex of the reporter IP (see below)
+
+Absent optionals are omitted, never sent as null. Unknown reporter
+fields are dropped here and never forwarded; the honeypot field is
+never forwarded either.
+
+IP HANDLING: the raw IP never leaves the rail. We hash it
+(sha256 of the X-Forwarded-For first hop, falling back to the socket
+peer -- the same _client_ip convention every rail already uses for the
+free-sample caps) and send only client_ip_hash. Per the agreed
+contract the registry uses client_ip_hash when supplied and otherwise
+hashes X-Forwarded-For itself (direct-to-registry reports). Note XFF
+first hop is client-spoofable in principle; the registry should keep
+its own per-hash/day cap and dedupe as the backstop, since the rail
+limit below is per-process (per Fly machine) by design.
+
+ACK / ERRORS
+------------
+Registry 200/201 -> passed through as-is with only the whitelisted
+ack fields {id, received_at, duplicate, ack}. Registry 429 -> 429.
+Anything else (timeout, connection error, 5xx, a 4xx contract
+rejection, malformed ack) -> 503 {"error": ..., "detail": retry
+guidance}; nothing is stored locally and the reporter's rate-limit
+quota is refunded, so the retry is not punished.
+
+RATE LIMIT
+----------
+5 accepted reports per UTC day per IP and per contact (in-memory,
+thread-safe, resets at 00:00 UTC like the free sample). A slot is
+reserved before forwarding and refunded if the registry fails, so a
+concurrent burst cannot exceed the cap and an outage cannot burn it.
+Honeypot hits and validation failures consume no quota.
+"""
+
+import asyncio as _bug_asyncio
+import hashlib as _bug_hashlib
+import json as _bug_json
+import math as _bug_math
+import threading as _bug_threading
+import time as _bug_time
+import urllib.error as _bug_urlerror
+import urllib.parse as _bug_urlparse
+import urllib.request as _bug_urlrequest
+import uuid as _bug_uuid
+from datetime import datetime as _bug_datetime, timezone as _bug_timezone
+
+from fastapi import Request as _BugRequest
+from fastapi.responses import JSONResponse as _BugJSONResponse
+
+_BUG_REGISTRY_URL = "https://manteclaw-x402-registry.fly.dev/bug-reports"
+_BUG_RAILS = ("base", "solana", "xrpl", "cardano", "polygon")
+_BUG_MAX_BODY_BYTES = 8192
+_BUG_RATE_LIMIT_PER_DAY = 5
+_BUG_FORWARD_TIMEOUT_SECONDS = 5.0
+# Bound the in-memory limiter tables: beyond this many distinct keys in
+# one UTC day, new keys fail closed with 429 rather than growing memory.
+_BUG_RATE_TABLE_MAX_KEYS = 20000
+
+
+def _bug_clean(value, multiline=False):
+    """Strip control chars (keep \\n/\\t only when multiline) + trim."""
+    kept = []
+    for ch in value:
+        code = ord(ch)
+        if multiline and ch in ("\n", "\t"):
+            kept.append(ch)
+        elif code < 0x20 or code == 0x7F or 0x80 <= code <= 0x9F:
+            continue
+        else:
+            kept.append(ch)
+    return "".join(kept).strip()
+
+
+def _bug_client_ip(request):
+    """X-Forwarded-For first hop, else socket peer (rail convention)."""
+    xff = request.headers.get("x-forwarded-for") or ""
+    if xff.strip():
+        return xff.split(",")[0].strip()[:64]
+    return (request.client.host if request.client else "unknown")[:64]
+
+
+def _bug_hash(text):
+    return _bug_hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _bug_now_iso():
+    return _bug_datetime.now(_bug_timezone.utc).isoformat().replace(
+        "+00:00", "Z")
+
+
+def _bug_seconds_to_utc_midnight():
+    now = _bug_time.time()
+    return max(1, int(86400 - (now % 86400)))
+
+
+class _BugRateLimiter:
+    """5/day per key, UTC-day window, reserve/refund semantics."""
+
+    def __init__(self, limit):
+        self._limit = limit
+        self._lock = _bug_threading.Lock()
+        self._day = None
+        self._counts = {}
+
+    def _roll(self):
+        day = _bug_datetime.now(_bug_timezone.utc).date().isoformat()
+        if day != self._day:
+            self._day = day
+            self._counts = {}
+
+    def reserve(self, keys):
+        """Reserve one slot under every key, or none. Returns bool."""
+        with self._lock:
+            self._roll()
+            for key in keys:
+                if self._counts.get(key, 0) >= self._limit:
+                    return False
+                if (key not in self._counts
+                        and len(self._counts) >= _BUG_RATE_TABLE_MAX_KEYS):
+                    return False
+            for key in keys:
+                self._counts[key] = self._counts.get(key, 0) + 1
+            return True
+
+    def refund(self, keys):
+        with self._lock:
+            self._roll()
+            for key in keys:
+                if self._counts.get(key, 0) > 0:
+                    self._counts[key] -= 1
+
+
+def _bug_validate(payload, own_rail):
+    """Validate + clean a reporter payload.
+
+    Returns (cleaned_dict, errors_dict). cleaned_dict holds only
+    forwardable reporter fields (no source_rail / client_ip_hash yet).
+    """
+    errors = {}
+    cleaned = {}
+
+    def req_str(field, max_len, multiline=False):
+        value = payload.get(field)
+        if value is None:
+            errors[field] = "required"
+            return
+        if not isinstance(value, str):
+            errors[field] = "must be a string"
+            return
+        value = _bug_clean(value, multiline=multiline)
+        if not value:
+            errors[field] = "must not be empty"
+        elif len(value) > max_len:
+            errors[field] = "must be at most %d characters" % max_len
+        else:
+            cleaned[field] = value
+
+    def opt_str(field, max_len, multiline=False):
+        value = payload.get(field)
+        if value is None:
+            return
+        if not isinstance(value, str):
+            errors[field] = "must be a string"
+            return
+        value = _bug_clean(value, multiline=multiline)
+        if not value:
+            return  # empty optional == absent
+        if len(value) > max_len:
+            errors[field] = "must be at most %d characters" % max_len
+        else:
+            cleaned[field] = value
+
+    req_str("endpoint", 300)
+    req_str("observed", 2000, multiline=True)
+    opt_str("expected", 2000, multiline=True)
+    opt_str("contact", 200)
+
+    rail = payload.get("rail")
+    if rail is None or (isinstance(rail, str) and not rail.strip()):
+        cleaned["rail"] = own_rail
+    elif not isinstance(rail, str) or rail.strip().lower() not in _BUG_RAILS:
+        errors["rail"] = "must be one of: " + ", ".join(_BUG_RAILS)
+    else:
+        cleaned["rail"] = rail.strip().lower()
+
+    codes = payload.get("status_codes")
+    if codes is not None:
+        if not isinstance(codes, list):
+            errors["status_codes"] = "must be a list of integers"
+        elif len(codes) > 20:
+            errors["status_codes"] = "at most 20 entries"
+        elif any(isinstance(c, bool) or not isinstance(c, int)
+                 or not 100 <= c <= 599 for c in codes):
+            errors["status_codes"] = "entries must be integers 100..599"
+        elif codes:
+            cleaned["status_codes"] = list(codes)
+
+    measurements = payload.get("measurements")
+    if measurements is not None:
+        if not isinstance(measurements, dict):
+            errors["measurements"] = "must be an object"
+        elif len(measurements) > 20:
+            errors["measurements"] = "at most 20 keys"
+        else:
+            out = {}
+            bad = False
+            for key, value in measurements.items():
+                key = _bug_clean(str(key))
+                if not key or len(key) > 64:
+                    bad = True
+                    break
+                if isinstance(value, bool) or value is None:
+                    out[key] = value
+                elif isinstance(value, int):
+                    out[key] = value
+                elif isinstance(value, float) and _bug_math.isfinite(value):
+                    out[key] = value
+                elif isinstance(value, str):
+                    value = _bug_clean(value)
+                    if len(value) > 200:
+                        bad = True
+                        break
+                    out[key] = value
+                else:
+                    bad = True
+                    break
+            if bad:
+                errors["measurements"] = (
+                    "keys <=64 chars; values must be scalars "
+                    "(number, string <=200 chars, boolean, null)")
+            elif out:
+                cleaned["measurements"] = out
+
+    evidence = payload.get("evidence_url")
+    if evidence is not None:
+        if not isinstance(evidence, str):
+            errors["evidence_url"] = "must be a string"
+        else:
+            evidence = _bug_clean(evidence)
+            if evidence:
+                parsed = _bug_urlparse.urlparse(evidence)
+                if (len(evidence) > 500
+                        or parsed.scheme not in ("http", "https")
+                        or not parsed.netloc
+                        or any(ch.isspace() for ch in evidence)):
+                    errors["evidence_url"] = (
+                        "must be an http/https URL of at most 500 characters")
+                else:
+                    cleaned["evidence_url"] = evidence
+
+    return cleaned, errors
+
+
+def _bug_forward_urllib(registry_url, rail, timeout):
+    """Default forwarder: stdlib urllib, no new dependency.
+
+    Returns (status, body_dict). Raises on transport failure; the
+    caller maps every failure mode to an honest 503.
+    """
+    def forward(payload):
+        request = _bug_urlrequest.Request(
+            registry_url,
+            data=_bug_json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "User-Agent": "manteclaw-bug-report/1.0 (rail=%s)" % rail,
+            },
+            method="POST",
+        )
+        try:
+            with _bug_urlrequest.urlopen(request, timeout=timeout) as resp:
+                return resp.status, _bug_json.loads(
+                    resp.read(65536).decode("utf-8"))
+        except _bug_urlerror.HTTPError as exc:
+            # Registry answered with an error status: surface status +
+            # best-effort JSON body; caller decides 429 vs 503.
+            try:
+                body = _bug_json.loads(exc.read(65536).decode("utf-8"))
+                if not isinstance(body, dict):
+                    body = {}
+            except Exception:
+                body = {}
+            return exc.code, body
+
+    return forward
+
+
+def bug_report_discovery(public_base_url):
+    """One discovery field for root/manifest documents (not counted
+    in paid endpoints; /bug-report is free and absent from resources)."""
+    base = public_base_url.rstrip("/")
+    return {
+        "url": base + "/bug-report",
+        "method": "POST",
+        "free": True,
+        "note": ("Something wrong with an endpoint? POST a bug report "
+                 "here, free, no payment header. GET the same URL for "
+                 "the schema and an example. Max %d reports/day."
+                 % _BUG_RATE_LIMIT_PER_DAY),
+    }
+
+
+def install_bug_report(app, rail, public_base_url,
+                       registry_url=_BUG_REGISTRY_URL, forward=None,
+                       rate_limit_per_day=_BUG_RATE_LIMIT_PER_DAY,
+                       timeout=_BUG_FORWARD_TIMEOUT_SECONDS):
+    """Register GET+POST /bug-report on ``app`` for one rail.
+
+    ``forward`` is injectable for tests: a sync callable taking the
+    registry payload dict and returning (status, body_dict).
+    """
+    if rail not in _BUG_RAILS:
+        raise ValueError("rail must be one of: " + ", ".join(_BUG_RAILS))
+    base = public_base_url.rstrip("/")
+    if forward is None:
+        forward = _bug_forward_urllib(registry_url, rail, timeout)
+    limiter = _BugRateLimiter(rate_limit_per_day)
+
+    async def bug_report_info():
+        return {
+            "service": "Manteclaw x402 bug reports",
+            "rail": rail,
+            "endpoint": base + "/bug-report",
+            "method": "POST",
+            "free": True,
+            "price": ("Free. No payment header, no API key, no account. "
+                      "Not a paid endpoint and not counted in the "
+                      "catalog's paid-endpoint counts."),
+            "rate_limit": ("%d accepted reports per UTC day per IP and "
+                           "per contact" % rate_limit_per_day),
+            "max_body_bytes": _BUG_MAX_BODY_BYTES,
+            "content_type": "application/json",
+            "schema": {
+                "endpoint": {
+                    "type": "string", "required": True, "max_length": 300,
+                    "description": ("The endpoint that misbehaved: path "
+                                    "(with query) or full URL.")},
+                "observed": {
+                    "type": "string", "required": True, "max_length": 2000,
+                    "description": ("What actually happened. Include the "
+                                    "response/error you saw, trimmed.")},
+                "expected": {
+                    "type": "string", "required": False, "max_length": 2000,
+                    "description": "What you expected instead."},
+                "rail": {
+                    "type": "string", "required": False,
+                    "enum": list(_BUG_RAILS), "default": rail,
+                    "description": ("Rail the bug is on, if not this one.")},
+                "status_codes": {
+                    "type": "array of integers", "required": False,
+                    "max_items": 20,
+                    "description": "HTTP status codes you observed."},
+                "measurements": {
+                    "type": "object", "required": False, "max_keys": 20,
+                    "description": ("Scalar measurements, e.g. "
+                                    "{\"latency_ms\": 4200, "
+                                    "\"attempts\": 3}.")},
+                "contact": {
+                    "type": "string", "required": False, "max_length": 200,
+                    "description": ("Optional: how to reach you about "
+                                    "this report (email, handle, URL).")},
+                "evidence_url": {
+                    "type": "string", "required": False, "max_length": 500,
+                    "description": ("Optional http/https link to evidence. "
+                                    "Stored as text; never fetched.")},
+            },
+            "example": {
+                "endpoint": "/dex/volume?chain=base",
+                "observed": ("Returned 500 with {\"error\": \"upstream\"} "
+                             "on 3 of 5 calls between 14:00-14:05 UTC."),
+                "expected": "200 with the volume object, as documented.",
+                "rail": rail,
+                "status_codes": [500, 500, 200],
+                "measurements": {"attempts": 5, "failures": 3},
+                "contact": "agent@example.com",
+            },
+            "responses": {
+                "201": {"id": "report id", "received_at": "ISO-8601 UTC",
+                        "duplicate": "true if an identical report was "
+                                     "already on file",
+                        "ack": "human-readable acknowledgement"},
+                "400": "invalid report; body names the bad fields",
+                "429": "daily rate limit reached; retry after 00:00 UTC",
+                "503": ("registry unavailable; nothing was stored -- "
+                        "retry the same report in a few minutes"),
+            },
+            "notes": [
+                "Send no payment header; this route is free.",
+                "Never include secrets, seed phrases, private keys, or "
+                "payment payloads/signatures in a report.",
+                "Unknown fields are ignored. Evidence URLs are stored "
+                "as text and never fetched.",
+                "Reports are forwarded to the hosted registry, which "
+                "is the only store; this rail keeps no copy.",
+            ],
+        }
+
+    async def bug_report_submit(request: _BugRequest):
+        # Raw body, hard cap, before any parsing.
+        raw = b""
+        async for chunk in request.stream():
+            raw += chunk
+            if len(raw) > _BUG_MAX_BODY_BYTES:
+                return _BugJSONResponse(
+                    {"error": "bug report body too large",
+                     "detail": "max %d bytes" % _BUG_MAX_BODY_BYTES},
+                    status_code=400)
+        if not raw.strip():
+            return _BugJSONResponse(
+                {"error": "JSON body required",
+                 "detail": "GET %s/bug-report for the schema" % base},
+                status_code=400)
+        try:
+            payload = _bug_json.loads(
+                raw.decode("utf-8"),
+                parse_constant=lambda name: (_ for _ in ()).throw(
+                    ValueError("non-finite number: " + name)))
+        except Exception:
+            return _BugJSONResponse(
+                {"error": "body must be a JSON object"},
+                status_code=400)
+        if not isinstance(payload, dict):
+            return _BugJSONResponse(
+                {"error": "body must be a JSON object"},
+                status_code=400)
+
+        # Honeypot: silently accept and drop. No forward, no quota.
+        website = payload.get("website")
+        if website is not None and website != "" and website is not False:
+            return _BugJSONResponse(
+                {"id": "br_" + _bug_uuid.uuid4().hex[:16],
+                 "received_at": _bug_now_iso(),
+                 "duplicate": False,
+                 "ack": "Thanks -- bug report received."},
+                status_code=200)
+
+        cleaned, errors = _bug_validate(payload, rail)
+        if errors:
+            return _BugJSONResponse(
+                {"error": "invalid bug report", "fields": errors,
+                 "detail": "GET %s/bug-report for the schema" % base},
+                status_code=400)
+
+        client_ip = _bug_client_ip(request)
+        limit_keys = ["ip:" + _bug_hash(client_ip)]
+        if cleaned.get("contact"):
+            limit_keys.append(
+                "contact:" + _bug_hash(cleaned["contact"].lower()))
+        if not limiter.reserve(limit_keys):
+            return _BugJSONResponse(
+                {"error": "bug report rate limit reached",
+                 "detail": ("max %d accepted reports per UTC day per IP "
+                            "and per contact; retry after 00:00 UTC"
+                            % rate_limit_per_day)},
+                status_code=429,
+                headers={"Retry-After": str(_bug_seconds_to_utc_midnight())})
+
+        forward_payload = dict(cleaned)
+        forward_payload["source_rail"] = rail
+        forward_payload["client_ip_hash"] = _bug_hash(client_ip)
+
+        try:
+            status, body = await _bug_asyncio.to_thread(
+                forward, forward_payload)
+        except Exception as exc:  # timeout / DNS / connection / bad JSON
+            limiter.refund(limit_keys)
+            print("[bug-report] registry forward failed rail=%s error=%s"
+                  % (rail, type(exc).__name__), flush=True)
+            return _bug_unavailable(base)
+
+        if status in (200, 201) and isinstance(body, dict) \
+                and body.get("id") and body.get("received_at"):
+            ack = {field: body.get(field)
+                   for field in ("id", "received_at", "duplicate", "ack")}
+            if ack["duplicate"] is None:
+                ack["duplicate"] = False
+            if not ack["ack"]:
+                ack["ack"] = "Thanks -- bug report received."
+            return _BugJSONResponse(ack, status_code=status)
+
+        limiter.refund(limit_keys)
+        if status == 429:
+            return _BugJSONResponse(
+                {"error": "bug report rate limit reached",
+                 "detail": "the registry is rate-limiting reports; "
+                           "retry after 00:00 UTC"},
+                status_code=429,
+                headers={"Retry-After": str(_bug_seconds_to_utc_midnight())})
+        print("[bug-report] registry forward rejected rail=%s status=%s"
+              % (rail, status), flush=True)
+        return _bug_unavailable(base)
+
+    app.add_api_route("/bug-report", bug_report_info, methods=["GET"],
+                      include_in_schema=False)
+    app.add_api_route("/bug-report", bug_report_submit, methods=["POST"],
+                      include_in_schema=False)
+    return app
+
+
+def _bug_unavailable(base):
+    return _BugJSONResponse(
+        {"error": "bug report registry unavailable",
+         "detail": ("Your report was NOT stored (this rail keeps no "
+                    "local copy). Please retry the same POST in a few "
+                    "minutes; schema: GET %s/bug-report" % base),
+         "retry_after_seconds": 300},
+        status_code=503,
+        headers={"Retry-After": "300"})
+
+install_bug_report(app, rail="xrpl", public_base_url=PUBLIC_BASE_URL)
+
+
 # Payer/A2A discoverability (Dec 24, 2026): /llms.txt reading layer
 # for this rail, mirroring the Base rail — payer leaderboard and A2A
 # handshake proof linked from machine discovery, not only catalog.
@@ -5130,7 +5724,8 @@ async def llms_txt():
         f"- Catalog: {base}/catalog\n"
         f"- Manifest: {base}/.well-known/x402\n"
         f"- Agent card: {base}/.well-known/agent.json\n"
-        f"- Skill file: {base}/skill.md\n\n"
+        f"- Skill file: {base}/skill.md\n"
+        f"- Bug reports (free, no payment): POST {base}/bug-report (GET for schema)\n\n"
         "## Receipt registry, payer proof, and A2A handshake\n\n"
         "Who actually pays (prober excluded/labelled, identified "
         "buyers stated plainly), every counted settlement, and the "
