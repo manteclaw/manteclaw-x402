@@ -10968,7 +10968,8 @@ def _error_status(result):
             "no geckoterminal", "not the base asset",
             "not an aave", "not in the current validator",
             "no clob token", "does not exist", "no such",
-            "no predicted funding", "no hyperliquid perp")):
+            "no predicted funding", "no hyperliquid perp",
+            "pairs for token", "pools for", "no polygon pairs")):
         return 404
     if any(s in low for s in (
             "unavailable", "not enabled", "timeout", "timed out",
