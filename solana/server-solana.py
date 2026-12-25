@@ -8803,7 +8803,7 @@ def _sample_consume(wallet: str, ip: str):
     # has no unclaim, so a refunded wallet retries against the
     # local cap only, at most _SAMPLE_MAX_REFUNDS times a day.
     with _SAMPLE_LOCK:
-        _refunded = _sample_refunds.get((day, wallet), 0)
+        _refunded = (day, wallet) in _sample_skip_claim
     if _receipts is not None and not _refunded:
         _claimed = _receipts.claim_sample(wallet, day)
         if _claimed is False:
@@ -8818,6 +8818,7 @@ def _sample_consume(wallet: str, ip: str):
 
 _SAMPLE_MAX_REFUNDS = 3
 _sample_refunds = {}  # (day, wallet) -> refunds granted
+_sample_skip_claim = set()  # (day, wallet) refunded while registry unreachable
 
 
 def _sample_refund(wallet: str, ip: str):
@@ -8838,11 +8839,19 @@ def _sample_refund(wallet: str, ip: str):
     # Release the shared-registry claim too (multi-machine rails:
     # a retry may land on another machine). Best-effort; the local
     # refund above stands if the registry is unreachable.
+    _released = None
     if _receipts is not None:
         try:
-            _receipts.release_sample(wallet, day)
+            _released = _receipts.release_sample(wallet, day)
         except Exception:
-            pass
+            _released = None
+    if _released is None:
+        # Registry unreachable: retry on THIS machine skips the
+        # (possibly still-standing) shared claim, local cap only.
+        # When release succeeds the retry claims normally, so no
+        # extra sample leaks on the refunding machine.
+        with _SAMPLE_LOCK:
+            _sample_skip_claim.add((day, wallet))
 
 
 def _free_sample_terms() -> dict:
