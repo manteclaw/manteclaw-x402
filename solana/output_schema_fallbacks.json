@@ -1,31 +1,31 @@
 [
  {
   "path": "/chain/stake-activation/{address}",
-  "reason": "retry: error dict: account is not a stake account"
- },
- {
-  "path": "/tokens/{mint}/holders/concentration",
-  "reason": "retry: error dict: upstream HTTP 429"
+  "reason": "handler returned error dict: account is not a stake account"
  },
  {
   "path": "/tokens/{mint}/largest-accounts",
   "reason": "retry: error dict: upstream HTTP 429"
  },
  {
-  "path": "/memecoins/trending",
-  "reason": "retry: error dict: upstream HTTP 404"
- },
- {
-  "path": "/memecoins/graduating",
-  "reason": "retry: error dict: upstream HTTP 404"
+  "path": "/tokens/{mint}/holders/concentration",
+  "reason": "retry: error dict: upstream HTTP 429"
  },
  {
   "path": "/memecoins/new",
-  "reason": "retry: error dict: upstream HTTP 404"
+  "reason": "handler returned error dict: upstream HTTP 404"
+ },
+ {
+  "path": "/memecoins/trending",
+  "reason": "handler returned error dict: upstream HTTP 404"
+ },
+ {
+  "path": "/memecoins/graduating",
+  "reason": "handler returned error dict: upstream HTTP 404"
  },
  {
   "path": "/memecoins/stats",
-  "reason": "retry: error dict: upstream HTTP 404"
+  "reason": "handler returned error dict: upstream HTTP 404"
  },
  {
   "path": "/memecoins/{mint}/holders",
@@ -36,11 +36,43 @@
   "reason": "retry: error dict: upstream HTTP 429"
  },
  {
+  "path": "/predict/event/{slug}",
+  "reason": "handler returned error dict: upstream HTTP 404"
+ },
+ {
+  "path": "/predict/market/{slug}/history",
+  "reason": "handler returned error dict: upstream HTTP 404"
+ },
+ {
+  "path": "/perps/{coin}",
+  "reason": "no sample args: \"no sample for param 'coin' in /perps/{coin}\""
+ },
+ {
+  "path": "/predict/market/{slug}/odds",
+  "reason": "handler returned error dict: upstream HTTP 404"
+ },
+ {
   "path": "/nfts/{mint}/owner",
   "reason": "retry: error dict: upstream HTTP 429"
  },
  {
+  "path": "/perps/funding/predicted/{coin}",
+  "reason": "no sample args: \"no sample for param 'coin' in /perps/funding/predicted/{coin}\""
+ },
+ {
   "path": "/nfts/{mint}/accounts",
   "reason": "retry: error dict: upstream HTTP 429"
+ },
+ {
+  "path": "/premium/agent-jobs/{source}",
+  "reason": "no sample args: \"no sample for param 'source' in /premium/agent-jobs/{source}\""
+ },
+ {
+  "path": "/receipts/verify",
+  "reason": "no sample args: \"no sample for param 'receipt' in /receipts/verify\""
+ },
+ {
+  "path": "/receipts/status/{call_id}",
+  "reason": "no sample args: \"no sample for param 'call_id' in /receipts/status/{call_id}\""
  }
 ]
