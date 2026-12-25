@@ -7898,6 +7898,102 @@ except Exception as _exc:
           "routes will declare generic output schemas", file=sys.stderr)
 
 
+
+# ===== Bazaar 402 header cap (Dec 25, 2026, SubscribeScout report) =====
+# Full output examples embedded in extensions.bazaar made
+# PAYMENT-REQUIRED headers up to ~36 KB, over the 8 KB header
+# defaults of common proxies (nginx/Envoy), so header-first
+# clients behind them fail before paying. The 402 declaration is
+# now capped: example trimmed to a snippet first, then the output
+# schema reduced to its top-level fields (names + types +
+# required preserved). Full example + full schema stay in the
+# /.well-known/x402 manifest and catalog, unchanged.
+_EXT_CAP_BYTES = 1200
+
+
+def _trim_example(value, budget=500):
+    """Recursively trim an example value to ~budget JSON bytes,
+    preserving top-level keys and value types."""
+    import json as _cap_json
+
+    def _trim(v, depth):
+        if isinstance(v, str):
+            return v[:80]
+        if isinstance(v, list):
+            return [_trim(x, depth + 1) for x in v[:2]]
+        if isinstance(v, dict):
+            if depth >= 3:
+                return {}
+            return {k: _trim(x, depth + 1)
+                    for k, x in list(v.items())[:8]}
+        return v
+
+    if not isinstance(value, dict) or not value:
+        return value
+    out = {}
+    for k, v in value.items():
+        out[k] = _trim(v, 1)
+        if len(_cap_json.dumps(out)) > budget:
+            out.pop(k)
+            break
+    return out or {"status": "ok"}
+
+
+def _cap_output_schema(schema):
+    """Reduce an output schema to top-level fields (name, type,
+    required). Nested shape stays in the manifest's full schema."""
+    if not isinstance(schema, dict):
+        return {"type": "object"}
+    props = schema.get("properties")
+    if not isinstance(props, dict) or not props:
+        return {"type": schema.get("type", "object")}
+    capped = {}
+    for name, spec in props.items():
+        t = spec.get("type", "object") if isinstance(spec, dict) else "object"
+        capped[name] = {"type": t}
+    out = {"type": "object", "properties": capped}
+    req = [r for r in schema.get("required", []) if r in capped]
+    if req:
+        out["required"] = req
+    return out
+
+
+def _cap_bazaar_ext(ext):
+    """Cap one route's serialized bazaar extension for the 402
+    header path. Stages: (1) example -> snippet, (2) output
+    schema -> top-level fields, (3) drop example properties /
+    schema properties until under _EXT_CAP_BYTES."""
+    import json as _cap_json
+    try:
+        bazaar = ext["bazaar"]
+        info_out = bazaar["info"]["output"]
+        schema_out = (bazaar["schema"]["properties"]["output"]
+                      ["properties"]["example"])
+    except Exception:
+        return ext
+    if len(_cap_json.dumps(ext)) <= _EXT_CAP_BYTES:
+        return ext
+    info_out["example"] = _trim_example(info_out.get("example"))
+    if len(_cap_json.dumps(ext)) <= _EXT_CAP_BYTES:
+        return ext
+    capped = _cap_output_schema(schema_out)
+    bazaar["schema"]["properties"]["output"]["properties"]["example"] = capped
+    # Still over (very many top-level fields): shed trailing
+    # example keys, then trailing schema properties.
+    example = info_out.get("example")
+    while (len(_cap_json.dumps(ext)) > _EXT_CAP_BYTES
+           and isinstance(example, dict) and len(example) > 1):
+        example.pop(next(reversed(example)))
+    props = capped.get("properties", {})
+    while (len(_cap_json.dumps(ext)) > _EXT_CAP_BYTES
+           and len(props) > 1):
+        props.pop(next(reversed(props)))
+        if "required" in capped:
+            capped["required"] = [r for r in capped["required"]
+                                   if r in props]
+    return ext
+
+
 def _bazaar_extension(entry):
     """Build the {"bazaar": ...} discovery declaration for one registry entry.
 
@@ -7935,14 +8031,14 @@ def _bazaar_extension(entry):
         )
     else:
         _output = OutputConfig(schema={"type": "object"})
-    return declare_discovery_extension(
+    return _cap_bazaar_ext(declare_discovery_extension(
         input=query_example or None,
         input_schema={"properties": query_props, "required": query_required},
         path_params_schema=(
             {"properties": path_props, "required": path_required} if path_props else None
         ),
         output=_output,
-    )
+    ))
 
 
 # x402 payment config, built from the same registry as the routes.
