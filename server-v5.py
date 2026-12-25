@@ -7984,6 +7984,24 @@ def _cap_bazaar_ext(ext):
     while (len(_cap_json.dumps(ext)) > _EXT_CAP_BYTES
            and isinstance(example, dict) and len(example) > 1):
         example.pop(next(reversed(example)))
+    # Single-key examples can still be huge nested objects:
+    # collapse example values to type placeholders (keys/types
+    # preserved) before shedding schema properties.
+    if len(_cap_json.dumps(ext)) > _EXT_CAP_BYTES and isinstance(example, dict):
+        def _placeholder(v):
+            if isinstance(v, dict):
+                return {}
+            if isinstance(v, list):
+                return []
+            if isinstance(v, str):
+                return ""
+            if isinstance(v, bool):
+                return False
+            if isinstance(v, (int, float)):
+                return 0
+            return None
+        for _k in list(example):
+            example[_k] = _placeholder(example[_k])
     props = capped.get("properties", {})
     while (len(_cap_json.dumps(ext)) > _EXT_CAP_BYTES
            and len(props) > 1):
