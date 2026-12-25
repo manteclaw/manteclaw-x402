@@ -9402,6 +9402,10 @@ RECEIPT_REGISTRY = {
     "signup": "https://manteclaw-x402-registry.fly.dev/signup",
     "receipt_lookup": "https://manteclaw-x402-registry.fly.dev/receipts/lookup",
     "proof_wall": "https://manteclaw-x402-registry.fly.dev/proof",
+    "payer_leaderboard":
+        "https://manteclaw-x402-registry.fly.dev/payers",
+    "a2a_proof":
+        "https://manteclaw-x402-registry.fly.dev/a2a-proof",
     "changelog": "https://manteclaw-x402-registry.fly.dev/changelog",
     "badge_template": "https://manteclaw-x402-registry.fly.dev/badge/{namespace}.svg",
     "verify_template": "https://manteclaw-x402-registry.fly.dev/verify/{namespace}",
@@ -9990,6 +9994,16 @@ def _skill_md_document():
         f"- Agent card: {BASE_URL}/.well-known/agent.json",
         f"- MCP descriptor: {BASE_URL}/mcp.json",
         f"- This skill file: {BASE_URL}/skill.md",
+        "- Hosted receipt registry: "
+        "https://manteclaw-x402-registry.fly.dev/docs",
+        "- Payer leaderboard (prober excluded, identified "
+        "buyers stated plainly): "
+        "https://manteclaw-x402-registry.fly.dev/payers",
+        "- Paid-call proof wall: "
+        "https://manteclaw-x402-registry.fly.dev/proof",
+        "- A2A x402 handshake proof (own-wallet tests, "
+        "not earnings): "
+        "https://manteclaw-x402-registry.fly.dev/a2a-proof",
         "",
         "## Sister catalogs",
         "",
@@ -10050,6 +10064,10 @@ def _agent_card_document():
         "skillUrl": f"{BASE_URL}/skill.md",
         "openApiUrl": f"{BASE_URL}/openapi.json",
         "proofWall": "https://manteclaw-x402-registry.fly.dev/proof",
+        "payerLeaderboard":
+            "https://manteclaw-x402-registry.fly.dev/payers",
+        "a2aProof":
+            "https://manteclaw-x402-registry.fly.dev/a2a-proof",
         "changelog": "https://manteclaw-x402-registry.fly.dev/changelog",
         "supportedInterfaces": [
             {
@@ -10149,6 +10167,42 @@ def _mcp_descriptor_document():
         },
     }
 
+
+# Payer/A2A discoverability (Dec 24, 2026): /llms.txt reading layer
+# for this rail, mirroring the Base rail — payer leaderboard and A2A
+# handshake proof linked from machine discovery, not only catalog.
+@app.get("/llms.txt")
+async def llms_txt():
+    base = BASE_URL.rstrip('/')
+    body = (
+        "# Manteclaw x402 — Solana rail\n\n"
+        "> Pay-per-call x402 endpoints on Solana. No API key, no "
+        "subscription; signed receipts on every settled call; free "
+        "daily sample (one call per wallet per UTC day).\n\n"
+        f"- Catalog: {base}/catalog\n"
+        f"- Manifest: {base}/.well-known/x402\n"
+        f"- Agent card: {base}/.well-known/agent.json\n"
+        f"- Skill file: {base}/skill.md\n\n"
+        "## Receipt registry, payer proof, and A2A handshake\n\n"
+        "Who actually pays (prober excluded/labelled, identified "
+        "buyers stated plainly), every counted settlement, and the "
+        "A2A x402 payment-terms handshake proof (own-wallet tests, "
+        "not earnings). Hosted registry signup: 100 records free on "
+        "wallet bind.\n\n"
+        "- Payer leaderboard: https://manteclaw-x402-registry.fly.dev/payers\n"
+        "- Paid-call proof wall: https://manteclaw-x402-registry.fly.dev/proof\n"
+        "- A2A handshake proof: https://manteclaw-x402-registry.fly.dev/a2a-proof\n"
+        "- Registry docs/signup: https://manteclaw-x402-registry.fly.dev/docs\n"
+        f"- Free daily sample (one call per wallet per UTC day): "
+        f"{base}/skill.md\n\n"
+        "## Sister catalogs\n\n"
+        "- Base: https://manteclaw-x402.fly.dev/catalog\n"
+        "- Solana: https://manteclaw-x402-solana.fly.dev/catalog\n"
+        "- XRPL: https://manteclaw-x402-xrpl.fly.dev/catalog\n"
+        "- Cardano: https://manteclaw-x402-cardano.fly.dev/catalog\n"
+        "- Polygon: https://manteclaw-x402-polygon.fly.dev/catalog\n"
+    )
+    return PlainTextResponse(body, media_type="text/plain")
 
 @app.get("/skill.md")
 async def skill_md():
