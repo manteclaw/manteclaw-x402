@@ -32,3 +32,9 @@ primary_region = "iad"
 
 [env]
   REPLAY_APP = "manteclaw-x402"
+
+# Keep existing volume attached (deploy refuses mount removal; $0.15/mo,
+# deleted after verification if detach path allows).
+[[mounts]]
+  source = "manteclaw_receipts"
+  destination = "/data"
