@@ -1,0 +1,77 @@
+# Fly.io config for the CONSOLIDATED manteclaw-x402 app (all five rails
+# in one machine). Staging, Dec 25, 2026 — see ../DESIGN-2026-12-25.md.
+#
+# Expected placement at cutover: repo root as fly.toml, with
+# consolidated/Dockerfile.consolidated + entrypoint.py + front_proxy.py
+# in consolidated/. Build context is the monorepo root.
+#
+# This consolidates INTO the existing Base app so it inherits the Base
+# secrets (RECEIPT_SIGNING_KEY, REGISTRY_*, SIWX_SESSION_SECRET, CDP_*,
+# OKX_*, AWS_QUOTE_KEY_PEM, ...). Secret values are unreadable from Fly,
+# so a new app could not copy them. The legacy solana/xrpl/cardano/
+# polygon apps become fly-replay stubs (proxy-app/) preserving their
+# hostnames; front_proxy.py routes by the replayed Host header.
+#
+# Sizing: shared-cpu-1x 1GB — measured sum RSS of the five rails
+# ~596MB plus proxy/supervisor, too close for 512MB.
+
+app = "manteclaw-x402-all"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile.consolidated"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  # Aggregate health: front proxy probes all five rails and answers
+  # 200 only if every rail is up. Timeout is generous because Cardano
+  # /health does a (cached) ADA price read.
+  [[http_service.checks]]
+    name = "health"
+    path = "/health"
+    interval = "30s"
+    timeout = "15s"
+    grace_period = "120s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
+
+# Non-secret env. entrypoint.py re-sets the per-rail values below for
+# each subprocess (and adds PUBLIC_BASE_URL / REGISTRY_RAIL /
+# RECEIPTS_DIR=/data/<rail> / PORT per rail, which collide across
+# rails and therefore cannot live here). Values here are the Base
+# fly.toml [env] plus the rail [env] values that do not collide;
+# they are belt-and-braces — entrypoint.py is the source of truth.
+# CARDANO_PAY_TO is deliberately NOT here: it is a Base-app Fly secret
+# (front-door leg) and the Cardano subprocess gets the same public
+# address injected by entrypoint.py.
+[env]
+  DATA_ROOT = "/tmp/data"
+  AWS_SCHEME_ENABLED = "1"
+  XRPL_NETWORK = "xrpl:0"
+  XRPL_FACILITATOR_URL = "https://xrpl-facilitator-mainnet.t54.ai"
+  XRPL_RPC_URL = "https://xrplcluster.com/"
+  XRPL_PAY_TO = "rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM"
+  XRPL_INCLUDE_RLUSD = "1"
+  XRPL_INCLUDE_USDC = "1"
+  CARDANO_NETWORK = "cardano:mainnet"
+  CARDANO_FACILITATOR_URL = "https://x402.mainnet.cardanofoundation.org"
+  CARDANO_INCLUDE_USDM = "1"
+  CARDANO_INCLUDE_USDCX = "1"
+  POLYGON_NETWORK = "eip155:137"
+  POLYGON_FACILITATOR_URL = "https://facilitator.payai.network"
+  POLYGON_FACILITATOR_FALLBACK_URL = "https://x402.polygon.technology"
+  POLYGON_PAY_TO = "0x63ab663eCdbd46c5E645C5160c04C154bb71cCfd"
+
+# Quote-signing private key for AWS Agentic Commerce (same secret as
+# today; guest_path moves with the Base rail code). The key itself
+# never enters git or the image. NOTE: aws_agentic_commerce.py is not
+# in the current Base image either, so the scheme stays off until
+# that module is actually shipped — parity with production.

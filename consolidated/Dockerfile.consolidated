@@ -1,0 +1,110 @@
+# Consolidated x402 image: all five rails in one Fly machine.
+# Staging build, Dec 25, 2026. See ../DESIGN-2026-12-25.md.
+#
+# BUILD CONTEXT = monorepo root (manteclaw/manteclaw-x402):
+#   Base rail files live at the repo root; the other rails live in
+#   solana/, xrpl/, cardano/, polygon/. This file is expected to live
+#   at consolidated/Dockerfile.consolidated alongside entrypoint.py and
+#   front_proxy.py, built from the root:
+#     docker build -f consolidated/Dockerfile.consolidated .
+#   (fly.toml.consolidated sets [build] dockerfile accordingly and is
+#   expected to sit at the repo root as fly.toml.)
+#
+# Per-rail venvs: the requirements conflict (x402 2.9.0 on Solana vs
+# 2.30.0 on Base/Cardano/Polygon; fastapi/uvicorn pins differ), so each
+# rail gets its own venv stage and the final image carries all five
+# under /opt/venvs/<rail>. entrypoint.py spawns each rail with its own
+# interpreter; the front proxy runs from the Base venv (httpx+uvicorn).
+#
+# Rail code copies below mirror EXACTLY what each rail's current
+# Dockerfile copies (checked Dec 25, 2026), only retargeted into
+# /app/rails/<rail>/. In particular:
+#   * xrpl/cardano/polygon copy *.py (their Dockerfiles do) — that
+#     includes operator/probe scripts, same as their current images.
+#     No wallet.json anywhere: pay-to addresses come from env.
+#   * Base copies okx_x402.py (its Dockerfile does). NOTE: that file
+#     was absent from the local x402-service checkout on Dec 25, 2026;
+#     if it is also absent from the monorepo, this build (and the
+#     current Base build) fails at that COPY — verify before deploy.
+#   * aws_agentic_commerce.py is NOT copied, matching the current Base
+#     Dockerfile, so the AWS scheme stays import-guarded-off exactly
+#     as in production today despite AWS_SCHEME_ENABLED=1.
+
+# ---------- per-rail venv stages ----------
+FROM python:3.12-slim AS venv-base
+COPY requirements.txt /tmp/requirements.txt
+RUN python -m venv /opt/venvs/base \
+ && /opt/venvs/base/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
+FROM python:3.12-slim AS venv-solana
+COPY solana/requirements.txt /tmp/requirements.txt
+RUN python -m venv /opt/venvs/solana \
+ && /opt/venvs/solana/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
+FROM python:3.12-slim AS venv-xrpl
+COPY xrpl/requirements.txt /tmp/requirements.txt
+RUN python -m venv /opt/venvs/xrpl \
+ && /opt/venvs/xrpl/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
+FROM python:3.12-slim AS venv-cardano
+COPY cardano/requirements.txt /tmp/requirements.txt
+RUN python -m venv /opt/venvs/cardano \
+ && /opt/venvs/cardano/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
+FROM python:3.12-slim AS venv-polygon
+COPY polygon/requirements.txt /tmp/requirements.txt
+RUN python -m venv /opt/venvs/polygon \
+ && /opt/venvs/polygon/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
+# ---------- final image ----------
+FROM python:3.12-slim
+WORKDIR /app
+
+COPY --from=venv-base    /opt/venvs/base    /opt/venvs/base
+COPY --from=venv-solana  /opt/venvs/solana  /opt/venvs/solana
+COPY --from=venv-xrpl    /opt/venvs/xrpl    /opt/venvs/xrpl
+COPY --from=venv-cardano /opt/venvs/cardano /opt/venvs/cardano
+COPY --from=venv-polygon /opt/venvs/polygon /opt/venvs/polygon
+
+# ----- Base rail (repo root; mirrors ./Dockerfile) -----
+COPY server-v5.py receipts.py receipt_verify.py dataset_rows.py \
+     okx_x402.py tx_store.json output_schemas.json discount_store.json \
+     catalog.html llms.txt \
+     /app/rails/base/
+COPY .well-known/x402.json .well-known/agent-catalog.json \
+     .well-known/aipaygen-verify.txt .well-known/402index-verify.txt \
+     .well-known/x402 .well-known/a2a-marketplace-claim.txt \
+     .well-known/ard.json .well-known/ai-catalog.json \
+     .well-known/mcp.json \
+     /app/rails/base/.well-known/
+
+# ----- Solana rail (mirrors solana/Dockerfile) -----
+COPY solana/server-solana.py solana/receipts.py solana/receipt_verify.py \
+     solana/tx_store.json solana/output_schemas.json \
+     solana/discount_store.json solana/catalog.html \
+     solana/402index-verify.txt \
+     /app/rails/solana/
+COPY solana/.well-known/x402.json solana/.well-known/agent-catalog.json \
+     solana/.well-known/x402 \
+     /app/rails/solana/.well-known/
+
+# ----- XRPL rail (mirrors xrpl/Dockerfile: *.py + schemas + verify) -----
+COPY xrpl/*.py xrpl/output_schemas.json xrpl/402index-verify.txt \
+     /app/rails/xrpl/
+
+# ----- Cardano rail (mirrors cardano/Dockerfile) -----
+COPY cardano/*.py cardano/output_schemas.json cardano/402index-verify.txt \
+     /app/rails/cardano/
+
+# ----- Polygon rail (mirrors polygon/Dockerfile) -----
+COPY polygon/*.py polygon/output_schemas.json polygon/402index-verify.txt \
+     /app/rails/polygon/
+
+# ----- Supervisor + front proxy -----
+COPY consolidated/entrypoint.py consolidated/front_proxy.py /app/
+
+EXPOSE 8080
+
+# entrypoint.py spawns the five rails on 127.0.0.1:8081-8085, waits for
+# their /health, then starts front_proxy.py on $PORT (8080).
+CMD ["python", "/app/entrypoint.py"]

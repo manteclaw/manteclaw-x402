@@ -1,11 +1,25 @@
-# Fly.io config for the x402 v3 service.
-# Region iad is the cheapest; shared-cpu-1x 256MB always-on is $2.19/mo,
-# under Fly.io's under-$5 bill waiver.
+# Fly.io config for the CONSOLIDATED manteclaw-x402 app (all five rails
+# in one machine). Staging, Dec 25, 2026 — see ../DESIGN-2026-12-25.md.
+#
+# Expected placement at cutover: repo root as fly.toml, with
+# consolidated/Dockerfile.consolidated + entrypoint.py + front_proxy.py
+# in consolidated/. Build context is the monorepo root.
+#
+# This consolidates INTO the existing Base app so it inherits the Base
+# secrets (RECEIPT_SIGNING_KEY, REGISTRY_*, SIWX_SESSION_SECRET, CDP_*,
+# OKX_*, AWS_QUOTE_KEY_PEM, ...). Secret values are unreadable from Fly,
+# so a new app could not copy them. The legacy solana/xrpl/cardano/
+# polygon apps become fly-replay stubs (proxy-app/) preserving their
+# hostnames; front_proxy.py routes by the replayed Host header.
+#
+# Sizing: shared-cpu-1x 1GB — measured sum RSS of the five rails
+# ~596MB plus proxy/supervisor, too close for 512MB.
+
 app = "manteclaw-x402"
 primary_region = "iad"
 
 [build]
-  dockerfile = "Dockerfile"
+  dockerfile = "consolidated/Dockerfile.consolidated"
 
 [http_service]
   internal_port = 8080
@@ -15,33 +29,63 @@ primary_region = "iad"
   min_machines_running = 1
   processes = ["app"]
 
+  # Aggregate health: front proxy probes all five rails and answers
+  # 200 only if every rail is up. Timeout is generous because Cardano
+  # /health does a (cached) ADA price read.
   [[http_service.checks]]
     name = "health"
     path = "/health"
     interval = "30s"
-    timeout = "5s"
-    grace_period = "10s"
+    timeout = "15s"
+    grace_period = "120s"
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "512mb"
+  memory = "1gb"
 
+# Non-secret env. entrypoint.py re-sets the per-rail values below for
+# each subprocess (and adds PUBLIC_BASE_URL / REGISTRY_RAIL /
+# RECEIPTS_DIR=/data/<rail> / PORT per rail, which collide across
+# rails and therefore cannot live here). Values here are the Base
+# fly.toml [env] plus the rail [env] values that do not collide;
+# they are belt-and-braces — entrypoint.py is the source of truth.
+# CARDANO_PAY_TO is deliberately NOT here: it is a Base-app Fly secret
+# (front-door leg) and the Cardano subprocess gets the same public
+# address injected by entrypoint.py.
 [env]
   AWS_SCHEME_ENABLED = "1"
-  RECEIPTS_DIR = "/data"
+  XRPL_NETWORK = "xrpl:0"
+  XRPL_FACILITATOR_URL = "https://xrpl-facilitator-mainnet.t54.ai"
+  XRPL_RPC_URL = "https://xrplcluster.com/"
+  XRPL_PAY_TO = "rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM"
+  XRPL_INCLUDE_RLUSD = "1"
+  XRPL_INCLUDE_USDC = "1"
+  CARDANO_NETWORK = "cardano:mainnet"
+  CARDANO_FACILITATOR_URL = "https://x402.mainnet.cardanofoundation.org"
+  CARDANO_INCLUDE_USDM = "1"
+  CARDANO_INCLUDE_USDCX = "1"
+  POLYGON_NETWORK = "eip155:137"
+  POLYGON_FACILITATOR_URL = "https://facilitator.payai.network"
+  POLYGON_FACILITATOR_FALLBACK_URL = "https://x402.polygon.technology"
+  POLYGON_PAY_TO = "0x63ab663eCdbd46c5E645C5160c04C154bb71cCfd"
 
-# Quote-signing private key for AWS Agentic Commerce: the Fly secret
-# AWS_QUOTE_KEY_PEM holds the base64-encoded PEM; Fly decodes it and
-# writes it here at boot. The key itself never enters git or the image.
+# Quote-signing private key for AWS Agentic Commerce (same secret as
+# today; guest_path moves with the Base rail code). The key itself
+# never enters git or the image. NOTE: aws_agentic_commerce.py is not
+# in the current Base image either, so the scheme stays off until
+# that module is actually shipped — parity with production.
 [[files]]
-  guest_path = "/app/aws-quote-key.pem"
+  guest_path = "/app/rails/base/aws-quote-key.pem"
   secret_name = "AWS_QUOTE_KEY_PEM"
 
-# Signed-receipt used-settlement registry (Dec 14, 2026): an
-# append-only JSONL on a per-machine volume at /data. The registry is
-# per-machine (each machine refuses the replays it has seen); the
-# payment schemes are single-use on-chain, so a replay cannot settle
-# twice on any machine regardless.
+# Signed-receipt used-settlement registries: the existing Base volume.
+# entrypoint.py points each rail at /data/<rail>, so non-Base rails
+# start with fresh subdirs (their old volumes are kept until
+# post-cutover verification, then deleted) and Base's existing
+# /data/*.jsonl files are NOT read from /data/base — the shared
+# registry consult + on-chain single-use cover replay protection
+# (see DESIGN). Move /data/used_settlements.jsonl into /data/base/
+# during cutover if local Base history must be preserved.
 [[mounts]]
   source = "manteclaw_receipts"
   destination = "/data"
