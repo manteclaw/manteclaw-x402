@@ -1,9 +1,17 @@
-# Fly.io config for the x402 XRPL-settlement variant.
-# Region iad, shared-cpu-1x, 512MB always-on (~$4.38/mo, still under
-# Fly.io's under-$5 bill waiver). 512MB matches the Base app's machine;
-# 256MB was tried first and the xrpl-py stack OOM-killed at startup
-# (exit 137, Dec 10, 2026) — do not shrink it back.
-app = "manteclaw-x402-xrpl"
+# TEMPLATE fly.toml for ONE legacy rail app converted to a fly-replay
+# stub (Dec 25, 2026). Copy per rail and change only `app`:
+#   manteclaw-x402-xrpl | manteclaw-x402-xrpl |
+#   manteclaw-x402-cardano | manteclaw-x402-polygon
+# Every request is replayed by Fly into manteclaw-x402 (the
+# consolidated app), preserving the original Host header; the
+# consolidated front proxy routes on that Host.
+#
+# No volume, no health checks: a check would keep/wake the machine.
+# Stopped machines bill rootfs only (~$0.15/GB/mo) plus wake seconds.
+# Rollback = redeploy the snapshotted pre-consolidation image to this
+# app, restore its old fly.toml, scale min_machines_running=1.
+
+app = "manteclaw-x402-xrpl"  # <-- change per rail
 primary_region = "iad"
 
 [build]
@@ -12,44 +20,21 @@ primary_region = "iad"
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = false
+  auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 0
   processes = ["app"]
-
-  [[http_service.checks]]
-    name = "health"
-    path = "/health"
-    interval = "30s"
-    timeout = "5s"
-    grace_period = "10s"
+  # deliberately no [[http_service.checks]]
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "512mb"
+  memory = "256mb"
 
-# MAINNET from day one (Alex's direction, Dec 9, 2026): testnet was
-# only a local pre-flight. Settlements complete once Alex funds the
-# payTo wallet (~3 XRP — see MAINNET.md). RLUSD trust line was set on the
-# funded wallet Dec 9, 2026 (tx CC73AFE5…F68B), so XRPL_INCLUDE_RLUSD is
-# "1" — RLUSD accepts are enabled on every route. Circle USDC trust line
-# was set Dec 11, 2026 (tx 997B4B33…3006), so XRPL_INCLUDE_USDC is "1"
-# too — USDC accepts (amount = each route's USD price) on every route.
 [env]
-  XRPL_NETWORK = "xrpl:0"
-  XRPL_FACILITATOR_URL = "https://xrpl-facilitator-mainnet.t54.ai"
-  XRPL_RPC_URL = "https://xrplcluster.com/"
-  XRPL_PAY_TO = "rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM"
-  XRPL_INCLUDE_RLUSD = "1"
-  XRPL_INCLUDE_USDC = "1"
-  PUBLIC_BASE_URL = "https://manteclaw-x402-xrpl.fly.dev"
-  RECEIPTS_DIR = "/data"
+  REPLAY_APP = "manteclaw-x402"
 
-# Signed-receipt used-settlement registry (Dec 14, 2026): an
-# append-only JSONL on a per-machine volume at /data. The registry is
-# per-machine (each machine refuses the replays it has seen); XRPL
-# payments are unique on-chain, so a replay cannot settle twice
-# regardless.
+# Keep existing volume attached (deploy refuses mount removal; $0.15/mo,
+# deleted after verification if detach path allows).
 [[mounts]]
   source = "manteclaw_receipts"
   destination = "/data"
