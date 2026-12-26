@@ -1,8 +1,17 @@
-# Fly.io config for the x402 Polygon variant.
-# Region iad, shared-cpu-1x, 512MB always-on. 512MB matches the other
-# rails; the XRPL app OOM-killed at 256MB (exit 137, Dec 10, 2026) —
-# do not shrink.
-app = "manteclaw-x402-polygon"
+# TEMPLATE fly.toml for ONE legacy rail app converted to a fly-replay
+# stub (Dec 25, 2026). Copy per rail and change only `app`:
+#   manteclaw-x402-polygon | manteclaw-x402-xrpl |
+#   manteclaw-x402-cardano | manteclaw-x402-polygon
+# Every request is replayed by Fly into manteclaw-x402 (the
+# consolidated app), preserving the original Host header; the
+# consolidated front proxy routes on that Host.
+#
+# No volume, no health checks: a check would keep/wake the machine.
+# Stopped machines bill rootfs only (~$0.15/GB/mo) plus wake seconds.
+# Rollback = redeploy the snapshotted pre-consolidation image to this
+# app, restore its old fly.toml, scale min_machines_running=1.
+
+app = "manteclaw-x402-polygon"  # <-- change per rail
 primary_region = "iad"
 
 [build]
@@ -11,53 +20,21 @@ primary_region = "iad"
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = false
+  auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 0
   processes = ["app"]
-
-  [[http_service.checks]]
-    name = "health"
-    path = "/health"
-    interval = "30s"
-    timeout = "5s"
-    grace_period = "10s"
+  # deliberately no [[http_service.checks]]
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "512mb"
+  memory = "256mb"
 
-# Signed-receipt used-settlement registry (Dec 13, 2026): an
-# append-only JSONL on a per-machine volume at /data. The registry is
-# per-machine (each machine refuses the replays it has seen); the
-# payment schemes are single-use on-chain, so a replay cannot settle
-# twice on any machine regardless.
+[env]
+  REPLAY_APP = "manteclaw-x402"
+
+# Keep existing volume attached (deploy refuses mount removal; $0.15/mo,
+# deleted after verification if detach path allows).
 [[mounts]]
   source = "manteclaw_receipts"
   destination = "/data"
-
-# MAINNET from day one. FACILITATOR ORDER FLIPPED Dec 11, 2026
-# (Alex's direction): PayAI is the settlement PRIMARY — Polygon Labs'
-# own facilitator (https://x402.polygon.technology, /supported
-# verified live: x402Version 2, scheme "exact", network "eip155:137",
-# 8 signers) verifies fine but its settle signer was underfunded for
-# gas at launch (0.028 POL vs 0.074 POL tx cost; two proof attempts
-# failed identically, nothing broadcast). PayAI settled the same
-# payment end-to-end in a direct probe (tx 0x60106811…). Polygon
-# Labs is now the verify-time fallback; revisit the order if their
-# signer is funded. Coinbase CDP joins automatically when
-# CDP_API_KEY_ID / CDP_API_KEY_SECRET Fly secrets are set.
-# POLYGON_PAY_TO is the dedicated Polygon merchant wallet (public
-# address; its key lives only in ~/workspace/x402-polygon/wallet.json
-# on the VM, chmod 600 — the server never reads it; receiving needs
-# no key).
-# SIWX_SESSION_SECRET is a Fly SECRET (fly secrets set), never an
-# [env] value and never a file: it signs the stateless SIWX browse
-# nonces + session tokens so they verify on any machine.
-[env]
-  RECEIPTS_DIR = "/data"
-  POLYGON_NETWORK = "eip155:137"
-  POLYGON_FACILITATOR_URL = "https://facilitator.payai.network"
-  POLYGON_FACILITATOR_FALLBACK_URL = "https://x402.polygon.technology"
-  POLYGON_PAY_TO = "0x63ab663eCdbd46c5E645C5160c04C154bb71cCfd"
-  PUBLIC_BASE_URL = "https://manteclaw-x402-polygon.fly.dev"
