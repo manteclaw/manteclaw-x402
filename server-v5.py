@@ -474,10 +474,15 @@ if _cdp_key_id and _cdp_key_secret:
 #   Base USDT (Permit2):  FAILED at the same 503 (verify never
 #     reached Permit2 validation). NOT routed.
 # Per the probe-first rule the client ships DISABLED
-# (DEXTER_FACILITATOR_ENABLED defaults to 0). After a future probe
-# settlement passes, enable with DEXTER_FACILITATOR_ENABLED=1; if the
-# Permit2 probe has not passed by then, add "permit2" to
-# _DEXTER_BLOCKED_METHODS below before enabling.
+# (DEXTER_FACILITATOR_ENABLED defaults to 0).
+# RE-PROBE PASSED Dec 25, 2026 (Alex approved): /supported
+# paymentFloorAvailable:true on Base, /verify isValid=true, and a
+# $0.005 own-wallet EIP-3009 USDC settlement landed on-chain
+# (tx 0xb5ba25c3..., treasury -> main, never earnings; $0.005 not
+# $0.01 because treasury USDC balance was 0.005664). Enabled via
+# DEXTER_FACILITATOR_ENABLED=1 as FAILOVER-ONLY behind CDP/PayAI
+# (see preference order below), never primary. Permit2 probe has
+# NOT passed, so "permit2" stays in _DEXTER_BLOCKED_METHODS.
 _dexter_client = None
 if os.environ.get("DEXTER_FACILITATOR_ENABLED", "0").strip().lower() not in (
     "0", "false", "no", "off",
@@ -493,7 +498,7 @@ if os.environ.get("DEXTER_FACILITATOR_ENABLED", "0").strip().lower() not in (
         )
         _dexter_client = None
 # Transfer methods Dexter must never be routed (probe-gated).
-_DEXTER_BLOCKED_METHODS = frozenset()
+_DEXTER_BLOCKED_METHODS = frozenset({"permit2"})
 
 # Daydreams — NOT keyless in practice: a Dec 5, 2026 probe of /verify
 # returned HTTP 401 "Valid Bearer token is required" (an independent
@@ -545,10 +550,11 @@ if os.environ.get("OPENFACILITATOR_ENABLED", "0").strip().lower() not in (
 
 # Canonical preference order for the fallback walk (among the clients
 # actually enabled): CDP (Base primary — _pick still routes Base to
-# it explicitly), Dexter (failover / overflow), Daydreams
-# (independent fallback, token-gated above), OpenFacilitator (final
-# fallback), PayAI (EURC still prefers it by name — see
-# EURC_FACILITATOR_PREFERENCE).
+# it explicitly), PayAI (EURC still prefers it by name — see
+# EURC_FACILITATOR_PREFERENCE), Dexter (failover-only behind
+# CDP/PayAI, Dec 25, 2026 — never primary, so Bazaar indexing is
+# untouched), Daydreams (independent fallback, token-gated above),
+# OpenFacilitator (final fallback).
 _named_clients = {"payai": (facilitator, frozenset())}
 if _cdp_client is not None:
     _named_clients["cdp"] = (_cdp_client, frozenset())
@@ -560,7 +566,7 @@ if _openfacilitator_client is not None:
     _named_clients["openfacilitator"] = (_openfacilitator_client, frozenset())
 _facilitator_clients = [
     (name, _named_clients[name][0], _named_clients[name][1])
-    for name in ("cdp", "dexter", "daydreams", "openfacilitator", "payai")
+    for name in ("cdp", "payai", "dexter", "daydreams", "openfacilitator")
     if name in _named_clients
 ]
 print(
