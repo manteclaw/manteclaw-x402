@@ -1,8 +1,17 @@
-# Fly.io config for the x402 Cardano-settlement variant.
-# Region iad, shared-cpu-1x, 512MB always-on. 512MB matches the other
-# rails; the XRPL app OOM-killed at 256MB (exit 137, Dec 10, 2026) —
-# do not shrink.
-app = "manteclaw-x402-cardano"
+# TEMPLATE fly.toml for ONE legacy rail app converted to a fly-replay
+# stub (Dec 25, 2026). Copy per rail and change only `app`:
+#   manteclaw-x402-cardano | manteclaw-x402-xrpl |
+#   manteclaw-x402-cardano | manteclaw-x402-polygon
+# Every request is replayed by Fly into manteclaw-x402 (the
+# consolidated app), preserving the original Host header; the
+# consolidated front proxy routes on that Host.
+#
+# No volume, no health checks: a check would keep/wake the machine.
+# Stopped machines bill rootfs only (~$0.15/GB/mo) plus wake seconds.
+# Rollback = redeploy the snapshotted pre-consolidation image to this
+# app, restore its old fly.toml, scale min_machines_running=1.
+
+app = "manteclaw-x402-cardano"  # <-- change per rail
 primary_region = "iad"
 
 [build]
@@ -11,47 +20,21 @@ primary_region = "iad"
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = false
+  auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 0
   processes = ["app"]
-
-  [[http_service.checks]]
-    name = "health"
-    path = "/health"
-    interval = "30s"
-    timeout = "5s"
-    grace_period = "10s"
+  # deliberately no [[http_service.checks]]
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "512mb"
+  memory = "256mb"
 
-# MAINNET from day one (mirrors the XRPL build): the Cardano
-# Foundation's hosted facilitator settles on cardano:mainnet; the
-# preprod facilitator was only a research cross-check. Settlements
-# complete once Alex funds the payTo wallet (10 ADA recommended — see
-# MAINNET.md; receiving strictly needs 0, the buffer proves the wallet
-# end-to-end and covers future outbound operations).
-# CARDANO_INCLUDE_USDM = "1": every route also accepts USDM (the
-# scheme's default stablecoin) at face value; set "0" to kill-switch.
-# CARDANO_INCLUDE_USDCX = "1" (added Dec 11, 2026): every route also
-# accepts USDCx (Circle xReserve, USDC-backed 1:1) at the same derived
-# amounts as USDM; set "0" to kill-switch.
 [env]
-  CARDANO_NETWORK = "cardano:mainnet"
-  CARDANO_FACILITATOR_URL = "https://x402.mainnet.cardanofoundation.org"
-  CARDANO_PAY_TO = "addr1qy384tgja4s8fd63a27xwz8659w4m2pumpnjxt9apcctwzarm0t749upxqxxg9rg79679g4k8h728yty3mrqyq7p6tdsxar0eq"
-  CARDANO_INCLUDE_USDM = "1"
-  CARDANO_INCLUDE_USDCX = "1"
-  PUBLIC_BASE_URL = "https://manteclaw-x402-cardano.fly.dev"
-  RECEIPTS_DIR = "/data"
+  REPLAY_APP = "manteclaw-x402"
 
-# Signed-receipt used-settlement registry (Dec 14, 2026): an
-# append-only JSONL on a per-machine volume at /data. The registry is
-# per-machine (each machine refuses the replays it has seen); Cardano
-# payments consume their inputs once, so a replay cannot settle twice
-# regardless.
+# Keep existing volume attached (deploy refuses mount removal; $0.15/mo,
+# deleted after verification if detach path allows).
 [[mounts]]
   source = "manteclaw_receipts"
   destination = "/data"
