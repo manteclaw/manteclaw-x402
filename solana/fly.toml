@@ -1,7 +1,17 @@
-# Fly.io config for the x402 Solana-settlement variant.
-# Same sizing as the Base service: region iad, shared-cpu-1x 256MB
-# always-on ($2.19/mo, under Fly.io's under-$5 bill waiver).
-app = "manteclaw-x402-solana"
+# TEMPLATE fly.toml for ONE legacy rail app converted to a fly-replay
+# stub (Dec 25, 2026). Copy per rail and change only `app`:
+#   manteclaw-x402-solana | manteclaw-x402-xrpl |
+#   manteclaw-x402-cardano | manteclaw-x402-polygon
+# Every request is replayed by Fly into manteclaw-x402 (the
+# consolidated app), preserving the original Host header; the
+# consolidated front proxy routes on that Host.
+#
+# No volume, no health checks: a check would keep/wake the machine.
+# Stopped machines bill rootfs only (~$0.15/GB/mo) plus wake seconds.
+# Rollback = redeploy the snapshotted pre-consolidation image to this
+# app, restore its old fly.toml, scale min_machines_running=1.
+
+app = "manteclaw-x402-solana"  # <-- change per rail
 primary_region = "iad"
 
 [build]
@@ -10,30 +20,15 @@ primary_region = "iad"
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = false
+  auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 0
   processes = ["app"]
-
-  [[http_service.checks]]
-    name = "health"
-    path = "/health"
-    interval = "30s"
-    timeout = "5s"
-    grace_period = "10s"
+  # deliberately no [[http_service.checks]]
 
 [[vm]]
   size = "shared-cpu-1x"
   memory = "256mb"
 
 [env]
-  RECEIPTS_DIR = "/data"
-
-# Signed-receipt used-settlement registry (Dec 14, 2026): an
-# append-only JSONL on a per-machine volume at /data. The registry is
-# per-machine (each machine refuses the replays it has seen); the
-# payment schemes are single-use on-chain, so a replay cannot settle
-# twice on any machine regardless.
-[[mounts]]
-  source = "manteclaw_receipts"
-  destination = "/data"
+  REPLAY_APP = "manteclaw-x402"
