@@ -667,6 +667,7 @@ _KNOWN_STABLECOINS = {
     "0xe5020a6d073a794b6e7f05678707de47986fb0b6": ("frxUSD", _STABLE_USD_BAND),
     "0x6bb7a212910682dcfdbd5bcbb3e28fb4e8da10ee": ("GHO", _STABLE_USD_BAND),
     "0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34": ("USDe", _STABLE_USD_BAND),
+    "0x8d58c0c60b8d6b88fa98b291a646db34d0f98258": ("RLUSD", _STABLE_USD_BAND),
     EURC.lower(): ("EURC", _EURC_USD_BAND),
 }
 # CoinGecko ids for the same assets (utils/coin-price guard).
@@ -1357,6 +1358,43 @@ _EXTRA_TOKENS = {
         "eip712_version": None,
         "decimals": 18,
         "enabled_env": "USDE_ENABLED",
+        "band": (0.90, 1.10),
+        "method": "permit2",
+    },
+    # RLUSD on Base (added Dec 26, 2026, Alex approved all
+    # currencies) joins this Permit2 group, NOT the EIP-3009 group:
+    # verified on-chain Dec 26, 2026 (public Base RPC) — proxy
+    # 0x8d58C0C60B8D6b88Fa98B291a646dB34d0F98258 (Ripple's published
+    # Base proxy, docs.ripple.com token-addresses; same proxy on
+    # INK/Optimism/Unichain/XRPL EVM), name()=symbol()="RLUSD",
+    # decimals()=18, totalSupply ~19.58M, not paused; EIP-1967
+    # implementation 0xc2cEfa895842EbC468C154BA8DA1Ab83C3E053b7
+    # bytecode contains permit (0xd505accf) + nonces (0x7ecebe00)
+    # but NO transferWithAuthorization (0xe3ee160e/0xcf092995),
+    # receiveWithAuthorization (0xef55bec6/0x88b7ab63),
+    # cancelAuthorization (0x5a049a70) or authorizationState
+    # (0xe94a0102) selectors, and expired-authorization eth_calls
+    # revert — an EIP-3009 accept would verify at a facilitator yet
+    # never settle. Its EIP-712 domain is ("RLUSD", "1"):
+    # eip712Domain() reports that pair at chainId 8453 and the
+    # recomputed DOMAIN_SEPARATOR matches the contract's
+    # 0x15c81c4b...f27 exactly (version() itself reverts); that
+    # domain serves EIP-2612 permit, so like GHO its Permit2
+    # allowance can be gas-sponsored via eip2612GasSponsoring.
+    # PayAI dummy-signature /verify probe Dec 26, 2026: Permit2
+    # payload -> invalid_permit2_signature, identical to the live
+    # USDT Permit2 control. FX seed sources all price it on Base
+    # (DexScreener RLUSD/USDC ~$1.0000, ~$1.97M liquidity;
+    # CoinGecko/DefiLlama ~$0.9998). Kill switch: RLUSD_ENABLED=0
+    # (master PERMIT2_ENABLED=0 also turns it off). Distinct from
+    # the front-door XRPL RLUSD accept (FD_RLUSD_HEX) — same symbol,
+    # different network/asset in the manifest.
+    "RLUSD": {
+        "address": "0x8d58C0C60B8D6b88Fa98B291a646dB34d0F98258",
+        "eip712_name": None,
+        "eip712_version": None,
+        "decimals": 18,
+        "enabled_env": "RLUSD_ENABLED",
         "band": (0.90, 1.10),
         "method": "permit2",
     },
@@ -7531,7 +7569,7 @@ async def _agent_market_brief(network):
 
 
 _STABLE_SYMBOLS = {"USDC", "USDC.E", "USDBC", "USDT", "DAI", "EURC",
-                   "USDE", "GHO", "FRXUSD", "AUSD"}
+                   "USDE", "GHO", "FRXUSD", "AUSD", "RLUSD"}
 
 
 def _wallet_risk_score(holdings, total_usd, nonce, is_contract,

@@ -17,6 +17,8 @@
 # live USD rate (see the stablecoin blocks below; each token has its
 # own <SYMBOL>_ENABLED=0 kill switch, and a token is only offered
 # while its live rate sits inside the USD-peg sanity band).
+# Dec 26, 2026: USDG and USD1 added on the same terms
+# (USDG_ENABLED=0 / USD1_ENABLED=0 kill switches).
 #
 # (This service previously cloned the Base service's endpoint set and
 # served Base/EVM data with Solana settlement. Alex directed on
@@ -153,7 +155,8 @@ EURC_ENABLED = os.environ.get("EURC_ENABLED", "1").strip().lower() not in (
     "0", "false", "no", "off",
 )
 
-# More USD stablecoins on Solana (added Dec 5, 2026, Alex's call):
+# More USD stablecoins on Solana (added Dec 5, 2026, Alex's call;
+# USDG and USD1 added Dec 26, 2026, Alex's call):
 # every paid route also accepts these as further x402 options, priced
 # from the route's USD price at each token's live USD rate (FX
 # machinery below, next to the EURC FX block). Mints verified on
@@ -176,6 +179,18 @@ EURC_ENABLED = os.environ.get("EURC_ENABLED", "1").strip().lower() not in (
 #   frxUSD — Frax USD, per Frax's official docs
 #            (docs.frax.com/frxusd/frxusd-contracts); classic SPL
 #            Token program; 9 decimals (NOT 6).
+#   USDG   — Paxos Global Dollar, per Paxos/Bybit Solana listing
+#            and Jupiter's verified list; verified on-chain
+#            Dec 26, 2026 (getAccountInfo, slot 486398205):
+#            Token-2022 program (TokenzQdB…, extensions incl.
+#            transferFeeConfig at 0 bps, permanentDelegate,
+#            transferHook with no program set, tokenMetadata
+#            name "Global Dollar" / symbol "USDG"); 6 decimals.
+#   USD1   — World Liberty Financial USD, per WLF/BitGo published
+#            contract lists and Jupiter's verified list; verified
+#            on-chain Dec 26, 2026 (getAccountInfo, slot
+#            486398223): classic SPL Token program (Tokenkeg…);
+#            6 decimals.
 # Kill switches: set <SYMBOL>_ENABLED=0 in the environment to drop
 # that token's option from every route.
 # NOTE: like EURC, a real payment in one of these tokens can only
@@ -187,6 +202,8 @@ SOLANA_PYUSD = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo"
 SOLANA_AUSD = "AUSD1jCcCyPLybk1YnvPWsHQSrZ46dxwoMniN4N2UEB9"
 SOLANA_USDE = "DEkqHyPN7GMRJ5cArtQFAWefqbZb33Hyf6s5iCwjEonT"
 SOLANA_FRXUSD = "GzX1ireZDU865FiMaKrdVB1H6AE8LAqWYCg6chrMrfBw"
+SOLANA_USDG = "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH"
+SOLANA_USD1 = "USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB"
 
 
 def _env_flag_on(name):
@@ -208,6 +225,12 @@ EXTRA_STABLE_TOKENS = [
      "enabled": _env_flag_on("USDE_ENABLED")},
     {"symbol": "frxUSD", "mint": SOLANA_FRXUSD, "decimals": 9,
      "enabled": _env_flag_on("FRXUSD_ENABLED")},
+    {"symbol": "USDG", "mint": SOLANA_USDG, "decimals": 6,
+     "enabled": _env_flag_on("USDG_ENABLED"),
+     "since": "Dec 26, 2026"},
+    {"symbol": "USD1", "mint": SOLANA_USD1, "decimals": 6,
+     "enabled": _env_flag_on("USD1_ENABLED"),
+     "since": "Dec 26, 2026"},
 ]
 
 # ===== Stablecoin price sanity guard (Dec 24, 2026) =====
@@ -230,6 +253,8 @@ _KNOWN_STABLECOINS = {
     SOLANA_AUSD: ("AUSD", _STABLE_USD_BAND),
     SOLANA_USDE: ("USDe", _STABLE_USD_BAND),
     SOLANA_FRXUSD: ("frxUSD", _STABLE_USD_BAND),
+    SOLANA_USDG: ("USDG", _STABLE_USD_BAND),
+    SOLANA_USD1: ("USD1", _STABLE_USD_BAND),
     SOLANA_EURC: ("EURC", _EURC_USD_BAND),
 }
 
@@ -462,8 +487,9 @@ class DualFacilitatorClient:
 
     - Routing is by the payment requirements, never by resource:
       * Non-USDC assets ALWAYS route to PayAI. Roundhouse is
-        probe-proven for Solana USDC only; EURC, USDT, PYUSD, USDe
-        and frxUSD stay PayAI-only and never fall back.
+        probe-proven for Solana USDC only; EURC, USDT, PYUSD, AUSD,
+        USDe, frxUSD, USDG and USD1 stay PayAI-only and never fall
+        back.
       * USDC payments route to the facilitator whose Solana signer is
         named as feePayer in requirements.extra. An SVM transaction
         names its fee payer and only that facilitator can co-sign and
@@ -8294,7 +8320,8 @@ async def premium_wallet_risk_report(address: str):
             "disclosed per-flag points: concentration of priced "
             "value (Jupiter prices; SOL included as a holding), "
             "stablecoin share (USDC/EURC/USDT/PYUSD/AUSD/USDe/"
-            "frxUSD mints), token sprawl and unpriced share, "
+            "frxUSD/USDG/USD1 mints), token sprawl and unpriced "
+            "share, "
             "account type (executable program vs system-account "
             "wallet vs program-owned), activity over the latest "
             "100 signatures, and fee headroom. Unpriced tokens are "
@@ -10245,7 +10272,7 @@ def _x402_document():
         ] + [
             {"symbol": spec["symbol"], "network": SOLANA_NETWORK,
              "asset": spec["mint"], "decimals": spec["decimals"],
-             "note": "Accepted on every paid route since Dec 5, 2026; amount is the route's USD price converted at the token's live USD rate (see each route's 402 response for the exact amount)."}
+             "note": f"Accepted on every paid route since {spec.get('since', 'Dec 5, 2026')}; amount is the route's USD price converted at the token's live USD rate (see each route's 402 response for the exact amount)."}
             for spec in EXTRA_STABLE_TOKENS if _stable_live(spec)
         ],
         "scheme": "exact",
@@ -10602,8 +10629,9 @@ def _skill_md_document():
         "- Network: `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` "
         "(Solana mainnet)",
         f"- Payee: `{WALLET_ADDRESS}`",
-        "- Assets: USDC (primary), EURC, USDT, PYUSD, USDe and "
-        "frxUSD on Solana, each priced from the route's USD price at "
+        "- Assets: USDC (primary), EURC, USDT, PYUSD, AUSD, USDe, "
+        "frxUSD, USDG and USD1 on Solana, each priced from the "
+        "route's USD price at "
         "live rates (see each route's 402 for exact amounts; which "
         "extra assets are live is listed in the manifest).",
         "- Facilitators: PayAI (primary) with Roundhouse failover "

@@ -8,13 +8,19 @@
 # (catalog_d: receipt verification, agent job-board aggregator,
 # Surplus board intelligence, prediction/perps), settled
 # in native USDC on Polygon PoS (eip155:137) via the x402 v2
-# "exact" scheme (EIP-3009). Primary facilitator: Polygon Labs'
-# own (https://x402.polygon.technology — /supported probed live
-# Dec 11, 2026: x402Version 2, scheme "exact", network
-# "eip155:137", 8 signers). Fallback: PayAI (its /supported also
-# lists v2 exact on eip155:137). Coinbase CDP joins the chain when
-# CDP_API_KEY_ID / CDP_API_KEY_SECRET are present (Fly secrets),
-# mirroring the Base server.
+# "exact" scheme (EIP-3009). Since Dec 26, 2026 (Alex approved)
+# every paid route also accepts extra USD stablecoins when their
+# price seed succeeds: USDT + DAI via Permit2, PYUSD + AUSD via
+# EIP-3009 (see the extra-token block below; per-token kill
+# switches, fail-closed seeding). Primary facilitator for USDC:
+# Polygon Labs' own (https://x402.polygon.technology — /supported
+# probed live Dec 11, 2026: x402Version 2, scheme "exact",
+# network "eip155:137", 8 signers). That facilitator is treated
+# as USDC-only: non-USDC requirements NEVER route to it, they go
+# to PayAI first, then Coinbase CDP when CDP_API_KEY_ID /
+# CDP_API_KEY_SECRET are present (Fly secrets), mirroring the
+# Base server's EURC preference pattern. PayAI is also the USDC
+# fallback (its /supported lists v2 exact on eip155:137).
 #
 # Structure mirrors the Cardano standalone rail (registry-driven:
 # polygon_lib.REGISTRY + catalog_a/b/c) with the Base server's EVM
@@ -47,6 +53,7 @@ import hmac  # noqa: E402
 import html as _html  # noqa: E402
 import inspect as _inspect  # noqa: E402
 import json  # noqa: E402
+import math  # noqa: E402
 import re as _re  # noqa: E402
 import secrets as _secrets  # noqa: E402
 import sys  # noqa: E402
@@ -129,13 +136,14 @@ async def service_status():
     return {"status": "online", "service": "manteclaw-x402-polygon",
             "network": NETWORK, "pay_to": PAY_TO,
             "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY),
-            "assets": ["USDC"],
+            "assets": _accepted_symbols(),
+            "accepted_assets": _accepted_assets(),
             "facilitators": [FACILITATOR_URL, FACILITATOR_FALLBACK_URL],
             "pol_usd": await _pol_price_usd()}
 
 
 @endpoint("/tools", "Endpoint List",
-          "Full list of paid endpoints on this service with USD prices and USDC atomic amounts. Use when discovering the paid endpoints and prices available from this service before selecting a call.",
+          "Full list of paid endpoints on this service with USD prices, USDC atomic amounts and the accepted payment assets. Use when discovering the paid endpoints and prices available from this service before selecting a call.",
           0.01, "service")
 async def tools_list():
     return {"tools": [{"name": e["name"], "endpoint": e["path"],
@@ -144,6 +152,8 @@ async def tools_list():
                        "price_usdc_atomic": atomic_for(e["price"])}
                       for e in REGISTRY],
             "network": NETWORK, "pay_to": PAY_TO,
+            "assets": _accepted_symbols(),
+            "accepted_assets": _accepted_assets(),
             "total_endpoints": len(REGISTRY),
             "total_route_value_usd": round(
                 sum(e["price"] for e in REGISTRY), 2)}
@@ -450,21 +460,447 @@ def _bazaar_extension(entry):
     return _cap_bazaar_ext(ext)
 
 
+# ===== Extra USD stablecoins (added Dec 26, 2026, Alex approved) =====
+# Generalises the Base server's extra-token pattern (server-v5.py
+# _EXTRA_TOKENS) to Polygon: each live token below gets an additional
+# accepts option on every paid route, priced from the route's USD
+# price at a live USD rate, rounded UP to 0.0001-token granularity so
+# an option never undercharges versus the USD price. Rates are seeded
+# at import (DexScreener local pairs + CoinGecko global, DefiLlama
+# fallback when CoinGecko misses — the Dec 26, 2026 Base lesson:
+# consolidated startup seeds every rail at once, CoinGecko
+# rate-limits, and a token must not stay dark for the process
+# lifetime) and refreshed hourly. Fail-closed: a token whose seed
+# fails (after retries) is simply not offered — a wrong price is
+# never served, and health/manifest/catalog only ever list live
+# tokens. Kill switches mirror Base: PERMIT2_ENABLED=0 turns the
+# whole Permit2 group off; each token also keeps its own
+# <SYM>_ENABLED=0 switch. USDC is unaffected by all of them.
+#
+# Addresses/decimals/methods verified ON-CHAIN Dec 26, 2026 via
+# public Polygon RPC (polygon-bor-rpc.publicnode.com, chainId 137),
+# implementation bytecode selector checks, DOMAIN_SEPARATOR
+# recomputation at chainId 137, and expired-authorization probes:
+#   USDT 0xc2132D05D31c914a87C6611C10748AEb04B58e8F — Polygon's
+#     mapped-token list address; on-chain name()/symbol() are now
+#     "USDT0" (the contract was upgraded to USDT0 in place),
+#     decimals()=6. Implementation 0x90040487a6c9f949c4f07cadcfb0f
+#     3b8eeab4229 has NO transferWithAuthorization/receiveWith
+#     Authorization selectors (no EIP-3009) but does have EIP-2612
+#     permit. Accepted via Permit2 (extra.assetTransferMethod=
+#     "permit2", no name/version — the buyer signs against the
+#     Permit2 contract's domain with the x402ExactPermit2Proxy as
+#     spender; a one-time Permit2 allowance is needed, which the
+#     EIP-2612 permit can gas-sponsor where the facilitator
+#     advertises eip2612GasSponsoring, as PayAI does).
+#   DAI 0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063 — Polygon's
+#     mapped-token list address; name()="(PoS) Dai Stablecoin",
+#     symbol()="DAI", decimals()=18. Implementation
+#     0x490e379c9cff64944be82b849f8fd5972c7999a7 has neither
+#     EIP-3009 nor EIP-2612 permit selectors. Accepted via Permit2
+#     (one-time Permit2 allowance required, no permit shortcut).
+#   PYUSD 0x99aF3EeA856556646C98c8B9b2548Fe815240750 — Paxos's
+#     published Polygon PoS deployment; name()="PayPal USD",
+#     symbol()="PYUSD", decimals()=6. Implementation
+#     0xd5d13b5b6c2caac5e8ea1485cec6f690dbfab69b bytecode contains
+#     both EIP-3009 selector pairs, an expired-authorization probe
+#     reverts inside the function, and DOMAIN_SEPARATOR matches
+#     ONLY ("PayPal USD", "1") at chainId 137. EIP-3009 accepted.
+#   AUSD 0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a — Agora's
+#     published Polygon contract (same vanity address as Base);
+#     name()="AUSD", decimals()=6, same implementation as Base
+#     (0xc1e3C7D486d6A92fBE920232E439EeC2cEb112dA) with both
+#     EIP-3009 selector pairs; eip712Domain() and DOMAIN_SEPARATOR
+#     recomputation agree the domain is ("Agora Dollar", "1") at
+#     chainId 137. EIP-3009 accepted.
+# Canonical Permit2 (0x000000000022D473030F116dDEE9F6B43aC78BA3)
+# is deployed on Polygon (9,152 bytes of code, DOMAIN_SEPARATOR
+# readable, verified in the same probe).
+# Facilitator evidence Dec 26, 2026: PayAI /supported lists v2
+# exact on eip155:137 plus eip2612GasSponsoring /
+# erc20ApprovalGasSponsoring extensions, and dummy-signature
+# /verify probes for all four assets were processed to the
+# signature check (PYUSD/AUSD: invalid_exact_evm_signature,
+# identical to the USDC control) or the Permit2 spender check
+# (USDT/DAI: invalid_permit2_spender for a dummy spender) — i.e.
+# PayAI handles every asset/method here. Non-USDC still never
+# routes to the Polygon Labs facilitator (USDC-only; see
+# DualFacilitatorClient below).
+
+_EXTRA_TOKENS = {
+    "USDT": {
+        "address": "0xc2132D05D31c914a87C6611C10748AEb04B58e8F",
+        "eip712_name": None,
+        "eip712_version": None,
+        "decimals": 6,
+        "enabled_env": "USDT_ENABLED",
+        "band": (0.95, 1.05),
+        "method": "permit2",
+    },
+    "DAI": {
+        "address": "0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063",
+        "eip712_name": None,
+        "eip712_version": None,
+        "decimals": 18,
+        "enabled_env": "DAI_ENABLED",
+        "band": (0.90, 1.10),
+        "method": "permit2",
+    },
+    "PYUSD": {
+        "address": "0x99aF3EeA856556646C98c8B9b2548Fe815240750",
+        "eip712_name": "PayPal USD",
+        "eip712_version": "1",
+        "decimals": 6,
+        "enabled_env": "PYUSD_ENABLED",
+        "band": (0.90, 1.10),
+        "method": "eip3009",
+    },
+    "AUSD": {
+        "address": "0x00000000eFE302BEAA2b3e6e1b18d08D69a9012a",
+        "eip712_name": "Agora Dollar",
+        "eip712_version": "1",
+        "decimals": 6,
+        "enabled_env": "AUSD_ENABLED",
+        "band": (0.90, 1.10),
+        "method": "eip3009",
+    },
+}
+PERMIT2_ENABLED = os.environ.get("PERMIT2_ENABLED", "1").strip().lower() not in (
+    "0", "false", "no", "off",
+)
+for _tcfg in _EXTRA_TOKENS.values():
+    _tcfg["enabled"] = os.environ.get(
+        _tcfg["enabled_env"], "1"
+    ).strip().lower() not in ("0", "false", "no", "off") and (
+        _tcfg.get("method") != "permit2" or PERMIT2_ENABLED
+    )
+    _tcfg["fx"] = {"usd_per_token": None, "fetched_at": 0.0, "source": None}
+    _tcfg["live"] = False
+    # Defensive only: used if a price is ever requested with an empty
+    # cache (unreachable while the route builder gates on "live").
+    # Above any plausible USD-stablecoin price so it cannot undercharge.
+    _tcfg["last_resort_usd"] = 1.10
+
+_TOKEN_FX_REFRESH_SECONDS = 3600
+
+# Quote assets that make a DexScreener pair a direct peg read: the
+# known USD stablecoins on Polygon (USDC + the extra tokens).
+_USD_STABLE_QUOTES = {USDC.lower()} | {
+    _tcfg["address"].lower() for _tcfg in _EXTRA_TOKENS.values()
+}
+
+
+def _weighted_median_rate(pairs):
+    """Liquidity-weighted median priceUsd of DexScreener pairs."""
+    rows = []
+    for p in pairs:
+        try:
+            price = float(p.get("priceUsd"))
+            liq = float((p.get("liquidity") or {}).get("usd") or 0)
+        except (TypeError, ValueError):
+            continue
+        if price > 0 and liq > 0:
+            rows.append((price, liq))
+    if not rows:
+        return None
+    rows.sort()
+    half = sum(liq for _price, liq in rows) / 2
+    acc = 0.0
+    for price, liq in rows:
+        acc += liq
+        if acc >= half:
+            return price
+    return rows[-1][0]
+
+
+def _xtoken_rate_from_dex_pairs(cfg, pairs):
+    """USD per token from DexScreener pairs where the token is the
+    base. Prefer pairs quoted in a known USD stablecoin (a direct
+    peg read) and take the liquidity-weighted median, never a single
+    pool's price (Base Dec 24, 2026 lesson: the deepest USDT pair
+    alone priced Base USDT at $1.025 off a thin non-stable quote)."""
+    if not pairs:
+        return None
+    lo, hi = cfg["band"]
+
+    def _in_band(p):
+        try:
+            return lo <= float(p.get("priceUsd")) <= hi
+        except (TypeError, ValueError):
+            return False
+
+    base_pairs = [
+        p for p in pairs
+        if p.get("chainId") == "polygon"
+        and (p.get("baseToken") or {}).get("address", "").lower()
+        == cfg["address"].lower()
+        and _in_band(p)
+    ]
+    if not base_pairs:
+        return None
+    stable_quoted = [
+        p for p in base_pairs
+        if (p.get("quoteToken") or {}).get("address", "").lower()
+        in _USD_STABLE_QUOTES
+    ]
+    return _weighted_median_rate(stable_quoted or base_pairs)
+
+
+def _xtoken_combine_rates(local_rate, global_rate):
+    """Sane conversion rate from a local (DexScreener) and a global
+    (CoinGecko/DefiLlama) candidate. Both present: median with the
+    $1 peg, so one wrong source cannot move the rate (a genuine
+    depeg both sources agree on still passes through). One present:
+    clamp to within 1% of peg — a lone thin-pool read must not
+    undercharge. Local/global disagreement over 2% withholds the
+    option (seed) or keeps the last good rate (refresh)."""
+    cands = [r for r in (local_rate, global_rate) if r]
+    if not cands:
+        return None
+    if len(cands) == 2:
+        if abs(local_rate / global_rate - 1) > 0.02:
+            return None
+        return sorted([local_rate, global_rate, 1.0])[1]
+    return min(max(cands[0], 0.99), 1.01)
+
+
+def _xtoken_rate_from_coingecko(cfg, data):
+    """USD per token from a CoinGecko token_price/polygon-pos
+    response."""
+    try:
+        rate = float(data[cfg["address"].lower()]["usd"])
+    except Exception:
+        return None
+    lo, hi = cfg["band"]
+    return rate if lo <= rate <= hi else None
+
+
+def _xtoken_rate_from_defillama(cfg, data):
+    """USD per token from a DefiLlama coins.llama.fi prices response
+    (global fallback when CoinGecko misses / rate-limits)."""
+    try:
+        want = f"polygon:{cfg['address']}".lower()
+        coin = next(v for k, v in data["coins"].items()
+                    if k.lower() == want)
+        rate = float(coin["price"])
+        if float(coin.get("confidence") or 0) < 0.5:
+            return None
+    except Exception:
+        return None
+    lo, hi = cfg["band"]
+    return rate if lo <= rate <= hi else None
+
+
+def _xtoken_get_json(url):
+    import urllib.request as _urlrequest
+    req = _urlrequest.Request(
+        url, headers={"User-Agent": "manteclaw-x402-polygon"})
+    with _urlrequest.urlopen(req, timeout=8.0) as resp:
+        if resp.status != 200:
+            return None
+        return json.loads(resp.read().decode("utf-8", "replace"))
+
+
+def _xtoken_rate_sync_fetch(sym, cfg):
+    """Blocking USD-per-token fetch: DexScreener AND CoinGecko
+    (DefiLlama when CoinGecko misses), combined by
+    _xtoken_combine_rates (median with peg)."""
+    local_rate = global_rate = None
+    global_src = "coingecko"
+    try:
+        data = _xtoken_get_json(
+            "https://api.dexscreener.com/latest/dex/tokens/"
+            + cfg["address"])
+        if data:
+            local_rate = _xtoken_rate_from_dex_pairs(
+                cfg, data.get("pairs"))
+    except Exception:
+        pass
+    try:
+        data = _xtoken_get_json(
+            "https://api.coingecko.com/api/v3/simple/token_price/"
+            "polygon-pos?contract_addresses=" + cfg["address"]
+            + "&vs_currencies=usd")
+        if data:
+            global_rate = _xtoken_rate_from_coingecko(cfg, data)
+    except Exception:
+        pass
+    if not global_rate:
+        try:
+            data = _xtoken_get_json(
+                "https://coins.llama.fi/prices/current/polygon:"
+                + cfg["address"])
+            if data:
+                global_rate = _xtoken_rate_from_defillama(cfg, data)
+                if global_rate:
+                    global_src = "defillama"
+        except Exception:
+            pass
+    rate = _xtoken_combine_rates(local_rate, global_rate)
+    if rate:
+        src = "+".join(s for s, r in (("dexscreener", local_rate),
+                                      (global_src, global_rate)) if r)
+        return rate, src + " median-peg"
+    return None, None
+
+
+def _xtoken_seed_fx_caches():
+    """Seed each enabled token's FX cache at import, retrying
+    failures (3 attempts total, 3s/6s backoff, Base Dec 25, 2026
+    pattern). A token whose seed still fails stays not-live and is
+    not offered (USDC unaffected); a wrong price is never served.
+    Do NOT flip "live" in the refresh loop instead: routes are
+    built once at import, so health/manifest would claim an accept
+    the 402s do not carry."""
+    _pending = [(sym, cfg) for sym, cfg in _EXTRA_TOKENS.items()
+                if cfg["enabled"]]
+    for _attempt in range(3):
+        _failed = []
+        for sym, cfg in _pending:
+            rate, source = _xtoken_rate_sync_fetch(sym, cfg)
+            if rate:
+                cfg["fx"].update(usd_per_token=rate,
+                                 fetched_at=time.time(), source=source)
+                cfg["live"] = True
+                print(
+                    f"[xtoken] {sym} FX seeded: 1 {sym} = ${rate:.4f} "
+                    f"(via {source})",
+                    file=sys.stderr,
+                )
+            else:
+                _failed.append((sym, cfg))
+        _pending = _failed
+        if not _pending:
+            return
+        if _attempt < 2:
+            time.sleep(3 * (_attempt + 1))
+    for sym, cfg in _pending:
+        print(
+            f"[xtoken] {sym} FX seed fetch failed; not offering {sym}",
+            file=sys.stderr,
+        )
+
+
+async def _xtoken_fx_refresh_loop():
+    """Refresh the extra-token FX caches hourly; failures keep the
+    last good rate (same contract as the Base loops)."""
+    while True:
+        await asyncio.sleep(_TOKEN_FX_REFRESH_SECONDS)
+        for sym, cfg in _EXTRA_TOKENS.items():
+            if not cfg["live"]:
+                continue
+            try:
+                rate, source = await asyncio.to_thread(
+                    _xtoken_rate_sync_fetch, sym, cfg)
+            except Exception:
+                rate, source = None, None
+            if rate:
+                cfg["fx"].update(usd_per_token=rate,
+                                 fetched_at=time.time(), source=source)
+            else:
+                print(
+                    f"[xtoken] {sym} FX refresh failed; "
+                    "keeping last good rate",
+                    file=sys.stderr,
+                )
+
+
+def _xtoken_atomic_amount(cfg, usd_price):
+    """Atomic amount for a USD price (float, e.g. 0.01), converted
+    at the cached rate and rounded UP to 0.0001-token granularity
+    so the option never undercharges versus the USD price."""
+    rate = cfg["fx"]["usd_per_token"] or cfg["last_resort_usd"]
+    usd = float(str(usd_price).lstrip("$"))
+    gran = 10 ** (cfg["decimals"] - 4)
+    atomic = math.ceil((usd / rate) * (10 ** cfg["decimals"]) / gran) * gran
+    return str(int(atomic))
+
+
+def _xtoken_extra(cfg):
+    """The accepts `extra` for one extra token: Permit2 tokens carry
+    assetTransferMethod="permit2" and NO name/version (the buyer
+    signs against the Permit2 domain, Base pattern); EIP-3009
+    tokens carry their verified EIP-712 domain."""
+    if cfg.get("method") == "permit2":
+        return {"assetTransferMethod": "permit2"}
+    return {"name": cfg["eip712_name"], "version": cfg["eip712_version"]}
+
+
+def _xtoken_dynamic_price(sym, usd_price):
+    """DynamicPrice callable for one route's extra-token accepts
+    option, resolved per request from the cached rate."""
+    cfg = _EXTRA_TOKENS[sym]
+
+    def _price(_ctx):
+        return AssetAmount(
+            asset=cfg["address"],
+            amount=_xtoken_atomic_amount(cfg, usd_price),
+            extra=_xtoken_extra(cfg))
+
+    return _price
+
+
+def _accepted_assets():
+    """Accepted payment assets right now: USDC first (unchanged),
+    then each live extra token. Only live tokens are ever listed,
+    so discovery never claims an accept the 402s do not carry."""
+    assets = [{"symbol": "USDC", "network": NETWORK, "asset": USDC,
+               "decimals": 6, "method": "eip3009"}]
+    for sym, cfg in _EXTRA_TOKENS.items():
+        if cfg["live"]:
+            assets.append({
+                "symbol": sym, "network": NETWORK,
+                "asset": cfg["address"], "decimals": cfg["decimals"],
+                "method": cfg["method"],
+                "usd_rate": cfg["fx"]["usd_per_token"],
+            })
+    return assets
+
+
+def _accepted_symbols():
+    return [a["symbol"] for a in _accepted_assets()]
+
+
+def _assets_text():
+    """Human-readable accepted-asset list for prose surfaces."""
+    parts = ["USDC"]
+    for sym, cfg in _EXTRA_TOKENS.items():
+        if cfg["live"]:
+            parts.append(
+                sym + (" (Permit2)" if cfg["method"] == "permit2"
+                       else ""))
+    return ", ".join(parts)
+
+
+_xtoken_seed_fx_caches()
+
+
 # ===== facilitators =====
 # DualFacilitatorClient (adapted from the Base server): the resource
 # server sees ONE client; internally verify/settle route to exactly
 # one real facilitator.
 #
 # - Routing is deterministic: the Polygon Labs facilitator is the
-#   primary for every eip155:137 requirement; CDP (when configured)
-#   and PayAI follow in preference order.
+#   primary for USDC requirements; CDP (when configured) and PayAI
+#   follow in preference order.
+# - Exception (Dec 26, 2026, extra stablecoins): the Polygon Labs
+#   facilitator is USDC-only, so a requirement naming any non-USDC
+#   asset NEVER routes to it — not as the pick, not as a verify
+#   fallback, not as a settle gas-failure failover. Non-USDC routes
+#   to the first active client in NON_USDC_FACILITATOR_PREFERENCE
+#   (PayAI, then CDP — the Base EURC preference pattern; PayAI
+#   /verify probes for USDT/DAI/PYUSD/AUSD all reached the
+#   signature/spender check on Dec 26, 2026). If neither is active
+#   the payment fails closed rather than touching Polygon Labs.
 # - verify: if the chosen client RAISES (transport/HTTP error), walk
-#   the remaining clients in preference order until one answers. A
-#   normal response — even is_valid=False — is returned as-is. The
-#   answering client is recorded per resource so settle pairs with
-#   the facilitator that verified.
+#   the remaining eligible clients in preference order until one
+#   answers. A normal response — even is_valid=False — is returned
+#   as-is. The answering client is recorded per resource so settle
+#   pairs with the facilitator that verified.
 # - settle: NO fallback, ever (double-settle risk). It goes to the
-#   client recorded at verify time for the resource, else the pick.
+#   client recorded at verify time for the resource, else the pick
+#   (sole exception: the facilitator-gas failover below, which
+#   walks eligible clients only).
 # - get_supported: merged across active clients.
 
 from x402 import x402ResourceServer  # noqa: E402
@@ -473,6 +909,11 @@ from x402.http.middleware.fastapi import payment_middleware  # noqa: E402
 from x402.http.types import PaymentOption, RouteConfig  # noqa: E402
 from x402.mechanisms.evm.exact.server import ExactEvmScheme  # noqa: E402
 from x402.schemas import AssetAmount, SupportedResponse  # noqa: E402
+
+
+# Facilitators in preference order for non-USDC payments (see the
+# routing exception above). PayAI first, CDP second.
+NON_USDC_FACILITATOR_PREFERENCE = ("payai", "cdp")
 
 
 class DualFacilitatorClient:
@@ -499,12 +940,40 @@ class DualFacilitatorClient:
         except Exception:
             return str(requirements)
 
+    @staticmethod
+    def _is_non_usdc(requirements) -> bool:
+        asset = getattr(requirements, "asset", None)
+        return (isinstance(asset, str) and bool(asset)
+                and asset.lower() != USDC.lower())
+
+    def _eligible(self, requirements):
+        """Client indices allowed to see this requirement, in
+        preference order. Non-USDC excludes the Polygon Labs
+        facilitator entirely (USDC-only); USDC keeps every client,
+        Polygon Labs first."""
+        if self._is_non_usdc(requirements):
+            order = []
+            for preferred in NON_USDC_FACILITATOR_PREFERENCE:
+                for idx, (name, _client) in enumerate(self._clients):
+                    if name == preferred and idx not in order:
+                        order.append(idx)
+            return order
+        return list(range(len(self._clients)))
+
     def _pick(self, payload, requirements) -> int:
-        return 0  # deterministic primary (Polygon Labs)
+        eligible = self._eligible(requirements)
+        if not eligible:
+            # Fail closed: never hand a non-USDC payment to the
+            # USDC-only Polygon Labs facilitator.
+            raise RuntimeError(
+                "no facilitator available for non-USDC asset "
+                f"{getattr(requirements, 'asset', None)!r}")
+        return eligible[0]  # deterministic primary
 
     async def verify(self, payload, requirements):
         idx = self._pick(payload, requirements)
-        order = [idx] + [i for i in range(len(self._clients)) if i != idx]
+        order = [idx] + [i for i in self._eligible(requirements)
+                         if i != idx]
         first_error = None
         for pos, i in enumerate(order):
             name, client = self._clients[i]
@@ -529,7 +998,9 @@ class DualFacilitatorClient:
     async def settle(self, payload, requirements):
         key = self._resource_key(payload, requirements)
         with self._lock:
-            idx = self._verified_by.get(key, self._pick(payload, requirements))
+            idx = self._verified_by.get(key)
+        if idx is None or idx not in self._eligible(requirements):
+            idx = self._pick(payload, requirements)
         # No fallback on exceptions or ordinary failures: see class
         # docstring (double-settle risk). Sole exception (Dec 21,
         # 2026): a facilitator-gas failure means the payment is
@@ -537,7 +1008,7 @@ class DualFacilitatorClient:
         # same single-use authorization cannot double-pay. Alert
         # and walk the remaining facilitators; never send the
         # buyer back to re-sign.
-        order = [idx] + [i for i in range(len(self._clients))
+        order = [idx] + [i for i in self._eligible(requirements)
                          if i != idx]
         result = None
         for pos, i in enumerate(order):
@@ -646,16 +1117,52 @@ def _resource_for(path: str) -> str:
     return PUBLIC_BASE_URL + _middleware_pattern(path)
 
 
-_routes = {}
-for _e in REGISTRY:
-    _accepts = [PaymentOption(
+def _route_accepts(entry):
+    """The accepts options for one route, in wire order: primary
+    USDC first (unchanged), then each live extra token priced by
+    DynamicPrice from the cached FX rate. Shared shape with the
+    manifest builder (_manifest_accepts) so the two never drift."""
+    accepts = [PaymentOption(
         scheme="exact",
         price=AssetAmount(
-            asset=USDC, amount=atomic_for(_e["price"]),
+            asset=USDC, amount=atomic_for(entry["price"]),
             extra={"name": USDC_EIP712_NAME,
                    "version": USDC_EIP712_VERSION}),
         network=NETWORK, pay_to=PAY_TO, max_timeout_seconds=600,
         extra={})]
+    for _sym, _tcfg in _EXTRA_TOKENS.items():
+        if _tcfg["live"]:
+            accepts.append(PaymentOption(
+                scheme="exact",
+                price=_xtoken_dynamic_price(_sym, entry["price"]),
+                network=NETWORK, pay_to=PAY_TO,
+                max_timeout_seconds=600, extra={}))
+    return accepts
+
+
+def _manifest_accepts(entry):
+    """Manifest twin of _route_accepts: same options/order, amounts
+    resolved at manifest-build time from the same cached rates the
+    402 DynamicPrice callables read."""
+    accepts = [{"scheme": "exact", "network": NETWORK,
+                "asset": USDC, "amount": atomic_for(entry["price"]),
+                "payTo": PAY_TO, "maxTimeoutSeconds": 600,
+                "extra": {"name": USDC_EIP712_NAME,
+                          "version": USDC_EIP712_VERSION}}]
+    for _sym, _tcfg in _EXTRA_TOKENS.items():
+        if _tcfg["live"]:
+            accepts.append({
+                "scheme": "exact", "network": NETWORK,
+                "asset": _tcfg["address"],
+                "amount": _xtoken_atomic_amount(_tcfg, entry["price"]),
+                "payTo": PAY_TO, "maxTimeoutSeconds": 600,
+                "extra": _xtoken_extra(_tcfg)})
+    return accepts
+
+
+_routes = {}
+for _e in REGISTRY:
+    _accepts = _route_accepts(_e)
     _cfg = RouteConfig(
         accepts=_accepts, resource=_resource_for(_e["path"]),
         description=_e["description"], mime_type="application/json",
@@ -666,6 +1173,14 @@ for _e in REGISTRY:
     _routes[f"HEAD {_middleware_pattern(_e['path'])}"] = _cfg
 
 _pay = payment_middleware(_routes, _resource_server)
+
+
+@app.on_event("startup")
+async def _xtoken_fx_refresher():
+    """Keep the extra-token FX caches fresh (hourly) for the
+    dynamic prices; only live tokens refresh (seed contract)."""
+    if any(_tcfg["live"] for _tcfg in _EXTRA_TOKENS.values()):
+        asyncio.create_task(_xtoken_fx_refresh_loop())
 
 
 # ===== Workstream E: SIWX browse-free sessions (EIP-4361) =====
@@ -1578,11 +2093,7 @@ def _x402_manifest():
             "resource": _resource_for(e["path"]), "type": "http",
             "x402Version": 2, "method": "GET", "path": e["path"],
             "description": e["description"], "category": e["category"],
-            "accepts": [{"scheme": "exact", "network": NETWORK,
-                         "asset": USDC, "amount": atomic_for(e["price"]),
-                         "payTo": PAY_TO, "maxTimeoutSeconds": 600,
-                         "extra": {"name": USDC_EIP712_NAME,
-                                   "version": USDC_EIP712_VERSION}}],
+            "accepts": _manifest_accepts(e),
             "inputSchema": d["input_schema"],
             "inputExample": d["input_example"],
             "outputSchema": d["output_schema"],
@@ -1597,9 +2108,11 @@ def _x402_manifest():
             "description": "Polygon-native data API: Bor chain, gas, "
                            "staking/validators/checkpoints, bridges, "
                            "DeFi, DEX, tokens, NFTs and wallets on "
-                           "Polygon PoS — pay per call in USDC "
-                           "(x402 v2, no API keys).",
+                           "Polygon PoS — pay per call in "
+                           + _assets_text()
+                           + " (x402 v2, no API keys).",
             "network": NETWORK, "payTo": PAY_TO, "asset": USDC,
+            "acceptedAssets": _accepted_assets(),
             "receipts": {
                 "header": "X-MANTECLAW-RECEIPT",
                 "verification": f"{PUBLIC_BASE_URL}/.well-known/receipt-key",
@@ -1759,9 +2272,22 @@ async def receipt_counts(request: Request):
 async def health():
     return {"status": "ok", "service": "manteclaw-x402-polygon",
             "network": NETWORK, "payTo": PAY_TO, "asset": USDC,
+            "assets": _accepted_symbols(),
+            "accepted_assets": _accepted_assets(),
+            **{f"{_sym.lower()}_accepted": _tcfg["live"]
+               for _sym, _tcfg in _EXTRA_TOKENS.items()},
+            **{f"{_sym.lower()}_usd_rate":
+               _tcfg["fx"]["usd_per_token"]
+               for _sym, _tcfg in _EXTRA_TOKENS.items()},
+            "permit2_accepted": [
+                _sym for _sym, _tcfg in _EXTRA_TOKENS.items()
+                if _tcfg.get("method") == "permit2" and _tcfg["live"]],
             "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY),
             "facilitator": FACILITATOR_URL,
-            "facilitatorFallback": FACILITATOR_FALLBACK_URL}
+            "facilitatorFallback": FACILITATOR_FALLBACK_URL,
+            "facilitators": [name for name, _c in _dual_client._clients],
+            "non_usdc_facilitator_preference":
+                list(NON_USDC_FACILITATOR_PREFERENCE)}
 
 
 
@@ -2373,7 +2899,10 @@ async def llms_txt():
         f"- Manifest: {base}/.well-known/x402\n"
         f"- Agent card: {base}/.well-known/agent.json\n"
         f"- Skill file: {base}/skill.md\n"
-        f"- Bug reports (free, no payment): POST {base}/bug-report (GET for schema)\n\n"
+        f"- Bug reports (free, no payment): POST {base}/bug-report (GET for schema)\n"
+        f"- Accepted payment assets (Polygon PoS, x402 v2 exact): "
+        f"{_assets_text()}. USDC settles via the Polygon Labs "
+        f"facilitator; non-USDC settles via PayAI/CDP.\n\n"
         "## Receipt registry, payer proof, and A2A handshake\n\n"
         "Who actually pays (prober excluded/labelled, identified "
         "buyers stated plainly), every counted settlement, and the "
@@ -2414,16 +2943,21 @@ async def skill_md():
         "# Manteclaw x402 — Polygon",
         "",
         "Polygon-native data API on Polygon PoS (eip155:137). Pay per "
-        "call in native USDC via the x402 v2 protocol — no API keys, "
-        "no accounts. Every 402 response carries the payment terms "
-        "plus a Bazaar discovery extension with input/output schemas "
-        "and a real output example.",
+        "call in " + _assets_text() + " via the x402 v2 protocol — "
+        "no API keys, no accounts. Every 402 response carries the "
+        "payment terms plus a Bazaar discovery extension with "
+        "input/output schemas and a real output example. Permit2 "
+        "assets need a one-time Permit2 allowance; EIP-3009 assets "
+        "settle by signed authorization.",
         "",
         f"- Catalog (human + browser-wallet Pay & Call): {PUBLIC_BASE_URL}/catalog",
         f"- Machine manifest: {PUBLIC_BASE_URL}/.well-known/x402",
         f"- Pay to: {PAY_TO}",
-        f"- Asset: USDC {USDC} (native, 6 decimals)",
-        f"- Facilitator: {FACILITATOR_URL} (Polygon Labs)",
+        f"- Assets: " + "; ".join(
+            f"{a['symbol']} {a['asset']} ({a['decimals']} decimals, "
+            f"{a['method']})" for a in _accepted_assets()),
+        f"- Facilitator: {FACILITATOR_URL} (Polygon Labs, USDC); "
+        "non-USDC via PayAI/CDP",
         f"- MCP (free tools, separate service): {MCP_LITE_URL}",
         "",
         "## Browse free (SIWX)",
@@ -2500,7 +3034,8 @@ async def agent_json():
             "name": f"{cat} (Polygon x402)",
             "description": (
                 f"{len(entries)} pay-per-call {cat} endpoints "
-                "settled in USDC on Polygon PoS via x402 v2."),
+                "settled in " + _assets_text()
+                + " on Polygon PoS via x402 v2."),
             "tags": ["x402", "polygon", "eip155:137", cat],
             "examples": [e["path"] for e in entries[:3]],
             "inputModes": ["application/json"],
@@ -2512,8 +3047,8 @@ async def agent_json():
         "name": "Manteclaw x402 — Polygon",
         "description": "Polygon-native data API (Bor chain, gas, "
                        "staking, bridges, DeFi, DEX, tokens, NFTs, "
-                       "wallets) — pay per call in USDC on Polygon "
-                       "PoS via x402 v2.",
+                       "wallets) — pay per call in " + _assets_text()
+                       + " on Polygon PoS via x402 v2.",
         "summary": f"{len(REGISTRY)} pay-per-call Polygon data "
                    "endpoints via x402 v2.",
         "category": "data",
@@ -2555,6 +3090,7 @@ async def agent_json():
                 "version": 2,
                 "network": NETWORK,
                 "scheme": "exact",
+                "acceptedAssets": _accepted_assets(),
                 "browseFreeSessions": {
                     "mechanism": "SIWX (EIP-4361) sign-in",
                     "connect": PUBLIC_BASE_URL + "/x402/connect",
@@ -2597,6 +3133,7 @@ async def agent_json():
         "catalog": f"{PUBLIC_BASE_URL}/catalog",
         "x402Manifest": f"{PUBLIC_BASE_URL}/.well-known/x402",
         "network": NETWORK, "payTo": PAY_TO, "asset": USDC,
+        "acceptedAssets": _accepted_assets(),
         "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY),
         "contact": "https://payhip.com/Manteclaw",
     }
@@ -2819,13 +3356,13 @@ a{{color:#b79cff}}h1{{color:#b79cff}}</style></head><body>
 <h1>Manteclaw x402 — Polygon</h1>
 <p>{len(REGISTRY)} Polygon-native endpoints — Bor chain data, gas,
 staking &amp; validators, checkpoints, bridges, Polygon DeFi, DEX,
-tokens, NFTs and wallets — pay per call in native USDC on Polygon
-PoS via the x402 v2 protocol. No API keys.</p>
+tokens, NFTs and wallets — pay per call in {_assets_text()} on
+Polygon PoS via the x402 v2 protocol. No API keys.</p>
 <p><a href="/catalog">Browse the catalog</a> (browser-wallet
 Pay &amp; Call) · <a href="/.well-known/x402">Machine manifest</a>
 · <a href="/skill.md">skill.md</a> · <a href="/health">health</a></p>
 <p>Pay to: <code>{PAY_TO}</code> · Network: <code>{NETWORK}</code>
-· Asset: USDC <code>{USDC}</code></p>
+· Assets: {_assets_text()} · USDC <code>{USDC}</code></p>
 <p>Sister catalogs: {sisters}</p>
 </body></html>""")
 
@@ -2894,8 +3431,10 @@ def _catalog_page() -> str:
 </head><body><div class="wrap">
 <h1>Manteclaw x402 — Polygon</h1>
 <p class="sub">{len(REGISTRY)} Polygon-native endpoints · total route
-value ${total:.2f} · pay per call in native USDC on Polygon PoS
-(eip155:137) via x402 v2 · no API keys. Pay to <code>{PAY_TO}</code>.</p>
+value ${total:.2f} · pay per call in {_assets_text()} on Polygon PoS
+(eip155:137) via x402 v2 · no API keys. Pay to <code>{PAY_TO}</code>.
+Browser Pay &amp; Call below pays in USDC; x402 clients can pick any
+asset from the 402 terms.</p>
 <p class="sub">Failed calls are never charged. Your payment is collected only when the call succeeds and returns its result — if a call fails or errors, no payment is taken. Errors answer a real HTTP error status (400 invalid input, 404 unknown asset, 502/503 upstream failure) — never a 200 error body — and are not settled; a free daily sample that errors is refunded so you can retry the same day. A payment can be used once only, so the same payment can never be charged twice, and every settled call comes with a signed receipt. Because failed calls are not charged, there are no refunds: a payment that settled was for a call that succeeded, and it is final. If a call times out after payment, do not resend the payment header; retrieve your receipt at /receipt with your call ID and your original payment header (see /.well-known/receipt-key), or contact us.</p>
 <p class="sub">Receipts 1.3.4 — settlement time &amp; sync status: receipt retrieval at /receipt now returns settlement_time and sync_status (synced, pending_sync, or local_only) with the signed receipt, so a settlement still pending sync is distinguishable from one that was never settled — a record found nowhere still returns not_found. Payer-bound recovery is live on this rail: if you lose your original payment header, POST /receipt-recovery/challenge for a single-use signed challenge (300-second TTL), sign it with the settlement wallet, and redeem it at /receipt-recovery/redeem to recover your receipt — only the payer can recover it.</p>
 <p class="sub" id="receipt-counts">Call counts (this catalog): loading… — raw counts at <a href="/receipt-counts">/receipt-counts</a>.</p>
