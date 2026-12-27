@@ -4,9 +4,10 @@ Manteclaw x402 service — Cardano settlement variant (shared library).
 Config, the endpoint registry, upstream data helpers (Koios, CoinGecko,
 DeFiLlama, DexScreener) and the ADA-native price table. Catalog prices
 are fixed per tier: ADA amounts are floored by the ~1 ADA min-UTxO
-(1.2 / 1.2 / 2 / 4 ADA by tier), while the USDM/USDCx accepts price
-at the USD market tiers ($0.01 / $0.02 / $0.25 / $0.50, matching the
-Base rail); the live ADA/USD feed is used only for health/status
+(1.2 ADA floor for the $0.01-$0.15 tiers, then 2 / 4 ADA), while the
+USDM/USDCx accepts price at the USD market tiers ($0.01 / $0.02 /
+$0.05 / $0.10 / $0.15 / $0.25 / $0.50, matching the Base rail); the
+live ADA/USD feed is used only for health/status
 display.
 
 Config is env-driven:
@@ -213,8 +214,8 @@ REGISTRY = []  # {path, name, description, ada, handler}
 
 # ===== Price tiers (fixed lovelace + USD stable tiers) =====
 #
-# Registry `ada` values (1.2 / 2 / 4 / 8) are TIER KEYS, not the
-# amount charged. Repricing Dec 24, 2026: at ADA ~$0.13 the old
+# Registry `ada` values (1.2 / 1.3 / 1.4 / 1.5 / 2 / 4 / 8) are
+# TIER KEYS, not the amount charged. Repricing Dec 24, 2026: at ADA ~$0.13 the old
 # tiers (1.2 / 2 / 4 / 8 ADA, with USDM/USDCx derived from the ADA
 # tier) priced standard routes at $0.16-$0.26 vs $0.01-$0.02 on the
 # Base rail (2-16x overcharge in the accepts audit). The ADA leg
@@ -227,14 +228,26 @@ REGISTRY = []  # {path, name, description, ada, handler}
 # clears the min-UTxO by construction; the floor is asserted
 # defensively in lovelace_for_ada.
 
-TIER_LOVELACE = {"T1": 1_200_000, "T2": 1_200_000,
-                 "T3": 2_000_000, "T4": 4_000_000}
-TIER_USD = {"T1": 0.01, "T2": 0.02, "T3": 0.25, "T4": 0.50}
+# Dec 26, 2026 price harmonisation (Alex approved, 14-day test):
+# intermediate stable tiers T1-05/T1-10/T1-15 ($0.05/$0.10/$0.15) so
+# the Cardano premium composites match the other rails instead of
+# sitting at the $0.01 floor. Their ADA leg stays at the 1.2 ADA
+# min-UTxO floor (~$0.15 at ADA ~$0.126, so ADA payers were never
+# undercharged on these routes; the stale-low leg was USDM/USDCx).
+TIER_LOVELACE = {"T1": 1_200_000, "T1-05": 1_200_000,
+                 "T1-10": 1_200_000, "T1-15": 1_200_000,
+                 "T2": 1_200_000, "T3": 2_000_000, "T4": 4_000_000}
+TIER_USD = {"T1": 0.01, "T1-05": 0.05, "T1-10": 0.10, "T1-15": 0.15,
+            "T2": 0.02, "T3": 0.25, "T4": 0.50}
+# Tier key -> tier. Exact keys only: 1.3/1.4/1.5 are the Dec 26
+# intermediate tiers above, not ADA amounts.
+TIER_KEYS = {1.2: "T1", 1.3: "T1-05", 1.4: "T1-10", 1.5: "T1-15",
+             2.0: "T2", 4.0: "T3", 8.0: "T4"}
 assert min(TIER_LOVELACE.values()) >= 1_000_000  # min-UTxO floor
 
 
 def endpoint(path, name, description, ada):
-    """Register a paid endpoint. `ada` is the tier key (1.2 / 2 / 4 / 8);
+    """Register a paid endpoint. `ada` is the tier key (see TIER_KEYS);
     the amount charged comes from TIER_LOVELACE / TIER_USD."""
     def deco(fn):
         REGISTRY.append({"path": path, "name": name,
@@ -245,8 +258,13 @@ def endpoint(path, name, description, ada):
 
 
 def tier_of(ada: float) -> str:
-    """Tier derived from the ADA amount (the tier table is the source
-    of truth — lovelace_for_ada keys off this)."""
+    """Tier for a registry tier key (the tier table is the source of
+    truth — lovelace_for_ada keys off this). Exact-key lookup so the
+    intermediate 1.3/1.4/1.5 keys cannot fall through to T1; unknown
+    keys keep the historical threshold behaviour."""
+    tier = TIER_KEYS.get(float(ada))
+    if tier:
+        return tier
     if ada >= 8:
         return "T4"
     if ada >= 4:

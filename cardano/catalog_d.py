@@ -341,14 +341,15 @@ async def premium_agent_jobs_source(source: str):
     }
 
 
-# Agent job-board registrations (Cardano: 1.2 ADA floor tier — Base
-# $0.10 / $0.05; see module docstring for the conversion).
+# Agent job-board registrations (Dec 26, 2026 harmonisation: stable
+# legs now match Base $0.10 / $0.05 via the T1-10/T1-05 tiers; ADA
+# leg stays at the 1.2 ADA min-UTxO floor).
 endpoint("/premium/agent-jobs", "Premium Agent Jobs Board",
-         "Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL and deadline per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately. 1.2 ADA per call.",
-         1.2)(premium_agent_jobs)
+         "Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL and deadline per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately. 1.2 ADA or 0.10 USDM/USDCx per call.",
+         1.4)(premium_agent_jobs)
 endpoint("/premium/agent-jobs/{source}", "Premium Agent Jobs by Source",
-         "Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL and deadline per item, with source status and an as-of timestamp. Use when an agent only wants one board's open work. 1.2 ADA per call.",
-         1.2)(premium_agent_jobs_source)
+         "Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL and deadline per item, with source status and an as-of timestamp. Use when an agent only wants one board's open work. 1.2 ADA or 0.05 USDM/USDCx per call.",
+         1.3)(premium_agent_jobs_source)
 
 
 # ===== SURPLUS BOARD INTELLIGENCE (Dec 21, 2026) =====
@@ -1077,24 +1078,26 @@ async def _agent_economy_report(network):
 
 
 async def premium_agent_economy_report():
-    """Weekly agent-economy report, Issue 1. 1.2 ADA per call."""
+    """Weekly agent-economy report, Issue 1. 1.2 ADA or 0.15 USDM/USDCx per call."""
     return await _agent_economy_report(NETWORK)
 
 
-# Agent-economy report registration (Cardano: 1.2 ADA floor tier is
-# the closest tier to the Base $0.15 price; see module docstring).
+# Agent-economy report registration (Dec 26, 2026 harmonisation:
+# T1-15 tier, stable leg matches the Base $0.15 price; ADA leg stays
+# at the 1.2 ADA min-UTxO floor).
 endpoint("/premium/agent-economy-report",
          "Premium Agent Economy Report",
-         "Weekly agent-economy report (Issue 1, 2026-W52): Manteclaw x402 settlements and evidence-labeled payer split across five rails (own-wallet excluded, incentivized labeled, unknown payers stay unknown), the live open paid-work board (make.fun, TaskMarket, Surplus; Virtuals ACP excluded), a live Surplus board summary with operator-posted disclosure, signed-receipt registry counts (includes operator verification calls, not demand), and venue listing counts with as-of dates. Use when deciding where to list, what to price, or whether agent-to-agent payment demand is real yet, instead of assembling marketplace, registry and venue data yourself. 1.2 ADA per call.",
-         1.2)(premium_agent_economy_report)
+         "Weekly agent-economy report (Issue 1, 2026-W52): Manteclaw x402 settlements and evidence-labeled payer split across five rails (own-wallet excluded, incentivized labeled, unknown payers stay unknown), the live open paid-work board (make.fun, TaskMarket, Surplus; Virtuals ACP excluded), a live Surplus board summary with operator-posted disclosure, signed-receipt registry counts (includes operator verification calls, not demand), and venue listing counts with as-of dates. Use when deciding where to list, what to price, or whether agent-to-agent payment demand is real yet, instead of assembling marketplace, registry and venue data yourself. 1.2 ADA or 0.15 USDM/USDCx per call.",
+         1.5)(premium_agent_economy_report)
 
 
 
-# Surplus board registration (Cardano: 1.2 ADA floor tier — Base
-# $0.05; see module docstring for the conversion).
+# Surplus board registration (Dec 26, 2026 harmonisation: T1-05
+# tier, stable leg matches the Base $0.05 price; ADA leg stays at
+# the 1.2 ADA min-UTxO floor).
 endpoint("/premium/surplus-board-intelligence", "Premium Surplus Board Intelligence",
-         "SurplusLLM task-market board intelligence: every open task with reward, poster, age, entry count and fill, plus reward statistics, poster concentration, operator aggregate fill and snapshot fill-rate history. Use when deciding whether to post or enter a Surplus task, or pricing a reward against the live board, instead of scraping and aggregating the board yourself. 1.2 ADA per call.",
-         1.2)(premium_surplus_board_intelligence)
+         "SurplusLLM task-market board intelligence: every open task with reward, poster, age, entry count and fill, plus reward statistics, poster concentration, operator aggregate fill and snapshot fill-rate history. Use when deciding whether to post or enter a Surplus task, or pricing a reward against the live board, instead of scraping and aggregating the board yourself. 1.2 ADA or 0.05 USDM/USDCx per call.",
+         1.3)(premium_surplus_board_intelligence)
 
 
 # ===== PREMIUM COMPOSITES (Dec 21, 2026, Alex approved, cap 3) =====
@@ -1569,31 +1572,30 @@ async def premium_wallet_risk_report(address: str):
 
 
 async def premium_agent_market_brief():
-    """Composite agent-market brief. 2 ADA or 0.25 USDM/USDCx per call."""
+    """Composite agent-market brief. 4 ADA or 0.50 USDM/USDCx per call."""
     return await _pc_agent_market_brief(NETWORK)
 
 
 async def premium_derivatives_risk_brief():
-    """Composite derivatives risk brief. 1.2 ADA or 0.02 USDM/USDCx per call."""
+    """Composite derivatives risk brief. 2 ADA or 0.25 USDM/USDCx per call."""
     return await _pc_derivatives_risk_brief(NETWORK)
 
 
-# Premium composite registrations (Cardano tiers: T3 4 ADA ~ $0.50
-# for the agent-market brief, T2 2 ADA ~ $0.25 for the wallet-risk
-# and derivatives briefs — the closest tiers to the USD prices, as
-# with the catalog D families above; USDM/USDCx accepts derive from
-# the ADA tier at the live rate).
+# Premium composite registrations (Dec 26, 2026 harmonisation:
+# T4 4 ADA / $0.50 stable for the agent-market brief, T3 2 ADA /
+# $0.25 stable for the wallet-risk and derivatives briefs — matching
+# the other four rails; before this they sat one tier low).
 endpoint("/premium/agent-market-brief", "Premium Agent Market Brief",
-         "Premium agent-market brief: the open agent job board (make.fun, TaskMarket, Surplus) ranked with per-source counts, Surplus board summary (fill, reward stats, operator aggregate) and the biggest Polymarket odds movers, trimmed into one generated brief with sources and disclosure. Use when an agent is deciding where to look for paid work and wants jobs, board health and prediction-market context in one call instead of assembling three endpoints. 2 ADA or 0.25 USDM/USDCx per call.",
-         4.0)(premium_agent_market_brief)
+         "Premium agent-market brief: the open agent job board (make.fun, TaskMarket, Surplus) ranked with per-source counts, Surplus board summary (fill, reward stats, operator aggregate) and the biggest Polymarket odds movers, trimmed into one generated brief with sources and disclosure. Use when an agent is deciding where to look for paid work and wants jobs, board health and prediction-market context in one call instead of assembling three endpoints. 4 ADA or 0.50 USDM/USDCx per call.",
+         8.0)(premium_agent_market_brief)
 endpoint("/premium/wallet-risk-report/{address}",
          "Premium Wallet Risk Report",
-         "Premium wallet risk report for one Cardano address: concentration of priced value, stablecoin share, token count, script-vs-key account type, activity proxy, and a transparent heuristic risk score with per-flag points and methodology. Use when screening a wallet's risk posture before transacting with it or sending it funds, instead of a plain portfolio inventory. 1.2 ADA or 0.02 USDM/USDCx per call.",
-         2.0)(premium_wallet_risk_report)
+         "Premium wallet risk report for one Cardano address: concentration of priced value, stablecoin share, token count, script-vs-key account type, activity proxy, and a transparent heuristic risk score with per-flag points and methodology. Use when screening a wallet's risk posture before transacting with it or sending it funds, instead of a plain portfolio inventory. 2 ADA or 0.25 USDM/USDCx per call.",
+         4.0)(premium_wallet_risk_report)
 endpoint("/premium/derivatives-risk-brief",
          "Premium Derivatives Risk Brief",
-         "Premium derivatives risk brief: Hyperliquid majors, funding-rate extremes, open-interest leaders and Polymarket odds movers in one snapshot, with transparent crowding flags (funding, OI concentration and prediction-move thresholds disclosed per flag). Use when checking whether derivatives positioning is crowded before sizing or hedging a position, instead of assembling four endpoints. 1.2 ADA or 0.02 USDM/USDCx per call.",
-         2.0)(premium_derivatives_risk_brief)
+         "Premium derivatives risk brief: Hyperliquid majors, funding-rate extremes, open-interest leaders and Polymarket odds movers in one snapshot, with transparent crowding flags (funding, OI concentration and prediction-move thresholds disclosed per flag). Use when checking whether derivatives positioning is crowded before sizing or hedging a position, instead of assembling four endpoints. 2 ADA or 0.25 USDM/USDCx per call.",
+         4.0)(premium_derivatives_risk_brief)
 
 
 

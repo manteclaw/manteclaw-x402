@@ -1,5 +1,10 @@
 # How to call the Manteclaw x402 API
 
+> Current quickstarts for all five rails (1,143 endpoints, Python +
+> TypeScript + Postman, free probe by default): see `examples/` in
+> this repo. The walkthrough below is the older Base-only version;
+> counts and example prices in it are stale — trust the live 402.
+
 Base URL: `https://manteclaw-x402.fly.dev`
 223 endpoints (222 paid + free `/health`). Full list with prices:
 `https://manteclaw-x402.fly.dev/.well-known/agent-catalog.json`

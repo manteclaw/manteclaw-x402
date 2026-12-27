@@ -1161,8 +1161,8 @@ async def premium_validator_report():
 
 
 @endpoint("/premium/token-deep-dive/{address}", "Token Deep Dive",
-          "Composite token report: on-chain metadata, DEX price and market aggregate, GeckoTerminal info, recent transfers. Path: token address. Use when a complete token deep dive is needed in one response instead of assembling the component data from separate endpoints.",
-          0.10, "premium")
+          "Composite token report: on-chain metadata, DEX price and market aggregate, GeckoTerminal info, recent transfers. Path: token address. Use when a complete token deep dive is needed in one response instead of assembling the component data from separate endpoints. $0.25 USDC per call.",
+          0.25, "premium")
 async def premium_token_deep_dive(address: str):
     meta = await _token_meta(address)
     price = await token_price(address)
@@ -1175,8 +1175,8 @@ async def premium_token_deep_dive(address: str):
 
 
 @endpoint("/premium/wallet-intelligence/{address}", "Wallet Intelligence",
-          "Composite wallet report: summary, portfolio value, Aave position, recent transfers and approvals. Path: address. Use when a complete wallet intelligence is needed in one response instead of assembling the component data from separate endpoints.",
-          0.10, "premium")
+          "Composite wallet report: summary, portfolio value, Aave position, recent transfers and approvals. Path: address. Use when a complete wallet intelligence is needed in one response instead of assembling the component data from separate endpoints. $0.25 USDC per call.",
+          0.25, "premium")
 async def premium_wallet_intelligence(address: str):
     summary = await wallet_summary(address)
     portfolio = await wallet_portfolio(address)

@@ -92,3 +92,25 @@ each count's date window (e.g. all-time through the snapshot
 as-of, trailing 7d from/to, last_24h/last_7d/last_30d ending
 at the read time). A count without a printed window/as-of is
 not a baseline — do not rank chains or venues on it.
+
+## Integration quickstarts
+
+Copy-paste Python and TypeScript clients (402 -> sign -> pay -> verify
+signed receipt, free probe by default, price-ceiling guard on the paid
+path), a Postman collection (free discovery + flagship 402 probes) and
+a unified five-rail llms index:
+
+- Quickstarts: https://github.com/manteclaw/manteclaw-x402/tree/main/examples
+- Python: https://github.com/manteclaw/manteclaw-x402/blob/main/examples/python_quickstart.py
+- TypeScript: https://github.com/manteclaw/manteclaw-x402/blob/main/examples/typescript_quickstart.ts
+- Postman: https://github.com/manteclaw/manteclaw-x402/blob/main/examples/postman_collection.json
+
+Flagship composites are priced the same on every rail (Dec 26, 2026
+harmonisation): /premium/agent-market-brief $0.50,
+/premium/derivatives-risk-brief $0.25,
+/premium/wallet-risk-report/{address} $0.25,
+/premium/agent-economy-report $0.15, /premium/agent-jobs $0.10,
+/premium/surplus-board-intelligence $0.05 (Cardano: ADA leg is
+4 / 2 / 2 ADA for the first three and the 1.2 ADA min-UTxO floor
+for the rest, or the same USD amount in USDM/USDCx). Always trust
+the live 402 accepts over any listing copy.

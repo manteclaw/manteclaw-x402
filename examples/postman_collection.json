@@ -1,0 +1,1734 @@
+{
+  "info": {
+    "name": "Manteclaw x402 \u2014 5 rails, flagship 50 + free discovery",
+    "description": "Pay-per-call x402 APIs (1,143 paid endpoints: Base 233, Solana 227, Polygon 227, XRPL 228, Cardano 228; verified 2026-12-26). Every paid request here is an unpaid 402 probe by default \u2014 $0. Signing happens in the Python/TypeScript quickstart, which defaults to a free probe and refuses to pay above a price ceiling. Failed calls are never charged; payments are single-use; no refunds.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Free discovery (no payment)",
+      "item": [
+        {
+          "name": "base health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/health",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "base catalog",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/catalog",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "catalog"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "base manifest",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/.well-known/x402",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                ".well-known",
+                "x402"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "base llms.txt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/llms.txt",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "llms.txt"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "base skill.md",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/skill.md",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "skill.md"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "base receipt-key",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/.well-known/receipt-key",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                ".well-known",
+                "receipt-key"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "base openapi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/openapi.json",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "openapi.json"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "base bug-report schema (free)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/bug-report",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "bug-report"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "solana health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/health",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "solana catalog",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/catalog",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "catalog"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "solana manifest",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/.well-known/x402",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                ".well-known",
+                "x402"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "solana llms.txt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/llms.txt",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "llms.txt"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "solana skill.md",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/skill.md",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "skill.md"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "solana receipt-key",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/.well-known/receipt-key",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                ".well-known",
+                "receipt-key"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "solana openapi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/openapi.json",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "openapi.json"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "solana bug-report schema (free)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/bug-report",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "bug-report"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "polygon health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/health",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "polygon catalog",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/catalog",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "catalog"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "polygon manifest",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/.well-known/x402",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                ".well-known",
+                "x402"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "polygon llms.txt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/llms.txt",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "llms.txt"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "polygon skill.md",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/skill.md",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "skill.md"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "polygon receipt-key",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/.well-known/receipt-key",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                ".well-known",
+                "receipt-key"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "polygon openapi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/openapi.json",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "openapi.json"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "polygon bug-report schema (free)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/bug-report",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "bug-report"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "xrpl health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/health",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "xrpl catalog",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/catalog",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "catalog"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "xrpl manifest",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/.well-known/x402",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                ".well-known",
+                "x402"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "xrpl llms.txt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/llms.txt",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "llms.txt"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "xrpl skill.md",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/skill.md",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "skill.md"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "xrpl receipt-key",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/.well-known/receipt-key",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                ".well-known",
+                "receipt-key"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "xrpl openapi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/openapi.json",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "openapi.json"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "xrpl bug-report schema (free)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/bug-report",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "bug-report"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "cardano health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/health",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "cardano catalog",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/catalog",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "catalog"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "cardano manifest",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/.well-known/x402",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                ".well-known",
+                "x402"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "cardano llms.txt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/llms.txt",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "llms.txt"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "cardano skill.md",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/skill.md",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "skill.md"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "cardano receipt-key",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/.well-known/receipt-key",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                ".well-known",
+                "receipt-key"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "cardano openapi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/openapi.json",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "openapi.json"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        },
+        {
+          "name": "cardano bug-report schema (free)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/bug-report",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "bug-report"
+              ]
+            },
+            "description": "Free discovery. No payment header."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "base flagship (402 probes, pay via quickstart)",
+      "item": [
+        {
+          "name": "402 probe /datasets/x402-agent-payment-patterns/slice",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/datasets/x402-agent-payment-patterns/slice",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "datasets",
+                "x402-agent-payment-patterns",
+                "slice"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /defi/gas-tracker",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/defi/gas-tracker",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "defi",
+                "gas-tracker"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /defi/token-security/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/defi/token-security/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "defi",
+                "token-security",
+                "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/agent-economy-report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/premium/agent-economy-report",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "agent-economy-report"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/agent-market-brief",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/premium/agent-market-brief",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "agent-market-brief"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/base-yields",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/premium/base-yields",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "base-yields"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/derivatives-risk-brief",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/premium/derivatives-risk-brief",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "derivatives-risk-brief"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/token-deep-dive/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/premium/token-deep-dive/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "token-deep-dive",
+                "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/wallet-risk-report/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/premium/wallet-risk-report/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "wallet-risk-report",
+                "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /receipts/verify?receipt=dGVzdA==",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402.fly.dev/receipts/verify?receipt=dGVzdA==",
+              "host": [
+                "manteclaw-x402.fly.dev"
+              ],
+              "path": [
+                "receipts",
+                "verify?receipt=dGVzdA=="
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "solana flagship (402 probes, pay via quickstart)",
+      "item": [
+        {
+          "name": "402 probe /oracles/sol",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/oracles/sol",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "oracles",
+                "sol"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/agent-economy-report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/premium/agent-economy-report",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "agent-economy-report"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/agent-jobs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/premium/agent-jobs",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "agent-jobs"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/agent-market-brief",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/premium/agent-market-brief",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "agent-market-brief"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/derivatives-risk-brief",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/premium/derivatives-risk-brief",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "derivatives-risk-brief"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/solana-yields",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/premium/solana-yields",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "solana-yields"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/token-deep-dive/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/premium/token-deep-dive/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "token-deep-dive",
+                "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/wallet-risk-report/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/premium/wallet-risk-report/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "wallet-risk-report",
+                "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /receipts/verify?receipt=dGVzdA==",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/receipts/verify?receipt=dGVzdA==",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "receipts",
+                "verify?receipt=dGVzdA=="
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /wallets/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/portfolio",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-solana.fly.dev/wallets/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/portfolio",
+              "host": [
+                "manteclaw-x402-solana.fly.dev"
+              ],
+              "path": [
+                "wallets",
+                "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                "portfolio"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "polygon flagship (402 probes, pay via quickstart)",
+      "item": [
+        {
+          "name": "402 probe /premium/agent-economy-report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/premium/agent-economy-report",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "agent-economy-report"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/agent-market-brief",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/premium/agent-market-brief",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "agent-market-brief"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/chain-health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/premium/chain-health",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "chain-health"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/defi-snapshot",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/premium/defi-snapshot",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "defi-snapshot"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/derivatives-risk-brief",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/premium/derivatives-risk-brief",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "derivatives-risk-brief"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/market-report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/premium/market-report",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "market-report"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/network-report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/premium/network-report",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "network-report"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/token-deep-dive/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/premium/token-deep-dive/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "token-deep-dive",
+                "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/wallet-risk-report/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/premium/wallet-risk-report/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "wallet-risk-report",
+                "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /receipts/verify?receipt=dGVzdA==",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-polygon.fly.dev/receipts/verify?receipt=dGVzdA==",
+              "host": [
+                "manteclaw-x402-polygon.fly.dev"
+              ],
+              "path": [
+                "receipts",
+                "verify?receipt=dGVzdA=="
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "xrpl flagship (402 probes, pay via quickstart)",
+      "item": [
+        {
+          "name": "402 probe /premium/account-deep-dive?address=rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/premium/account-deep-dive?address=rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "account-deep-dive?address=rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/agent-economy-report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/premium/agent-economy-report",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "agent-economy-report"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/agent-jobs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/premium/agent-jobs",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "agent-jobs"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/agent-market-brief",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/premium/agent-market-brief",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "agent-market-brief"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/derivatives-risk-brief",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/premium/derivatives-risk-brief",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "derivatives-risk-brief"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/network-report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/premium/network-report",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "network-report"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/wallet-risk-report?address=rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/premium/wallet-risk-report?address=rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "wallet-risk-report?address=rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/whale-scan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/premium/whale-scan",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "whale-scan"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /receipts/verify?receipt=dGVzdA==",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/receipts/verify?receipt=dGVzdA==",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "receipts",
+                "verify?receipt=dGVzdA=="
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-xrpl.fly.dev/status",
+              "host": [
+                "manteclaw-x402-xrpl.fly.dev"
+              ],
+              "path": [
+                "status"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "cardano flagship (402 probes, pay via quickstart)",
+      "item": [
+        {
+          "name": "402 probe /premium/agent-economy-report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/premium/agent-economy-report",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "agent-economy-report"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/agent-jobs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/premium/agent-jobs",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "agent-jobs"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/agent-market-brief",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/premium/agent-market-brief",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "agent-market-brief"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/cardano-network-report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/premium/cardano-network-report",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "cardano-network-report"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/derivatives-risk-brief",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/premium/derivatives-risk-brief",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "derivatives-risk-brief"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/everything-cardano",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/premium/everything-cardano",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "everything-cardano"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/wallet-risk-report/addr1qy384tgja4s8fd63a27xwz8659w4m2pumpnjxt9apcctwzarm0t749upxqxxg9rg79679g4k8h728yty3mrqyq7p6tdsxar0eq",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/premium/wallet-risk-report/addr1qy384tgja4s8fd63a27xwz8659w4m2pumpnjxt9apcctwzarm0t749upxqxxg9rg79679g4k8h728yty3mrqyq7p6tdsxar0eq",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "wallet-risk-report",
+                "addr1qy384tgja4s8fd63a27xwz8659w4m2pumpnjxt9apcctwzarm0t749upxqxxg9rg79679g4k8h728yty3mrqyq7p6tdsxar0eq"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /premium/whale-pools",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/premium/whale-pools",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "premium",
+                "whale-pools"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /receipts/verify?receipt=dGVzdA==",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/receipts/verify?receipt=dGVzdA==",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "receipts",
+                "verify?receipt=dGVzdA=="
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        },
+        {
+          "name": "402 probe /status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://manteclaw-x402-cardano.fly.dev/status",
+              "host": [
+                "manteclaw-x402-cardano.fly.dev"
+              ],
+              "path": [
+                "status"
+              ]
+            },
+            "description": "UNPAID probe: expect HTTP 402 + payment-required header. To pay: sign per quickstart (Python/TypeScript), then add header PAYMENT-SIGNATURE: <base64 payment>. Postman cannot sign EIP-3009/Solana/XRPL/Cardano payments itself. A settled call returns X-MANTECLAW-RECEIPT; verify via /.well-known/receipt-key."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "payment_signature",
+      "value": "",
+      "description": "Base64 x402 payment from the quickstart signer; leave empty for a free 402 probe."
+    }
+  ]
+}

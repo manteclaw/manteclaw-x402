@@ -1,0 +1,12 @@
+{
+  "name": "manteclaw-x402-quickstart",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "probe": "tsx typescript_quickstart.ts",
+    "pay": "tsx typescript_quickstart.ts --pay",
+    "typecheck": "tsc --noEmit --skipLibCheck --module nodenext --moduleResolution nodenext --target es2022 --types node typescript_quickstart.ts"
+  },
+  "dependencies": { "viem": "^2.0.0" },
+  "devDependencies": { "@types/node": "^22.0.0", "tsx": "^4.0.0", "typescript": "^5.0.0" }
+}

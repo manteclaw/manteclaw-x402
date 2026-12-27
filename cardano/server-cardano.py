@@ -1,8 +1,8 @@
 """
 Manteclaw x402 service — Cardano settlement variant (app entrypoint).
 
-ADA-native catalog (228 paid endpoints; ADA tiers 1.2 / 1.2 / 2 / 4 ADA
-min-UTxO-floored, USDM/USDCx at $0.01 / $0.02 / $0.25 / $0.50)
+ADA-native catalog (228 paid endpoints; ADA leg 1.2 ADA floor (stable tiers to $0.15), then 2 / 4 ADA,
+min-UTxO-floored, USDM/USDCx at $0.01 / $0.02 / $0.05 / $0.10 / $0.15 / $0.25 / $0.50)
 settled in ADA, USDM and USDCx on Cardano mainnet via the Cardano
 Foundation's hosted x402 facilitator and the official x402 Python SDK.
 Shared config, helpers and the endpoint registry live in
@@ -1575,7 +1575,7 @@ def _skill_md_text():
         "the exchange rate"
         + (("; " + " and ".join(
             f"**{n}**" for n in _ASSET_NAMES[1:])
-            + " at the USD market tiers $0.01 / $0.02 / $0.25 / $0.50")
+            + " at the USD market tiers $0.01 / $0.02 / $0.05 / $0.10 / $0.15 / $0.25 / $0.50")
            if len(_ASSET_NAMES) > 1 else "")
         + ".",
         "- Flow: `GET` an endpoint → `402` with a `PAYMENT-REQUIRED` "
@@ -2935,7 +2935,7 @@ def _catalog():
         resources.append(resource)
     return {
         "name": "Manteclaw Agent Services (Cardano)",
-        "description": "Premium pay-per-call data APIs settled in " + _ASSETS_OR + " on Cardano via x402: Cardano chain, stake-pool, asset and governance data (Koios), ADA markets, Cardano DeFi, DEX data and composite premium reports. ADA tiers 1.2 / 1.2 / 2 / 4 ADA (min-UTxO floored); USDM/USDCx at $0.01 / $0.02 / $0.25 / $0.50.",
+        "description": "Premium pay-per-call data APIs settled in " + _ASSETS_OR + " on Cardano via x402: Cardano chain, stake-pool, asset and governance data (Koios), ADA markets, Cardano DeFi, DEX data and composite premium reports. ADA leg 1.2 ADA floor (stable tiers to $0.15), then 2 / 4 ADA (min-UTxO floored); USDM/USDCx at $0.01 / $0.02 / $0.05 / $0.10 / $0.15 / $0.25 / $0.50.",
         "version": "1.0.0",
         "wallet": PAY_TO,
         "network": NETWORK,
@@ -3388,7 +3388,7 @@ def _catalog_page():
         usdm_panel = (
             '<div class="panel"><h3>USDM</h3>'
             "<p>Cardano's regulated dollar stablecoin. Every endpoint also quotes a "
-            "USDM amount at the USD market tier ($0.01 / $0.02 / $0.25 / $0.50) — "
+            "USDM amount at the USD market tier ($0.01 / $0.02 / $0.05 / $0.10 / $0.15 / $0.25 / $0.50) — "
             "the floor tier runs " + _usdm_str(by_path["/status"]) + " USDM.</p>"
             '<p class="mono small">Asset ' + esc(USDM_ASSET) + "</p></div>"
         )
@@ -3399,7 +3399,7 @@ def _catalog_page():
             '<div class="panel"><h3>USDCx</h3>'
             "<p>Circle's USDC bridged to Cardano through xReserve, backed 1:1 "
             "by USDC. Every endpoint also quotes a USDCx amount at the USD "
-            "market tier ($0.01 / $0.02 / $0.25 / $0.50) — the floor tier runs "
+            "market tier ($0.01 / $0.02 / $0.05 / $0.10 / $0.15 / $0.25 / $0.50) — the floor tier runs "
             + _usdcx_str(by_path["/status"]) + " USDCx.</p>"
             '<p class="mono small">Asset ' + esc(USDCX_ASSET) + "</p></div>"
         )
@@ -3682,10 +3682,11 @@ fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=d
     <p class="sec-sub">__ASSET_COUNT__, one wallet. Prices are quoted per call in every asset.</p>
     <div class="pay-grid">
       <div class="panel"><h3>ADA</h3>
-        <p>The native asset of Cardano. ADA prices are fixed at four tiers —
-           T1 1.2 ADA, T2 1.2 ADA, T3 2 ADA, T4 4 ADA — floored by the
+        <p>The native asset of Cardano. ADA prices are fixed per tier —
+           1.2 ADA for the $0.01-$0.15 stable tiers, 2 ADA at $0.25,
+           4 ADA at $0.50 — floored by the
            ~1 ADA min-UTxO a pure-ADA payment output must clear; USDM/USDCx
-           price at the USD market tiers ($0.01 / $0.02 / $0.25 / $0.50).
+           price at the USD market tiers ($0.01 / $0.02 / $0.05 / $0.10 / $0.15 / $0.25 / $0.50).
            Total route value __TOTAL_ADA__ ADA.</p></div>
       __USDM_PANEL__
       __USDCX_PANEL__

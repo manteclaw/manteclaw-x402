@@ -1,0 +1,60 @@
+# Manteclaw x402
+
+> 1,143 pay-per-call x402 endpoints across five rails (Base 233, Solana 227, Polygon 227, XRPL 228, Cardano 228; counts as of 2026-12-26). No API key, no subscription, no account: call an endpoint, get HTTP 402 with the exact price, sign a payment, retry, get JSON plus a signed receipt. Prices $0.005–$0.50 per call depending on rail and endpoint; most standard routes are $0.01, premium composites $0.05–$0.50. Failed calls are never charged; a payment is single-use; there are no refunds because a settled payment was for a call that succeeded.
+
+## Start here (free, no payment)
+
+- Base catalog: https://manteclaw-x402.fly.dev/catalog
+- Solana catalog: https://manteclaw-x402-solana.fly.dev/catalog
+- Polygon catalog: https://manteclaw-x402-polygon.fly.dev/catalog
+- XRPL catalog: https://manteclaw-x402-xrpl.fly.dev/catalog
+- Cardano catalog: https://manteclaw-x402-cardano.fly.dev/catalog
+- Machine manifest per rail (all routes, prices, accepts): append `/.well-known/x402` to any rail host above. The server's own catalog/manifest is the catalog of record; third-party listings are snapshots.
+- Skill file per rail (payment flow, free sample routes, categories): append `/skill.md` to any rail host.
+- OpenAPI per rail: append `/openapi.json` to any rail host.
+- Health per rail: append `/health` to any rail host.
+- Free bug reports: `POST /bug-report` on any rail (`GET /bug-report` for the schema). Not a paid endpoint.
+
+## How a paid call works (402 -> pay -> signed receipt)
+
+1. `GET` any paid endpoint unpaid. It answers HTTP 402; the `payment-required` header is base64 JSON with `accepts[]` (scheme `exact`, network, asset, amount, payTo, maxTimeoutSeconds), and the same JSON is the response body with the resource description and output schema.
+2. Pick ONE accept entry — the one for the network/asset you hold. Do not assume `accepts[0]` is your rail on every service; check `network` and `asset`. (Base also lists cross-rail accepts and an intro-offer duplicate; the plain Base USDC entry is the default in the quickstarts.)
+3. Sign the payment for exactly that amount to that payTo (EIP-3009 `transferWithAuthorization` on EVM rails — off-chain, no gas; the equivalent signed transfer on Solana/XRPL/Cardano), and retry the same GET with the base64 payment in the `PAYMENT-SIGNATURE` header, echoing the chosen accept entry as `accepted`.
+4. On success you get HTTP 200 JSON and an `X-MANTECLAW-RECEIPT` header: a base64 Ed25519-signed receipt binding the settlement hash, response digest and call ID. Verify it offline against `/.well-known/receipt-key` on the same rail (v2 receipts sign the transmitted bytes minus `signature`; do not re-sort keys).
+5. Validate path/query parameters BEFORE signing: the server answers 402 before parameter validation, so a malformed request still quotes a price. A failed call is not charged, but a wasted signing round-trip is avoidable.
+
+## Rails
+
+- Base (`eip155:8453`, 233 endpoints, $0.01–$0.50): token prices/security, wallet analytics, DEX/Uniswap V3, DeFi yields, lending, stablecoins, oracles, governance, NFTs, memecoins, prediction markets, perps, ENS, dataset slices, receipt verification. Pay in USDC (default) or other listed stablecoins at live converted rates — see the 402 `accepts` for exact amounts. https://manteclaw-x402.fly.dev/catalog
+- Solana (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`, 227 endpoints, $0.01–$0.50): SPL tokens, wallets, DEX, DeFi yields, Pyth oracles, pump.fun memecoins, stablecoins, NFTs, premium composites. Pay in USDC or other listed stablecoins. Note: the manifest also lists query-param alias routes (`/q/...`); the paid endpoint count is 227. https://manteclaw-x402-solana.fly.dev/catalog
+- Polygon (`eip155:137`, 227 endpoints, $0.01–$0.50): Bor chain, gas, staking/validators, bridges, DeFi, DEX, tokens, NFTs, premium composites. Pay in USDC, USDT, DAI, PYUSD or AUSD (some via Permit2 — one-time allowance). https://manteclaw-x402-polygon.fly.dev/catalog
+- XRPL (`xrpl:0`, 228 endpoints, $0.005–$0.50): ledger/account data, order books, AMM pools, NFTs, trustlines, issuers, market data, premium composites. Pay in XRP, RLUSD or USDC. https://manteclaw-x402-xrpl.fly.dev/catalog
+- Cardano (`cardano:mainnet`, 228 endpoints, $0.01–$0.50): chain, stake pools, native assets, governance/DReps, DeFi/DEX, market data, premium reports. Pay in ADA, USDM or USDCx. https://manteclaw-x402-cardano.fly.dev/catalog
+
+## Flagship endpoints (one call instead of assembling components)
+
+- `GET /premium/agent-market-brief` — open agent jobs + Surplus board stats + Polymarket movers ($0.50 on every rail; Cardano 4 ADA or 0.50 USDM/USDCx).
+- `GET /premium/derivatives-risk-brief` — Hyperliquid majors, funding extremes, open-interest leaders, prediction movers ($0.25 on every rail; Cardano 2 ADA or 0.25 USDM/USDCx).
+- `GET /premium/wallet-risk-report/{address}` — concentration, stablecoin share, heuristic risk score ($0.25 on Base/Solana/Polygon/Cardano; Cardano 2 ADA or 0.25 USDM/USDCx).
+- `GET /premium/agent-economy-report` — weekly agent-economy report with evidence-labelled payer split ($0.15 on every rail; Cardano 1.2 ADA or 0.15 USDM/USDCx).
+- `GET /receipts/verify?receipt=<url-encoded receipt>` ($0.01) and `GET /receipts/status/{call_id}` ($0.02 on Base/Solana/Polygon) — hosted receipt verification/status; the offline verifier steps at `/.well-known/receipt-key` are free.
+- Dataset slices on Base (`/datasets/*/slice`, $0.50) with free sample-row routes beside them.
+
+## Free evaluation
+
+- One free sample call per wallet per UTC day per rail on the sample routes listed in each rail's `/skill.md` (wallet sign-in, no payment, watermarked response, no receipt). Further calls that day answer the normal 402.
+- Intro offer on Base/Solana: a payer wallet's first 100 settled calls on routes priced above $0.01 are half price via the `extra.introOffer = "first100_50pct"` accept entry (floored at $0.01, so $0.01 routes are unchanged).
+- MCP Lite (100 free MCP tools) is a separate free surface; its tools never overlap paid x402 endpoints. https://manteclaw-mcp-lite.fly.dev/
+
+## Receipt registry and proof
+
+- Hosted receipt registry (100 records free on wallet bind, then $1.00 USDC per 1,000 records via x402): https://manteclaw-x402-registry.fly.dev/docs
+- Payer leaderboard (prober excluded/labelled, identified buyers stated plainly): https://manteclaw-x402-registry.fly.dev/payers
+- Paid-call proof wall: https://manteclaw-x402-registry.fly.dev/proof
+- A2A x402 handshake proof (own-wallet tests, not earnings): https://manteclaw-x402-registry.fly.dev/a2a-proof
+
+## Conventions
+
+- Every count carries its as-of date. A count without a window/as-of is not a baseline.
+- Network ids are CAIP-2 (`eip155:8453`, `eip155:137`, `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`, `xrpl:0`, `cardano:mainnet`). Friendly names like `base:8453` are not valid network ids, and `eip155:84532` (Base Sepolia) is not Base mainnet.
+- Prices in descriptions are USD per call; the exact token amount for your chosen asset is always in the live 402 `accepts` (non-USD stablecoins convert at live rates). Quote the 402, not this file, before paying.

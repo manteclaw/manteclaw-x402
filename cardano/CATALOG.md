@@ -339,9 +339,9 @@ as usual. None is SIWX browse-tier.
 |------|------|------|------------|
 | /receipts/verify | Signed Receipt Verification | T1 | $0.01 |
 | /receipts/status/{call_id} | Signed Receipt Settlement Status | T1 | $0.02 |
-| /premium/agent-jobs | Premium Agent Jobs Board | T1 | $0.10 |
-| /premium/agent-jobs/{source} | Premium Agent Jobs by Source | T1 | $0.05 |
-| /premium/surplus-board-intelligence | Premium Surplus Board Intelligence | T1 | $0.05 |
+| /premium/agent-jobs | Premium Agent Jobs Board | T1-10 | $0.10 |
+| /premium/agent-jobs/{source} | Premium Agent Jobs by Source | T1-05 | $0.05 |
+| /premium/surplus-board-intelligence | Premium Surplus Board Intelligence | T1-05 | $0.05 |
 | /predict/movers | Prediction Market Movers | T1 | $0.02 |
 | /predict/event/{slug} | Prediction Event Odds | T1 | $0.02 |
 | /predict/market/{slug}/odds | Prediction Market CLOB Odds | T1 | $0.02 |
@@ -368,6 +368,12 @@ $0.25, T3 ≈ $0.50), as with the Dec 21 replication pricing method.
 
 | Path | Name | Tier | USD price |
 |------|------|------|-----------|
-| /premium/agent-market-brief | Premium Agent Market Brief | T3 | $0.50 |
-| /premium/wallet-risk-report/{address} | Premium Wallet Risk Report | T2 | $0.25 |
-| /premium/derivatives-risk-brief | Premium Derivatives Risk Brief | T2 | $0.25 |
+| /premium/agent-market-brief | Premium Agent Market Brief | T4 | $0.50 |
+| /premium/wallet-risk-report/{address} | Premium Wallet Risk Report | T3 | $0.25 |
+| /premium/derivatives-risk-brief | Premium Derivatives Risk Brief | T3 | $0.25 |
+
+Dec 26, 2026 harmonisation (14-day test): the three composites above
+and agent-jobs / agent-jobs/{source} / surplus-board-intelligence /
+agent-economy-report ($0.15, T1-15) now price at the same USD stable
+amounts as the other rails; ADA legs are 4 / 2 / 2 ADA above and the
+1.2 ADA min-UTxO floor for the $0.05-$0.15 tiers.
