@@ -1474,10 +1474,32 @@ def _xtoken_rate_from_coingecko(cfg, data):
     return rate if lo <= rate <= hi else None
 
 
+def _xtoken_rate_from_defillama(cfg, data):
+    """USD per token from a DefiLlama coins.llama.fi prices response.
+
+    Dec 26, 2026: AUSD has no Base DexScreener pairs, so its seed
+    depended solely on CoinGecko; consolidated startup seeds all
+    rails at once, CoinGecko rate-limits, and AUSD stayed dark for
+    the process lifetime. DefiLlama prices Base AUSD reliably, so
+    it is the global fallback when CoinGecko misses."""
+    try:
+        want = f"base:{cfg['address']}".lower()
+        coin = next(v for k, v in data["coins"].items()
+                    if k.lower() == want)
+        rate = float(coin["price"])
+        if float(coin.get("confidence") or 0) < 0.5:
+            return None
+    except Exception:
+        return None
+    lo, hi = cfg["band"]
+    return rate if lo <= rate <= hi else None
+
+
 def _xtoken_rate_sync_fetch(sym, cfg):
     """Blocking USD-per-token fetch: DexScreener AND CoinGecko,
     combined by _xtoken_combine_rates (median with peg)."""
     local_rate = global_rate = None
+    global_src = "coingecko"
     try:
         r = httpx.get(
             f"{DEXSCREENER}/latest/dex/tokens/{cfg['address']}",
@@ -1496,12 +1518,27 @@ def _xtoken_rate_sync_fetch(sym, cfg):
         )
         if r.status_code == 200:
             global_rate = _xtoken_rate_from_coingecko(cfg, r.json())
+            if global_rate:
+                global_src = "coingecko"
     except Exception:
         pass
+    if not global_rate:
+        try:
+            r = httpx.get(
+                "https://coins.llama.fi/prices/current/"
+                f"base:{cfg['address']}",
+                timeout=10.0, follow_redirects=True,
+            )
+            if r.status_code == 200:
+                global_rate = _xtoken_rate_from_defillama(cfg, r.json())
+                if global_rate:
+                    global_src = "defillama"
+        except Exception:
+            pass
     rate = _xtoken_combine_rates(local_rate, global_rate)
     if rate:
         src = "+".join(s for s, r in (("dexscreener", local_rate),
-                                      ("coingecko", global_rate)) if r)
+                                      (global_src, global_rate)) if r)
         return rate, src + " median-peg"
     return None, None
 
@@ -1509,6 +1546,7 @@ def _xtoken_rate_sync_fetch(sym, cfg):
 async def _xtoken_rate_async_fetch(sym, cfg):
     """Async twin of _xtoken_rate_sync_fetch, via the shared HTTP client."""
     local_rate = global_rate = None
+    global_src = "coingecko"
     pairs = await _dex_pairs_for_token(cfg["address"])
     if not isinstance(pairs, dict):
         local_rate = _xtoken_rate_from_dex_pairs(cfg, pairs)
@@ -1519,12 +1557,26 @@ async def _xtoken_rate_async_fetch(sym, cfg):
         )
         if r.status_code == 200:
             global_rate = _xtoken_rate_from_coingecko(cfg, r.json())
+            if global_rate:
+                global_src = "coingecko"
     except Exception:
         pass
+    if not global_rate:
+        try:
+            r = await http_client.get(
+                "https://coins.llama.fi/prices/current/"
+                f"base:{cfg['address']}"
+            )
+            if r.status_code == 200:
+                global_rate = _xtoken_rate_from_defillama(cfg, r.json())
+                if global_rate:
+                    global_src = "defillama"
+        except Exception:
+            pass
     rate = _xtoken_combine_rates(local_rate, global_rate)
     if rate:
         src = "+".join(s for s, r in (("dexscreener", local_rate),
-                                      ("coingecko", global_rate)) if r)
+                                      (global_src, global_rate)) if r)
         return rate, src + " median-peg"
     return None, None
 
