@@ -25,3 +25,9 @@ primary_region = "iad"
 [[vm]]
   size = "shared-cpu-1x"
   memory = "256mb"
+
+# Task-marker log persistence (Surplus MCP adoption tasks, Dec 21 2026).
+# Single machine so the append-only marker log has one writer/reader.
+[mounts]
+  source = "mcp_lite_data"
+  destination = "/data"
