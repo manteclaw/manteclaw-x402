@@ -2199,6 +2199,8 @@ def _x402_manifest():
             "tags": ["polygon", "manteclaw", e["category"]]})
     return {
         "x402Version": 2,
+        "paid_endpoints": len(REGISTRY),
+        "resources_total": len(resources),
         "freeSample": _free_sample_terms(),
         "resources": resources,
         "metadata": {
@@ -3359,12 +3361,17 @@ async def skill_md():
         f"## Endpoints ({len(REGISTRY)})",
         "",
     ]
+    # Path+price only (Dec 27, 2026): full descriptions made this
+    # file 62.6KB, ~6x the sister rails; descriptions live in the
+    # catalog and manifest, which this file links above.
+    lines.append("Descriptions, input/output schemas and examples: "
+                 "the catalog and manifest linked above.")
+    lines.append("")
     for cat in sorted(cats):
-        lines.append(f"### {cat}")
+        lines.append(f"### {cat} ({len(cats[cat])})")
         lines.append("")
         for e in cats[cat]:
-            lines.append(f"- GET {e['path']} — {usd_price_str(e['price'])}"
-                         f" — {e['description']}")
+            lines.append(f"- GET {e['path']} — {usd_price_str(e['price'])}")
         lines.append("")
     lines += ["## Discovery", "",
               f"- Free bug reports: POST {PUBLIC_BASE_URL}/bug-report "

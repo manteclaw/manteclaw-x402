@@ -253,7 +253,8 @@ _FUNNEL_SRC_TAGS = frozenset({
 _FUNNEL_DISCOVERY = {
     "/catalog", "/.well-known/x402", "/.well-known/agent.json",
     "/.well-known/agent-card.json", "/agent.json", "/skill.md",
-    "/llms.txt", "/openapi.json", "/.well-known/mcp.json"}
+    "/llms.txt", "/openapi.json", "/.well-known/mcp.json",
+    "/quickstart", "/quickstart.md"}
 _FUNNEL_Q = queue.Queue(maxsize=1000)
 _FUNNEL_WORKER_STARTED = False
 _FUNNEL_LOCK = threading.Lock()
@@ -473,7 +474,12 @@ def _funnel_event(rail, method, path, query, req_headers, status,
     amount, asset, network = _funnel_terms(req_headers, resp_headers)
     return {
         "src": _funnel_src(query), "endpoint": path[:256],
-        "payer": _funnel_payer(req_headers), "rail": rail,
+        # Sample calls carry no payment header; the rail echoes the
+        # SIWX sample wallet in a response header. Capture it for the
+        # private registry join only (never logged, see _funnel_note).
+        "payer": (_funnel_payer(req_headers)
+                  or (resp_headers.get("x-manteclaw-sample-wallet")
+                      or None)), "rail": rail,
         "kind": kind, "status": int(status), "method": method[:8],
         "amount_atomic": amount, "asset": asset, "network": network,
         "referral_host": _funnel_referral_host(req_headers),
@@ -534,7 +540,8 @@ def _funnel_note(rail, method, path, query, req_headers, status,
                  "count": count}, sort_keys=True), flush=True)
         if FUNNEL_LOG:
             print("[funnel] " + json.dumps(
-                {**event, "ts": int(time.time())}, sort_keys=True),
+                {**{k: v for k, v in event.items() if k != "payer"},
+                 "ts": int(time.time())}, sort_keys=True),
                 flush=True)
         # rejection_stage/reason persist via registry /hits
         # (sanitized counts only; registry re-sanitizes).
@@ -635,7 +642,7 @@ class TokenBucketLimiter:
 _limiter_free = TokenBucketLimiter(RATE_LIMIT_PER_MIN)
 _limiter_paid = TokenBucketLimiter(RATE_LIMIT_PAID_PER_MIN)
 _limiter_browse = TokenBucketLimiter(int(os.environ.get('FRONT_PROXY_RATE_LIMIT_BROWSE_PER_MIN','300')))
-BROWSE_PATHS={'/catalog','/llms.txt','/.well-known/x402','/.well-known/agent.json','/.well-known/ai-catalog.json'}
+BROWSE_PATHS={'/catalog','/llms.txt','/.well-known/x402','/.well-known/agent.json','/.well-known/ai-catalog.json','/quickstart','/quickstart.md','/skill.md'}
 
 
 def _client_ip(scope, headers):
@@ -838,6 +845,53 @@ async def _aggregate_health(send, method, req_headers, strict):
                      method, req_headers)
 
 
+# ---------------------------------------------------------------- quickstart
+# /quickstart 404'd on every rail (Dec 27, 2026 quickstart-friction
+# audit). The rail skill file IS the quickstart (payment, sample,
+# browse, endpoints), so redirect there instead of duplicating copy
+# that would drift. ?src= is preserved (allowlisted tags only) so the
+# attribution denominator survives the redirect.
+QUICKSTART_PATHS = {"/quickstart", "/quickstart.md"}
+
+
+def _quickstart_location(query):
+    src = _funnel_src(query)
+    if src not in ("none", "unknown"):
+        return "/skill.md?src=" + src
+    return "/skill.md"
+
+
+def _challenge_needs_normalization(status, body, resp_headers,
+                                   has_payment):
+    """True when a payment-presenting request got a dummy/inconsistent
+    error instead of a usable 402 challenge: XRPL answered a malformed
+    PAYMENT-SIGNATURE with 400 + no PAYMENT-REQUIRED header, Cardano
+    with a stub body carrying no accepts (Dec 27, 2026 audit). Also
+    true for any 402 missing the PAYMENT-REQUIRED header. A real
+    verify/settle failure (invalidReason/errorReason present) is
+    never normalized -- its reason is the useful part."""
+    if status == 402 and not (
+            resp_headers.get("payment-required")
+            or resp_headers.get("x-payment-required")):
+        return True
+    if not has_payment:
+        return False
+    if status == 400:
+        return True
+    if status != 402:
+        return False
+    try:
+        obj = json.loads(body or b"{}")
+    except Exception:
+        return False
+    if not isinstance(obj, dict):
+        return False
+    if obj.get("invalidReason") or obj.get("errorReason") or \
+            obj.get("invalid_reason") or obj.get("error_reason"):
+        return False
+    return not obj.get("accepts")
+
+
 # ---------------------------------------------------------------- cache
 
 # key -> (expires_monotonic, status, headers_list, body, etag)
@@ -937,6 +991,14 @@ async def app(scope, receive, send):
             "status": "ok",
             "service": "manteclaw-x402-front-proxy",
         }, method, headers)
+        return
+
+    if method in ("GET", "HEAD") and path in QUICKSTART_PATHS:
+        _funnel_note(rail, method, path, query, headers, 302, {})
+        await _send_body(send, 302, [
+            (b"location", _quickstart_location(query).encode()),
+            (b"cache-control", b"public, max-age=300"),
+        ], b"", method, headers)
         return
 
     if method in ("GET", "HEAD") and path in STATIC_ASSETS:
@@ -1045,6 +1107,54 @@ async def app(scope, receive, send):
             "detail": type(exc).__name__,
         }, method, headers)
         return
+
+    # Dummy-error normalization (Dec 27, 2026): a malformed payment
+    # header must still answer a usable 402 challenge carrying the
+    # PAYMENT-REQUIRED header + accepts, identical on every rail.
+    # Re-ask the rail unpaid (loopback, payment headers stripped)
+    # and return its challenge, annotated invalid_payment_header.
+    # Nothing was verified or settled by the dummy header, and the
+    # unpaid re-ask cannot settle anything. Fail-soft: any error
+    # keeps the original response.
+    _resp_hdr = {k.lower(): v for k, v in resp.headers.items()}
+    if method in ("GET", "HEAD") and _challenge_needs_normalization(
+            resp.status_code, resp.content, _resp_hdr,
+            any(h in headers for h in PAYMENT_HEADERS)):
+        try:
+            _unpaid_headers = _forward_headers(
+                {k: v for k, v in headers.items()
+                 if k not in PAYMENT_HEADERS},
+                rail, client_ip=_client_ip(scope, headers))
+            _u = await _get_client().get(
+                url, headers=_unpaid_headers, timeout=30.0)
+            _u_hdr = {k.lower(): v for k, v in _u.headers.items()}
+            if _u.status_code == 402 and (
+                    _u_hdr.get("payment-required")
+                    or _u_hdr.get("x-payment-required")):
+                try:
+                    _terms = json.loads(_u.content or b"{}")
+                except Exception:
+                    _terms = None
+                if not (isinstance(_terms, dict)
+                        and _terms.get("accepts")):
+                    _terms = _funnel_decode_header(
+                        _u_hdr.get("payment-required")
+                        or _u_hdr.get("x-payment-required"))
+                if isinstance(_terms, dict) and _terms.get("accepts"):
+                    _terms["error"] = "invalid_payment_header"
+                    _terms["detail"] = (
+                        "The payment header could not be parsed; "
+                        "nothing was verified, settled or charged. "
+                        "Pay using the accepts terms in this "
+                        "response (also in the PAYMENT-REQUIRED "
+                        "header) and retry with exactly one "
+                        "payment header.")
+                    _terms["quickstart"] = "/quickstart"
+                    resp.status_code = 402
+                    resp.headers = _u.headers
+                    resp.content = json.dumps(_terms).encode()
+        except Exception:
+            pass
 
     # httpx has already decoded any content-encoding; drop the framing
     # headers that no longer describe the bytes we send.

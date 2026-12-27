@@ -10664,6 +10664,8 @@ def _x402_document():
         "network": SOLANA_NETWORK,
         "x402Version": 2,
         "paid_endpoints": len(REGISTRY),
+        "resources_total": len(resources),
+        "alias_resources": len(ALIAS_REGISTRY),
         "count_note": "paid_endpoints is computed from the live served registry at request time and is the single source for every surface (catalog, /health, agent card, llms.txt, this manifest); resources/endpoints additionally list the query-param alias routes (/q/...), so their length is larger than paid_endpoints -- aliases are alternate spellings of the same paid endpoints, not extra endpoints; free discovery, health and bug-report routes are not counted",
         "resources": resources,
         "introOffer": {

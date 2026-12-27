@@ -5642,6 +5642,61 @@ class Store:
             1 for w in sample_wallets if w in settled_payers
             or (w in payers
                 and payers[w]["kinds"].get("paid_success")))
+        # Sample-claim -> second-call (Dec 27, 2026, item 5): a
+        # settled record by the same wallet AFTER its sample claim,
+        # split same-endpoint vs new-endpoint (bothireagent split).
+        # Aggregate counts only; wallets stay in this authed report's
+        # private classification, never in the conversion block.
+        def _path_of(resource):
+            r = str(resource or "")
+            if "://" in r:
+                r = "/" + r.split("://", 1)[1].split("/", 1)[-1] \
+                    if "/" in r.split("://", 1)[1] else "/"
+            return r.split("?", 1)[0]
+        _settled_by_wallet = {}
+        for ts, st, rail, resource, payer in recs:
+            e = _epoch_of(st or ts)
+            if e is None or not payer:
+                continue
+            _settled_by_wallet.setdefault(
+                str(payer).lower(), []).append((e, _path_of(resource)))
+        _second = {"claims": len(samples),
+                   "wallets_with_second_call": 0,
+                   "second_calls": 0,
+                   "same_endpoint_wallets": 0,
+                   "same_endpoint_calls": 0,
+                   "new_endpoint_wallets": 0,
+                   "new_endpoint_calls": 0,
+                   "unknown_endpoint_calls": 0}
+        _seen_wallets = set()
+        _same_wallets = set()
+        _new_wallets = set()
+        for _e, _w, _r, _ep in samples:
+            if not _w or _e is None:
+                continue
+            _wl = str(_w).lower()
+            for _se, _sp in _settled_by_wallet.get(_wl, []):
+                if _se <= _e:
+                    continue
+                _second["second_calls"] += 1
+                _seen_wallets.add(_wl)
+                if not _ep:
+                    _second["unknown_endpoint_calls"] += 1
+                elif _sp == _path_of(_ep):
+                    _second["same_endpoint_calls"] += 1
+                    _same_wallets.add(_wl)
+                else:
+                    _second["new_endpoint_calls"] += 1
+                    _new_wallets.add(_wl)
+        _second["wallets_with_second_call"] = len(_seen_wallets)
+        _second["same_endpoint_wallets"] = len(_same_wallets)
+        _second["new_endpoint_wallets"] = len(_new_wallets)
+        # ?src= denominator (Dec 27, 2026, item 5): discovery-stage
+        # hits per src tag are the denominator every later stage is
+        # divided by; stages_by_src already carries the numerators.
+        _src_denominator = {
+            src: kinds.get("discovery", 0)
+            for src, kinds in sorted(by_src.items())}
         return {
             "window_hours": hours,
             "stages": dict(sorted(stages.items())),
@@ -5661,6 +5716,8 @@ class Store:
                     _converted("discovery"),
                 "sample_wallets": len(sample_wallets),
                 "sample_wallets_then_settled": sample_converted,
+                "sample_claim_second_call": _second,
+                "src_denominator_discovery": _src_denominator,
                 "basis": ("same payer/wallet observed at both"
                           " stages inside the window; correlation,"
                           " not proof of causation"),
@@ -5763,7 +5820,7 @@ class Store:
         }
 
 
-    def usage_report(self, hours, limit=500):
+    def usage_report(self, hours, limit=500, compact=False):
         """Which x402 endpoints get used when (Dec 27, 2026).
 
         Aggregate-only: counts by rail/endpoint/kind with
@@ -5884,9 +5941,14 @@ class Store:
                 by_kind[k] = by_kind.get(k, 0) + n
             s["first_seen_utc"] = _iso(s.pop("first_epoch"))
             s["last_seen_utc"] = _iso(s.pop("last_epoch"))
-            s["by_day"] = dict(sorted(s["by_day"].items()))
-            s["by_hour_utc"] = dict(sorted(
-                s["by_hour_utc"].items()))
+            if compact:
+                # Weekly catalog report (item 6): counts only, so a
+                # full-catalog join fits one response.
+                s.pop("by_day"); s.pop("by_hour_utc")
+            else:
+                s["by_day"] = dict(sorted(s["by_day"].items()))
+                s["by_hour_utc"] = dict(sorted(
+                    s["by_hour_utc"].items()))
             s["kinds"] = dict(sorted(s["kinds"].items()))
         return {
             "window_hours": hours,
@@ -14094,8 +14156,10 @@ class Handler(BaseHTTPRequestHandler):
                 limit = int((qs.get("limit") or ["500"])[0])
             except Exception:
                 limit = 500
-            limit = min(max(limit, 1), 2000)
-            out = STORE.usage_report(hours, limit)
+            limit = min(max(limit, 1), 10000)
+            out = STORE.usage_report(
+                hours, limit,
+                compact=(qs.get("compact") or [""])[0] == "1")
             out["service"] = ("Manteclaw x402 endpoint usage"
                               " (shared registry)")
             if (qs.get("format") or ["json"])[0] != "html":
