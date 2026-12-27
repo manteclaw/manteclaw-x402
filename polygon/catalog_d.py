@@ -1360,6 +1360,47 @@ async def _agent_economy_report(network):
         "week": "2026-W52",
         "as_of": now_iso,
         "snapshot_as_of": _ECONOMY_SNAPSHOT_AS_OF,
+        "as_of_index": {
+            "settlements": _ECONOMY_SNAPSHOT_AS_OF,
+            "job_board": job_board.get("as_of"),
+            "surplus_board": surplus_board.get("as_of"),
+            "registry": now_iso,
+            "venues": {
+                "range": [min(v["as_of"] for v in _ECONOMY_VENUES),
+                          max(v["as_of"] for v in _ECONOMY_VENUES)],
+                "per_venue": {v["venue"]: v["as_of"]
+                              for v in _ECONOMY_VENUES},
+            },
+            "note": "one as-of (or range) per composite section; "
+                    "sections are not read at the same instant — "
+                    "settlements/venues are the dated Issue 1 "
+                    "snapshot, job/surplus boards are cached "
+                    "aggregator reads, registry counts are live "
+                    "at call time",
+        },
+        "counts_window": {
+            "settlements_all_time": {
+                "window": "all_time through snapshot_as_of",
+                "from": None, "to": _ECONOMY_SNAPSHOT_AS_OF,
+                "as_of": _ECONOMY_SNAPSHOT_AS_OF},
+            "settlements_trailing_7d": {
+                "window": "trailing_7d ending at snapshot_as_of",
+                "from": "2026-12-15T04:29:00Z",
+                "to": _ECONOMY_SNAPSHOT_AS_OF,
+                "as_of": _ECONOMY_SNAPSHOT_AS_OF},
+            "registry_receipt_counts": {
+                "window": "all_time and last_7d per rail, ending "
+                          "at the live read",
+                "from": None, "to": now_iso, "as_of": now_iso},
+            "venue_listing_counts": {
+                "window": "point-in-time listing count per venue",
+                "as_of": "per-venue date printed with each count "
+                         "(see as_of_index.venues)"},
+            "note": "every count in this response is read with "
+                    "the window/as-of printed beside it here; "
+                    "counts from different windows or as-of "
+                    "dates are not like denominators",
+        },
         "settlements": _ECONOMY_SETTLEMENTS,
         "job_board": job_board,
         "surplus_board": surplus_board,

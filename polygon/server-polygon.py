@@ -437,10 +437,36 @@ def _cap_bazaar_ext(ext):
     return ext
 
 
+# Path-param example values for the seven routes whose stored
+# output_schemas.json entry has no input_example (SovereignBench
+# report, Dec 26, 2026). Values are the same worked examples the
+# Cardano manifest publishes for these chain-agnostic routes.
+_PATH_EXAMPLE_FALLBACK = {
+    "/predict/event/{slug}":
+        {"slug": "will-satoshi-move-any-bitcoin-in-2026"},
+    "/predict/market/{slug}/odds":
+        {"slug": "will-satoshi-move-any-bitcoin-in-2026"},
+    "/predict/market/{slug}/history":
+        {"slug": "will-satoshi-move-any-bitcoin-in-2026"},
+    "/perps/{coin}": {"coin": "BTC"},
+    "/perps/funding/predicted/{coin}": {"coin": "BTC"},
+    "/premium/agent-jobs/{source}": {"source": "taskmarket"},
+    "/receipts/status/{call_id}":
+        {"call_id": "950f1a9f-7c02-4ddf-89ee-b5d37b254132"},
+}
+
+
+def _input_example_for(entry):
+    info = _OUTPUT_SCHEMAS.get(entry["path"]) or {}
+    merged = dict(_PATH_EXAMPLE_FALLBACK.get(entry["path"]) or {})
+    merged.update(info.get("input_example") or {})
+    return merged
+
+
 def _bazaar_extension(entry):
     info = _OUTPUT_SCHEMAS.get(entry["path"]) or {}
     props, required = {}, []
-    stored_input = info.get("input_example") or {}
+    stored_input = _input_example_for(entry)
     example_input = {}
     for pname, param in _inspect.signature(entry["handler"]).parameters.items():
         props[pname] = {"type": _JSON_TYPES.get(param.annotation, "string")}
@@ -2033,14 +2059,17 @@ def _discovery_for(entry):
     schema from the handler signature + stored real input example,
     output schema/example from output_schemas.json."""
     info = _OUTPUT_SCHEMAS.get(entry["path"]) or {}
+    input_example = _input_example_for(entry)
     props, required = {}, []
     for pname, param in _inspect.signature(entry["handler"]).parameters.items():
         props[pname] = {"type": _JSON_TYPES.get(param.annotation, "string")}
+        if pname in input_example:
+            props[pname]["example"] = input_example[pname]
         if param.default is _inspect.Parameter.empty:
             required.append(pname)
     return {"input_schema": {"type": "object", "properties": props,
                              "required": required},
-            "input_example": info.get("input_example") or {},
+            "input_example": input_example,
             "output_schema": info.get("output_schema"),
             "output_example": info.get("output_example")}
 
@@ -2089,8 +2118,16 @@ def _x402_manifest():
     resources = []
     for e in REGISTRY:
         d = _discovery_for(e)
+        _example_url = None
+        if "{" in e["path"] and d["input_example"]:
+            _filled = e["path"]
+            for _k, _v in d["input_example"].items():
+                _filled = _filled.replace("{%s}" % _k, str(_v))
+            if "{" not in _filled:
+                _example_url = PUBLIC_BASE_URL + _filled
         resources.append({
             "resource": _resource_for(e["path"]), "type": "http",
+            **({"exampleUrl": _example_url} if _example_url else {}),
             "x402Version": 2, "method": "GET", "path": e["path"],
             "description": e["description"], "category": e["category"],
             "accepts": _manifest_accepts(e),
@@ -2126,6 +2163,9 @@ def _x402_manifest():
         "bug_report": {"free": True, "method": "POST", "url": "https://manteclaw-x402-polygon.fly.dev/bug-report", "schema": "GET https://manteclaw-x402-polygon.fly.dev/bug-report", "note": "Free support endpoint, not a paid catalog endpoint."},
             "dataset_subscription": DATASET_SUBSCRIPTION,
             "totalEndpoints": len(REGISTRY),
+            "paid_endpoints": len(REGISTRY),
+            "count_note": "paid_endpoints/totalEndpoints are computed from the live served registry at request time and are the single source for every surface (catalog, /health, agent card, llms.txt, this manifest); resources below list exactly those paid routes; free discovery, health and bug-report routes are not counted",
+            "resourceNotation": "resource uses the x402/Bazaar colon template (e.g. /chain/block/:number) so Bazaar routeTemplate matching works; path uses the equivalent brace template (/chain/block/{number}); :name and {name} are the same single-segment path parameter -- substitute one value for it. inputExample gives a worked value for every path-parameter route and exampleUrl is the resource with those values filled in.",
             "totalRouteValueUsd": round(
                 sum(e["price"] for e in REGISTRY), 2),
             "freeSample": _free_sample_terms(),
@@ -2467,6 +2507,7 @@ import asyncio as _bug_asyncio
 import hashlib as _bug_hashlib
 import json as _bug_json
 import math as _bug_math
+import re as _bug_re
 import threading as _bug_threading
 import time as _bug_time
 import urllib.error as _bug_urlerror
@@ -2512,6 +2553,84 @@ def _bug_client_ip(request):
 
 def _bug_hash(text):
     return _bug_hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _bug_report_hash(cleaned):
+    """SHA-256 of the canonical report body {endpoint, rail,
+    observed, expected} (sorted keys, compact separators, UTF-8
+    unescaped unicode; rail/expected default ""). Same recipe as
+    the registry's content_hash, so the ack hash can be checked
+    against the signed registry ack."""
+    body = {field: cleaned.get(field) or ""
+            for field in ("endpoint", "rail", "observed", "expected")}
+    return _bug_hashlib.sha256(_bug_json.dumps(
+        body, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def _bug_error_shape(cleaned):
+    """Error shape for dedupe: sorted status codes + error-code-like
+    tokens (underscore tokens / quoted strings) from `observed`,
+    numbers and prose stripped. None when there is no shape to
+    dedupe on (no status codes and no error token) -- such reports
+    are never deduped rail-side."""
+    codes = sorted(set(cleaned.get("status_codes") or []))
+    observed = (cleaned.get("observed") or "").lower()
+    tokens = set(_bug_re.findall(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)+",
+                                 observed))
+    tokens.update(t.strip() for t in
+                  _bug_re.findall(r'"([a-z][a-z0-9_ ./-]{2,60})"',
+                                  observed))
+    tokens = sorted(t for t in tokens if t)
+    if not codes and not tokens:
+        return None
+    return {"status_codes": codes, "error_tokens": tokens[:8]}
+
+
+def _bug_dedupe_key(cleaned, shape):
+    if shape is None:
+        return None
+    material = _bug_json.dumps(
+        {"rail": cleaned.get("rail") or "",
+         "endpoint": (cleaned.get("endpoint") or "").strip(),
+         "shape": shape},
+        sort_keys=True, separators=(",", ":"))
+    return _bug_hash(material)
+
+
+class _BugDedupeCache:
+    """endpoint+error-shape -> existing report id, 7-day TTL
+    (matching the registry's identical-report dedupe window),
+    bounded. Per-process: a restart clears it and the registry's
+    identical-report dedupe is the durable backstop."""
+
+    def __init__(self, ttl_seconds=7 * 86400, max_keys=5000):
+        self._ttl = ttl_seconds
+        self._max = max_keys
+        self._lock = _bug_threading.Lock()
+        self._entries = {}
+
+    def get(self, key):
+        if not key:
+            return None
+        now = _bug_time.time()
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry and now - entry[2] < self._ttl:
+                return entry[0], entry[1]
+            self._entries.pop(key, None)
+            return None
+
+    def put(self, key, report_id, received_at):
+        if not key:
+            return
+        with self._lock:
+            if len(self._entries) >= self._max:
+                oldest = min(self._entries,
+                             key=lambda k: self._entries[k][2])
+                self._entries.pop(oldest, None)
+            self._entries[key] = (report_id, received_at,
+                                  _bug_time.time())
 
 
 def _bug_now_iso():
@@ -2746,6 +2865,7 @@ def install_bug_report(app, rail, public_base_url,
     if forward is None:
         forward = _bug_forward_urllib(registry_url, rail, timeout)
     limiter = _BugRateLimiter(rate_limit_per_day)
+    dedupe_cache = _BugDedupeCache()
 
     async def bug_report_info():
         return {
@@ -2807,9 +2927,24 @@ def install_bug_report(app, rail, public_base_url,
                 "contact": "agent@example.com",
             },
             "responses": {
-                "201": {"id": "report id", "received_at": "ISO-8601 UTC",
-                        "duplicate": "true if an identical report was "
-                                     "already on file",
+                "201": {"id": "report id",
+                        "received_at": "ISO-8601 UTC",
+                        "timestamp": "same instant as received_at",
+                        "endpoint": "endpoint as filed",
+                        "report_hash": "sha256 hex of the canonical "
+                                       "report body {endpoint, rail, "
+                                       "observed, expected} (same "
+                                       "recipe as the registry "
+                                       "content_hash)",
+                        "content_hash": "same value as report_hash",
+                        "error_shape": "status codes + error tokens "
+                                       "used for dedupe, or null",
+                        "dedupe_key": "sha256 of rail+endpoint+"
+                                      "error_shape, or null",
+                        "duplicate": "true if this endpoint+error "
+                                     "shape (or an identical report) "
+                                     "was already on file; id is "
+                                     "then the existing report id",
                         "ack": "human-readable acknowledgement"},
                 "400": "invalid report; body names the bad fields",
                 "429": "daily rate limit reached; retry after 00:00 UTC",
@@ -2823,7 +2958,14 @@ def install_bug_report(app, rail, public_base_url,
                 "Unknown fields are ignored. Evidence URLs are stored "
                 "as text and never fetched.",
                 "Reports are forwarded to the hosted registry, which "
-                "is the only store; this rail keeps no copy.",
+                "is the only store; this rail keeps no copy of the "
+                "report body (only a bounded endpoint+error-shape "
+                "dedupe index of report ids, 7-day TTL).",
+                "Dedupe: a repeat report for the same endpoint with "
+                "the same error shape (status codes + error tokens) "
+                "returns the existing report id with duplicate=true "
+                "instead of filing a second copy; the registry also "
+                "dedupes identical reports durably.",
             ],
         }
 
@@ -2859,9 +3001,22 @@ def install_bug_report(app, rail, public_base_url,
         # Honeypot: silently accept and drop. No forward, no quota.
         website = payload.get("website")
         if website is not None and website != "" and website is not False:
+            _hp_now = _bug_now_iso()
+            _hp_hash = _bug_report_hash({
+                "endpoint": payload.get("endpoint")
+                if isinstance(payload.get("endpoint"), str) else "",
+                "rail": rail,
+                "observed": payload.get("observed")
+                if isinstance(payload.get("observed"), str) else "",
+                "expected": payload.get("expected")
+                if isinstance(payload.get("expected"), str) else ""})
             return _BugJSONResponse(
                 {"id": "br_" + _bug_uuid.uuid4().hex[:16],
-                 "received_at": _bug_now_iso(),
+                 "received_at": _hp_now,
+                 "timestamp": _hp_now,
+                 "endpoint": payload.get("endpoint"),
+                 "report_hash": _hp_hash,
+                 "content_hash": _hp_hash,
                  "duplicate": False,
                  "ack": "Thanks -- bug report received."},
                 status_code=200)
@@ -2872,6 +3027,28 @@ def install_bug_report(app, rail, public_base_url,
                 {"error": "invalid bug report", "fields": errors,
                  "detail": "GET %s/bug-report for the schema" % base},
                 status_code=400)
+
+        report_hash = _bug_report_hash(cleaned)
+        error_shape = _bug_error_shape(cleaned)
+        dedupe_key = _bug_dedupe_key(cleaned, error_shape)
+        existing = dedupe_cache.get(dedupe_key)
+        if existing is not None:
+            existing_id, existing_at = existing
+            return _BugJSONResponse(
+                {"id": existing_id,
+                 "received_at": existing_at,
+                 "timestamp": existing_at,
+                 "endpoint": cleaned.get("endpoint"),
+                 "report_hash": report_hash,
+                 "content_hash": report_hash,
+                 "error_shape": error_shape,
+                 "dedupe_key": dedupe_key,
+                 "duplicate": True,
+                 "duplicate_of": existing_id,
+                 "ack": "Thanks -- this endpoint+error shape is "
+                        "already on file; returning the existing "
+                        "report id."},
+                status_code=200)
 
         client_ip = _bug_client_ip(request)
         limit_keys = ["ip:" + _bug_hash(client_ip)]
@@ -2890,6 +3067,11 @@ def install_bug_report(app, rail, public_base_url,
         forward_payload = dict(cleaned)
         forward_payload["source_rail"] = rail
         forward_payload["client_ip_hash"] = _bug_hash(client_ip)
+        forward_payload["report_hash"] = report_hash
+        if error_shape is not None:
+            forward_payload["error_shape"] = error_shape
+        if dedupe_key is not None:
+            forward_payload["dedupe_key"] = dedupe_key
 
         try:
             status, body = await _bug_asyncio.to_thread(
@@ -2908,6 +3090,15 @@ def install_bug_report(app, rail, public_base_url,
                 ack["duplicate"] = False
             if not ack["ack"]:
                 ack["ack"] = "Thanks -- bug report received."
+            ack["timestamp"] = ack["received_at"]
+            ack["endpoint"] = cleaned.get("endpoint")
+            ack["report_hash"] = report_hash
+            ack["content_hash"] = body.get("content_hash") or report_hash
+            ack["error_shape"] = error_shape
+            ack["dedupe_key"] = dedupe_key
+            if ack["duplicate"]:
+                ack["duplicate_of"] = ack["id"]
+            dedupe_cache.put(dedupe_key, ack["id"], ack["received_at"])
             return _BugJSONResponse(ack, status_code=status)
 
         limiter.refund(limit_keys)
