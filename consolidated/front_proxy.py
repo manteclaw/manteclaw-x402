@@ -597,6 +597,41 @@ async def _send_json(send, status, payload, method="GET", req_headers=None,
         body, method, req_headers or {})
 
 
+# ------------------------------------------------------- static pages
+# Terms/privacy/logo (Dec 26, 2026, Alex improve item 2): served by the
+# front proxy on every hostname so directory submissions can cite
+# https://manteclaw-x402.fly.dev/terms, /privacy and /logo-192.png.
+# Assets ship beside this file (consolidated/ in repo, /app/ in image);
+# the logo is base64 text because the GitHub connector push path is
+# UTF-8-only and would corrupt a binary PNG. Fail-soft: a missing or
+# corrupt asset simply falls through to the rail (404, as before).
+def _load_static():
+    here = os.path.dirname(os.path.abspath(__file__))
+    out = {}
+    for path, fname, ctype in (
+            ("/terms", "terms.html", b"text/html; charset=utf-8"),
+            ("/privacy", "privacy.html", b"text/html; charset=utf-8")):
+        try:
+            with open(os.path.join(here, fname), "rb") as fh:
+                body = fh.read()
+            if body:
+                out[path] = (ctype, body)
+                out[path + ".html"] = (ctype, body)
+        except Exception:
+            pass
+    try:
+        with open(os.path.join(here, "logo-192.png.b64"), "rb") as fh:
+            body = base64.b64decode(fh.read(), validate=False)
+        if body[:8] == b"\x89PNG\r\n\x1a\n":
+            out["/logo-192.png"] = (b"image/png", body)
+    except Exception:
+        pass
+    return out
+
+
+_STATIC_PAGES = _load_static()
+
+
 # ---------------------------------------------------------------- health
 
 _health_cache = {"at": 0.0, "payload": None, "all_ok": False,
@@ -758,6 +793,23 @@ async def app(scope, receive, send):
         strict = HEALTH_STRICT or \
             parse_qs(query).get("strict", [""])[0] in ("1", "true")
         await _aggregate_health(send, method, headers, strict)
+        return
+
+    if method in ("GET", "HEAD") and path in _STATIC_PAGES:
+        ctype, body = _STATIC_PAGES[path]
+        etag = _etag_for(body)
+        static_headers = [
+            (b"content-type", ctype),
+            (b"cache-control",
+             b"public, max-age=86400, stale-while-revalidate=3600"),
+            (b"etag", etag.encode("latin-1")),
+        ]
+        if _if_none_match_matches(headers.get("if-none-match"), etag):
+            await _send_body(send, 304, static_headers, b"",
+                             method, headers)
+        else:
+            await _send_body(send, 200, static_headers, body,
+                             method, headers)
         return
 
     cacheable = _cacheable_request(method, path, query, headers)

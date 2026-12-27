@@ -101,7 +101,9 @@ COPY polygon/*.py polygon/output_schemas.json polygon/402index-verify.txt \
      /app/rails/polygon/
 
 # ----- Supervisor + front proxy -----
-COPY consolidated/entrypoint.py consolidated/front_proxy.py /app/
+COPY consolidated/entrypoint.py consolidated/front_proxy.py \
+     consolidated/terms.html consolidated/privacy.html \
+     consolidated/logo-192.png.b64 /app/
 
 EXPOSE 8080
 
