@@ -23,9 +23,26 @@ What it does when enabled (AWS Marketplace Agentic Commerce, scope doc:
 * Verifies AWS Marketplace payment tokens locally on the retry
   (PAYMENT-SIGNATURE header), records each payment in a persistent
   on-disk replay store (accept each payment only once, restarts do not
-  reopen replay), checks DPoP nonces when a DPoP header is present, then
-  flags the request scope so the crypto middleware lets it through.
-  Settlement on our side is a no-op - AWS captured the payment.
+  reopen replay), then flags the request scope so the crypto
+  middleware lets it through. Settlement on our side is a no-op -
+  AWS captured the payment.
+* Binding verification is fail-closed (Dec 27, 2026): a token is
+  accepted only if its signature verifies under a configured key
+  (kid-matched), iss/aud match the configured AWS issuer/audience,
+  exp/iat are present and sane, and its claims bind to THIS route:
+  product_id == the route's configured product, amount == the
+  route's price (USD), and resource == this resource URL (or an
+  embedded quote token we signed for exactly that product/amount/
+  resource). A token minted for another product, price, resource or
+  seller, or one carrying no binding claims at all, is refused.
+  DPoP, when present or when the token carries cnf, must be a
+  validly signed proof bound to method+URL with a fresh single-use
+  jti/nonce (and matching cnf.jkt). Until the real AWS token claim
+  schema is confirmed against a live token and
+  AWS_MARKETPLACE_ISSUER / AWS_MARKETPLACE_AUDIENCE are configured
+  from AWS's docs, install_aws_scheme() refuses to install: the
+  scheme stays unshipped/gated rather than accepting on signature
+  alone.
 * On success, sets the PAYMENT-RESPONSE header to the AWS Marketplace
   payment ID and logs it for disbursement reconciliation.
 * An unpaid HEAD request to a configured route gets the 402 quote and
@@ -52,6 +69,7 @@ import re
 import sys
 import threading
 import time
+from decimal import Decimal, InvalidOperation
 
 import jwt  # PyJWT
 from cryptography.hazmat.primitives import serialization
@@ -94,6 +112,10 @@ class QuoteSigner:
     key file (chmod 600); only the public JWK is exposed."""
 
     def __init__(self, key_path=DEFAULT_KEY_PATH):
+        if os.stat(key_path).st_mode & 0o077:
+            raise ValueError(
+                "quote key file is group/world-accessible; "
+                "chmod 600 it before enabling the AWS scheme")
         with open(key_path, "rb") as fh:
             self._key = serialization.load_pem_private_key(
                 fh.read(), password=None)
@@ -124,6 +146,18 @@ class QuoteSigner:
         return jwt.encode(
             claims, self._key, algorithm="ES256",
             headers={"kid": self.kid})
+
+    def verify_quote(self, token, *, issuer):
+        """Verify a quote token WE issued; returns claims or raises.
+        Used to bind an AWS payment token that references our quote
+        back to the exact product/amount/resource we quoted."""
+        header = jwt.get_unverified_header(token)
+        if header.get("kid") != self.kid or header.get("alg") != "ES256":
+            raise ValueError("quote token kid/alg mismatch")
+        return jwt.decode(
+            token, self._key.public_key(), algorithms=["ES256"],
+            audience=AWS_AUDIENCE, issuer=issuer,
+            options={"require": ["exp", "iat", "iss", "aud"]})
 
 
 # ---------------------------------------------------------------------------
@@ -174,18 +208,27 @@ class ReplayStore:
         self._lock = threading.Lock()
         self._data = {"payments": {}, "nonces": {}}
         if os.path.exists(path):
-            try:
-                with open(path) as fh:
-                    loaded = json.load(fh)
-                if isinstance(loaded, dict):
-                    self._data.update(loaded)
-            except Exception as exc:  # corrupt store must not kill service
-                _log(f"replay store unreadable, starting empty: {exc}")
+            # Fail-closed (Dec 27, 2026): a corrupt/unreadable replay
+            # store must NOT silently start empty -- that reopens
+            # replay of every previously accepted payment. Raising
+            # here makes install_aws_scheme refuse to install (the
+            # crypto service is unaffected; AWS stays gated).
+            with open(path) as fh:
+                loaded = json.load(fh)
+            if not isinstance(loaded, dict) or not isinstance(
+                    loaded.get("payments", {}), dict) or not isinstance(
+                    loaded.get("nonces", {}), dict):
+                raise ValueError(
+                    "replay store is corrupt; refusing to start "
+                    "with an empty replay ledger")
+            self._data.update(loaded)
 
     def _save_locked(self):
         tmp = self._path + ".tmp"
         with open(tmp, "w") as fh:
             json.dump(self._data, fh)
+            fh.flush()
+            os.fsync(fh.fileno())
         os.replace(tmp, self._path)
 
     def seen_payment(self, payment_id):
@@ -202,7 +245,13 @@ class ReplayStore:
             if meta:
                 record.update(meta)
             self._data["payments"][payment_id] = record
-            self._save_locked()
+            try:
+                self._save_locked()
+            except Exception:
+                # Never accept a payment we cannot durably record:
+                # roll back and let the caller reject (fail-closed).
+                del self._data["payments"][payment_id]
+                raise
             return True
 
     def check_and_record_nonce(self, nonce):
@@ -211,7 +260,11 @@ class ReplayStore:
             if nonce in self._data["nonces"]:
                 return False
             self._data["nonces"][nonce] = int(time.time())
-            self._save_locked()
+            try:
+                self._save_locked()
+            except Exception:
+                del self._data["nonces"][nonce]
+                raise
             return True
 
 
@@ -229,6 +282,7 @@ def build_quote_claims(entry, resource_url, issuer, now=None):
     return {
         "iss": issuer,
         "aud": AWS_AUDIENCE,
+        "jti": _b64u(os.urandom(18)),
         "iat": now,
         "exp": now + ttl,
         "scheme": AWS_SCHEME,
@@ -294,17 +348,48 @@ def _jwk_to_ec_key(jwk):
         dec(jwk["x"]), dec(jwk["y"]), curve).public_key()
 
 
+def _claim(claims, *names):
+    """First present claim among dotted/plain alias names."""
+    for name in names:
+        cur = claims
+        for part in name.split("."):
+            if not isinstance(cur, dict) or part not in cur:
+                cur = None
+                break
+            cur = cur[part]
+        if cur is not None:
+            return cur
+    return None
+
+
+def _amount_matches(value, expected_usd):
+    try:
+        return Decimal(str(value)).quantize(Decimal("0.01")) == \
+            Decimal(str(expected_usd)).quantize(Decimal("0.01"))
+    except (InvalidOperation, ValueError):
+        return False
+
+
 class PaymentTokenVerifier:
-    """Verifies AWS Marketplace payment tokens.
+    """Verifies AWS Marketplace payment tokens AND their binding.
 
     Order: (1) the fiat-extension-for-x402 package verifier when the
-    package is installed; (2) local JWKS verification against the key
-    set in AWS_MARKETPLACE_JWKS_FILE. Both paths are cryptographic.
+    package is installed -- authoritative, no silent downgrade to
+    local JWKS if it rejects; (2) local JWKS verification against
+    the key set in AWS_MARKETPLACE_JWKS_FILE, kid-matched, with
+    iss/aud pinned to the configured issuer/audience. Either way
+    the resulting claims must then bind to the expected
+    product/amount/resource (see _check_binding) or the token is
+    refused. Signature-only acceptance is not a mode.
     """
 
-    def __init__(self, jwks_file=None, package_verifier=None):
+    def __init__(self, jwks_file=None, package_verifier=None,
+                 issuer=None, audience=None):
         self._package = (package_verifier if package_verifier is not None
                          else _package_verifier())
+        self.issuer = issuer or os.environ.get("AWS_MARKETPLACE_ISSUER")
+        self.audience = (audience
+                         or os.environ.get("AWS_MARKETPLACE_AUDIENCE"))
         self._keys = []
         jwks_file = jwks_file or os.environ.get("AWS_MARKETPLACE_JWKS_FILE")
         if jwks_file and os.path.exists(jwks_file):
@@ -317,30 +402,135 @@ class PaymentTokenVerifier:
     def package_backed(self):
         return self._package is not None
 
-    def verify(self, token):
-        """Return the token's claims dict, with the payment id under
-        '_payment_id'. Raises ValueError on any verification failure."""
+    @property
+    def configured(self):
+        """True only if tokens can actually be verified AND bound:
+        a verification source plus pinned issuer/audience."""
+        return bool((self._package is not None or self._keys)
+                    and self.issuer and self.audience)
+
+    def verify(self, token, *, expected_product_id, expected_amount_usd,
+               expected_resource, quote_verifier=None):
+        """Return claims with '_payment_id', or raise ValueError.
+
+        expected_* are this route's configured product, price and
+        resource URL; a token that does not bind to all three (via
+        its own claims, or via an embedded quote we signed for
+        exactly them) is refused."""
+        if not self.issuer or not self.audience:
+            raise ValueError(
+                "AWS token issuer/audience not configured "
+                "(AWS_MARKETPLACE_ISSUER/AUDIENCE); refusing to "
+                "accept tokens on signature alone")
         if self._package is not None:
-            result = self._package_verify(token)
-            if result is not None:
-                return result
+            claims = self._package_verify(token)
+            if claims is None:
+                raise ValueError(
+                    "package verifier rejected the payment token")
+            # Package output is claims, not a blank cheque: pin
+            # iss/aud and expiry ourselves before binding.
+            self._check_iss_aud_exp(claims)
+        else:
+            claims = self._jwks_verify(token)
+        pid = (claims.get("payment_id") or claims.get("paymentId")
+               or claims.get("jti"))
+        if not pid:
+            raise ValueError("payment token carries no payment id")
+        self._check_binding(
+            claims, expected_product_id=expected_product_id,
+            expected_amount_usd=expected_amount_usd,
+            expected_resource=expected_resource,
+            quote_verifier=quote_verifier)
+        claims["_payment_id"] = pid
+        return claims
+
+    def _check_iss_aud_exp(self, claims):
+        if claims.get("iss") != self.issuer:
+            raise ValueError("payment token issuer mismatch")
+        aud = claims.get("aud")
+        auds = aud if isinstance(aud, (list, tuple)) else [aud]
+        if self.audience not in auds:
+            raise ValueError("payment token audience mismatch")
+        now = int(time.time())
+        exp, iat = claims.get("exp"), claims.get("iat")
+        if not isinstance(exp, (int, float)) or exp <= now:
+            raise ValueError("payment token expired or has no exp")
+        if not isinstance(iat, (int, float)) or iat > now + 300:
+            raise ValueError("payment token has no sane iat")
+
+    def _check_binding(self, claims, *, expected_product_id,
+                       expected_amount_usd, expected_resource,
+                       quote_verifier):
+        product = _claim(claims, "settlement.product_id", "product_id",
+                         "productId", "settlement.productId")
+        amount = _claim(claims, "amount", "price",
+                        "settlement.amount", "settlement.price")
+        resource = _claim(claims, "resource", "resource_url",
+                          "resourceUrl")
+        currency = _claim(claims, "currency", "asset",
+                          "settlement.currency")
+        if currency is not None and str(currency) not in (
+                "USD", AWS_ASSET):
+            raise ValueError("payment token currency mismatch")
+        scheme = _claim(claims, "scheme")
+        network = _claim(claims, "network")
+        if scheme is not None and scheme != AWS_SCHEME:
+            raise ValueError("payment token scheme mismatch")
+        if network is not None and network != AWS_NETWORK:
+            raise ValueError("payment token network mismatch")
+        if (product is not None and amount is not None
+                and resource is not None):
+            if str(product) != str(expected_product_id):
+                raise ValueError(
+                    "payment token product does not match this route")
+            if not _amount_matches(amount, expected_amount_usd):
+                raise ValueError(
+                    "payment token amount does not match this route")
+            if str(resource) != expected_resource:
+                raise ValueError(
+                    "payment token resource does not match this route")
+            return
+        # Alternative binding: the token references the quote WE
+        # signed for this exact product/amount/resource.
+        quote = _claim(claims, "quoteToken", "quote_token", "quote")
+        if quote and quote_verifier is not None:
+            q = quote_verifier(quote)  # raises on any mismatch
+            if (str(_claim(q, "settlement.product_id"))
+                    != str(expected_product_id)
+                    or not _amount_matches(q.get("amount"),
+                                           expected_amount_usd)
+                    or q.get("resource") != expected_resource):
+                raise ValueError(
+                    "quoted product/amount/resource do not match "
+                    "this route")
+            return
+        raise ValueError(
+            "payment token carries no verifiable binding to this "
+            "route (need product_id + amount + resource claims, or "
+            "an embedded quote token we issued); refusing")
+
+    def _jwks_verify(self, token):
         if not self._keys:
             raise ValueError(
                 "no payment-token verification keys configured "
                 "(fiat-extension-for-x402 not installed and "
                 "AWS_MARKETPLACE_JWKS_FILE not set)")
+        header = jwt.get_unverified_header(token)
+        kid, alg = header.get("kid"), header.get("alg")
+        if alg not in ("ES256", "ES384", "ES512"):
+            raise ValueError(f"payment token alg {alg!r} not allowed")
+        if not kid:
+            raise ValueError("payment token carries no kid")
+        keys = [k for k_kid, k in self._keys if k_kid == kid]
+        if not keys:
+            raise ValueError("payment token kid not in configured JWKS")
         last_exc = None
-        for _kid, key in self._keys:
+        for key in keys:
             try:
-                claims = jwt.decode(
-                    token, key, algorithms=["ES256", "ES384", "ES512"],
-                    options={"require": ["exp"]})
-                pid = (claims.get("payment_id") or claims.get("paymentId")
-                       or claims.get("jti"))
-                if not pid:
-                    raise ValueError("payment token carries no payment id")
-                claims["_payment_id"] = pid
-                return claims
+                return jwt.decode(
+                    token, key, algorithms=[alg],
+                    audience=self.audience, issuer=self.issuer,
+                    options={"require": ["exp", "iat", "iss", "aud"]})
             except Exception as exc:
                 last_exc = exc
         raise ValueError(f"payment token verification failed: {last_exc}")
@@ -359,12 +549,7 @@ class PaymentTokenVerifier:
         except Exception:
             return None
         if isinstance(result, dict):
-            pid = (result.get("payment_id") or result.get("paymentId")
-                   or result.get("jti"))
-            if pid:
-                result = dict(result)
-                result["_payment_id"] = pid
-                return result
+            return dict(result)
         return None
 
 
@@ -408,6 +593,63 @@ def _json_402(terms, error=None):
         headers={"payment-required": header})
 
 
+def _jwk_thumbprint(jwk):
+    """RFC 7638 thumbprint for EC/RSA/OKP public JWKs."""
+    required = {"EC": ("crv", "kty", "x", "y"),
+                "RSA": ("e", "kty", "n"),
+                "OKP": ("crv", "kty", "x")}.get(jwk.get("kty"))
+    if not required or any(k not in jwk for k in required):
+        raise ValueError("dpop jwk missing thumbprint members")
+    blob = json.dumps({k: jwk[k] for k in required},
+                      separators=(",", ":"), sort_keys=True).encode()
+    return _b64u(hashlib.sha256(blob).digest())
+
+
+def verify_dpop(proof_token, *, method, url, cnf_jkt=None):
+    """Verify a DPoP proof (RFC 9449 shape); returns its single-use
+    id (jti, else nonce) for the replay store. Raises ValueError.
+
+    The proof must be signed by the key in its jwk header, bound to
+    this method+URL, fresh, and -- when the payment token carries
+    cnf.jkt -- made by exactly that key. An unsigned/forged proof
+    (the previous decode-without-verification) is refused."""
+    header = jwt.get_unverified_header(proof_token)
+    if header.get("typ") not in ("dpop+jwt", "dpop"):
+        raise ValueError("dpop proof typ mismatch")
+    jwk = header.get("jwk")
+    if not isinstance(jwk, dict) or "d" in jwk:
+        raise ValueError("dpop proof carries no public jwk")
+    alg = header.get("alg")
+    if alg not in ("ES256", "ES384", "ES512", "RS256", "PS256",
+                   "EdDSA"):
+        raise ValueError(f"dpop alg {alg!r} not allowed")
+    if cnf_jkt and _jwk_thumbprint(jwk) != cnf_jkt:
+        raise ValueError("dpop key does not match token cnf.jkt")
+    key = jwt.PyJWK(jwk, algorithm=alg).key
+    proof = jwt.decode(
+        proof_token, key, algorithms=[alg],
+        options={"require": ["htm", "htu", "iat"],
+                 "verify_aud": False})
+    if str(proof.get("htm", "")).upper() != method.upper():
+        raise ValueError("dpop htm mismatch")
+    if proof.get("htu") != url:
+        raise ValueError("dpop htu mismatch")
+    if abs(int(time.time()) - int(proof["iat"])) > 300:
+        raise ValueError("dpop proof stale")
+    proof_id = proof.get("jti") or proof.get("nonce")
+    if not proof_id:
+        raise ValueError("dpop proof carries no jti/nonce")
+    return str(proof_id)
+
+
+def _looks_like_jwt(token):
+    """AWS payment tokens are JWTs; crypto x402 PAYMENT-SIGNATURE
+    values are base64 JSON (no dots). Only JWT-shaped values enter
+    the AWS path -- anything else is the crypto middleware's."""
+    parts = token.split(".")
+    return len(parts) == 3 and all(parts)
+
+
 class AwsAgenticCommerceMiddleware:
     """Pure-ASGI middleware: merges AWS quotes into 402s for
     configured routes and verifies AWS payment tokens before the
@@ -445,6 +687,11 @@ class AwsAgenticCommerceMiddleware:
         resource_url = self.public_origin + request.url.path
         payment_token = request.headers.get("payment-signature")
 
+        if payment_token and not _looks_like_jwt(payment_token):
+            # Crypto x402 payment: not ours; pass through untouched
+            # (previously this was rejected as a bad AWS token).
+            await self.app(scope, receive, send)
+            return
         if payment_token:
             await self._handle_paid(scope, receive, send, request,
                                     entry, payment_token, resource_url)
@@ -552,35 +799,63 @@ class AwsAgenticCommerceMiddleware:
             response = _json_402(terms, error=error)
             await response(scope, receive, send)
 
-        # DPoP: if the buyer sent a DPoP proof, its nonce must be fresh.
-        dpop = request.headers.get("dpop")
-        if dpop:
-            try:
-                proof = jwt.decode(
-                    dpop, options={"verify_signature": False})
-            except Exception as exc:
-                await reject(f"invalid dpop proof: {exc}")
-                return
-            nonce = proof.get("nonce")
-            if not nonce:
-                await reject("dpop proof carries no nonce")
-                return
-            if not self.replay_store.check_and_record_nonce(nonce):
-                await reject("dpop nonce replay")
-                return
+        if not entry.get("product_id"):
+            # Fail-closed: no configured product = nothing an AWS
+            # token could legitimately have paid for on this route.
+            await reject("route not configured for AWS payment")
+            return
 
         try:
-            claims = self.verifier.verify(payment_token)
+            claims = self.verifier.verify(
+                payment_token,
+                expected_product_id=entry["product_id"],
+                expected_amount_usd=entry["price_usd"],
+                expected_resource=resource_url,
+                quote_verifier=lambda q: self.signer.verify_quote(
+                    q, issuer=self.public_origin))
         except Exception as exc:
             await reject(f"payment verification failed: {exc}")
             return
+
+        # DPoP: required when the token is sender-constrained
+        # (cnf.jkt); verified properly whenever presented. Checked
+        # AFTER token verification so cnf is trustworthy, and the
+        # proof id is single-use in the replay store.
+        cnf_jkt = _claim(claims, "cnf.jkt")
+        dpop = request.headers.get("dpop")
+        if cnf_jkt and not dpop:
+            await reject("dpop proof required by payment token cnf")
+            return
+        if dpop:
+            try:
+                proof_id = verify_dpop(
+                    dpop, method=request.method, url=resource_url,
+                    cnf_jkt=cnf_jkt)
+            except Exception as exc:
+                await reject(f"invalid dpop proof: {exc}")
+                return
+            try:
+                fresh = self.replay_store.check_and_record_nonce(
+                    "dpop:" + proof_id)
+            except Exception as exc:
+                await reject(f"replay store unavailable: {exc}")
+                return
+            if not fresh:
+                await reject("dpop proof replay")
+                return
 
         payment_id = claims["_payment_id"]
         if not self._throttle_ok():
             await reject("rate limited")
             return
-        if not self.replay_store.record_payment(
-                payment_id, {"path": request.url.path}):
+        try:
+            recorded = self.replay_store.record_payment(
+                payment_id, {"path": request.url.path,
+                             "product_id": entry["product_id"]})
+        except Exception as exc:
+            await reject(f"replay store unavailable: {exc}")
+            return
+        if not recorded:
             await reject("payment already used")
             return
 
@@ -629,6 +904,25 @@ def install_aws_scheme(app, *, public_origin, well_known_dir=None,
         product_map = ProductMap(map_path or DEFAULT_MAP_PATH)
         replay_store = ReplayStore(replay_path or DEFAULT_REPLAY_PATH)
         verifier = PaymentTokenVerifier()
+        # Gate (Dec 27, 2026): keep the scheme unshipped until it
+        # can verify binding, not just signatures -- a configured
+        # product to sell, a verification source, and pinned AWS
+        # issuer/audience from AWS's docs. Any missing piece means
+        # refuse to install (crypto service unaffected).
+        configured = sum(
+            1 for e in product_map.routes.values() if e.get("product_id"))
+        if configured == 0:
+            raise ValueError(
+                "no route has a product_id configured; AWS scheme "
+                "stays gated/unshipped")
+        if not verifier.configured:
+            raise ValueError(
+                "AWS token verification not fully configured "
+                "(need fiat-extension-for-x402 or "
+                "AWS_MARKETPLACE_JWKS_FILE, plus "
+                "AWS_MARKETPLACE_ISSUER and "
+                "AWS_MARKETPLACE_AUDIENCE); AWS scheme stays "
+                "gated/unshipped")
 
         jwks = signer.jwks_document()
         jwks_json = json.dumps(jwks)
@@ -658,8 +952,6 @@ def install_aws_scheme(app, *, public_origin, well_known_dir=None,
         if resource_server is not None:
             register_aws_scheme(resource_server)
 
-        configured = sum(
-            1 for e in product_map.routes.values() if e.get("product_id"))
         _log(f"Agentic Commerce scheme enabled: "
              f"{len(product_map)} routes in map, {configured} with a "
              f"product_id, kid={signer.kid}, token verification "

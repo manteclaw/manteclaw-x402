@@ -9941,13 +9941,54 @@ async def _x402_payment_gate(request, call_next):
         return JSONResponse(
             _receipts.transaction_proof_unsupported_body(
                 "solana"), status_code=402)
-    _fp = (_receipts.fingerprint_from_headers(request.headers)
-           if _receipts else None)
-    if _fp and _receipts.is_used(_fp) and \
-            request.url.path != "/receipt":
-        return JSONResponse(_receipts.replay_body(_fp), status_code=402)
-    if _fp and request.url.path != "/receipt":
-        _receipts.note_attempt(_fp)
+    # FAIL CLOSED (Dec 27, 2026): a payment-presenting request is
+    # refused when the replay store cannot prove the payment
+    # unused (receipts module missing, local registry degraded,
+    # shared registry unreachable/malformed) or when both payment
+    # headers carry different payments. Unpaid discovery requests
+    # are unaffected. Canonical + legacy fingerprints are both
+    # checked, so re-encoding a settled payment cannot evade.
+    _pay_present = bool(
+        request.headers.get("payment-signature")
+        or request.headers.get("x-payment"))
+    _fp = None
+    if _pay_present and request.url.path != "/receipt":
+        from fastapi.responses import JSONResponse as _JR503
+        if _receipts is None:
+            return _JR503(
+                {"x402Version": 2,
+                 "error": "payment_replay_check_unavailable",
+                 "message": "The payment replay registry is "
+                            "unavailable; this payment was not "
+                            "verified, settled or charged. "
+                            "Retry later."},
+                status_code=503)
+        try:
+            if _receipts.payment_header_ambiguous(request.headers):
+                return _JR503(
+                    {"x402Version": 2,
+                     "error": "ambiguous_payment_header",
+                     "message": "PAYMENT-SIGNATURE and X-PAYMENT "
+                                "carry different payments; send "
+                                "exactly one payment header. "
+                                "Nothing was charged."},
+                    status_code=400)
+            _fps = _receipts.fingerprints_from_headers(
+                request.headers)
+            _fp = _fps[0] if _fps else None
+            if _fp and _receipts.is_any_used(_fps):
+                return _JR503(_receipts.replay_body(_fp),
+                              status_code=402)
+        except Exception:
+            return _JR503(_receipts.replay_unavailable_body(),
+                          status_code=503)
+        if _fp:
+            try:
+                _receipts.note_attempt(_fp)
+            except Exception:
+                pass
+    elif _receipts:
+        _fp = _receipts.fingerprint_from_headers(request.headers)
 
     # Attribution invariant (Dec 21, 2026, Item 2): capture the src
     # tag, then REMOVE it from the request scope before the payment
@@ -10644,7 +10685,8 @@ _RECOVERY_CODES = {"ok": 200, "legacy": 200, "not_found": 404,
                    "unsupported_on_this_rail": 501,
                    "unsupported_no_payer": 501,
                    "rate_limited": 429, "forbidden": 403,
-                   "challenge_expired": 410, "challenge_consumed": 410}
+                   "challenge_expired": 410, "challenge_consumed": 410,
+                   "store_unavailable": 503}
 
 
 @app.post("/receipt-recovery/challenge")

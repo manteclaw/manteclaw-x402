@@ -19,12 +19,26 @@ exactly as before — a secrets problem can never take a rail down.
 The public key is published at ``/.well-known/receipt-key``.
 
 Replay protection: before the payment middleware runs, the payment
-header's fingerprint (SHA-256 of the exact header value) is checked
-against a persisted append-only registry of settled payments
-(``used_settlements.jsonl``). A hit is refused with HTTP 402 and a
-``payment_replay_detected`` error body — no verify, no settle, no paid
-response. After a successful settlement the fingerprint + settlement
-hash are recorded. Storage: ``RECEIPTS_DIR`` when set (a Fly volume
+header's fingerprint is checked against a persisted append-only
+registry of settled payments (``used_settlements.jsonl``). The
+fingerprint (v2, Dec 27, 2026) is SHA-256 over a canonical form of
+the decoded payment payload — JSON key order, whitespace, unicode
+escapes, number formatting and base64 padding/alphabet variants of
+the same payment all map to one fingerprint, so re-encoding a
+settled payment cannot evade the check. The pre-v2 fingerprint
+(SHA-256 of the exact header value) is still checked alongside, so
+exact re-presentations of payments settled before
+v2 remain refused (re-encoded pre-v2 payments are stopped by
+the on-chain single-use scheme and the settlement-hash guard
+in attach()). A hit is refused with
+HTTP 402 and a ``payment_replay_detected`` error body — no verify,
+no settle, no paid response. After a successful settlement the
+fingerprint + settlement hash are recorded. The check FAILS CLOSED:
+if the local registry is corrupt/unwritable, or a configured shared
+registry is unreachable or answers malformed data, a
+payment-presenting request is refused with HTTP 503
+(``payment_replay_check_unavailable``) instead of being allowed
+through unchecked; unpaid discovery requests are unaffected. Storage: ``RECEIPTS_DIR`` when set (a Fly volume
 mounted at /data in production), else /data when present, else a
 machine-local ``.receipts`` directory next to this file (ephemeral
 across deploys — the registry is a fast refusal layer; the payment
@@ -57,14 +71,18 @@ machine that never saw the record. When ``REGISTRY_URL`` and
 also talks to the shared registry service (app
 ``manteclaw-x402-registry``, one machine, SQLite on a volume):
 
-  - every locally recorded settlement and first presentation is
-    written through to the shared registry from a background thread
-    (a shared-store failure never fails a paid call — the local
-    record and the on-chain single-use backstop still hold);
+  - every locally recorded settlement is written through to the
+    shared registry SYNCHRONOUSLY before the paid response is
+    served; if that write (or the local append) fails, the paid
+    response is withheld with HTTP 503 and the record is queued
+    for retry before any later payment check is allowed through.
+    First presentations (attempt counts) still write through from
+    a background thread;
   - ``is_used()`` consults the shared registry on a local miss
-    before allowing a payment (fail-open on shared unreachability,
-    with a short negative cache so fresh payments do not pay the
-    lookup latency twice);
+    before allowing a payment and FAILS CLOSED when a configured
+    shared registry is unreachable or answers malformed data
+    (``ReplayStoreUnavailable``; no negative caching — a cached
+    "not used" would reopen a cross-machine replay window);
   - ``retrieve()`` consults the shared registry on a local miss
     before answering not_found — the payer-side authentication is
     unchanged (the original payment header must still hash to the
@@ -105,9 +123,11 @@ import hashlib
 import json
 import os
 import queue
+import re
 import secrets
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -116,6 +136,15 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
 RECEIPT_HEADER = "x-manteclaw-receipt"
+
+
+class ReplayStoreUnavailable(Exception):
+    """The replay/idempotency store cannot prove a payment is
+    unused (local registry corrupt or unwritable, shared registry
+    configured but unreachable/malformed, or a settlement record
+    could not be persisted). Callers on the payment path must FAIL
+    CLOSED — refuse the payment-presenting request (HTTP 503)
+    rather than serve it unchecked."""
 
 _SIGNER = None          # (sign_callable, pub_bytes) once loaded
 _SIGNER_TRIED = False
@@ -305,8 +334,14 @@ def public_material():
             "registry is shared across all machines of the rail, "
             "and re-presenting the same payment is refused with "
             "HTTP 402 (error 'payment_replay_detected') and no "
-            "paid response. The payment schemes are also "
-            "single-use on-chain."),
+            "paid response. The fingerprint is taken over a "
+            "canonical form of the decoded payment payload, so "
+            "re-encoding the same payment (key order, whitespace, "
+            "base64 padding/alphabet) does not evade the check. "
+            "If the registry cannot be consulted, "
+            "payment-presenting requests fail closed with HTTP "
+            "503 (error 'payment_replay_check_unavailable'). "
+            "The payment schemes are also single-use on-chain."),
         "retrieval_features": {
             "version": "receipts-1.3.6 (Dec 21, 2026)",
             "temporal_metadata": (
@@ -438,32 +473,52 @@ class _Registry:
         self.attempts_path = None
         self.challenges_path = None
         self.storage = "unavailable"
+        # Fail-closed state (Dec 27, 2026): any doubt about the
+        # settled-payment record set — corrupt line, explicit
+        # RECEIPTS_DIR unusable, no writable store, a failed
+        # append — sets `degraded`, and the payment path refuses
+        # payment-presenting requests instead of checking against
+        # a possibly-incomplete set. `challenges_degraded` is the
+        # same idea scoped to the recovery-challenge store.
+        self.degraded = None
+        self.challenges_degraded = None
         here = os.path.dirname(os.path.abspath(__file__))
         candidates = []
         env_dir = os.environ.get("RECEIPTS_DIR", "").strip()
         if env_dir:
+            # An explicitly configured store that fails must NOT
+            # silently fall back to a different (empty) store:
+            # that would forget every settled payment.
             candidates.append(env_dir)
-        candidates.append("/data")
-        candidates.append(os.path.join(here, ".receipts"))
+        else:
+            candidates.append("/data")
+            candidates.append(os.path.join(here, ".receipts"))
         for cand in candidates:
             try:
                 os.makedirs(cand, exist_ok=True)
                 path = os.path.join(cand, "used_settlements.jsonl")
                 if os.path.exists(path):
                     with open(path, "r", encoding="utf-8") as f:
-                        for line in f:
+                        for lineno, line in enumerate(f, 1):
                             line = line.strip()
                             if not line:
                                 continue
                             try:
                                 rec = json.loads(line)
+                                fp = rec["fingerprint"]
+                                if not isinstance(fp, str) or not fp:
+                                    raise ValueError(
+                                        "record without fingerprint")
                             except Exception:
+                                # A skipped line is a forgotten
+                                # settled payment = replay. Keep
+                                # loading the rest, but fail
+                                # closed on the payment path.
+                                self.degraded = (
+                                    "corrupt used_settlements "
+                                    f"line {lineno}")
                                 continue
-                            self._by_fp[rec["fingerprint"]] = rec
-                            if rec.get("settlement_hash"):
-                                self._by_tx[rec["settlement_hash"]] = rec
-                            if rec.get("call_id"):
-                                self._by_call[rec["call_id"]] = rec
+                            self._index_record(rec)
                 with open(path, "a", encoding="utf-8"):
                     pass
                 self.path = path
@@ -487,23 +542,35 @@ class _Registry:
                     cand, "receipt_recovery_challenges.jsonl")
                 if os.path.exists(cpath):
                     with open(cpath, "r", encoding="utf-8") as f:
-                        for line in f:
+                        for lineno, line in enumerate(f, 1):
                             line = line.strip()
                             if not line:
                                 continue
                             try:
                                 ev = json.loads(line)
+                                if ev.get("op") == "issue" and \
+                                        isinstance(
+                                            ev.get("challenge"), dict):
+                                    ch = ev["challenge"]
+                                    self._challenges[
+                                        ch["challenge_id"]] = ch
+                                elif ev.get("op") == "consume":
+                                    ch = self._challenges.get(
+                                        ev.get("challenge_id"))
+                                    if ch is not None:
+                                        ch["used"] = True
+                                else:
+                                    raise ValueError(
+                                        "unknown challenge event")
                             except Exception:
+                                # A skipped consume event would
+                                # resurrect a single-use
+                                # challenge; fail closed for
+                                # recovery issue/redeem.
+                                self.challenges_degraded = (
+                                    "corrupt recovery-challenges "
+                                    f"line {lineno}")
                                 continue
-                            if ev.get("op") == "issue" and \
-                                    isinstance(ev.get("challenge"), dict):
-                                ch = ev["challenge"]
-                                self._challenges[ch["challenge_id"]] = ch
-                            elif ev.get("op") == "consume":
-                                ch = self._challenges.get(
-                                    ev.get("challenge_id"))
-                                if ch is not None:
-                                    ch["used"] = True
                 with open(cpath, "a", encoding="utf-8"):
                     pass
                 self.challenges_path = cpath
@@ -511,8 +578,27 @@ class _Registry:
                                 or cand == env_dir else
                                 "machine-local:" + cand)
                 break
-            except Exception:
+            except Exception as exc:
+                if env_dir:
+                    self.degraded = (
+                        f"RECEIPTS_DIR unusable: {exc!r}")
                 continue
+        if self.path is None and self.degraded is None:
+            self.degraded = "no writable settlement store"
+        if self.challenges_path is None and \
+                self.challenges_degraded is None:
+            self.challenges_degraded = \
+                "no writable challenge store"
+
+    def _index_record(self, rec):
+        self._by_fp[rec["fingerprint"]] = rec
+        for alias in rec.get("aliases") or []:
+            if isinstance(alias, str) and alias:
+                self._by_fp.setdefault(alias, rec)
+        if rec.get("settlement_hash"):
+            self._by_tx[rec["settlement_hash"]] = rec
+        if rec.get("call_id"):
+            self._by_call[rec["call_id"]] = rec
 
     def is_used(self, fingerprint):
         return fingerprint in self._by_fp
@@ -521,24 +607,42 @@ class _Registry:
         return tx_hash in self._by_tx
 
     def record(self, rec):
+        """Record a settled payment durably BEFORE the paid
+        response is served. Returns False if already recorded
+        (replay). Raises ReplayStoreUnavailable when the record
+        cannot be persisted locally or written through to a
+        configured shared registry — the caller must withhold the
+        paid response (fail closed). The in-memory index is kept
+        either way, so this machine keeps refusing the payment,
+        and a failed shared write is queued in
+        _PENDING_SHARED_RECORDS and retried before any later
+        payment check is allowed through."""
         with self._lock:
             if rec["fingerprint"] in self._by_fp:
                 return False
-            self._by_fp[rec["fingerprint"]] = rec
-            if rec.get("settlement_hash"):
-                self._by_tx[rec["settlement_hash"]] = rec
-            if rec.get("call_id"):
-                self._by_call[rec["call_id"]] = rec
-            if self.path:
+            self._index_record(rec)
+            local_error = None
+            if not self.path:
+                local_error = "no writable settlement store"
+            else:
                 try:
                     with open(self.path, "a", encoding="utf-8") as f:
                         f.write(json.dumps(rec, separators=(",", ":"),
                                            sort_keys=True) + "\n")
                         f.flush()
                         os.fsync(f.fileno())
-                except Exception:
-                    pass
-            _shared_enqueue(("record", dict(rec)))
+                except Exception as exc:
+                    local_error = f"settlement append failed: {exc!r}"
+            if local_error:
+                self.degraded = local_error
+                raise ReplayStoreUnavailable(local_error)
+            if self.degraded:
+                raise ReplayStoreUnavailable(self.degraded)
+            if _shared_cfg():
+                if not _shared_record_sync(dict(rec)):
+                    _pending_shared_add(dict(rec))
+                    raise ReplayStoreUnavailable(
+                        "shared registry record write failed")
             return True
 
     def lookup(self, key):
@@ -586,16 +690,20 @@ class _Registry:
     # Signatures are NEVER stored or logged here.
 
     def _persist_challenge_event(self, ev):
-        if self.challenges_path:
-            try:
-                with open(self.challenges_path, "a",
-                          encoding="utf-8") as f:
-                    f.write(json.dumps(ev, separators=(",", ":"),
-                                       sort_keys=True) + "\n")
-                    f.flush()
-                    os.fsync(f.fileno())
-            except Exception:
-                pass
+        if not self.challenges_path:
+            self.challenges_degraded = "no writable challenge store"
+            raise ReplayStoreUnavailable(self.challenges_degraded)
+        try:
+            with open(self.challenges_path, "a",
+                      encoding="utf-8") as f:
+                f.write(json.dumps(ev, separators=(",", ":"),
+                                   sort_keys=True) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+        except Exception as exc:
+            self.challenges_degraded = (
+                f"challenge append failed: {exc!r}")
+            raise ReplayStoreUnavailable(self.challenges_degraded)
 
     def recovery_rate_ok(self, kind, key, limit, window):
         """Sliding-window rate limit for recovery operations,
@@ -615,6 +723,9 @@ class _Registry:
 
     def issue_challenge(self, challenge):
         with self._lock:
+            if self.challenges_degraded:
+                raise ReplayStoreUnavailable(
+                    self.challenges_degraded)
             self._challenges[challenge["challenge_id"]] = challenge
             self._persist_challenge_event(
                 {"op": "issue", "challenge": challenge})
@@ -624,6 +735,9 @@ class _Registry:
         happens BEFORE signature verification, so a challenge is
         single-use on success AND on failure."""
         with self._lock:
+            if self.challenges_degraded:
+                raise ReplayStoreUnavailable(
+                    self.challenges_degraded)
             ch = self._challenges.get(challenge_id)
             if ch is None:
                 return None
@@ -667,8 +781,10 @@ _SHARED_CFG = None            # None=unchecked, False=disabled, else tuple
 _SHARED_Q = None              # write-through queue (lazy)
 _SHARED_BACKFILL_STARTED = False
 _SHARED_USED = set()          # fingerprints the shared registry confirmed
-_SHARED_UNUSED = {}           # fingerprint -> epoch of shared "not used"
-_SHARED_UNUSED_TTL = 60.0
+# Settled records whose synchronous shared write failed; retried
+# (and required to land) before any later payment check passes.
+_PENDING_SHARED_RECORDS = {}  # fingerprint -> record
+_PENDING_SHARED_LOCK = threading.Lock()
 
 
 def _shared_cfg():
@@ -679,6 +795,16 @@ def _shared_cfg():
         rail = os.environ.get("REGISTRY_RAIL", "").strip() or None
         _SHARED_CFG = (url, secret, rail) if url and secret else False
     return _SHARED_CFG or None
+
+
+def _shared_misconfigured():
+    """Exactly one of REGISTRY_URL / REGISTRY_SECRET set: the
+    shared registry was clearly intended but cannot be consulted.
+    On the payment path that is a store error (fail closed), not
+    a silent downgrade to per-machine checks."""
+    url = os.environ.get("REGISTRY_URL", "").strip()
+    secret = os.environ.get("REGISTRY_SECRET", "").strip()
+    return bool(url) != bool(secret)
 
 
 def shared_rail():
@@ -807,11 +933,17 @@ def _shared_backfill_worker():
     try:
         reg = _registry()
         for rec in reg.records():
+            landed = False
             for _try in range(2):
                 if _shared_call("POST", "/records", rec,
                                 timeout=5.0) is not None:
+                    landed = True
                     break
                 time.sleep(1.0)
+            if not landed:
+                # Not dropped: _flush_pending_shared() must land
+                # it before a later payment check passes.
+                _pending_shared_add(dict(rec))
         rail = shared_rail()
         if rail:
             for fp, epoch in reg.attempts().items():
@@ -908,28 +1040,65 @@ def _shared_lookup(key):
     return None
 
 
+def _shared_record_sync(rec):
+    """Synchronous write-through of one settled record to the
+    shared registry (one retry). True only on an HTTP 200 dict
+    answer; anything else is a store error for the caller."""
+    for attempt in range(2):
+        code, out = _shared_call_status(
+            "POST", "/records", rec, timeout=5.0)
+        if code == 200 and isinstance(out, dict):
+            return True
+        if attempt == 0:
+            time.sleep(0.5)
+    return False
+
+
+def _pending_shared_add(rec):
+    fp = rec.get("fingerprint")
+    if fp:
+        with _PENDING_SHARED_LOCK:
+            _PENDING_SHARED_RECORDS[fp] = rec
+
+
+def _flush_pending_shared():
+    """Land every queued shared-record write; raise
+    ReplayStoreUnavailable if any still cannot land, so a payment
+    check never passes while a settled record is missing from
+    the shared store other machines consult."""
+    with _PENDING_SHARED_LOCK:
+        pending = list(_PENDING_SHARED_RECORDS.values())
+    for rec in pending:
+        if _shared_record_sync(rec):
+            with _PENDING_SHARED_LOCK:
+                _PENDING_SHARED_RECORDS.pop(
+                    rec.get("fingerprint"), None)
+        else:
+            raise ReplayStoreUnavailable(
+                "shared registry record write still failing")
+
+
 def _shared_is_used(fingerprint):
-    """Shared-registry replay check on a local miss. True only on a
-    positive answer; unreachable reads as False (fail-open — the
-    payment schemes are single-use on-chain)."""
+    """Shared-registry replay check on a local miss. FAILS CLOSED:
+    a configured registry that is unreachable, answers non-200,
+    or answers without a boolean 'used' raises
+    ReplayStoreUnavailable instead of reading as "not used". No
+    negative caching: a cached "not used" would let a payment
+    settled on another machine replay here inside the TTL."""
     if fingerprint in _SHARED_USED:
         return True
-    now = time.time()
-    seen_at = _SHARED_UNUSED.get(fingerprint)
-    if seen_at is not None and now - seen_at < _SHARED_UNUSED_TTL:
-        return False
-    out = _shared_call(
+    code, out = _shared_call_status(
         "GET",
         "/used?fingerprint=" + urllib.parse.quote(fingerprint,
                                                   safe=""),
         timeout=1.5)
-    if out is None:
-        return False
-    if out.get("used"):
+    if code != 200 or not isinstance(out, dict) or \
+            not isinstance(out.get("used"), bool):
+        raise ReplayStoreUnavailable(
+            f"shared registry /used check failed (status={code})")
+    if out["used"]:
         _SHARED_USED.add(fingerprint)
-        _SHARED_UNUSED.pop(fingerprint, None)
         return True
-    _SHARED_UNUSED[fingerprint] = now
     return False
 
 
@@ -973,19 +1142,224 @@ def release_sample(wallet, day):
         return None
     return bool(out["released"])
 
-def fingerprint_from_headers(headers):
-    """SHA-256 of the exact payment header value presented. A replay
-    re-presents the identical header, so the fingerprint matches; a
-    new payment always carries a fresh nonce/signature."""
+# ===== canonical payment fingerprint (v2, Dec 27, 2026) =====
+# The pre-v2 fingerprint hashed the exact header string, so the
+# same settled payment re-encoded — JSON keys reordered, whitespace
+# added, \uXXXX escapes, 1 vs 1.0 vs 1e0, base64 padding dropped or
+# urlsafe alphabet, hex signature case flipped — produced a fresh
+# fingerprint and evaded the replay check. V2 decodes the payload
+# envelope and hashes a canonical, type-tagged serialization:
+# sorted NFC-normalized keys, NFC strings, numbers normalized via
+# Decimal (1 == 1.0 == 1e0, -0 == 0, big integers exact), 0x-hex
+# values lowercased, and known binary fields (signed transaction /
+# blob) normalized across hex-case and base64 padding/alphabet
+# variants. Duplicate JSON keys collapse last-wins, matching the
+# JSON.parse semantics facilitators settle under. A header that
+# does not decode to JSON falls back to a domain-separated hash of
+# its stripped raw value (exact replay still caught). The legacy
+# exact-header fingerprint is computed alongside and checked too,
+# so payments settled before v2 stay refused.
+
+_FP_DOMAIN = b"manteclaw-payment-fingerprint/v2\x00"
+_HEX_VALUE_RE = re.compile(r"0[xX][0-9a-fA-F]+\Z")
+_HEX_BARE_RE = re.compile(r"[0-9a-fA-F]+\Z")
+_B64_VALUE_RE = re.compile(r"[A-Za-z0-9+/=_\-]+\Z")
+# Field names whose string value is a binary blob in some encoding.
+_BINARY_FIELD_KEYS = frozenset({
+    "transaction", "signedtransaction", "signed_transaction",
+    "tx", "blob", "transactionblob", "transaction_blob",
+    "signedtx", "signed_tx",
+})
+# Field names whose bare-hex value is case-insensitive hex.
+_HEX_FIELD_KEYS = frozenset({
+    "signature", "nonce", "hash", "transactionhash",
+    "transaction_hash", "txhash", "tx_hash", "publickey",
+    "public_key",
+})
+
+
+def _canon_decimal(d):
+    if d == 0:
+        return "0"
+    out = format(d.normalize(), "f")
+    return out
+
+
+def _b64_decode_flexible(text):
+    """Base64 decode tolerating whitespace, urlsafe alphabet and
+    missing/excess padding. Raises ValueError on anything else."""
+    compact = re.sub(r"\s+", "", text)
+    if not compact or not _B64_VALUE_RE.match(compact):
+        raise ValueError("not base64")
+    std = compact.translate(str.maketrans("-_", "+/")).rstrip("=")
+    if len(std) % 4 == 1:
+        raise ValueError("bad base64 length")
+    std += "=" * (-len(std) % 4)
+    return base64.b64decode(std, validate=True)
+
+
+def _canon_string(key, value):
+    v = unicodedata.normalize("NFC", value)
+    lk = key.lower() if isinstance(key, str) else ""
+    if _HEX_VALUE_RE.match(v):
+        return "0x" + v[2:].lower()
+    if lk in _HEX_FIELD_KEYS and len(v) >= 8 and \
+            len(v) % 2 == 0 and _HEX_BARE_RE.match(v):
+        return v.lower()
+    if lk in _BINARY_FIELD_KEYS and len(v) >= 16:
+        stripped = re.sub(r"\s+", "", v)
+        if len(stripped) % 2 == 0 and _HEX_BARE_RE.match(stripped):
+            return stripped.lower()
+        try:
+            raw = _b64_decode_flexible(v)
+        except Exception:
+            return v
+        return base64.b64encode(raw).decode("ascii")
+    return v
+
+
+def _canon_bytes(obj, key=None):
+    """Type-tagged canonical serialization (length-prefixed
+    strings, so no concatenation ambiguity; "1" != 1 != true)."""
+    if obj is None:
+        return b"n"
+    if obj is True:
+        return b"t"
+    if obj is False:
+        return b"f"
+    if isinstance(obj, Decimal):
+        return b"#" + _canon_decimal(obj).encode("ascii")
+    if isinstance(obj, int):
+        return b"#" + str(obj).encode("ascii")
+    if isinstance(obj, str):
+        raw = _canon_string(key, obj).encode("utf-8")
+        return b"s" + str(len(raw)).encode("ascii") + b":" + raw
+    if isinstance(obj, (list, tuple)):
+        return b"[" + b",".join(
+            _canon_bytes(v) for v in obj) + b"]"
+    if isinstance(obj, dict):
+        items = {}
+        for k, v in obj.items():
+            nk = unicodedata.normalize("NFC", str(k))
+            items[nk] = v  # NFC-colliding keys: last wins
+        parts = []
+        for k in sorted(items):
+            raw = k.encode("utf-8")
+            parts.append(
+                b"k" + str(len(raw)).encode("ascii") + b":" + raw
+                + b"=" + _canon_bytes(items[k], key=k))
+        return b"{" + b",".join(parts) + b"}"
+    # Unreachable for JSON-decoded payloads; fail safe, never crash
+    # the payment path on an unexpected type.
+    raw = repr(obj).encode("utf-8", "replace")
+    return b"?" + str(len(raw)).encode("ascii") + b":" + raw
+
+
+def _reject_constant(name):
+    raise ValueError(f"non-JSON constant {name}")
+
+
+def _parse_payment_json(raw):
+    """Parse JSON bytes/str with exact numbers (Decimal for both
+    int and float, so 1 / 1.0 / 1e0 canonicalize identically and
+    big integers stay exact). Raises on invalid input."""
+    if isinstance(raw, (bytes, bytearray)):
+        raw = bytes(raw)
+        if raw.startswith(b"\xef\xbb\xbf"):
+            raw = raw[3:]
+    return json.loads(
+        raw, parse_float=Decimal, parse_int=Decimal,
+        parse_constant=_reject_constant)
+
+
+def _decode_payment_payload(value):
+    """Decoded JSON payload of a payment header value, tolerating
+    raw-JSON presentation and base64 encoding variants (padding,
+    urlsafe alphabet, embedded whitespace, UTF-16/32 JSON inside
+    the base64). None when it does not decode to a JSON
+    object/array."""
+    v = value.strip()
+    if v[:1] in ("{", "["):
+        try:
+            obj = _parse_payment_json(v)
+            return obj if isinstance(obj, (dict, list)) else None
+        except Exception:
+            return None
+    try:
+        raw = _b64_decode_flexible(v)
+    except Exception:
+        return None
+    try:
+        obj = _parse_payment_json(raw)
+    except Exception:
+        return None
+    return obj if isinstance(obj, (dict, list)) else None
+
+
+def canonical_payment_fingerprint(value):
+    """V2 fingerprint of one payment header value (see block
+    comment above)."""
+    obj = _decode_payment_payload(value)
+    if obj is None:
+        preimage = _FP_DOMAIN + b"raw:" + \
+            value.strip().encode("utf-8")
+    else:
+        preimage = _FP_DOMAIN + _canon_bytes(obj)
+    return "sha256:" + hashlib.sha256(preimage).hexdigest()
+
+
+def legacy_payment_fingerprint(value):
+    """Pre-v2 fingerprint: SHA-256 of the exact header value.
+    Still checked/recorded as an alias so payments settled before
+    v2 (and receipts issued with it) remain recognized."""
+    return "sha256:" + hashlib.sha256(
+        value.encode("utf-8")).hexdigest()
+
+
+def _payment_header_values(headers):
+    values = []
     for name in ("payment-signature", "x-payment"):
         try:
             value = headers.get(name)
         except Exception:
             value = None
-        if value:
-            return "sha256:" + hashlib.sha256(
-                value.encode("utf-8")).hexdigest()
-    return None
+        if value and str(value).strip():
+            values.append(str(value))
+    return values
+
+
+def payment_header_ambiguous(headers):
+    """True when BOTH payment headers are present carrying
+    different payments: which one a facilitator would settle is
+    ambiguous, so the rail must refuse rather than check one and
+    settle the other."""
+    values = _payment_header_values(headers)
+    if len(values) < 2:
+        return False
+    fps = {canonical_payment_fingerprint(v) for v in values}
+    return len(fps) > 1
+
+
+def fingerprints_from_headers(headers):
+    """[canonical, legacy] fingerprints for the presented payment
+    header(s), deduplicated; [] when no payment header present.
+    The replay check must consult ALL of them."""
+    out = []
+    for value in _payment_header_values(headers):
+        for fp in (canonical_payment_fingerprint(value),
+                   legacy_payment_fingerprint(value)):
+            if fp not in out:
+                out.append(fp)
+    return out
+
+
+def fingerprint_from_headers(headers):
+    """Canonical (v2) fingerprint of the presented payment, or
+    None when no payment header is present."""
+    values = _payment_header_values(headers)
+    if not values:
+        return None
+    return canonical_payment_fingerprint(values[0])
 
 
 # ===== request-side attribution (Dec 21, 2026, Item 2) =====
@@ -1174,10 +1548,39 @@ def note_hit(src, endpoint, payer=None):
         pass
 
 def is_used(fingerprint):
-    if _registry().is_used(fingerprint):
+    """True when this fingerprint already settled a paid call.
+    FAILS CLOSED (raises ReplayStoreUnavailable) when the local
+    registry is degraded, the shared registry is half-configured,
+    a queued shared-record write still cannot land, or a
+    configured shared registry cannot answer authoritatively."""
+    reg = _registry()
+    if reg.degraded:
+        raise ReplayStoreUnavailable(reg.degraded)
+    if reg.is_used(fingerprint):
         return True
+    if _shared_misconfigured():
+        raise ReplayStoreUnavailable(
+            "shared registry half-configured "
+            "(REGISTRY_URL/REGISTRY_SECRET)")
     if _shared_cfg():
+        _flush_pending_shared()
         return _shared_is_used(fingerprint)
+    return False
+
+
+def is_any_used(fingerprints):
+    """is_used() over every fingerprint variant of one presented
+    payment (canonical + legacy). Local hits answer first; store
+    errors propagate (fail closed)."""
+    reg = _registry()
+    if reg.degraded:
+        raise ReplayStoreUnavailable(reg.degraded)
+    for fp in fingerprints:
+        if reg.is_used(fp):
+            return True
+    for fp in fingerprints:
+        if is_used(fp):
+            return True
     return False
 
 
@@ -1283,7 +1686,7 @@ def retrieve(key, request_headers):
                 "No settled call matches that call_id, fingerprint "
                 "or settlement_hash on this service."),
         }
-    presented = fingerprint_from_headers(request_headers)
+    presented = fingerprints_from_headers(request_headers)
     if not presented:
         return "auth_required", {
             "error": "payment_header_required",
@@ -1294,7 +1697,8 @@ def retrieve(key, request_headers):
                 "payment fingerprint; the lookup key alone is not a "
                 "credential."),
         }
-    if presented != rec["fingerprint"]:
+    if rec["fingerprint"] not in presented and not (
+            set(rec.get("aliases") or []) & set(presented)):
         return "forbidden", {
             "error": "payment_header_mismatch",
             "message": (
@@ -2055,13 +2459,36 @@ def _recovery_challenge_impl(key):
         "expires_epoch": expires,
         "used": False,
     }
-    reg.issue_challenge(challenge)
+    try:
+        reg.issue_challenge(challenge)
+    except ReplayStoreUnavailable:
+        return "store_unavailable", {
+            "error": "challenge_store_unavailable",
+            "message": (
+                "The recovery-challenge store is unavailable; "
+                "no challenge was issued. Retry later."),
+        }
     shared_stored = False
     if _shared_cfg():
         # Multi-machine rails: the redeem may land on another
         # machine, so the challenge must live in the shared
         # registry too (its consume is atomic and central).
+        # FAIL CLOSED: if the shared store cannot take it, burn
+        # the local challenge and refuse — a local-only challenge
+        # could be redeemed once per machine.
         shared_stored = _shared_store_challenge(challenge)
+        if not shared_stored:
+            try:
+                reg.consume_challenge(challenge_id)
+            except ReplayStoreUnavailable:
+                pass
+            return "store_unavailable", {
+                "error": "challenge_store_unavailable",
+                "message": (
+                    "The shared recovery-challenge store is "
+                    "unavailable; no challenge was issued. "
+                    "Retry later."),
+            }
     challenge_stored = "shared" if shared_stored else "local"
     return "ok", {
         "challenge_id": challenge_id,
@@ -2107,26 +2534,46 @@ def _recovery_redeem_impl(challenge_id, signature, public_key=None):
     reg = _registry()
     ch = None
     if challenge_id and _shared_cfg():
-        # The shared registry is the authority when it answers:
-        # its consume is atomic across all machines of all rails.
+        # The shared registry is the authority: its consume is
+        # atomic across all machines of all rails. FAIL CLOSED
+        # when it cannot answer — falling back to this machine's
+        # local store would let a challenge consumed on another
+        # machine redeem again here.
         shared = _shared_consume_challenge(challenge_id)
-        if shared is not None:
-            sch, sreplayed = shared
-            if sch is None:
-                return "challenge_not_found", {
-                    "error": "challenge_not_found",
-                    "message": "Unknown recovery challenge.",
-                }
-            ch = dict(sch)
-            ch["replayed"] = sreplayed
-            # Mirror the consumption locally so a later local-only
-            # fallback cannot resurrect this challenge.
+        if shared is None:
+            return "store_unavailable", {
+                "error": "challenge_store_unavailable",
+                "message": (
+                    "The shared recovery-challenge store is "
+                    "unavailable; the challenge was not "
+                    "consumed. Retry later."),
+            }
+        sch, sreplayed = shared
+        if sch is None:
+            return "challenge_not_found", {
+                "error": "challenge_not_found",
+                "message": "Unknown recovery challenge.",
+            }
+        ch = dict(sch)
+        ch["replayed"] = sreplayed
+        # Mirror the consumption locally (best effort; the shared
+        # consume above is authoritative).
+        try:
             reg.consume_challenge(challenge_id)
+        except ReplayStoreUnavailable:
+            pass
     if ch is None:
-        # No shared registry, or it is unreachable: fall back to
-        # this machine's local challenge store.
-        ch = reg.consume_challenge(challenge_id) if challenge_id \
-            else None
+        try:
+            ch = reg.consume_challenge(challenge_id) \
+                if challenge_id else None
+        except ReplayStoreUnavailable:
+            return "store_unavailable", {
+                "error": "challenge_store_unavailable",
+                "message": (
+                    "The recovery-challenge store is "
+                    "unavailable; the challenge was not "
+                    "consumed. Retry later."),
+            }
     if ch is None:
         return "challenge_not_found", {
             "error": "challenge_not_found",
@@ -2381,6 +2828,22 @@ def counts():
     }
 
 
+def replay_unavailable_body():
+    """HTTP 503 body for a payment-presenting request refused
+    because the replay store could not prove the payment unused
+    (fail closed). Nothing was verified, settled or charged."""
+    return {
+        "x402Version": 2,
+        "error": "payment_replay_check_unavailable",
+        "message": (
+            "The payment replay registry is temporarily "
+            "unavailable, so this payment was not verified, "
+            "settled or charged. Retry the same payment later; "
+            "do not sign a second payment for this call until "
+            "the retry answers."),
+    }
+
+
 def replay_body(fingerprint):
     return {
         "x402Version": 2,
@@ -2568,31 +3031,49 @@ async def _read_body(response):
 
 async def attach(request, response, *, rail_default, network_hint=None,
                  pay_to_default=None):
-    """Attach a signed receipt to a settled paid response and record
-    the settlement in the used-settlement registry. Never raises and
-    never alters the body: any failure returns the response as-is."""
+    """Record a settled paid response in the used-settlement
+    registry and attach its signed receipt. Recording no longer
+    depends on the signing key: a settlement is recorded even
+    when receipts cannot be signed. FAILS CLOSED once a
+    settlement is evident (payment-response header on a 200):
+    if the settlement cannot be recorded durably, the paid
+    response is withheld with HTTP 503 instead of served
+    unrecorded (which would reopen replay); a settlement hash
+    or fingerprint already recorded is refused as a replay.
+    Responses with no settlement evidence (free/sample/browse)
+    pass through untouched."""
+    settled = False
     try:
-        if not signer_ready():
-            return response
         pr = (response.headers.get("payment-response")
               or response.headers.get("x-payment-response"))
         if not pr:
             return response
         try:
-            settle = json.loads(base64.b64decode(pr))
+            settle = json.loads(_b64_decode_flexible(pr))
         except Exception:
-            return response
-        if not isinstance(settle, dict) or not settle.get("success", True):
-            return response
+            settle = None
+        if isinstance(settle, dict) and \
+                not settle.get("success", True):
+            return response  # settle failed: nothing to record
+        settled = True
+        if not isinstance(settle, dict):
+            # Non-JSON settlement evidence (e.g. the AWS scheme's
+            # bare payment id): still record the fingerprint so
+            # the payment cannot be re-presented here.
+            settle = {"transaction": "sha256:" + hashlib.sha256(
+                str(pr).encode("utf-8")).hexdigest()}
         tx_hash = settle.get("transaction")
-        if not tx_hash:
-            return response
-        fingerprint = fingerprint_from_headers(request.headers)
-        if not fingerprint:
-            return response
+        fingerprints = fingerprints_from_headers(request.headers)
+        if not fingerprints:
+            # Settled but no payment header to fingerprint: cannot
+            # record it, so do not serve it unrecorded.
+            from starlette.responses import JSONResponse as _JR
+            return _JR(replay_unavailable_body(), status_code=503)
+        fingerprint = fingerprints[0]
         reg = _registry()
-        if reg.tx_known(tx_hash):
-            return response
+        if reg.tx_known(tx_hash) or reg.is_used(fingerprint):
+            from starlette.responses import JSONResponse as _JR
+            return _JR(replay_body(fingerprint), status_code=402)
         body = await _read_body(response)
         accepted = _accepted_terms(request.headers)
         if not settle.get("payer") and rail_for_network(
@@ -2607,48 +3088,64 @@ async def attach(request, response, *, rail_default, network_hint=None,
                 request.headers)
             if _captured_payer:
                 settle = dict(settle, payer=_captured_payer)
-        req_body = getattr(request, "_body", None)
-        if req_body is None:
-            try:
-                req_body = await request.body()
-            except Exception:
-                req_body = b""
-        req_digest = request_digest(
-            request.method, request.url.path,
-            request.url.query or "", req_body)
-        _ref_raw = None
-        for _ref_name in ("x-manteclaw-reference", "x-reference"):
-            try:
-                _ref_raw = request.headers.get(_ref_name)
-            except Exception:
-                _ref_raw = None
-            if _ref_raw:
-                break
-        _ref_hash = None
-        if _ref_raw and str(_ref_raw).strip():
-            _ref_hash = "sha256:" + hashlib.sha256(
-                str(_ref_raw).strip()[:512].encode("utf-8")
-            ).hexdigest()
-        receipt = issue_receipt(
-            rail_default=rail_default, network_hint=network_hint,
-            resource=request.url.path, method=request.method,
-            response_body=body, settle=settle, accepted=accepted,
-            fingerprint=fingerprint, pay_to_default=pay_to_default,
-            req_digest=req_digest,
-            client_reference_sha256=_ref_hash)
+        receipt = None
+        if signer_ready():
+            req_body = getattr(request, "_body", None)
+            if req_body is None:
+                try:
+                    req_body = await request.body()
+                except Exception:
+                    req_body = b""
+            req_digest = request_digest(
+                request.method, request.url.path,
+                request.url.query or "", req_body)
+            _ref_raw = None
+            for _ref_name in ("x-manteclaw-reference", "x-reference"):
+                try:
+                    _ref_raw = request.headers.get(_ref_name)
+                except Exception:
+                    _ref_raw = None
+                if _ref_raw:
+                    break
+            _ref_hash = None
+            if _ref_raw and str(_ref_raw).strip():
+                _ref_hash = "sha256:" + hashlib.sha256(
+                    str(_ref_raw).strip()[:512].encode("utf-8")
+                ).hexdigest()
+            receipt = issue_receipt(
+                rail_default=rail_default,
+                network_hint=network_hint,
+                resource=request.url.path, method=request.method,
+                response_body=body, settle=settle,
+                accepted=accepted, fingerprint=fingerprint,
+                pay_to_default=pay_to_default,
+                req_digest=req_digest,
+                client_reference_sha256=_ref_hash)
+        now_iso = datetime.fromtimestamp(
+            time.time(), tz=timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ")
+        recorded = reg.record({
+            "fingerprint": fingerprint,
+            "aliases": fingerprints[1:],
+            "settlement_hash": tx_hash,
+            "call_id": (receipt["call_id"] if receipt
+                        else str(uuid.uuid4())),
+            "ts": receipt["issued_at"] if receipt else now_iso,
+            "settlement_time": (receipt["issued_at"] if receipt
+                                else now_iso),
+            "payer": (receipt.get("payer") if receipt
+                      else settle.get("payer")),
+            "network": (receipt["network"] if receipt else
+                        settle.get("network")
+                        or accepted.get("network") or network_hint),
+            "resource": request.url.path,
+            "receipt": header_value(receipt) if receipt else None,
+        })
+        if not recorded:
+            from starlette.responses import JSONResponse as _JR
+            return _JR(replay_body(fingerprint), status_code=402)
         if receipt is None:
             return response
-        reg.record({
-            "fingerprint": fingerprint,
-            "settlement_hash": tx_hash,
-            "call_id": receipt["call_id"],
-            "ts": receipt["issued_at"],
-            "settlement_time": receipt["issued_at"],
-            "payer": receipt.get("payer"),
-            "network": receipt["network"],
-            "resource": receipt["resource"],
-            "receipt": header_value(receipt),
-        })
         from starlette.responses import Response as _Resp
         headers = {k: v for k, v in response.headers.items()
                    if k.lower() not in ("content-length",)}
@@ -2661,7 +3158,15 @@ async def attach(request, response, *, rail_default, network_hint=None,
         return _Resp(content=body, status_code=response.status_code,
                      headers=headers,
                      media_type=response.media_type)
+    except ReplayStoreUnavailable:
+        from starlette.responses import JSONResponse as _JR
+        return _JR(replay_unavailable_body(), status_code=503)
     except Exception:
+        if settled:
+            # Unknown failure after settlement evidence: withhold
+            # rather than serve a possibly-unrecorded paid call.
+            from starlette.responses import JSONResponse as _JR
+            return _JR(replay_unavailable_body(), status_code=503)
         return response
 
 
@@ -2806,20 +3311,36 @@ def claim_transaction_proof(network, transaction_id, rail=None,
     transaction-proof path must claim BEFORE serving and refuse
     when claimed is False; the signed receipt then issues through
     the normal attach() path, whose tx_known guard keeps issuance
-    to once."""
+    to once. Raises ReplayStoreUnavailable when the store cannot
+    prove the claim unused (fail closed). The consumption key
+    canonicalizes network/transaction-id encoding (whitespace,
+    hex case) so re-encoding the same proof cannot re-claim."""
     if not network or not transaction_id:
         return (False, None)
-    fingerprint = hashlib.sha256(
+    net = unicodedata.normalize(
+        "NFC", str(network)).strip().lower()
+    tx = unicodedata.normalize(
+        "NFC", str(transaction_id)).strip()
+    if _HEX_VALUE_RE.match(tx):
+        tx = "0x" + tx[2:].lower()
+    elif len(tx) >= 32 and len(tx) % 2 == 0 and \
+            _HEX_BARE_RE.match(tx):
+        tx = tx.lower()
+    fingerprint = "sha256:" + hashlib.sha256(
+        f"transaction-proof/v2:{net}:{tx}".encode()).hexdigest()
+    legacy = hashlib.sha256(
         f"transaction-proof:{network}:{transaction_id}"
         .encode()).hexdigest()
     reg = _registry()
-    if reg.is_used(fingerprint) or reg.tx_known(transaction_id):
+    if reg.is_used(fingerprint) or reg.is_used(legacy) or \
+            reg.tx_known(transaction_id) or reg.tx_known(tx):
         return (False, fingerprint)
-    if is_used(fingerprint):
+    if is_any_used([fingerprint, legacy]):
         return (False, fingerprint)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     claimed = reg.record({
         "fingerprint": fingerprint,
+        "aliases": [legacy],
         "settlement_hash": transaction_id,
         "call_id": None,
         "ts": now,

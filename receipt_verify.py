@@ -42,6 +42,7 @@ import hashlib
 import json
 import math
 import re
+import unicodedata
 from decimal import Decimal
 
 # Our published receipt verification key (/.well-known/receipt-key).
@@ -135,6 +136,168 @@ def _b64decode_flexible(text):
     cleaned = cleaned.replace("-", "+").replace("_", "/")
     cleaned += "=" * (-len(cleaned) % 4)
     return base64.b64decode(cleaned, validate=True)
+
+
+# Canonical payment fingerprint v2 (Dec 27, 2026) — identical
+# implementation to receipts.py, duplicated so this module
+# stays importable standalone. Receipts issued before v2
+# carry the legacy exact-header fingerprint; verification
+# accepts either recomputation.
+_FP_DOMAIN = b"manteclaw-payment-fingerprint/v2\x00"
+_HEX_VALUE_RE = re.compile(r"0[xX][0-9a-fA-F]+\Z")
+_HEX_BARE_RE = re.compile(r"[0-9a-fA-F]+\Z")
+_B64_VALUE_RE = re.compile(r"[A-Za-z0-9+/=_\-]+\Z")
+# Field names whose string value is a binary blob in some encoding.
+_BINARY_FIELD_KEYS = frozenset({
+    "transaction", "signedtransaction", "signed_transaction",
+    "tx", "blob", "transactionblob", "transaction_blob",
+    "signedtx", "signed_tx",
+})
+# Field names whose bare-hex value is case-insensitive hex.
+_HEX_FIELD_KEYS = frozenset({
+    "signature", "nonce", "hash", "transactionhash",
+    "transaction_hash", "txhash", "tx_hash", "publickey",
+    "public_key",
+})
+
+
+def _canon_decimal(d):
+    if d == 0:
+        return "0"
+    out = format(d.normalize(), "f")
+    return out
+
+
+def _b64_decode_flexible(text):
+    """Base64 decode tolerating whitespace, urlsafe alphabet and
+    missing/excess padding. Raises ValueError on anything else."""
+    compact = re.sub(r"\s+", "", text)
+    if not compact or not _B64_VALUE_RE.match(compact):
+        raise ValueError("not base64")
+    std = compact.translate(str.maketrans("-_", "+/")).rstrip("=")
+    if len(std) % 4 == 1:
+        raise ValueError("bad base64 length")
+    std += "=" * (-len(std) % 4)
+    return base64.b64decode(std, validate=True)
+
+
+def _canon_string(key, value):
+    v = unicodedata.normalize("NFC", value)
+    lk = key.lower() if isinstance(key, str) else ""
+    if _HEX_VALUE_RE.match(v):
+        return "0x" + v[2:].lower()
+    if lk in _HEX_FIELD_KEYS and len(v) >= 8 and \
+            len(v) % 2 == 0 and _HEX_BARE_RE.match(v):
+        return v.lower()
+    if lk in _BINARY_FIELD_KEYS and len(v) >= 16:
+        stripped = re.sub(r"\s+", "", v)
+        if len(stripped) % 2 == 0 and _HEX_BARE_RE.match(stripped):
+            return stripped.lower()
+        try:
+            raw = _b64_decode_flexible(v)
+        except Exception:
+            return v
+        return base64.b64encode(raw).decode("ascii")
+    return v
+
+
+def _canon_bytes(obj, key=None):
+    """Type-tagged canonical serialization (length-prefixed
+    strings, so no concatenation ambiguity; "1" != 1 != true)."""
+    if obj is None:
+        return b"n"
+    if obj is True:
+        return b"t"
+    if obj is False:
+        return b"f"
+    if isinstance(obj, Decimal):
+        return b"#" + _canon_decimal(obj).encode("ascii")
+    if isinstance(obj, int):
+        return b"#" + str(obj).encode("ascii")
+    if isinstance(obj, str):
+        raw = _canon_string(key, obj).encode("utf-8")
+        return b"s" + str(len(raw)).encode("ascii") + b":" + raw
+    if isinstance(obj, (list, tuple)):
+        return b"[" + b",".join(
+            _canon_bytes(v) for v in obj) + b"]"
+    if isinstance(obj, dict):
+        items = {}
+        for k, v in obj.items():
+            nk = unicodedata.normalize("NFC", str(k))
+            items[nk] = v  # NFC-colliding keys: last wins
+        parts = []
+        for k in sorted(items):
+            raw = k.encode("utf-8")
+            parts.append(
+                b"k" + str(len(raw)).encode("ascii") + b":" + raw
+                + b"=" + _canon_bytes(items[k], key=k))
+        return b"{" + b",".join(parts) + b"}"
+    # Unreachable for JSON-decoded payloads; fail safe, never crash
+    # the payment path on an unexpected type.
+    raw = repr(obj).encode("utf-8", "replace")
+    return b"?" + str(len(raw)).encode("ascii") + b":" + raw
+
+
+def _reject_constant(name):
+    raise ValueError(f"non-JSON constant {name}")
+
+
+def _parse_payment_json(raw):
+    """Parse JSON bytes/str with exact numbers (Decimal for both
+    int and float, so 1 / 1.0 / 1e0 canonicalize identically and
+    big integers stay exact). Raises on invalid input."""
+    if isinstance(raw, (bytes, bytearray)):
+        raw = bytes(raw)
+        if raw.startswith(b"\xef\xbb\xbf"):
+            raw = raw[3:]
+    return json.loads(
+        raw, parse_float=Decimal, parse_int=Decimal,
+        parse_constant=_reject_constant)
+
+
+def _decode_payment_payload(value):
+    """Decoded JSON payload of a payment header value, tolerating
+    raw-JSON presentation and base64 encoding variants (padding,
+    urlsafe alphabet, embedded whitespace, UTF-16/32 JSON inside
+    the base64). None when it does not decode to a JSON
+    object/array."""
+    v = value.strip()
+    if v[:1] in ("{", "["):
+        try:
+            obj = _parse_payment_json(v)
+            return obj if isinstance(obj, (dict, list)) else None
+        except Exception:
+            return None
+    try:
+        raw = _b64_decode_flexible(v)
+    except Exception:
+        return None
+    try:
+        obj = _parse_payment_json(raw)
+    except Exception:
+        return None
+    return obj if isinstance(obj, (dict, list)) else None
+
+
+def canonical_payment_fingerprint(value):
+    """V2 fingerprint of one payment header value (see block
+    comment above)."""
+    obj = _decode_payment_payload(value)
+    if obj is None:
+        preimage = _FP_DOMAIN + b"raw:" + \
+            value.strip().encode("utf-8")
+    else:
+        preimage = _FP_DOMAIN + _canon_bytes(obj)
+    return "sha256:" + hashlib.sha256(preimage).hexdigest()
+
+
+def legacy_payment_fingerprint(value):
+    """Pre-v2 fingerprint: SHA-256 of the exact header value.
+    Still checked/recorded as an alias so payments settled before
+    v2 (and receipts issued with it) remain recognized."""
+    return "sha256:" + hashlib.sha256(
+        value.encode("utf-8")).hexdigest()
+
 
 
 def parse_public_key(value):
@@ -343,9 +506,9 @@ def verify_presented(receipt_input, public_key=None,
         checks["request_digest"] = "match"
 
     if payment_header is not None:
-        actual = "sha256:" + hashlib.sha256(
-            payment_header.encode()).hexdigest()
-        if receipt.get("payment_fingerprint") != actual:
+        actual = canonical_payment_fingerprint(payment_header)
+        legacy = legacy_payment_fingerprint(payment_header)
+        if receipt.get("payment_fingerprint") not in (actual, legacy):
             return _digest_mismatch("payment_fingerprint", actual)
         checks["payment_fingerprint"] = "match"
 

@@ -68,7 +68,7 @@ COPY --from=venv-polygon /opt/venvs/polygon /opt/venvs/polygon
 
 # ----- Base rail (repo root; mirrors ./Dockerfile) -----
 COPY server-v5.py receipts.py receipt_verify.py dataset_rows.py \
-     okx_x402.py tx_store.json output_schemas.json discount_store.json \
+     okx_x402.py aws_agentic_commerce.py aws-products.json tx_store.json output_schemas.json discount_store.json \
      catalog.html llms.txt \
      /app/rails/base/
 COPY .well-known/x402.json .well-known/agent-catalog.json \
@@ -105,6 +105,7 @@ COPY consolidated/entrypoint.py consolidated/front_proxy.py \
      consolidated/terms.html consolidated/privacy.html \
      consolidated/logo-192.png.b64 /app/
 
+RUN groupadd -g 10001 app && useradd -u 10001 -g 10001 -M -s /usr/sbin/nologin app && mkdir -p /data && chown -R app:app /data /app
 EXPOSE 8080
 
 # entrypoint.py spawns the five rails on 127.0.0.1:8081-8085, waits for

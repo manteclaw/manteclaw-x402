@@ -1401,6 +1401,22 @@ class Store:
             " fingerprint TEXT PRIMARY KEY, tenant TEXT,"
             " settlement_hash TEXT, payer TEXT, amount TEXT,"
             " records_credited INTEGER, status TEXT, epoch REAL)")
+        # Top-up binding challenges (Dec 27, 2026): the EIP-3009
+        # authorization a payer signs binds only from/to/value/
+        # validity/nonce -- NOT the tenant or this resource. A
+        # signed $1 authorization minted for another tenant (or
+        # another $1 exact-scheme endpoint paying the same wallet)
+        # could therefore be submitted here first and credit the
+        # wrong namespace. Fix: the 402 challenge issues a
+        # server-generated nonce bound to (tenant, expiry); the
+        # payer must use it as authorization.nonce, and it is
+        # consumed atomically, exactly once, before settlement.
+        # A payment whose nonce was not issued for THIS tenant is
+        # refused before the facilitator is ever called.
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS topup_challenges ("
+            " nonce TEXT PRIMARY KEY, tenant TEXT,"
+            " expires_epoch REAL, used INTEGER DEFAULT 0)")
         try:
             self._db.execute(
                 "ALTER TABLE tenants ADD COLUMN wallet_address TEXT")
@@ -2418,6 +2434,51 @@ class Store:
             "contact": "in-app only — signup collects no "
                        "email, so no welcome mail is sent",
         }
+
+    TOPUP_CHALLENGE_TTL_SECONDS = 600
+
+    def create_topup_challenge(self, tenant):
+        """Issue a single-use EIP-3009 nonce bound to this tenant.
+
+        Returns (nonce_hex_0x, expires_epoch). Expired challenges
+        are swept here so the table stays bounded by the top-up
+        rate limit x TTL."""
+        nonce = "0x" + _secrets.token_hex(32)
+        expires = time.time() + self.TOPUP_CHALLENGE_TTL_SECONDS
+        with self._lock:
+            self._db.execute(
+                "DELETE FROM topup_challenges"
+                " WHERE expires_epoch<?", (time.time(),))
+            self._db.execute(
+                "INSERT INTO topup_challenges"
+                " (nonce, tenant, expires_epoch, used)"
+                " VALUES (?,?,?,0)", (nonce, tenant, expires))
+            self._db.commit()
+        return nonce, expires
+
+    def consume_topup_challenge(self, tenant, nonce):
+        """Atomically consume a challenge nonce for THIS tenant.
+
+        True exactly once, only if the nonce was issued for this
+        tenant and has not expired; a nonce issued for another
+        tenant is refused WITHOUT consuming it, so probing with a
+        victim's nonce cannot burn the victim's challenge."""
+        if not isinstance(nonce, str):
+            return False
+        with self._lock:
+            cur = self._db.execute(
+                "UPDATE topup_challenges SET used=1"
+                " WHERE nonce=? AND tenant=? AND used=0"
+                " AND expires_epoch>?",
+                (nonce.lower(), tenant, time.time()))
+            self._db.commit()
+            return cur.rowcount == 1
+
+    def topup_seen(self, fingerprint):
+        with self._lock:
+            return self._db.execute(
+                "SELECT 1 FROM tenant_topups WHERE fingerprint=?",
+                (fingerprint,)).fetchone() is not None
 
     def claim_topup(self, tenant, fingerprint, payer):
         """Insert pending topup; False if fingerprint seen (replay)."""
@@ -4045,7 +4106,9 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px
 <pre>curl -X POST https://manteclaw-x402-registry.fly.dev/v1/tenants/your-namespace/topup \
   -H 'X-Tenant-Key: mcr_live_...'
 # -> 402 {accepts:[{scheme:"exact",network:"eip155:8453",asset:USDC,amount:"1000000",payTo:...}]}
-# sign with any x402 client, retry with PAYMENT-SIGNATURE header</pre>
+# sign the EIP-3009 authorization with accepts[0].extra.topupNonce as its nonce
+# (server-issued, bound to your tenant, single-use, 10-min expiry; a
+# client-chosen random nonce is refused), retry with PAYMENT-SIGNATURE</pre>
 </section>
 
 <section class="card">
@@ -4346,7 +4409,7 @@ def siwe_message(namespace, address, purpose, nonce, issued,
         f"Version: 1\nChain ID: 8453\nNonce: {nonce}\n"
         f"Issued At: {issued}\nExpiration Time: {expires}")
 
-SIGNUP_PAGE = '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Manteclaw Receipt Registry — Interactive Signup</title>\n<meta name="description" content="Interactive signup for the hosted Manteclaw x402 receipt registry: namespace, API key, wallet sign-in, test records, allowance and x402 top-up.">\n<style>\n:root{color-scheme:dark;--bg:#0d1117;--card:#161b22;--line:#30363d;--tx:#e6edf3;--mut:#8b949e;--acc:#3fb950;--bad:#f85149;--link:#58a6ff;--warn:#d29922}\n*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}\nmain{max-width:880px;margin:0 auto;padding:32px 18px 64px}h1{font-size:28px;margin:0 0 6px}h2{font-size:19px;margin:0 0 10px}\n.sub{color:var(--mut);margin:0 0 24px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin:0 0 18px}\ninput,textarea{width:100%;background:#0d1117;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:10px;font:14px ui-monospace,Menlo,Consolas,monospace;margin:4px 0}\ntextarea{min-height:74px}button{background:var(--acc);color:#04150a;border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer;margin:8px 8px 0 0}\nbutton.secondary{background:#21262d;color:var(--tx);border:1px solid var(--line)}\na{color:var(--link)}code{font:13px ui-monospace,Menlo,Consolas,monospace;background:#0d1117;padding:1px 5px;border-radius:4px;word-break:break-all}\n.out{margin-top:12px;white-space:pre-wrap;word-break:break-word;font:13px ui-monospace,Menlo,Consolas,monospace}\n.ok{color:var(--acc);font-weight:700}.err{color:var(--bad);font-weight:700}.warn{color:var(--warn);font-weight:700}.mut{color:var(--mut);font-size:14px}\n.meter{height:14px;background:#0d1117;border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:8px 0}.meter>div{height:100%;background:var(--acc);width:0%}\n.step{display:inline-block;background:#21262d;border:1px solid var(--line);border-radius:999px;padding:1px 10px;font-size:13px;color:var(--mut);margin-bottom:8px}\n</style></head><body><main>\n<h1>Receipt Registry — Interactive Signup</h1>\n<p class="sub">Hosted settlement registry for x402 services, by Manteclaw (1,100+ endpoints across Base, Solana, XRPL, Cardano and Polygon). Everything here runs against the live registry. Your API key stays in this browser tab — sent only as the <code>X-Tenant-Key</code> header to this domain, never in a URL; only its SHA-256 hash is stored server-side. <a href="/docs">API docs</a> · <a href="/receipts/lookup">Receipt lookup</a> · <a href="/demo">See the demo tenant first</a></p>\n\n<section class="card"><span class="step">Signup → first write</span>\n<h2>Checklist: namespace to verified test record</h2>\n<ol class="mut" style="margin:0;padding-left:20px">\n<li id="ck1" data-label="Create your namespace + save the API key (Step 1)">☐ Create your namespace + save the API key (Step 1 below) — free, no email, no card.</li>\n<li id="ck2" data-label="Bind a wallet to unlock 100 free records (Step 3)">☐ Bind a wallet (Step 3) — unlocks <strong>100 free records</strong> (one free claim per wallet).</li>\n<li id="ck3" data-label="Write a test record (Step 2 console)">☐ Write a test record (Step 2 console) — uses 1 of your free records.</li>\n<li id="ck4" data-label="Verify: read it back + replay check (Step 2)">☐ Verify: read it back + replay check (Step 2) — then wire your service via the <a href="/docs">API docs</a>.</li>\n</ol>\n<p class="warn" id="ckNext">Next: Create your namespace + save the API key (Step 1). Order matters: bind the wallet before the test write — an unbound namespace has 0 allowance, so a test write before Step 3 is refused.</p>\n<p class="mut">Not sure yet? <a href="/demo">Open the demo tenant</a> — example records and a verifiable example receipt, no signup needed.</p></section>\n\n<section class="card"><span class="step">Step 1 · Namespace + API key</span>\n<h2>Create your namespace</h2>\n<p class="mut">3–32 chars, lowercase letters, digits, hyphens. Availability checks as you type. <strong>Pricing:</strong> <strong>100 records free</strong> once you bind a wallet (Step 3; one free claim per wallet — extra namespaces on a wallet that already claimed start at 0 free), then <strong>$1.00 USDC per 1,000 records</strong> via x402 top-up (Step 4). Creating a namespace is free; unbound namespaces start with 0 records until wallet bind or top-up.</p>\n<input id="ns" placeholder="your-namespace" autocomplete="off" spellcheck="false">\n<div class="out" id="availOut"></div>\n<button id="signupBtn">Create namespace + API key</button>\n<div class="out" id="signupOut"></div>\n<div id="keyBox" style="display:none">\n<p class="warn">API key — shown once. Save it now; only its hash is stored.</p>\n<input id="apiKey" readonly>\n<button id="copyKey" class="secondary">Copy key</button>\n<button id="downloadKey" class="secondary">Download .txt</button></div></section>\n\n<section class="card"><span class="step">Step 2 · Console</span>\n<h2>Allowance, test write, read, replay check</h2>\n<p class="mut">Already have a namespace? Paste it and your key here. The key lives only in this tab\'s memory.</p>\n<input id="cNs" placeholder="namespace" autocomplete="off" spellcheck="false">\n<input id="cKey" type="password" placeholder="mcr_live_… (API key)" autocomplete="off">\n<button id="countsBtn">Load allowance + counts</button>\n<div class="meter"><div id="meterFill"></div></div>\n<div class="out" id="countsOut"></div>\n<button id="testWriteBtn" class="secondary">Write test record</button>\n<button id="testReadBtn" class="secondary">Read it back</button>\n<button id="testUsedBtn" class="secondary">Replay check (used?)</button>\n<div class="out" id="testOut"></div></section>\n\n<section class="card"><span class="step">Step 3 · Wallet sign-in (SIWE)</span>\n<h2>Bind a wallet — sign in, recover, rotate</h2>\n<p class="mut">Bind an Ethereum wallet to your namespace (needs your API key above, once) — <strong>binding unlocks your 100 free records</strong> (one free claim per wallet; if this wallet already claimed free on another namespace, this namespace stays at 0 free and runs on top-ups). After that, Sign-In-With-Ethereum (EIP-4361, domain-bound, single-use nonce, 10-minute expiry) lets that wallet view allowance/counts, top up, and <strong>rotate/recover the API key</strong> if you lose it — recovery is only via the bound wallet. Signing is free; no transaction, no gas.</p>\n<button id="connectBtn">Connect wallet</button><span class="out" id="walletOut"></span><br>\n<button id="bindBtn" class="secondary">Bind wallet to namespace</button>\n<button id="signinBtn" class="secondary">Sign in with wallet</button>\n<button id="rotateBtn" class="secondary">Rotate / recover API key</button>\n<div class="out" id="siweOut"></div></section>\n\n<section class="card"><span class="step">Step 4 · Top up</span>\n<h2>+$1.00 USDC → +1,000 records (x402, Base)</h2>\n<p class="mut">Pay from the connected browser wallet: sign an EIP-3009 <code>TransferWithAuthorization</code> for exactly <strong>1.00 USDC on Base</strong> to <code>0xea0aad6dfa33d6ea4aec842c24d2015e3a4b3175</code> (Manteclaw main wallet). The facilitator settles it — you pay no gas. Allowance credits +1,000 exactly once; replay is refused. Auth: API key above, or wallet sign-in (Step 3).</p>\n<button id="challengeBtn" class="secondary">1. Get payment terms (402)</button>\n<button id="payBtn">2. Sign + pay $1.00 USDC</button>\n<div class="out" id="payOut"></div>\n<p class="mut">No browser wallet? Any x402 client works: <code>POST /v1/tenants/{ns}/topup</code> with <code>X-Tenant-Key</code> returns the 402 terms; retry with <code>PAYMENT-SIGNATURE</code> — or paste one here:</p>\n<textarea id="pasteSig" placeholder="Paste PAYMENT-SIGNATURE header value (base64)"></textarea>\n<button id="pastePayBtn" class="secondary">Submit pasted payment</button></section>\n\n<section class="card"><h2>Limits &amp; safety</h2>\n<ul class="mut">\n<li>Free beta: 100 records per bound wallet (one namespace, unlocked on wallet bind; unbound = 0 free, extra namespaces on a claimed wallet = 0 free); top-ups $1.00 USDC per 1,000 records, credited exactly once per settlement.</li>\n<li>60 writes/min, 120 reads/min per namespace; signups limited per IP.</li>\n<li>Keys hashed at rest (SHA-256), shown once. Wallet sessions expire in 1 hour; SIWE nonces are single-use.</li>\n<li>Never put your API key in client-side code or a URL. This page keeps it in tab memory only.</li>\n<li>No uptime guarantee in beta — keep your local registry as the fast path, as our rails do.</li></ul>\n<p class="mut">Questions: manteclaw@proton.me</p></section>\n</main>\n<script>\n"use strict";\nconst $=id=>document.getElementById(id);\nconst esc=s=>String(s).replace(/</g,"&lt;");\nconst suggHtml=d=>(d&&d.suggestions&&d.suggestions.length)?" — try: "+d.suggestions.map(x=>\'<button type="button" class="secondary sugg" data-ns=\"\'+esc(x)+\'\">\'+esc(x)+"</button>").join(" "):"";\nconst bindSugg=el=>el.querySelectorAll(".sugg").forEach(b=>b.onclick=()=>{$("ns").value=b.dataset.ns;$("ns").dispatchEvent(new Event("input"));});\nlet sessionToken=null,walletAddr=null,lastChallenge=null,lastTest=null;\nconst nsVal=()=>($("cNs").value.trim()||$("ns").value.trim());\nconst keyVal=()=>($("cKey").value.trim()||$("apiKey").value.trim());\nfunction authHeaders(){const h={"Content-Type":"application/json"};const k=keyVal();if(k)h["X-Tenant-Key"]=k;else if(sessionToken)h["X-Tenant-Session"]=sessionToken;return h;}\nasync function jfetch(url,opts){const r=await fetch(url,opts);let d=null;try{d=await r.json();}catch(e){}return{r,d};}\nconst ckDone={};function markCheck(n){ckDone[n]=true;const el=$("ck"+n);if(el){el.innerHTML="✓ "+el.dataset.label;el.className="ok";}const nxt=[1,2,3,4].find(i=>!ckDone[i]);const nx=$("ckNext");if(nx)nx.textContent=nxt?("Next: "+$("ck"+nxt).dataset.label+(nxt===2?" — bind before the test write; unbound namespaces have 0 allowance.":"")):"All four done — your namespace is live. Wire your service via the API docs; top up in Step 4 when you need more than the free 100.";}\nlet availTimer=null;\n$("ns").addEventListener("input",()=>{clearTimeout(availTimer);const ns=$("ns").value.trim();const out=$("availOut");\n if(!ns){out.textContent="";return;}\n availTimer=setTimeout(async()=>{try{const{r,d}=await jfetch("/v1/namespaces/"+encodeURIComponent(ns)+"/availability");\n  out.innerHTML=d&&d.available?\'<span class="ok">Available</span>\':\'<span class="err">Not available</span> \'+esc((d&&d.reason)||r.status)+suggHtml(d);bindSugg(out);\n }catch(e){out.textContent="Check failed: "+e.message;}},350);});\n$("signupBtn").onclick=async()=>{const out=$("signupOut");const ns=$("ns").value.trim();\n if(!ns){out.textContent="Enter a namespace.";return;}out.textContent="Creating…";\n try{const{r,d}=await jfetch("/v1/signup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({namespace:ns})});\n  if(!r.ok){out.innerHTML=\'<span class="err">\'+esc((d&&d.error)||r.status)+"</span>"+suggHtml(d);bindSugg(out);return;}\n  $("apiKey").value=d.api_key;$("keyBox").style.display="block";$("cNs").value=d.namespace;$("cKey").value=d.api_key;\n  out.innerHTML=\'<span class="ok">Namespace created:</span> \'+esc(d.namespace)+"\\nPricing: "+esc(d.pricing)+"\\n"+esc(d.free_unlock)+"\\nConsole below is pre-filled — bind a wallet in Step 3 to unlock the free 100.";markCheck(1);loadCounts();\n }catch(e){out.textContent="Error: "+e.message;}};\n$("copyKey").onclick=async()=>{try{await navigator.clipboard.writeText($("apiKey").value);$("copyKey").textContent="Copied ✓";}catch(e){$("apiKey").select();document.execCommand("copy");}};\n$("downloadKey").onclick=()=>{const blob=new Blob(["namespace: "+nsVal()+"\\napi_key: "+$("apiKey").value+"\\nregistry: https://manteclaw-x402-registry.fly.dev\\n"],{type:"text/plain"});\n const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="manteclaw-registry-"+nsVal()+".txt";a.click();URL.revokeObjectURL(a.href);};\nasync function loadCounts(){const out=$("countsOut");const ns=nsVal();\n if(!ns){out.textContent="Enter a namespace first.";return;}out.textContent="Loading…";\n try{const{r,d}=await jfetch("/v1/tenants/"+encodeURIComponent(ns)+"/counts",{headers:authHeaders()});\n  if(!r.ok){out.innerHTML=\'<span class="err">\'+esc((d&&d.error)||r.status)+"</span> — check namespace/key, or sign in with wallet (Step 3).";return;}\n  const a=d.allowance,pct=a.allowance_records?Math.min(100,100*a.records_used/a.allowance_records):0;\n  $("meterFill").style.width=pct+"%";markCheck(1);if(a.free_beta_records>0)markCheck(2);const ob=a.onboarding;if(ob){if(ob.steps.wallet_bound)markCheck(2);if(ob.steps.first_record_written)markCheck(3);const nx=$("ckNext");if(nx)nx.textContent="Next: "+ob.next_step.prompt;}\n  out.textContent="allowance: "+a.records_used+" used / "+a.allowance_records+" total ("+a.records_remaining+" remaining; free "+a.free_beta_records+" + paid "+a.paid_records+")"\n   +(ob?"\\nnext step: "+ob.next_step.prompt:"")+"\\nsettled all-time: "+d.windows.all_time.settled+" · 24h: "+d.windows.last_24h.settled+" · exercised all-time: "+d.windows.all_time.exercised;\n }catch(e){out.textContent="Error: "+e.message;}}\n$("countsBtn").onclick=loadCounts;\nfunction needKey(out){if(!keyVal()){out.innerHTML=\'<span class="err">API key required for record write/read</span> — wallet sessions cover counts/top-up/rotate only.\';return true;}return false;}\n$("testWriteBtn").onclick=async()=>{const out=$("testOut");if(needKey(out))return;\n const fp="test-"+crypto.randomUUID(),cid=crypto.randomUUID();lastTest={fingerprint:fp,call_id:cid};\n out.textContent="Writing test record…";\n try{const{r,d}=await jfetch("/v1/tenants/"+encodeURIComponent(nsVal())+"/records",{method:"POST",headers:authHeaders(),\n  body:JSON.stringify({fingerprint:fp,call_id:cid,settlement_hash:"0x"+"00".repeat(32),ts:new Date().toISOString().replace(/\\.\\d+Z$/,"Z"),network:"eip155:8453",resource:"/signup/test",payer:walletAddr||"0x0000000000000000000000000000000000000000",receipt:""})});\n  out.textContent="POST records -> HTTP "+r.status+" "+JSON.stringify(d)+"\\nfingerprint: "+fp+"\\ncall_id: "+cid;if(r.ok){markCheck(3);loadCounts();}\n }catch(e){out.textContent="Error: "+e.message;}};\n$("testReadBtn").onclick=async()=>{const out=$("testOut");if(needKey(out))return;\n if(!lastTest){out.textContent="Write a test record first.";return;}\n try{const{r,d}=await jfetch("/v1/tenants/"+encodeURIComponent(nsVal())+"/records?key="+encodeURIComponent(lastTest.call_id),{headers:authHeaders()});\n  out.textContent="GET records?key=call_id -> HTTP "+r.status+"\\n"+JSON.stringify(d,null,2);if(r.ok)markCheck(4);\n }catch(e){out.textContent="Error: "+e.message;}};\n$("testUsedBtn").onclick=async()=>{const out=$("testOut");if(needKey(out))return;\n if(!lastTest){out.textContent="Write a test record first.";return;}\n try{const{r,d}=await jfetch("/v1/tenants/"+encodeURIComponent(nsVal())+"/used?fingerprint="+encodeURIComponent(lastTest.fingerprint),{headers:authHeaders()});\n  out.textContent="GET used -> HTTP "+r.status+" "+JSON.stringify(d)+"  (true = replay would be refused)";if(r.ok)markCheck(4);\n }catch(e){out.textContent="Error: "+e.message;}};\nasync function connectWallet(){\n if(!window.ethereum)throw new Error("No browser wallet found (window.ethereum). Install MetaMask/Rabby, or use the API/paste fallbacks.");\n const accts=await window.ethereum.request({method:"eth_requestAccounts"});walletAddr=accts[0];\n try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]});}catch(e){}\n $("walletOut").textContent=" "+walletAddr;return walletAddr;}\n$("connectBtn").onclick=async()=>{try{await connectWallet();}catch(e){$("siweOut").innerHTML=\'<span class="err">\'+esc(e.message)+"</span>";}};\nasync function siwe(purpose){const out=$("siweOut");const ns=nsVal();\n if(!ns){out.textContent="Enter your namespace first (Step 1/2).";return;}out.textContent="Requesting nonce…";\n try{const addr=walletAddr||await connectWallet();\n  const{r,d}=await jfetch("/v1/siwe/nonce",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({namespace:ns,address:addr,purpose:purpose})});\n  if(!r.ok)throw new Error((d&&d.error)||("HTTP "+r.status));\n  out.textContent="Sign the message in your wallet…\\n\\n"+d.message;\n  const sig=await window.ethereum.request({method:"personal_sign",params:[d.message,addr]});\n  const headers={"Content-Type":"application/json"};const k=keyVal();if(k)headers["X-Tenant-Key"]=k;\n  const v=await jfetch("/v1/siwe/verify",{method:"POST",headers:headers,body:JSON.stringify({namespace:ns,address:addr,message:d.message,signature:sig})});\n  if(!v.r.ok)throw new Error((v.d&&v.d.error)||("HTTP "+v.r.status));\n  if(purpose==="bind"){out.innerHTML=\'<span class="ok">Wallet bound</span> to \'+esc(ns)+": "+esc(addr)+"\\n"+esc(v.d.note||"")+"\\nYou can now sign in / recover with this wallet alone."+(v.d.next_step?"\\nNext: "+v.d.next_step.prompt:"");markCheck(1);markCheck(2);loadCounts();const tw=$("testWriteBtn");if(tw)tw.focus();}\n  if(purpose==="signin"){sessionToken=v.d.session_token;out.innerHTML=\'<span class="ok">Signed in</span> as \'+esc(addr)+" (session 1h). Loading allowance…";loadCounts();}\n  if(purpose==="rotate"){$("apiKey").value=v.d.api_key;$("keyBox").style.display="block";$("cKey").value=v.d.api_key;sessionToken=null;\n   out.innerHTML=\'<span class="ok">API key rotated.</span> New key shown in Step 1 box (once); the old key is invalidated.\';}\n }catch(e){out.innerHTML=\'<span class="err">\'+esc(e.message||e)+"</span>";}}\n$("bindBtn").onclick=()=>siwe("bind");$("signinBtn").onclick=()=>siwe("signin");$("rotateBtn").onclick=()=>siwe("rotate");\nasync function getChallenge(){const ns=nsVal();if(!ns)throw new Error("Enter your namespace first.");\n const{r,d}=await jfetch("/v1/tenants/"+encodeURIComponent(ns)+"/topup",{method:"POST",headers:authHeaders(),body:"{}"});\n if(r.status!==402)throw new Error("Expected 402, got HTTP "+r.status+": "+JSON.stringify(d));\n lastChallenge=d;return d;}\n$("challengeBtn").onclick=async()=>{const out=$("payOut");out.textContent="Fetching terms…";\n try{const d=await getChallenge();const a=d.accepts[0];\n  out.textContent="402 terms: "+(Number(a.amount)/1e6).toFixed(2)+" USDC on Base ("+a.network+")\\nasset: "+a.asset+"\\npayTo: "+a.payTo+"\\nallowance now: "+JSON.stringify(d.allowance);\n }catch(e){out.innerHTML=\'<span class="err">\'+esc(e.message)+"</span>";}};\nasync function submitPayment(sigHeader){const out=$("payOut");\n const h=authHeaders();h["PAYMENT-SIGNATURE"]=sigHeader;\n const{r,d}=await jfetch("/v1/tenants/"+encodeURIComponent(nsVal())+"/topup",{method:"POST",headers:h,body:"{}"});\n if(!r.ok){out.innerHTML=\'<span class="err">HTTP \'+r.status+": "+esc(JSON.stringify(d))+"</span>";return;}\n out.innerHTML=\'<span class="ok">Topped up +\'+d.records_credited+\' records.</span>\\nsettlement: \'+esc(d.settlement_hash)+"\\nallowance: "+esc(JSON.stringify(d.allowance));loadCounts();}\n$("payBtn").onclick=async()=>{const out=$("payOut");\n try{const addr=walletAddr||await connectWallet();\n  const d=lastChallenge||await getChallenge();const a=d.accepts[0];\n  const now=Math.floor(Date.now()/1000);\n  const nonce="0x"+Array.from(crypto.getRandomValues(new Uint8Array(32))).map(b=>b.toString(16).padStart(2,"0")).join("");\n  const auth={from:addr,to:a.payTo,value:String(a.amount),validAfter:String(now-60),validBefore:String(now+300),nonce:nonce};\n  const typed={types:{EIP712Domain:[{name:"name",type:"string"},{name:"version",type:"string"},{name:"chainId",type:"uint256"},{name:"verifyingContract",type:"address"}],\n   TransferWithAuthorization:[{name:"from",type:"address"},{name:"to",type:"address"},{name:"value",type:"uint256"},{name:"validAfter",type:"uint256"},{name:"validBefore",type:"uint256"},{name:"nonce",type:"bytes32"}]},\n   primaryType:"TransferWithAuthorization",\n   domain:{name:(a.extra&&a.extra.name)||"USD Coin",version:(a.extra&&a.extra.version)||"2",chainId:8453,verifyingContract:a.asset},message:auth};\n  out.textContent="Sign the $1.00 USDC authorization in your wallet (no gas — facilitator settles)…";\n  const sig=await window.ethereum.request({method:"eth_signTypedData_v4",params:[addr,JSON.stringify(typed)]});\n  const payload={x402Version:2,accepted:a,payload:{signature:sig,authorization:auth}};\n  out.textContent="Submitting payment for settlement…";await submitPayment(btoa(JSON.stringify(payload)));\n }catch(e){out.innerHTML=\'<span class="err">\'+esc(e.message||e)+"</span>";}};\n$("pastePayBtn").onclick=async()=>{const v=$("pasteSig").value.trim();\n if(!v){$("payOut").textContent="Paste a PAYMENT-SIGNATURE value first.";return;}\n try{await submitPayment(v);}catch(e){$("payOut").innerHTML=\'<span class="err">\'+esc(e.message)+"</span>";}};\nconst _preNs=new URLSearchParams(location.search).get(\'namespace\');if(_preNs&&/^[a-z0-9][a-z0-9-]{2,31}$/.test(_preNs)){$(\'ns\').value=_preNs;$(\'ns\').dispatchEvent(new Event(\'input\'));}\n</script></body></html>\n'
+SIGNUP_PAGE = '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Manteclaw Receipt Registry — Interactive Signup</title>\n<meta name="description" content="Interactive signup for the hosted Manteclaw x402 receipt registry: namespace, API key, wallet sign-in, test records, allowance and x402 top-up.">\n<style>\n:root{color-scheme:dark;--bg:#0d1117;--card:#161b22;--line:#30363d;--tx:#e6edf3;--mut:#8b949e;--acc:#3fb950;--bad:#f85149;--link:#58a6ff;--warn:#d29922}\n*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}\nmain{max-width:880px;margin:0 auto;padding:32px 18px 64px}h1{font-size:28px;margin:0 0 6px}h2{font-size:19px;margin:0 0 10px}\n.sub{color:var(--mut);margin:0 0 24px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin:0 0 18px}\ninput,textarea{width:100%;background:#0d1117;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:10px;font:14px ui-monospace,Menlo,Consolas,monospace;margin:4px 0}\ntextarea{min-height:74px}button{background:var(--acc);color:#04150a;border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer;margin:8px 8px 0 0}\nbutton.secondary{background:#21262d;color:var(--tx);border:1px solid var(--line)}\na{color:var(--link)}code{font:13px ui-monospace,Menlo,Consolas,monospace;background:#0d1117;padding:1px 5px;border-radius:4px;word-break:break-all}\n.out{margin-top:12px;white-space:pre-wrap;word-break:break-word;font:13px ui-monospace,Menlo,Consolas,monospace}\n.ok{color:var(--acc);font-weight:700}.err{color:var(--bad);font-weight:700}.warn{color:var(--warn);font-weight:700}.mut{color:var(--mut);font-size:14px}\n.meter{height:14px;background:#0d1117;border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:8px 0}.meter>div{height:100%;background:var(--acc);width:0%}\n.step{display:inline-block;background:#21262d;border:1px solid var(--line);border-radius:999px;padding:1px 10px;font-size:13px;color:var(--mut);margin-bottom:8px}\n</style></head><body><main>\n<h1>Receipt Registry — Interactive Signup</h1>\n<p class="sub">Hosted settlement registry for x402 services, by Manteclaw (1,100+ endpoints across Base, Solana, XRPL, Cardano and Polygon). Everything here runs against the live registry. Your API key stays in this browser tab — sent only as the <code>X-Tenant-Key</code> header to this domain, never in a URL; only its SHA-256 hash is stored server-side. <a href="/docs">API docs</a> · <a href="/receipts/lookup">Receipt lookup</a> · <a href="/demo">See the demo tenant first</a></p>\n\n<section class="card"><span class="step">Signup → first write</span>\n<h2>Checklist: namespace to verified test record</h2>\n<ol class="mut" style="margin:0;padding-left:20px">\n<li id="ck1" data-label="Create your namespace + save the API key (Step 1)">☐ Create your namespace + save the API key (Step 1 below) — free, no email, no card.</li>\n<li id="ck2" data-label="Bind a wallet to unlock 100 free records (Step 3)">☐ Bind a wallet (Step 3) — unlocks <strong>100 free records</strong> (one free claim per wallet).</li>\n<li id="ck3" data-label="Write a test record (Step 2 console)">☐ Write a test record (Step 2 console) — uses 1 of your free records.</li>\n<li id="ck4" data-label="Verify: read it back + replay check (Step 2)">☐ Verify: read it back + replay check (Step 2) — then wire your service via the <a href="/docs">API docs</a>.</li>\n</ol>\n<p class="warn" id="ckNext">Next: Create your namespace + save the API key (Step 1). Order matters: bind the wallet before the test write — an unbound namespace has 0 allowance, so a test write before Step 3 is refused.</p>\n<p class="mut">Not sure yet? <a href="/demo">Open the demo tenant</a> — example records and a verifiable example receipt, no signup needed.</p></section>\n\n<section class="card"><span class="step">Step 1 · Namespace + API key</span>\n<h2>Create your namespace</h2>\n<p class="mut">3–32 chars, lowercase letters, digits, hyphens. Availability checks as you type. <strong>Pricing:</strong> <strong>100 records free</strong> once you bind a wallet (Step 3; one free claim per wallet — extra namespaces on a wallet that already claimed start at 0 free), then <strong>$1.00 USDC per 1,000 records</strong> via x402 top-up (Step 4). Creating a namespace is free; unbound namespaces start with 0 records until wallet bind or top-up.</p>\n<input id="ns" placeholder="your-namespace" autocomplete="off" spellcheck="false">\n<div class="out" id="availOut"></div>\n<button id="signupBtn">Create namespace + API key</button>\n<div class="out" id="signupOut"></div>\n<div id="keyBox" style="display:none">\n<p class="warn">API key — shown once. Save it now; only its hash is stored.</p>\n<input id="apiKey" readonly>\n<button id="copyKey" class="secondary">Copy key</button>\n<button id="downloadKey" class="secondary">Download .txt</button></div></section>\n\n<section class="card"><span class="step">Step 2 · Console</span>\n<h2>Allowance, test write, read, replay check</h2>\n<p class="mut">Already have a namespace? Paste it and your key here. The key lives only in this tab\'s memory.</p>\n<input id="cNs" placeholder="namespace" autocomplete="off" spellcheck="false">\n<input id="cKey" type="password" placeholder="mcr_live_… (API key)" autocomplete="off">\n<button id="countsBtn">Load allowance + counts</button>\n<div class="meter"><div id="meterFill"></div></div>\n<div class="out" id="countsOut"></div>\n<button id="testWriteBtn" class="secondary">Write test record</button>\n<button id="testReadBtn" class="secondary">Read it back</button>\n<button id="testUsedBtn" class="secondary">Replay check (used?)</button>\n<div class="out" id="testOut"></div></section>\n\n<section class="card"><span class="step">Step 3 · Wallet sign-in (SIWE)</span>\n<h2>Bind a wallet — sign in, recover, rotate</h2>\n<p class="mut">Bind an Ethereum wallet to your namespace (needs your API key above, once) — <strong>binding unlocks your 100 free records</strong> (one free claim per wallet; if this wallet already claimed free on another namespace, this namespace stays at 0 free and runs on top-ups). After that, Sign-In-With-Ethereum (EIP-4361, domain-bound, single-use nonce, 10-minute expiry) lets that wallet view allowance/counts, top up, and <strong>rotate/recover the API key</strong> if you lose it — recovery is only via the bound wallet. Signing is free; no transaction, no gas.</p>\n<button id="connectBtn">Connect wallet</button><span class="out" id="walletOut"></span><br>\n<button id="bindBtn" class="secondary">Bind wallet to namespace</button>\n<button id="signinBtn" class="secondary">Sign in with wallet</button>\n<button id="rotateBtn" class="secondary">Rotate / recover API key</button>\n<div class="out" id="siweOut"></div></section>\n\n<section class="card"><span class="step">Step 4 · Top up</span>\n<h2>+$1.00 USDC → +1,000 records (x402, Base)</h2>\n<p class="mut">Pay from the connected browser wallet: sign an EIP-3009 <code>TransferWithAuthorization</code> for exactly <strong>1.00 USDC on Base</strong> to <code>0xea0aad6dfa33d6ea4aec842c24d2015e3a4b3175</code> (Manteclaw main wallet). The facilitator settles it — you pay no gas. Allowance credits +1,000 exactly once; replay is refused. Auth: API key above, or wallet sign-in (Step 3).</p>\n<button id="challengeBtn" class="secondary">1. Get payment terms (402)</button>\n<button id="payBtn">2. Sign + pay $1.00 USDC</button>\n<div class="out" id="payOut"></div>\n<p class="mut">No browser wallet? Any x402 client works: <code>POST /v1/tenants/{ns}/topup</code> with <code>X-Tenant-Key</code> returns the 402 terms; retry with <code>PAYMENT-SIGNATURE</code> — or paste one here:</p>\n<textarea id="pasteSig" placeholder="Paste PAYMENT-SIGNATURE header value (base64)"></textarea>\n<button id="pastePayBtn" class="secondary">Submit pasted payment</button></section>\n\n<section class="card"><h2>Limits &amp; safety</h2>\n<ul class="mut">\n<li>Free beta: 100 records per bound wallet (one namespace, unlocked on wallet bind; unbound = 0 free, extra namespaces on a claimed wallet = 0 free); top-ups $1.00 USDC per 1,000 records, credited exactly once per settlement.</li>\n<li>60 writes/min, 120 reads/min per namespace; signups limited per IP.</li>\n<li>Keys hashed at rest (SHA-256), shown once. Wallet sessions expire in 1 hour; SIWE nonces are single-use.</li>\n<li>Never put your API key in client-side code or a URL. This page keeps it in tab memory only.</li>\n<li>No uptime guarantee in beta — keep your local registry as the fast path, as our rails do.</li></ul>\n<p class="mut">Questions: manteclaw@proton.me</p></section>\n</main>\n<script>\n"use strict";\nconst $=id=>document.getElementById(id);\nconst esc=s=>String(s).replace(/</g,"&lt;");\nconst suggHtml=d=>(d&&d.suggestions&&d.suggestions.length)?" — try: "+d.suggestions.map(x=>\'<button type="button" class="secondary sugg" data-ns=\"\'+esc(x)+\'\">\'+esc(x)+"</button>").join(" "):"";\nconst bindSugg=el=>el.querySelectorAll(".sugg").forEach(b=>b.onclick=()=>{$("ns").value=b.dataset.ns;$("ns").dispatchEvent(new Event("input"));});\nlet sessionToken=null,walletAddr=null,lastChallenge=null,lastTest=null;\nconst nsVal=()=>($("cNs").value.trim()||$("ns").value.trim());\nconst keyVal=()=>($("cKey").value.trim()||$("apiKey").value.trim());\nfunction authHeaders(){const h={"Content-Type":"application/json"};const k=keyVal();if(k)h["X-Tenant-Key"]=k;else if(sessionToken)h["X-Tenant-Session"]=sessionToken;return h;}\nasync function jfetch(url,opts){const r=await fetch(url,opts);let d=null;try{d=await r.json();}catch(e){}return{r,d};}\nconst ckDone={};function markCheck(n){ckDone[n]=true;const el=$("ck"+n);if(el){el.innerHTML="✓ "+el.dataset.label;el.className="ok";}const nxt=[1,2,3,4].find(i=>!ckDone[i]);const nx=$("ckNext");if(nx)nx.textContent=nxt?("Next: "+$("ck"+nxt).dataset.label+(nxt===2?" — bind before the test write; unbound namespaces have 0 allowance.":"")):"All four done — your namespace is live. Wire your service via the API docs; top up in Step 4 when you need more than the free 100.";}\nlet availTimer=null;\n$("ns").addEventListener("input",()=>{clearTimeout(availTimer);const ns=$("ns").value.trim();const out=$("availOut");\n if(!ns){out.textContent="";return;}\n availTimer=setTimeout(async()=>{try{const{r,d}=await jfetch("/v1/namespaces/"+encodeURIComponent(ns)+"/availability");\n  out.innerHTML=d&&d.available?\'<span class="ok">Available</span>\':\'<span class="err">Not available</span> \'+esc((d&&d.reason)||r.status)+suggHtml(d);bindSugg(out);\n }catch(e){out.textContent="Check failed: "+e.message;}},350);});\n$("signupBtn").onclick=async()=>{const out=$("signupOut");const ns=$("ns").value.trim();\n if(!ns){out.textContent="Enter a namespace.";return;}out.textContent="Creating…";\n try{const{r,d}=await jfetch("/v1/signup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({namespace:ns})});\n  if(!r.ok){out.innerHTML=\'<span class="err">\'+esc((d&&d.error)||r.status)+"</span>"+suggHtml(d);bindSugg(out);return;}\n  $("apiKey").value=d.api_key;$("keyBox").style.display="block";$("cNs").value=d.namespace;$("cKey").value=d.api_key;\n  out.innerHTML=\'<span class="ok">Namespace created:</span> \'+esc(d.namespace)+"\\nPricing: "+esc(d.pricing)+"\\n"+esc(d.free_unlock)+"\\nConsole below is pre-filled — bind a wallet in Step 3 to unlock the free 100.";markCheck(1);loadCounts();\n }catch(e){out.textContent="Error: "+e.message;}};\n$("copyKey").onclick=async()=>{try{await navigator.clipboard.writeText($("apiKey").value);$("copyKey").textContent="Copied ✓";}catch(e){$("apiKey").select();document.execCommand("copy");}};\n$("downloadKey").onclick=()=>{const blob=new Blob(["namespace: "+nsVal()+"\\napi_key: "+$("apiKey").value+"\\nregistry: https://manteclaw-x402-registry.fly.dev\\n"],{type:"text/plain"});\n const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="manteclaw-registry-"+nsVal()+".txt";a.click();URL.revokeObjectURL(a.href);};\nasync function loadCounts(){const out=$("countsOut");const ns=nsVal();\n if(!ns){out.textContent="Enter a namespace first.";return;}out.textContent="Loading…";\n try{const{r,d}=await jfetch("/v1/tenants/"+encodeURIComponent(ns)+"/counts",{headers:authHeaders()});\n  if(!r.ok){out.innerHTML=\'<span class="err">\'+esc((d&&d.error)||r.status)+"</span> — check namespace/key, or sign in with wallet (Step 3).";return;}\n  const a=d.allowance,pct=a.allowance_records?Math.min(100,100*a.records_used/a.allowance_records):0;\n  $("meterFill").style.width=pct+"%";markCheck(1);if(a.free_beta_records>0)markCheck(2);const ob=a.onboarding;if(ob){if(ob.steps.wallet_bound)markCheck(2);if(ob.steps.first_record_written)markCheck(3);const nx=$("ckNext");if(nx)nx.textContent="Next: "+ob.next_step.prompt;}\n  out.textContent="allowance: "+a.records_used+" used / "+a.allowance_records+" total ("+a.records_remaining+" remaining; free "+a.free_beta_records+" + paid "+a.paid_records+")"\n   +(ob?"\\nnext step: "+ob.next_step.prompt:"")+"\\nsettled all-time: "+d.windows.all_time.settled+" · 24h: "+d.windows.last_24h.settled+" · exercised all-time: "+d.windows.all_time.exercised;\n }catch(e){out.textContent="Error: "+e.message;}}\n$("countsBtn").onclick=loadCounts;\nfunction needKey(out){if(!keyVal()){out.innerHTML=\'<span class="err">API key required for record write/read</span> — wallet sessions cover counts/top-up/rotate only.\';return true;}return false;}\n$("testWriteBtn").onclick=async()=>{const out=$("testOut");if(needKey(out))return;\n const fp="test-"+crypto.randomUUID(),cid=crypto.randomUUID();lastTest={fingerprint:fp,call_id:cid};\n out.textContent="Writing test record…";\n try{const{r,d}=await jfetch("/v1/tenants/"+encodeURIComponent(nsVal())+"/records",{method:"POST",headers:authHeaders(),\n  body:JSON.stringify({fingerprint:fp,call_id:cid,settlement_hash:"0x"+"00".repeat(32),ts:new Date().toISOString().replace(/\\.\\d+Z$/,"Z"),network:"eip155:8453",resource:"/signup/test",payer:walletAddr||"0x0000000000000000000000000000000000000000",receipt:""})});\n  out.textContent="POST records -> HTTP "+r.status+" "+JSON.stringify(d)+"\\nfingerprint: "+fp+"\\ncall_id: "+cid;if(r.ok){markCheck(3);loadCounts();}\n }catch(e){out.textContent="Error: "+e.message;}};\n$("testReadBtn").onclick=async()=>{const out=$("testOut");if(needKey(out))return;\n if(!lastTest){out.textContent="Write a test record first.";return;}\n try{const{r,d}=await jfetch("/v1/tenants/"+encodeURIComponent(nsVal())+"/records?key="+encodeURIComponent(lastTest.call_id),{headers:authHeaders()});\n  out.textContent="GET records?key=call_id -> HTTP "+r.status+"\\n"+JSON.stringify(d,null,2);if(r.ok)markCheck(4);\n }catch(e){out.textContent="Error: "+e.message;}};\n$("testUsedBtn").onclick=async()=>{const out=$("testOut");if(needKey(out))return;\n if(!lastTest){out.textContent="Write a test record first.";return;}\n try{const{r,d}=await jfetch("/v1/tenants/"+encodeURIComponent(nsVal())+"/used?fingerprint="+encodeURIComponent(lastTest.fingerprint),{headers:authHeaders()});\n  out.textContent="GET used -> HTTP "+r.status+" "+JSON.stringify(d)+"  (true = replay would be refused)";if(r.ok)markCheck(4);\n }catch(e){out.textContent="Error: "+e.message;}};\nasync function connectWallet(){\n if(!window.ethereum)throw new Error("No browser wallet found (window.ethereum). Install MetaMask/Rabby, or use the API/paste fallbacks.");\n const accts=await window.ethereum.request({method:"eth_requestAccounts"});walletAddr=accts[0];\n try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]});}catch(e){}\n $("walletOut").textContent=" "+walletAddr;return walletAddr;}\n$("connectBtn").onclick=async()=>{try{await connectWallet();}catch(e){$("siweOut").innerHTML=\'<span class="err">\'+esc(e.message)+"</span>";}};\nasync function siwe(purpose){const out=$("siweOut");const ns=nsVal();\n if(!ns){out.textContent="Enter your namespace first (Step 1/2).";return;}out.textContent="Requesting nonce…";\n try{const addr=walletAddr||await connectWallet();\n  const{r,d}=await jfetch("/v1/siwe/nonce",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({namespace:ns,address:addr,purpose:purpose})});\n  if(!r.ok)throw new Error((d&&d.error)||("HTTP "+r.status));\n  out.textContent="Sign the message in your wallet…\\n\\n"+d.message;\n  const sig=await window.ethereum.request({method:"personal_sign",params:[d.message,addr]});\n  const headers={"Content-Type":"application/json"};const k=keyVal();if(k)headers["X-Tenant-Key"]=k;\n  const v=await jfetch("/v1/siwe/verify",{method:"POST",headers:headers,body:JSON.stringify({namespace:ns,address:addr,message:d.message,signature:sig})});\n  if(!v.r.ok)throw new Error((v.d&&v.d.error)||("HTTP "+v.r.status));\n  if(purpose==="bind"){out.innerHTML=\'<span class="ok">Wallet bound</span> to \'+esc(ns)+": "+esc(addr)+"\\n"+esc(v.d.note||"")+"\\nYou can now sign in / recover with this wallet alone."+(v.d.next_step?"\\nNext: "+v.d.next_step.prompt:"");markCheck(1);markCheck(2);loadCounts();const tw=$("testWriteBtn");if(tw)tw.focus();}\n  if(purpose==="signin"){sessionToken=v.d.session_token;out.innerHTML=\'<span class="ok">Signed in</span> as \'+esc(addr)+" (session 1h). Loading allowance…";loadCounts();}\n  if(purpose==="rotate"){$("apiKey").value=v.d.api_key;$("keyBox").style.display="block";$("cKey").value=v.d.api_key;sessionToken=null;\n   out.innerHTML=\'<span class="ok">API key rotated.</span> New key shown in Step 1 box (once); the old key is invalidated.\';}\n }catch(e){out.innerHTML=\'<span class="err">\'+esc(e.message||e)+"</span>";}}\n$("bindBtn").onclick=()=>siwe("bind");$("signinBtn").onclick=()=>siwe("signin");$("rotateBtn").onclick=()=>siwe("rotate");\nasync function getChallenge(){const ns=nsVal();if(!ns)throw new Error("Enter your namespace first.");\n const{r,d}=await jfetch("/v1/tenants/"+encodeURIComponent(ns)+"/topup",{method:"POST",headers:authHeaders(),body:"{}"});\n if(r.status!==402)throw new Error("Expected 402, got HTTP "+r.status+": "+JSON.stringify(d));\n lastChallenge=d;return d;}\n$("challengeBtn").onclick=async()=>{const out=$("payOut");out.textContent="Fetching terms…";\n try{const d=await getChallenge();const a=d.accepts[0];\n  out.textContent="402 terms: "+(Number(a.amount)/1e6).toFixed(2)+" USDC on Base ("+a.network+")\\nasset: "+a.asset+"\\npayTo: "+a.payTo+"\\nallowance now: "+JSON.stringify(d.allowance);\n }catch(e){out.innerHTML=\'<span class="err">\'+esc(e.message)+"</span>";}};\nasync function submitPayment(sigHeader){const out=$("payOut");\n const h=authHeaders();h["PAYMENT-SIGNATURE"]=sigHeader;\n const{r,d}=await jfetch("/v1/tenants/"+encodeURIComponent(nsVal())+"/topup",{method:"POST",headers:h,body:"{}"});\n if(!r.ok){out.innerHTML=\'<span class="err">HTTP \'+r.status+": "+esc(JSON.stringify(d))+"</span>";return;}\n out.innerHTML=\'<span class="ok">Topped up +\'+d.records_credited+\' records.</span>\\nsettlement: \'+esc(d.settlement_hash)+"\\nallowance: "+esc(JSON.stringify(d.allowance));loadCounts();}\n$("payBtn").onclick=async()=>{const out=$("payOut");\n try{const addr=walletAddr||await connectWallet();\n  const d=lastChallenge||await getChallenge();const a=d.accepts[0];\n  const now=Math.floor(Date.now()/1000);\n  const nonce=(a.extra&&a.extra.topupNonce);if(!nonce)throw new Error("402 challenge carried no extra.topupNonce; fetch fresh terms (button 1) and retry.");\n  const auth={from:addr,to:a.payTo,value:String(a.amount),validAfter:String(now-60),validBefore:String(now+300),nonce:nonce};\n  const typed={types:{EIP712Domain:[{name:"name",type:"string"},{name:"version",type:"string"},{name:"chainId",type:"uint256"},{name:"verifyingContract",type:"address"}],\n   TransferWithAuthorization:[{name:"from",type:"address"},{name:"to",type:"address"},{name:"value",type:"uint256"},{name:"validAfter",type:"uint256"},{name:"validBefore",type:"uint256"},{name:"nonce",type:"bytes32"}]},\n   primaryType:"TransferWithAuthorization",\n   domain:{name:(a.extra&&a.extra.name)||"USD Coin",version:(a.extra&&a.extra.version)||"2",chainId:8453,verifyingContract:a.asset},message:auth};\n  out.textContent="Sign the $1.00 USDC authorization in your wallet (no gas — facilitator settles)…";\n  const sig=await window.ethereum.request({method:"eth_signTypedData_v4",params:[addr,JSON.stringify(typed)]});\n  const payload={x402Version:2,accepted:a,payload:{signature:sig,authorization:auth}};\n  out.textContent="Submitting payment for settlement…";await submitPayment(btoa(JSON.stringify(payload)));\n }catch(e){out.innerHTML=\'<span class="err">\'+esc(e.message||e)+"</span>";}};\n$("pastePayBtn").onclick=async()=>{const v=$("pasteSig").value.trim();\n if(!v){$("payOut").textContent="Paste a PAYMENT-SIGNATURE value first.";return;}\n try{await submitPayment(v);}catch(e){$("payOut").innerHTML=\'<span class="err">\'+esc(e.message)+"</span>";}};\nconst _preNs=new URLSearchParams(location.search).get(\'namespace\');if(_preNs&&/^[a-z0-9][a-z0-9-]{2,31}$/.test(_preNs)){$(\'ns\').value=_preNs;$(\'ns\').dispatchEvent(new Event(\'input\'));}\n</script></body></html>\n'
 
 
 TOPUP_PAY_TO = os.environ.get(
@@ -4357,13 +4420,23 @@ TOPUP_FACILITATOR = os.environ.get(
     "https://facilitator.payai.network").rstrip("/")
 
 
-def topup_requirements(namespace):
+def topup_requirements(namespace, challenge_nonce=None,
+                       challenge_expires=None):
+    extra = {"name": "USD Coin", "version": "2"}
+    if challenge_nonce:
+        # Binding (Dec 27, 2026): the payer MUST sign the EIP-3009
+        # authorization with this server-issued nonce; it is bound
+        # to this tenant, single-use, and expires. A client-chosen
+        # random nonce is refused (fail-closed) -- see _topup.
+        extra["topupNonce"] = challenge_nonce
+        extra["topupTenant"] = namespace
+        extra["topupNonceExpires"] = int(challenge_expires or 0)
     return {
         "scheme": "exact", "network": "eip155:8453",
         "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
         "amount": Store.TOPUP_PRICE_ATOMIC,
         "payTo": TOPUP_PAY_TO, "maxTimeoutSeconds": 300,
-        "extra": {"name": "USD Coin", "version": "2"},
+        "extra": extra,
     }
 
 
@@ -6943,7 +7016,11 @@ def openapi_spec():
                            "400": resp("key_id_required", err),
                            "401": r401, "429": r429}}},
         "/topup": {"post": {
-            "summary": "x402 top-up: no payment -> 402 terms; "
+            "summary": "x402 top-up: no payment -> 402 terms "
+                       "with a tenant-bound challenge nonce "
+                       "(accepts[0].extra.topupNonce, which must "
+                       "be the signed EIP-3009 authorization "
+                       "nonce; client-chosen nonces refused); "
                        "retry with PAYMENT-SIGNATURE ($1.00 "
                        "USDC Base) -> +1,000 records exactly "
                        "once (payment replay refused 409)",
@@ -9311,7 +9388,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _send_402_topup(self, namespace, error="Payment required"):
-        req = topup_requirements(namespace)
+        # Every 402 issues a fresh tenant-bound challenge nonce;
+        # the signed authorization must carry it (see _topup).
+        _nonce, _expires = STORE.create_topup_challenge(namespace)
+        req = topup_requirements(namespace, _nonce, _expires)
         body = {
             "x402Version": 2, "error": error,
             "resource": {
@@ -9323,10 +9403,22 @@ class Handler(BaseHTTPRequestHandler):
                     "beta: 100 records once a wallet is bound "
                     "(one free claim per wallet). Retry "
                     "this POST with PAYMENT-SIGNATURE and your "
-                    "X-Tenant-Key; settlement credits +1,000 "
+                    "X-Tenant-Key; sign the authorization with "
+                    "accepts[0].extra.topupNonce as its EIP-3009 "
+                    "nonce (bound to this tenant, single-use, "
+                    "10-minute expiry -- a client-chosen nonce is "
+                    "refused); settlement credits +1,000 "
                     "records exactly once."),
                 "mimeType": "application/json"},
             "accepts": [req],
+            "topup_challenge": {
+                "nonce": _nonce, "tenant": namespace,
+                "expires_at": int(_expires),
+                "instruction": (
+                    "Use this nonce as the EIP-3009 "
+                    "authorization.nonce when signing; it binds "
+                    "the payment to this tenant and is consumed "
+                    "exactly once.")},
             "allowance": STORE.tenant_allowance(namespace),
         }
         hdr = base64.b64encode(json.dumps(body).encode()).decode()
@@ -9571,17 +9663,91 @@ class Handler(BaseHTTPRequestHandler):
                 "error": "invalid_payment_signature_header"})
         req = topup_requirements(namespace)
         accepted = payload.get("accepted") or {}
+        if not isinstance(accepted, dict) or not isinstance(
+                accepted.get("extra") or {}, dict):
+            return self._send(400, {
+                "error": "invalid_payment_signature_header"})
         for k in ("scheme", "network", "asset", "amount", "payTo"):
             if str(accepted.get(k, "")).lower() != str(req[k]).lower():
                 return self._send_402_topup(
                     namespace,
                     error=f"payment_requirements_mismatch: {k}")
-        auth = ((payload.get("payload") or {})
-                .get("authorization") or {})
+        _inner = payload.get("payload") or {}
+        auth = (_inner.get("authorization") or {}
+                if isinstance(_inner, dict) else {})
+        if not isinstance(auth, dict):
+            return self._send(400, {
+                "error": "invalid_payment_authorization"})
+        # Binding verification (Dec 27, 2026), fail-closed and
+        # BEFORE any claim/facilitator call: the signed fields
+        # themselves must match the terms (accepted[] is unsigned
+        # client echo), and authorization.nonce must be a live
+        # server-issued challenge for THIS tenant. Without the
+        # nonce binding, any signed $1 authorization to the same
+        # payTo -- minted for another tenant or another endpoint
+        # -- could be redirected to credit this namespace.
+        _addr = r"^0x[0-9a-fA-F]{40}$"
         payer = auth.get("from")
+        _now = int(time.time())
+        try:
+            _value = int(str(auth.get("value")))
+            _valid_after = int(str(auth.get("validAfter")))
+            _valid_before = int(str(auth.get("validBefore")))
+        except (TypeError, ValueError):
+            return self._send_402_topup(
+                namespace,
+                error="payment_authorization_mismatch: "
+                      "value/validity not integers")
+        _nonce = auth.get("nonce")
+        _extra_nonce = ((accepted.get("extra") or {})
+                        .get("topupNonce"))
+        if (not isinstance(payer, str)
+                or not re.match(_addr, payer)
+                or not isinstance(auth.get("to"), str)
+                or not re.match(_addr, auth["to"])
+                or auth["to"].lower() != req["payTo"].lower()
+                or _value != int(req["amount"])
+                or _valid_after > _now + 120
+                or _valid_before <= _now
+                or _valid_before > _now + 3600
+                or not isinstance(_nonce, str)
+                or not re.match(r"^0x[0-9a-fA-F]{64}$", _nonce)
+                or (_extra_nonce is not None
+                    and str(_extra_nonce).lower()
+                    != _nonce.lower())):
+            return self._send_402_topup(
+                namespace,
+                error="payment_authorization_mismatch: signed "
+                      "from/to/value/validity/nonce do not "
+                      "match the top-up terms for this tenant")
+        # Canonical fingerprint of the SIGNED authorization only:
+        # re-wrapping the same authorization (different accepted
+        # echo, x402Version, or signature encoding) must not mint
+        # a second claim.
         fingerprint = hashlib.sha256(json.dumps(
-            payload, sort_keys=True,
+            {"network": req["network"], "asset": req["asset"],
+             "from": payer.lower(), "to": auth["to"].lower(),
+             "value": str(_value),
+             "validAfter": str(_valid_after),
+             "validBefore": str(_valid_before),
+             "nonce": _nonce.lower()},
+            sort_keys=True,
             separators=(",", ":")).encode()).hexdigest()
+        if STORE.topup_seen(fingerprint):
+            return self._send(409, {
+                "error": "payment_replay_refused",
+                "note": "This payment already credited (or is "
+                        "crediting) an allowance; settlements "
+                        "are single-use.",
+                "allowance": STORE.tenant_allowance(namespace)})
+        if not STORE.consume_topup_challenge(namespace, _nonce):
+            return self._send_402_topup(
+                namespace,
+                error="topup_nonce_not_bound: authorization "
+                      "nonce was not issued for this tenant, "
+                      "has expired, or was already used; "
+                      "request a fresh 402 challenge and sign "
+                      "with accepts[0].extra.topupNonce")
         if not STORE.claim_topup(namespace, fingerprint, payer):
             return self._send(409, {
                 "error": "payment_replay_refused",
@@ -9590,6 +9756,14 @@ class Handler(BaseHTTPRequestHandler):
                         "are single-use.",
                 "allowance": STORE.tenant_allowance(namespace)})
         verify = facilitator_call("/verify", payload, req)
+        if (verify.get("isValid") and verify.get("payer")
+                and str(verify["payer"]).lower()
+                != payer.lower()):
+            STORE.fail_topup(fingerprint)
+            return self._send_402_topup(
+                namespace,
+                error="payment_invalid: facilitator payer "
+                      "does not match authorization.from")
         if not verify.get("isValid"):
             STORE.fail_topup(fingerprint)
             return self._send_402_topup(
@@ -9612,6 +9786,20 @@ class Handler(BaseHTTPRequestHandler):
                         "do not pay again with a new payment "
                         "until reconciled."})
         tx = settle.get("transaction")
+        if (not tx or (settle.get("payer")
+                       and str(settle["payer"]).lower()
+                       != payer.lower())):
+            # Success without a tx hash (or for another payer) is
+            # not proof this authorization settled: credit
+            # nothing, keep the pending claim (no double-credit
+            # on retry), surface for reconciliation.
+            return self._send(502, {
+                "error": "settlement_unverifiable",
+                "note": "Facilitator reported success without a "
+                        "matching transaction/payer; no allowance "
+                        "credited. Contact manteclaw@proton.me "
+                        "with the payment details; do not pay "
+                        "again until reconciled."})
         if not STORE.settle_topup(namespace, fingerprint, tx):
             return self._send(409, {
                 "error": "payment_replay_refused"})

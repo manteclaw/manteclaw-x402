@@ -10474,7 +10474,8 @@ _RECOVERY_CODES = {"ok": 200, "legacy": 200, "not_found": 404,
                    "unsupported_on_this_rail": 501,
                    "unsupported_no_payer": 501,
                    "rate_limited": 429, "forbidden": 403,
-                   "challenge_expired": 410, "challenge_consumed": 410}
+                   "challenge_expired": 410, "challenge_consumed": 410,
+                   "store_unavailable": 503}
 
 
 async def receipt_recovery_challenge(request: Request):
@@ -11082,15 +11083,54 @@ async def x402_middleware(request: Request, call_next):
                 }
     # Signed receipts: refuse a replayed (already settled) payment
     # before the payment middleware can verify/settle it again.
-    _fp = (_receipts.fingerprint_from_headers(request.headers)
-           if _receipts else None)
-    if _fp and _receipts.is_used(_fp) and \
-            request.url.path != "/receipt":
-        from fastapi.responses import JSONResponse
-
-        return JSONResponse(_receipts.replay_body(_fp), status_code=402)
-    if _fp and request.url.path != "/receipt":
-        _receipts.note_attempt(_fp)
+    # FAIL CLOSED (Dec 27, 2026): a payment-presenting request is
+    # refused when the replay store cannot prove the payment
+    # unused (receipts module missing, local registry degraded,
+    # shared registry unreachable/malformed) or when both payment
+    # headers carry different payments. Unpaid discovery requests
+    # are unaffected. Canonical + legacy fingerprints are both
+    # checked, so re-encoding a settled payment cannot evade.
+    _pay_present = bool(
+        request.headers.get("payment-signature")
+        or request.headers.get("x-payment"))
+    _fp = None
+    if _pay_present and request.url.path != "/receipt":
+        from fastapi.responses import JSONResponse as _JR503
+        if _receipts is None:
+            return _JR503(
+                {"x402Version": 2,
+                 "error": "payment_replay_check_unavailable",
+                 "message": "The payment replay registry is "
+                            "unavailable; this payment was not "
+                            "verified, settled or charged. "
+                            "Retry later."},
+                status_code=503)
+        try:
+            if _receipts.payment_header_ambiguous(request.headers):
+                return _JR503(
+                    {"x402Version": 2,
+                     "error": "ambiguous_payment_header",
+                     "message": "PAYMENT-SIGNATURE and X-PAYMENT "
+                                "carry different payments; send "
+                                "exactly one payment header. "
+                                "Nothing was charged."},
+                    status_code=400)
+            _fps = _receipts.fingerprints_from_headers(
+                request.headers)
+            _fp = _fps[0] if _fps else None
+            if _fp and _receipts.is_any_used(_fps):
+                return _JR503(_receipts.replay_body(_fp),
+                              status_code=402)
+        except Exception:
+            return _JR503(_receipts.replay_unavailable_body(),
+                          status_code=503)
+        if _fp:
+            try:
+                _receipts.note_attempt(_fp)
+            except Exception:
+                pass
+    elif _receipts:
+        _fp = _receipts.fingerprint_from_headers(request.headers)
 
     # Attribution invariant (Dec 21, 2026, Item 2): capture the src
     # tag, then REMOVE it from the request scope before the payment
@@ -11193,7 +11233,12 @@ app.add_middleware(
 # the scheme logic lives in aws_agentic_commerce.py (local-only, like
 # the CDP code — never pushed with the repo copy). A broken AWS setup
 # must not kill the crypto service, hence the broad guard.
-if os.environ.get("AWS_SCHEME_ENABLED"):
+# Strict opt-in (Dec 27, 2026): only an explicit affirmative value
+# enables AWS; "0"/"false"/"no"/"" must never enable it by being
+# merely present. install_aws_scheme additionally gates on a
+# configured product + pinned AWS issuer/audience + verifier.
+if os.environ.get("AWS_SCHEME_ENABLED", "").strip().lower() in (
+        "1", "true", "yes"):
     try:
         from aws_agentic_commerce import install_aws_scheme
 

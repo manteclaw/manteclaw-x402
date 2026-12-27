@@ -562,7 +562,7 @@ def _route(headers):
 
 def _forward_headers(headers, rail, cacheable=False):
     drop = set(HOP_BY_HOP)
-    drop.add("x-manteclaw-rail")
+    drop.add("x-manteclaw-rail"); drop.update({"fly-client-ip","x-forwarded-for","x-real-ip"})
     for token in headers.get("connection", "").split(","):
         token = token.strip().lower()
         if token:
@@ -630,15 +630,19 @@ class TokenBucketLimiter:
 
 _limiter_free = TokenBucketLimiter(RATE_LIMIT_PER_MIN)
 _limiter_paid = TokenBucketLimiter(RATE_LIMIT_PAID_PER_MIN)
+_limiter_browse = TokenBucketLimiter(int(os.environ.get('FRONT_PROXY_RATE_LIMIT_BROWSE_PER_MIN','300')))
+BROWSE_PATHS={'/catalog','/llms.txt','/.well-known/x402','/.well-known/agent.json','/.well-known/ai-catalog.json'}
 
 
 def _client_ip(scope, headers):
-    fly_ip = headers.get("fly-client-ip", "").strip()
-    if fly_ip:
-        return fly_ip
-    forwarded = headers.get("x-forwarded-for", "").split(",")[0].strip()
-    if forwarded:
-        return forwarded
+    # Trust Fly-Client-IP only on Fly edge (FLY_APP_NAME set by Fly)
+    # or explicit opt-in; validate as IP. Never trust XFF from client.
+    if os.environ.get("FLY_APP_NAME") or os.environ.get("TRUST_FLY_CLIENT_IP")=="1":
+        fly_ip = headers.get("fly-client-ip", "").strip()
+        if fly_ip:
+            import ipaddress
+            try: return str(ipaddress.ip_address(fly_ip))
+            except ValueError: pass
     client = scope.get("client")
     return client[0] if client else "unknown"
 
@@ -862,7 +866,7 @@ async def app(scope, receive, send):
     # upstream work. Payment-bearing requests use the high bucket.
     if path not in HEALTH_PATHS:
         paid = any(h in headers for h in PAYMENT_HEADERS)
-        limiter = _limiter_paid if paid else _limiter_free
+        limiter = _limiter_paid if paid else (_limiter_browse if path in BROWSE_PATHS else _limiter_free)
         allowed, retry_after = limiter.allow(_client_ip(scope, headers))
         if not allowed:
             await _send_json(send, 429, {

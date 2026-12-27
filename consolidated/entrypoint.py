@@ -72,6 +72,12 @@ import signal
 import subprocess
 import sys
 import threading
+
+def _drop_privileges():
+    if os.getuid()==0:
+        try:
+            os.setgroups([]); os.setgid(10001); os.setuid(10001)
+        except OSError: pass
 import time
 import urllib.request
 
@@ -264,8 +270,17 @@ def rail_dir(rail):
                           os.path.join(APP_ROOT, "rails", rail))
 
 
-def sanitized_env():
-    env = dict(os.environ)
+COMMON_ENV = {"PATH","HOME","LANG","LC_ALL","TZ","PYTHONUNBUFFERED","SSL_CERT_FILE","NO_PROXY","no_proxy","HTTP_PROXY","HTTPS_PROXY","http_proxy","https_proxy","RECEIPT_SIGNING_KEY","REGISTRY_URL","REGISTRY_SECRET","SIWX_SESSION_SECRET","SAMPLE_ENABLED","PUBLIC_BASE_URL","REGISTRY_RAIL","RECEIPTS_DIR","PORT"}
+RAIL_ENV_ALLOW = {
+ "base": COMMON_ENV | {"SURPLUS_API_KEY","CDP_API_KEY_ID","CDP_API_KEY_SECRET","OKX_API_KEY","OKX_SECRET_KEY","OKX_PASSPHRASE","OKX_BASE_URL","OKX_PAY_TO_ADDRESS","AIPAYGEN_GATEWAY_SECRETS","DAYDREAMS_AUTH_TOKEN","ALCHEMY_BASE_RPC","CARDANO_NETWORK","CARDANO_PAY_TO","AWS_SCHEME_ENABLED","AWS_MARKETPLACE_ISSUER","AWS_MARKETPLACE_AUDIENCE","AWS_MARKETPLACE_JWKS_FILE","AWS_QUOTE_TTL_SECONDS","DEXTER_FACILITATOR_ENABLED","EURC_ENABLED","OPENFACILITATOR_ENABLED","PERMIT2_ENABLED"},
+ "solana": COMMON_ENV | {"SURPLUS_API_KEY","SOLANA_RPC_URL","EURC_ENABLED"},
+ "xrpl": COMMON_ENV | {"SURPLUS_API_KEY","XRPL_NETWORK","XRPL_FACILITATOR_URL","XRPL_RPC_URL","XRPL_PAY_TO","XRPL_INCLUDE_RLUSD","XRPL_INCLUDE_USDC"},
+ "cardano": COMMON_ENV | {"CARDANO_NETWORK","CARDANO_FACILITATOR_URL","CARDANO_PAY_TO","CARDANO_INCLUDE_USDM","CARDANO_INCLUDE_USDCX","KOIOS_BASE_URL"},
+ "polygon": COMMON_ENV | {"CDP_API_KEY_ID","CDP_API_KEY_SECRET","PERMIT2_ENABLED","POLYGON_NETWORK","POLYGON_FACILITATOR_URL","POLYGON_FACILITATOR_FALLBACK_URL","POLYGON_PAY_TO"},
+}
+PROXY_ENV_ALLOW = COMMON_ENV | {k for k in os.environ if k.startswith("FRONT_PROXY_")} | {"FUNNEL_ENABLED","FUNNEL_LOG","FLY_APP_NAME","TRUST_FLY_CLIENT_IP"}
+def sanitized_env(allow=None):
+    env = {k:v for k,v in os.environ.items() if allow is None or k in allow}
     # httpx builds a URL pattern from every NO_PROXY entry and raises
     # on bracketed IPv6 entries ("[::1]"), which crash-loops the XRPL
     # rail at import (Base/Solana sanitize this in-server; XRPL/
@@ -280,7 +295,7 @@ def sanitized_env():
 
 def rail_env(rail):
     cfg = RAILS[rail]
-    env = sanitized_env()  # Fly secrets pass through to every rail
+    env = sanitized_env(RAIL_ENV_ALLOW[rail])  # per-rail allowlist, fail-closed
     # Rail [env] values are defaults only: an explicitly set variable
     # (including "" or "0" kill-switches like XRPL_INCLUDE_RLUSD=0 or
     # AWS_SCHEME_ENABLED=) in the app env/secrets wins.
@@ -314,14 +329,14 @@ class Child:
             if LOG_CAPTURE:
                 self.proc = subprocess.Popen(
                     self.argv, cwd=self.cwd, env=self.env,
-                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=_drop_privileges)
                 threading.Thread(
                     target=_pump_child_output,
                     args=(self.name, self.proc.stdout),
                     name=f"log-{self.name}", daemon=True).start()
             else:
                 self.proc = subprocess.Popen(self.argv, cwd=self.cwd,
-                                             env=self.env)
+                                             env=self.env, preexec_fn=_drop_privileges)
         except Exception as exc:
             log(f"{self.name} failed to spawn: {exc!r}")
             self.proc = None
@@ -380,7 +395,7 @@ def make_rail_child(rail):
 
 
 def make_proxy_child():
-    env = sanitized_env()
+    env = sanitized_env(PROXY_ENV_ALLOW)
     env["PORT"] = str(PROXY_PORT)
     env["FRONT_PROXY_RAIL_PORTS"] = ",".join(
         f"{rail}:{rail_port(rail)}" for rail in RAILS)
@@ -405,6 +420,13 @@ def rail_healthy(rail):
 
 
 def main():
+    if os.getuid()==0:
+        for root,dirs,files in os.walk(DATA_ROOT):
+            try: os.chown(root,10001,10001)
+            except OSError: pass
+            for f in files:
+                try: os.chown(os.path.join(root,f),10001,10001)
+                except OSError: pass
     global _shutting_down
 
     def _signal(signum, _frame):
