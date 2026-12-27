@@ -98,12 +98,17 @@ Env:
 """
 
 import asyncio
+import base64
 import gzip
 import hashlib
 import json
 import os
+import queue
+import re
+import threading
 import time
-from urllib.parse import parse_qs
+import urllib.request
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 
@@ -191,6 +196,225 @@ def _headers_dict(scope):
     for k, v in scope.get("headers", []):
         out[k.decode("latin-1").lower()] = v.decode("latin-1")
     return out
+
+
+# ---------------------------------------------------------------- funnel
+# buyer-attribution funnel (Dec 26, 2026): one fire-and-forget event
+# per non-health request, emitted at the single choke point all five
+# rails pass through, so endpoint/rail/payer/price/time/referral and
+# the unpaid-402 -> free-sample -> paid conversion stages are recorded
+# uniformly instead of per-rail. Events POST to the shared registry
+# /hits (extended columns; legacy rail hits keep kind=NULL and are
+# excluded from funnel counts, so nothing double-counts) and, unless
+# FUNNEL_LOG=0, print one [funnel] JSON line. Privacy: payer is the
+# public address already stored by receipts; raw payment headers,
+# signatures, IPs, raw User-Agent and full Referer URLs are NEVER
+# logged (UA -> coarse class, Referer -> host only, src -> allowlist).
+# FUNNEL_ENABLED=0 disables entirely. Emission never blocks or alters
+# the response: bounded queue, drop-on-full, worker thread, fail-soft.
+
+FUNNEL_ENABLED = os.environ.get("FUNNEL_ENABLED", "1") != "0"
+FUNNEL_LOG = os.environ.get("FUNNEL_LOG", "1") != "0"
+_FUNNEL_SRC_TAGS = frozenset({
+    "idx402", "sml", "agentpay", "hive402", "402radar", "market402",
+    "mcp", "direct-catalog", "forum", "unknown", "free-sample",
+    "qavvi", "agentbazaar", "paycheck", "none"})
+_FUNNEL_DISCOVERY = {
+    "/catalog", "/.well-known/x402", "/.well-known/agent.json",
+    "/.well-known/agent-card.json", "/agent.json", "/skill.md",
+    "/llms.txt", "/openapi.json", "/.well-known/mcp.json"}
+_FUNNEL_Q = queue.Queue(maxsize=1000)
+_FUNNEL_WORKER_STARTED = False
+_FUNNEL_LOCK = threading.Lock()
+
+
+def _funnel_src(query):
+    raw = (parse_qs(query).get("src") or [""])[0].strip().lower()
+    if not raw:
+        return "none"
+    return raw if raw in _FUNNEL_SRC_TAGS else "unknown"
+
+
+def _funnel_ua_class(ua):
+    u = (ua or "").lower()
+    if not u:
+        return "unknown"
+    for name in ("paycheck", "402index", "idx402", "market402",
+                 "agentpay", "hive402", "402radar", "uptime",
+                 "healthcheck", "pingdom", "betterstack"):
+        if name in u:
+            return "verifier"
+    if any(s in u for s in ("bot", "crawler", "spider", "scrapy")):
+        return "crawler"
+    if any(s in u for s in ("mozilla", "chrome", "safari", "firefox")):
+        return "browser"
+    if any(s in u for s in ("x402", "axios", "httpx", "requests",
+                            "node", "curl", "wget", "python", "go-http",
+                            "okhttp", "fetch")):
+        return "sdk"
+    return "other"
+
+
+def _funnel_referral_host(headers):
+    ref = headers.get("referer") or headers.get("referrer") or ""
+    try:
+        host = (urlparse(ref).hostname or "").lower()
+    except Exception:
+        return None
+    return host[:128] if re.fullmatch(r"[a-z0-9.-]+", host or "") else None
+
+
+def _funnel_decode_header(raw):
+    if not raw:
+        return None
+    try:
+        obj = json.loads(raw)
+    except Exception:
+        try:
+            obj = json.loads(base64.b64decode(raw))
+        except Exception:
+            return None
+    return obj if isinstance(obj, dict) else None
+
+
+def _funnel_payer(headers):
+    """Public payer address from the payment envelope, or None.
+    EVM exact -> payload.authorization.from; generic envelopes ->
+    payer/from/account/source. Solana signed-tx and Cardano nonce
+    payloads carry no plain payer: those return None here and the
+    registry joins the settlement record (which captures payer at
+    settle time) for paid conversion. Never logs the header itself."""
+    raw = None
+    for name in PAYMENT_HEADERS:
+        if headers.get(name):
+            raw = headers[name]
+            break
+    obj = _funnel_decode_header(raw)
+    if not obj:
+        return None
+    payload = obj.get("payload") if isinstance(
+        obj.get("payload"), dict) else obj
+    auth = payload.get("authorization")
+    if isinstance(auth, dict) and auth.get("from"):
+        return str(auth["from"])[:128]
+    for key in ("payer", "from", "account", "source", "address"):
+        if payload.get(key):
+            return str(payload[key])[:128]
+    return None
+
+
+def _funnel_terms(req_headers, resp_headers):
+    """(amount_atomic, asset, network) from the 402 payment-required
+    terms, else the accepted terms echoed in the payment payload."""
+    pr = _funnel_decode_header(
+        resp_headers.get("payment-required")
+        or resp_headers.get("x-payment-required"))
+    accepts = (pr or {}).get("accepts")
+    if isinstance(accepts, list) and accepts and isinstance(
+            accepts[0], dict):
+        a = accepts[0]
+        return (str(a.get("amount") or a.get("maxAmountRequired")
+                    or "")[:32] or None,
+                str(a.get("asset") or "")[:128] or None,
+                str(a.get("network") or "")[:64] or None)
+    raw = None
+    for name in PAYMENT_HEADERS:
+        if req_headers.get(name):
+            raw = req_headers[name]
+            break
+    obj = _funnel_decode_header(raw)
+    acc = (obj or {}).get("accepted")
+    if isinstance(acc, dict):
+        return (str(acc.get("amount") or "")[:32] or None,
+                str(acc.get("asset") or "")[:128] or None,
+                str(acc.get("network") or "")[:64] or None)
+    return None, None, None
+
+
+def _funnel_event(rail, method, path, query, req_headers, status,
+                  resp_headers):
+    """Classify one proxied request into a funnel stage, or None to
+    skip (health, rate-limit rejections, non-discovery free GETs are
+    still recorded as free_other only when they carry src/referral)."""
+    if path in HEALTH_PATHS or status == 429:
+        return None
+    has_payment = any(h in req_headers for h in PAYMENT_HEADERS)
+    settled = bool(resp_headers.get("payment-response")
+                   or resp_headers.get("x-payment-response")
+                   or resp_headers.get("x-manteclaw-receipt"))
+    sample = "x-manteclaw-sample" in resp_headers
+    if sample and status == 200:
+        kind = "free_sample"
+    elif has_payment and status == 200 and settled:
+        kind = "paid_success"
+    elif has_payment and status == 200:
+        kind = "paid_200_no_settle_header"
+    elif has_payment:
+        kind = "paid_attempt_failed"
+    elif status == 402:
+        kind = "unpaid_402"
+    elif path in _FUNNEL_DISCOVERY and status in (200, 304):
+        kind = "discovery"
+    elif status == 200 and (_funnel_src(query) != "none"
+                            or _funnel_referral_host(req_headers)):
+        kind = "free_other"
+    else:
+        return None
+    amount, asset, network = _funnel_terms(req_headers, resp_headers)
+    return {
+        "src": _funnel_src(query), "endpoint": path[:256],
+        "payer": _funnel_payer(req_headers), "rail": rail,
+        "kind": kind, "status": int(status), "method": method[:8],
+        "amount_atomic": amount, "asset": asset, "network": network,
+        "referral_host": _funnel_referral_host(req_headers),
+        "ua_class": _funnel_ua_class(req_headers.get("user-agent")),
+    }
+
+
+def _funnel_worker():
+    url = os.environ.get("REGISTRY_URL", "").strip().rstrip("/")
+    secret = os.environ.get("REGISTRY_SECRET", "").strip()
+    while True:
+        event = _FUNNEL_Q.get()
+        try:
+            if url and secret:
+                req = urllib.request.Request(
+                    url + "/hits",
+                    data=json.dumps(event).encode("utf-8"),
+                    headers={"Content-Type": "application/json",
+                             "X-Registry-Secret": secret},
+                    method="POST")
+                with urllib.request.urlopen(req, timeout=5.0):
+                    pass
+        except Exception:
+            pass  # drop: funnel must never affect serving
+        finally:
+            _FUNNEL_Q.task_done()
+
+
+def _funnel_note(rail, method, path, query, req_headers, status,
+                 resp_headers):
+    """Enqueue one funnel event. Never raises, never blocks."""
+    global _FUNNEL_WORKER_STARTED
+    if not FUNNEL_ENABLED:
+        return
+    try:
+        event = _funnel_event(rail, method, path, query, req_headers,
+                              status, resp_headers)
+        if event is None:
+            return
+        if FUNNEL_LOG:
+            print("[funnel] " + json.dumps(
+                {**event, "ts": int(time.time())}, sort_keys=True),
+                flush=True)
+        with _FUNNEL_LOCK:
+            if not _FUNNEL_WORKER_STARTED:
+                threading.Thread(target=_funnel_worker,
+                                 daemon=True).start()
+                _FUNNEL_WORKER_STARTED = True
+        _FUNNEL_Q.put_nowait(event)
+    except Exception:
+        pass
 
 
 def _route(headers):
@@ -544,6 +768,9 @@ async def app(scope, receive, send):
         if entry is not None and entry[0] > time.monotonic():
             _expires, status, resp_headers, body, etag = entry
             hit_headers = resp_headers + [(b"x-cache", b"HIT")]
+            _funnel_note(rail, method, path, query, headers, status,
+                         {k.decode("latin-1"): v.decode("latin-1")
+                          for k, v in resp_headers})
             if _if_none_match_matches(headers.get("if-none-match"), etag):
                 await _send_body(send, 304, hit_headers, b"",
                                  method, headers)
@@ -614,6 +841,9 @@ async def app(scope, receive, send):
                     time.monotonic() + CACHE_MAX_AGE, resp.status_code,
                     list(resp_headers), resp.content, etag)
             miss_headers = resp_headers + [(b"x-cache", b"MISS")]
+            _funnel_note(rail, method, path, query, headers,
+                         resp.status_code,
+                         {k.lower(): v for k, v in resp.headers.items()})
             if _if_none_match_matches(headers.get("if-none-match"), etag):
                 await _send_body(send, 304, miss_headers, b"",
                                  method, headers)
@@ -622,6 +852,8 @@ async def app(scope, receive, send):
                              resp.content, method, headers)
             return
 
+    _funnel_note(rail, method, path, query, headers, resp.status_code,
+                 {k.lower(): v for k, v in resp.headers.items()})
     await _send_body(send, resp.status_code, resp_headers,
                      resp.content, method, headers)
 
