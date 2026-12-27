@@ -3852,13 +3852,6 @@ def _catalog_page():
     standard = [e for e in REGISTRY if not _is_premium(e)]
     std_xrp = sorted({_xrp_str(e["drops"]) for e in standard}, key=float)
     std_rlusd = sorted({e["rlusd"] for e in standard}, key=float)
-    # Premium prices span a range (0.0625-0.625 XRP at Dec 26, 2026);
-    # printing premium[0] claimed "0.125 XRP each". Derive the range
-    # from the registry like the standard tier does.
-    prem_xrp = sorted({_xrp_str(e["drops"]) for e in premium}, key=float)
-    prem_rlusd = sorted({e["rlusd"] for e in premium}, key=float)
-    prem_xrp_range = (prem_xrp[0] + "\u2013" + prem_xrp[-1]) if len(prem_xrp) > 1 else (prem_xrp[0] if prem_xrp else "")
-    prem_rlusd_range = (prem_rlusd[0] + "\u2013" + prem_rlusd[-1]) if len(prem_rlusd) > 1 else (prem_rlusd[0] if prem_rlusd else "")
 
     groups = {}
     for e in REGISTRY:
@@ -3987,7 +3980,7 @@ def _catalog_page():
             '<div class="panel"><h3>RLUSD</h3>'
             "<p>Ripple's regulated dollar stablecoin on XRPL. Every endpoint also quotes an "
             "RLUSD amount — standard calls run " + esc(std_rlusd[0]) + "–" + esc(std_rlusd[-1])
-            + " RLUSD, premium reports " + esc(prem_rlusd_range) + " RLUSD.</p>"
+            + " RLUSD, premium reports " + esc(premium[0]["rlusd"]) + " RLUSD.</p>"
             '<p class="mono small">Issuer ' + esc(RLUSD_ISSUER) + "</p></div>"
         )
 
@@ -3997,7 +3990,7 @@ def _catalog_page():
             '<div class="panel"><h3>USDC</h3>'
             "<p>Circle's native USDC on XRPL. Every endpoint also quotes a "
             "USDC amount — standard calls run " + esc(std_rlusd[0]) + "–" + esc(std_rlusd[-1])
-            + " USDC, premium reports " + esc(prem_rlusd_range) + " USDC.</p>"
+            + " USDC, premium reports " + esc(premium[0]["rlusd"]) + " USDC.</p>"
             '<p class="mono small">Issuer ' + esc(USDC_ISSUER) + "</p></div>"
         )
 
@@ -4275,7 +4268,7 @@ fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=d
     <div class="pay-grid">
       <div class="panel"><h3>XRP</h3>
         <p>The native asset of the XRP Ledger. Standard calls run __STD_XRP__ XRP;
-           the __N_PREMIUM__ premium reports run __PREM_XRP__ XRP.</p></div>
+           the __N_PREMIUM__ premium reports are __PREM_XRP__ XRP each.</p></div>
       __RLUSD_PANEL__
       __USDC_PANEL__
     </div>
@@ -5110,7 +5103,7 @@ fetch('/receipt-counts').then(r=>r.json()).then(c=>(w=c.windows,a=w.all_time,e=d
                  _json.dumps("https://s1.ripple.com:51234" if IS_MAINNET else ""))
         .replace("__NETWORK_ID__", str(int(NETWORK.split(":")[1])))
         .replace("__STD_XRP__", (std_xrp[0] + "–" + std_xrp[-1]) if len(std_xrp) > 1 else (std_xrp[0] if std_xrp else ""))
-        .replace("__PREM_XRP__", prem_xrp_range)
+        .replace("__PREM_XRP__", _xrp_str(premium[0]["drops"]) if premium else "")
         .replace("__N_PREMIUM__", str(len(premium)))
         .replace("__N_STANDARD__", str(len(standard)))
         .replace("__N_GROUPS__", str(len(ordered_groups)))
@@ -5932,8 +5925,8 @@ async def agent_card():
         "changelog": "https://manteclaw-x402-registry.fly.dev/changelog",
         "supportedInterfaces": [
             {
-                "url": base,
-                "protocolBinding": "HTTP+JSON",
+                "url": base + "/a2a",
+                "protocolBinding": "JSONRPC",
                 "protocolVersion": "0.3.0",
             },
             {
@@ -5999,6 +5992,20 @@ def _a2a_task(task_id, state, text, metadata, artifacts=None):
     return t
 
 
+@app.get("/v1/tasks/{task_id}", include_in_schema=False)
+async def a2a_task_lookup(task_id: str):
+    from fastapi.responses import JSONResponse as _JR2
+    if task_id in _A2A_TASKS:
+        return _JR2(_a2a_task(task_id, "input-required",
+            "Payment is required. Submit x402.payment.payload "
+            "with this taskId.",
+            {"x402.payment.status": "payment-required",
+             "x402Version": 2}))
+    return _JR2({"jsonrpc": "2.0", "id": None, "error": {
+        "code": -32001, "message": "Task not found"}},
+        status_code=404)
+
+
 @app.post("/a2a", include_in_schema=False)
 @app.post("/", include_in_schema=False)
 async def a2a_rpc(request: Request):
@@ -6021,6 +6028,17 @@ async def a2a_rpc(request: Request):
         r.headers["X-A2A-Extensions"] = _A2A_EXT
         return r
 
+    if method in ("tasks/get", "GetTask"):
+        _tid = ((body.get("params") or {}).get("id")
+                or (body.get("params") or {}).get("taskId"))
+        if _tid and _tid in _A2A_TASKS:
+            return rpc(_a2a_task(_tid, "input-required",
+                "Payment is required. Submit x402.payment.payload "
+                "with this taskId.",
+                {"x402.payment.status": "payment-required",
+                 "x402Version": 2}))
+        return _JR({"jsonrpc": "2.0", "id": rid, "error": {
+            "code": -32001, "message": "Task not found"}})
     if method not in ("message/send", "SendMessage", "tasks/send"):
         return _JR({"jsonrpc": "2.0", "id": rid, "error": {
             "code": -32601,

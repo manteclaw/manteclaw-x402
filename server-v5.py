@@ -10145,8 +10145,8 @@ def _agent_card() -> dict:
         "changelog": "https://manteclaw-x402-registry.fly.dev/changelog",
         "supportedInterfaces": [
             {
-                "url": PUBLIC_ORIGIN,
-                "protocolBinding": "HTTP+JSON",
+                "url": PUBLIC_ORIGIN + "/a2a",
+                "protocolBinding": "JSONRPC",
                 "protocolVersion": "0.3.0",
             },
             {
@@ -10474,6 +10474,17 @@ async def a2a_rpc(request: Request):
         r = JSONResponse({"jsonrpc": "2.0", "id": rid, "result": result})
         r.headers["X-A2A-Extensions"] = _A2A_EXT
         return r
+    if method in ("tasks/get", "GetTask"):
+        _tid = ((body.get("params") or {}).get("id")
+                or (body.get("params") or {}).get("taskId"))
+        if _tid and _tid in _A2A_TASKS:
+            return rpc(_a2a_task(_tid, "input-required",
+                "Payment is required. Submit x402.payment.payload "
+                "with this taskId.",
+                {"x402.payment.status": "payment-required",
+                 "x402Version": 2}))
+        return JSONResponse({"jsonrpc": "2.0", "id": rid, "error": {
+            "code": -32001, "message": "Task not found"}})
     if method not in ("message/send", "SendMessage", "tasks/send"):
         return JSONResponse({"jsonrpc": "2.0", "id": rid, "error": {
             "code": -32601, "message": "method not found; use message/send"}})
@@ -10608,7 +10619,21 @@ app.add_api_route("/receipt-recovery/redeem", receipt_recovery_redeem, methods=[
                   include_in_schema=False)
 app.add_api_route("/receipt-counts", receipt_counts, methods=["GET"],
                   include_in_schema=False)
+async def a2a_task_lookup(task_id: str):
+    from fastapi.responses import JSONResponse as _JR2
+    if task_id in _A2A_TASKS:
+        return _JR2(_a2a_task(task_id, "input-required",
+            "Payment is required. Submit x402.payment.payload "
+            "with this taskId.",
+            {"x402.payment.status": "payment-required",
+             "x402Version": 2}))
+    return _JR2({"jsonrpc": "2.0", "id": None, "error": {
+        "code": -32001, "message": "Task not found"}},
+        status_code=404)
+
+
 app.add_api_route("/a2a", a2a_rpc, methods=["POST"], include_in_schema=False)
+app.add_api_route("/v1/tasks/{task_id}", a2a_task_lookup, methods=["GET"], include_in_schema=False)
 app.add_api_route("/", a2a_rpc, methods=["POST"], include_in_schema=False)
 app.add_api_route("/mcp.json", mcp_descriptor, methods=["GET"], include_in_schema=False)
 app.add_api_route("/x402/nonce", siwx_nonce, methods=["GET"], include_in_schema=False)

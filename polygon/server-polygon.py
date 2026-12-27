@@ -3070,8 +3070,8 @@ async def agent_json():
         "changelog": "https://manteclaw-x402-registry.fly.dev/changelog",
         "supportedInterfaces": [
             {
-                "url": PUBLIC_BASE_URL,
-                "protocolBinding": "HTTP+JSON",
+                "url": PUBLIC_BASE_URL + "/a2a",
+                "protocolBinding": "JSONRPC",
                 "protocolVersion": "0.3.0",
             },
             {
@@ -3173,6 +3173,20 @@ def _a2a_task(task_id, state, text, metadata, artifacts=None):
     return t
 
 
+@app.get("/v1/tasks/{task_id}", include_in_schema=False)
+async def a2a_task_lookup(task_id: str):
+    from fastapi.responses import JSONResponse as _JR2
+    if task_id in _A2A_TASKS:
+        return _JR2(_a2a_task(task_id, "input-required",
+            "Payment is required. Submit x402.payment.payload "
+            "with this taskId.",
+            {"x402.payment.status": "payment-required",
+             "x402Version": 2}))
+    return _JR2({"jsonrpc": "2.0", "id": None, "error": {
+        "code": -32001, "message": "Task not found"}},
+        status_code=404)
+
+
 @app.post("/a2a", include_in_schema=False)
 @app.post("/", include_in_schema=False)
 async def a2a_rpc(request: Request):
@@ -3195,6 +3209,17 @@ async def a2a_rpc(request: Request):
         r.headers["X-A2A-Extensions"] = _A2A_EXT
         return r
 
+    if method in ("tasks/get", "GetTask"):
+        _tid = ((body.get("params") or {}).get("id")
+                or (body.get("params") or {}).get("taskId"))
+        if _tid and _tid in _A2A_TASKS:
+            return rpc(_a2a_task(_tid, "input-required",
+                "Payment is required. Submit x402.payment.payload "
+                "with this taskId.",
+                {"x402.payment.status": "payment-required",
+                 "x402Version": 2}))
+        return _JR({"jsonrpc": "2.0", "id": rid, "error": {
+            "code": -32001, "message": "Task not found"}})
     if method not in ("message/send", "SendMessage", "tasks/send"):
         return _JR({"jsonrpc": "2.0", "id": rid, "error": {
             "code": -32601,
