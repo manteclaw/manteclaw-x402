@@ -472,6 +472,51 @@ class DualFacilitatorClient:
         return response
 
 
+# EXTENSION-RESPONSES forwarding (Dec 27, 2026): facilitators (CDP
+# Bazaar) return extension verdicts in the EXTENSION-RESPONSES header
+# of the /verify and /settle HTTP responses, but the x402 SDK client
+# parses only the body and discards headers, so buyers never saw
+# bazaar.status and could not tell a settled-but-unlisted call from a
+# listed one. Capture the header via an httpx response event hook on
+# each facilitator client, stash it in a per-request contextvar, and
+# re-emit it on our response in x402_middleware below.
+import contextvars as _contextvars
+
+_EXTENSION_RESPONSES_CTX = _contextvars.ContextVar(
+    "manteclaw_extension_responses", default=None)
+
+
+async def _capture_extension_responses(response):
+    try:
+        path = response.request.url.path
+        if path.endswith("/settle") or path.endswith("/verify"):
+            hdr = response.headers.get("extension-responses")
+            if hdr:
+                bucket = _EXTENSION_RESPONSES_CTX.get()
+                if bucket is not None:
+                    bucket.append(hdr)
+    except Exception:
+        pass  # capture must never break settlement
+
+
+def _install_extension_capture(client):
+    """Give a facilitator client an httpx AsyncClient with the capture
+    hook. Guarded: SDK internals may change; failure only loses the
+    forwarded header, never settlement."""
+    try:
+        import httpx as _httpx
+        client._http_client = _httpx.AsyncClient(
+            timeout=getattr(client, "_timeout", 30.0),
+            follow_redirects=True,
+            event_hooks={"response": [_capture_extension_responses]},
+        )
+        client._owns_client = True
+    except Exception as _exc:
+        print(f"[facilitator] extension capture not installed: {_exc}",
+              file=sys.stderr)
+    return client
+
+
 # Coinbase CDP facilitator — added Nov 21, 2026 as a SECOND facilitator
 # (Alex's call: add, don't switch) so the service can also settle via
 # CDP and appear in Coinbase's Bazaar. Built only when both CDP keys are
@@ -610,6 +655,8 @@ print(
     file=sys.stderr,
 )
 
+for _name, _client, _blocked in _facilitator_clients:
+    _install_extension_capture(_client)
 _dual_client = DualFacilitatorClient(_facilitator_clients)
 
 # OKX facilitator — added Nov 26, 2026 as a THIRD route (Alex's call:
@@ -2878,7 +2925,7 @@ async def dex_pool_price(pool: str):
           "24h trading volume across tracked DEXs. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "dex", ["dex", "volume"], "dex-volume")
 async def dex_volume():
-    data = await _get_json(f"{LLAMA}/overview/dexs")
+    data = await _get_json(f"{LLAMA}/overview/dexs", params={"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true"})
     if isinstance(data, dict) and "error" in data:
         return data
     protocols = (data or {}).get("protocols") or []
@@ -2897,7 +2944,7 @@ async def dex_volume():
           "24h DEX trading volume on Base. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "dex", ["dex", "volume", "base"], "dex-volume-base")
 async def dex_volume_base():
-    data = await _get_json(f"{LLAMA}/overview/dexs", params={"chain": "Base"})
+    data = await _get_json(f"{LLAMA}/overview/dexs/Base", params={"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true"})
     if isinstance(data, dict) and "error" in data:
         return data
     protocols = (data or {}).get("protocols") or []
@@ -2917,6 +2964,16 @@ async def dex_volume_base():
           "Volume summary for one DEX protocol. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "dex", ["dex", "volume", "protocol"], "dex-volume-protocol")
 async def dex_volume_protocol(protocol: str):
+    # /dex/volume/{chain} is registered later with the identical path
+    # shape, so FastAPI never reaches it: chain names land here.
+    # Route them to the chain overview instead of summary/dexs/<chain>
+    # (which 400s upstream and surfaced as a paid-call 502).
+    _chains = {"base": "Base", "ethereum": "Ethereum",
+               "arbitrum": "Arbitrum", "solana": "Solana", "bsc": "BSC",
+               "polygon": "Polygon", "optimism": "Optimism",
+               "avalanche": "Avalanche"}
+    if protocol.lower() in _chains:
+        return await dex_volume_chain(_chains[protocol.lower()])
     data = await _get_json(f"{LLAMA}/summary/dexs/{protocol}")
     if isinstance(data, dict) and "error" in data:
         return data
@@ -2955,7 +3012,7 @@ async def dex_fees_protocol(protocol: str):
           "Top 10 DEXs by 24h volume. Use when comparing trading activity for an asset, pool, protocol, or chain over the stated period. $0.01 USDC per call.",
           "dex", ["dex", "top", "volume"], "dex-top")
 async def dex_top():
-    data = await _get_json(f"{LLAMA}/overview/dexs")
+    data = await _get_json(f"{LLAMA}/overview/dexs", params={"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true"})
     if isinstance(data, dict) and "error" in data:
         return data
     protocols = (data or {}).get("protocols") or []
@@ -4679,6 +4736,7 @@ async def gov_proposals():
 
 async def gov_space_proposals(space: str):
     """Latest 10 Snapshot proposals for one space (e.g. 'aave.eth')."""
+    space = {"aave.eth": "aavedao.eth"}.get(space.lower(), space)
     data = await _snapshot(_GOV_SPACE_PROPOSALS_Q, {"space": space})
     if isinstance(data, dict) and "error" in data:
         return data
@@ -4708,6 +4766,7 @@ async def gov_votes(proposal_id: str):
 
 async def gov_space(space: str):
     """One Snapshot space: name, about, proposal/follower counts."""
+    space = {"aave.eth": "aavedao.eth"}.get(space.lower(), space)
     data = await _snapshot(_GOV_SPACE_Q, {"id": space})
     if isinstance(data, dict) and "error" in data:
         return data
@@ -4927,6 +4986,7 @@ async def defi_protocol(slug: str):
     data = await _get_json(f"{LLAMA}/protocols")
     if isinstance(data, dict) and "error" in data:
         return data
+    slug = {"aave": "aave-v3"}.get(slug.lower(), slug)
     for p in data:
         if str(p.get("slug", "")).lower() == slug.lower():
             chain_tvls = p.get("chainTvls") or {}
@@ -4979,7 +5039,7 @@ async def defi_chain_history(chain: str):
 
 async def defi_fees_overview():
     """Top 10 protocols by 24h fees (all chains)."""
-    data = await _get_json(f"{LLAMA}/overview/fees")
+    data = await _get_json(f"{LLAMA}/overview/fees", params={"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true"})
     if isinstance(data, dict) and "error" in data:
         return data
     protos = (data or {}).get("protocols") or []
@@ -5057,7 +5117,7 @@ async def defi_yields_stable(chain: str):
 
 async def defi_dex_volume_7d():
     """Total DEX volume, last 7 days (all chains)."""
-    data = await _get_json(f"{LLAMA}/overview/dexs")
+    data = await _get_json(f"{LLAMA}/overview/dexs", params={"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true"})
     if isinstance(data, dict) and "error" in data:
         return data
     protos = (data or {}).get("protocols") or []
@@ -5068,7 +5128,7 @@ async def defi_dex_volume_7d():
 
 async def defi_dex_volume_base_7d():
     """Total DEX volume on Base, last 7 days."""
-    data = await _get_json(f"{LLAMA}/overview/dexs/Base")
+    data = await _get_json(f"{LLAMA}/overview/dexs/Base", params={"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true"})
     if isinstance(data, dict) and "error" in data:
         return data
     protos = (data or {}).get("protocols") or []
@@ -5082,7 +5142,7 @@ async def dex_top_volume(n: int):
     """Top N DEXs by 24h volume (1-25, all chains)."""
     if n < 1 or n > 25:
         return {"error": "n must be 1-25", "n": n}
-    data = await _get_json(f"{LLAMA}/overview/dexs")
+    data = await _get_json(f"{LLAMA}/overview/dexs", params={"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true"})
     if isinstance(data, dict) and "error" in data:
         return data
     protos = (data or {}).get("protocols") or []
@@ -5095,7 +5155,11 @@ async def dex_top_volume(n: int):
 
 async def dex_volume_chain(chain: str):
     """Total DEX volume for one chain (24h + 7d)."""
-    data = await _get_json(f"{LLAMA}/overview/dexs/{chain}")
+    chain = {"base": "Base", "ethereum": "Ethereum",
+             "arbitrum": "Arbitrum", "solana": "Solana", "bsc": "BSC",
+             "polygon": "Polygon", "optimism": "Optimism",
+             "avalanche": "Avalanche"}.get(chain.lower(), chain)
+    data = await _get_json(f"{LLAMA}/overview/dexs/{chain}", params={"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true"})
     if isinstance(data, dict) and "error" in data:
         return data
     protos = (data or {}).get("protocols") or []
@@ -5110,7 +5174,7 @@ async def dex_chains():
               "Optimism", "Avalanche"]
     out = []
     for ch in chains:
-        data = await _get_json(f"{LLAMA}/overview/dexs/{ch}")
+        data = await _get_json(f"{LLAMA}/overview/dexs/{ch}", params={"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true"})
         if isinstance(data, dict) and "error" in data:
             out.append({"chain": ch, "error": data["error"]})
         else:
@@ -5122,7 +5186,7 @@ async def dex_chains():
 
 async def dex_top_fees():
     """Top 10 DEXs by 24h fees."""
-    data = await _get_json(f"{LLAMA}/overview/fees")
+    data = await _get_json(f"{LLAMA}/overview/fees", params={"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true"})
     if isinstance(data, dict) and "error" in data:
         return data
     protos = (data or {}).get("protocols") or []
@@ -5486,7 +5550,7 @@ async def predict_events():
 
 async def predict_market(slug: str):
     """One Polymarket market by slug, with outcomes and prices."""
-    data = await _get_json(f"{GAMMA}/markets/{slug}")
+    data = await _get_json(f"{GAMMA}/markets/slug/{slug}")
     if isinstance(data, dict) and "error" in data:
         # Fall back to filtering the list endpoint.
         data2 = await _get_json(f"{GAMMA}/markets", params={"limit": 100, "active": "true"})
@@ -8343,9 +8407,9 @@ _BAZAAR_EXAMPLES = {
     "chain": "base",
     "number": "19000000",
     "name": "vitalik.eth",
-    "space": "aave.eth",
+    "space": "aavedao.eth",
     "protocol": "aave",
-    "slug": "aave",
+    "slug": "aave-v3",
     "project": "aave-v3",
     "coin": "ethereum",
     "query": "ethereum",
@@ -8359,12 +8423,15 @@ _BAZAAR_EXAMPLES = {
     "blocks": "10",
     "tokenId": "1",
     "token_id": "1",
-    "proposal_id": "0x" + "0123456789abcdef" * 4,
-    "hash": "0x" + "0123456789abcdef" * 4,
-    "tx_hash": "0x" + "0123456789abcdef" * 4,
+    # Real Base tx (block 76107991) + real Snapshot proposal: fake
+    # hashes made every catalog probe / CDP proof call fail uncharged,
+    # so those routes could never index (Dec 27, 2026 CDP batch).
+    "proposal_id": "0xfd2140542b656429512f498b294ee5330cacbc08b95bd8864e90181cf3be8cbf",
+    "hash": "0x015a8d566103baf705404377fe3d5f1ab91f4badea95701ca5f6157262f4ab35",
+    "tx_hash": "0x015a8d566103baf705404377fe3d5f1ab91f4badea95701ca5f6157262f4ab35",
     "source": "taskmarket",
     "call_id": "950f1a9f-7c02-4ddf-89ee-b5d37b254132",
-    "receipt": "BASE64_X_MANTECLAW_RECEIPT_HEADER_VALUE",
+    "receipt": "dGVzdA==",
 }
 
 _BAZAAR_ADDRESS_PARAMS = {
@@ -8383,6 +8450,24 @@ def _bazaar_example(entry, name, annotation):
         return "BTC"
     if name == "slug" and entry["path"].startswith("/predict"):
         return "will-satoshi-move-any-bitcoin-in-2026"
+    # Route-shaped examples (Dec 27, 2026): the generic USDC-contract
+    # example fails handler-side for pair/pool/collection params, so
+    # catalog probes and CDP proof calls 404/502 and never index.
+    if name in ("pair", "pool") and not entry["path"].startswith("/defi/yields"):
+        # WETH/USDC Uniswap V3 pool on Base (slot0/token0 verified).
+        return "0x6c561B446416E1A00E8E93E221854d6eA4171372"
+    if name == "pool" and entry["path"].startswith("/defi/yields"):
+        # DeFiLlama yield-pool id (Morpho Blue cbBTC on Base).
+        return "7d33d57d-36dc-414b-9538-22a223250468"
+    if name == "collection" and entry["path"].startswith("/nfts1155"):
+        return "0xBa5e05cb26b78eDa3A2f8e3b3814726305dcAc83"  # BasePaint art (ERC1155)
+    if name == "collection" and entry["path"].startswith("/nfts"):
+        return "0xD68fe5b53e7E1AbeB5A4d0A6660667791f39263a"  # BasePaint Brush (ERC721)
+    if name == "to" and entry["path"].startswith("/chain/gas/estimate-transfer"):
+        # Estimating to a contract with no fallback reverts; use an EOA.
+        return "0x000000000000000000000000000000000000dEaD"
+    if name == "chain" and entry["path"].startswith("/dex/volume"):
+        return "Base"
     if name in _BAZAAR_EXAMPLES:
         return _BAZAAR_EXAMPLES[name]
     if name in _BAZAAR_ADDRESS_PARAMS:
@@ -11537,7 +11622,14 @@ async def x402_middleware(request: Request, call_next):
                request.query_params.multi_items() if k != "src"]
         from urllib.parse import urlencode as _urlencode
         request.scope["query_string"] = _urlencode(_qs).encode()
-    response = await x402_mw(request, call_next)
+    _ext_bucket = []
+    _ext_token = _EXTENSION_RESPONSES_CTX.set(_ext_bucket)
+    try:
+        response = await x402_mw(request, call_next)
+    finally:
+        _EXTENSION_RESPONSES_CTX.reset(_ext_token)
+    if _ext_bucket and not response.headers.get("extension-responses"):
+        response.headers["EXTENSION-RESPONSES"] = _ext_bucket[-1]
 
     # Request-side attribution (Dec 21, 2026, Item 2): log the src
     # tag of every request that reached a paid endpoint (it either
@@ -11613,7 +11705,8 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["GET", "HEAD", "OPTIONS", "POST"],
     allow_headers=["*"],
-    expose_headers=["payment-required", "x-payment-response",
+    expose_headers=["payment-required", "payment-response",
+                    "x-payment-response", "extension-responses",
                     "x-manteclaw-receipt",
                     "x-manteclaw-next-call"],
 )
