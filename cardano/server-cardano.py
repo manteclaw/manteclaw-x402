@@ -3635,6 +3635,7 @@ def _catalog_page():
       paid per request with the x402 protocol. <strong>No API key, no subscription.</strong></p>
     <p class="lede" id="free-daily-sample"><strong>Free daily sample: 1 free sample call per wallet per UTC day</strong> on representative sample routes — sign in with your wallet (SIWX, off-chain, no gas) and call one sample route with no payment header; resets 00:00 UTC. Sample routes and terms: <code>/.well-known/x402</code> (<code>freeSample</code>).</p>
     <p>Solana hand-builders: exact-SVM payloads must start with SetComputeUnitLimit (20,000 CU) then SetComputeUnitPrice, before TransferChecked; official x402 SDKs do this by default.</p>
+    <p><strong>Human?</strong> No wallet checkout needed to explore: use the free daily sample (1 free call per wallet per UTC day on representative routes), <a href="https://manteclaw-mcp-lite.fly.dev/mcp">MCP Lite's 100 free tools</a>, the <a href="https://github.com/manteclaw/manteclaw-x402/tree/main/examples">copy-paste SDK quickstarts</a>, or buy the <a href="https://payhip.com/b/K0okQ">x402 Seller Starter Kit on Payhip</a>.</p>
     <p><a href="https://launchnest.io/p/manteclaw" target="_blank"><img src="https://launchnest.io/badge/manteclaw.svg?variant=featured" alt="Manteclaw on LaunchNest" width="220" height="56" /></a></p>
     <div class="baseurl">
       <code class="mono" id="baseUrl">__BASE__</code>

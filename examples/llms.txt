@@ -60,3 +60,5 @@
 - Prices in descriptions are USD per call; the exact token amount for your chosen asset is always in the live 402 `accepts` (non-USD stablecoins convert at live rates). Quote the 402, not this file, before paying.
 
 Solana hand-builders: exact-SVM payloads must start with SetComputeUnitLimit (20,000 CU) then SetComputeUnitPrice, before TransferChecked; official x402 SDKs do this by default.
+
+Human? No wallet checkout needed to explore: use the free daily sample (1 free call per wallet per UTC day on representative routes), MCP Lite's 100 free tools (https://manteclaw-mcp-lite.fly.dev/mcp), the copy-paste SDK quickstarts (https://github.com/manteclaw/manteclaw-x402/tree/main/examples), or buy the x402 Seller Starter Kit on Payhip (https://payhip.com/b/K0okQ).

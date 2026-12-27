@@ -130,3 +130,5 @@ print(r.status_code, r.json())
   (a settled payment was for a call that succeeded).
 
 Solana hand-builders: exact-SVM payloads must start with SetComputeUnitLimit (20,000 CU) then SetComputeUnitPrice, before TransferChecked; official x402 SDKs do this by default.
+
+Human? No wallet checkout needed to explore: use the free daily sample (1 free call per wallet per UTC day on representative routes), MCP Lite's 100 free tools (https://manteclaw-mcp-lite.fly.dev/mcp), the copy-paste SDK quickstarts (https://github.com/manteclaw/manteclaw-x402/tree/main/examples), or buy the x402 Seller Starter Kit on Payhip (https://payhip.com/b/K0okQ).
