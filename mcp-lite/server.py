@@ -676,15 +676,20 @@ def _usage_report() -> dict:
 
     with _usage_lock:
         state = json.loads(json.dumps(_usage_load()))
+    def _hour(epoch):
+        # Public report is aggregate/anonymized (Alex, Dec 27
+        # 2026): timestamps bucketed to the UTC hour, no exact
+        # call times, no addresses/names ever.
+        return (datetime.fromtimestamp(epoch, timezone.utc)
+                .strftime("%Y-%m-%dT%H:00Z") if epoch else None)
+
     tools = []
     for name, t in state["tools"].items():
         tools.append({
             "tool": name, "count": t["count"],
-            "first_used_utc": _iso(t.get("first_epoch")),
-            "last_used_utc": _iso(t.get("last_epoch")),
+            "first_used_utc": _hour(t.get("first_epoch")),
+            "last_used_utc": _hour(t.get("last_epoch")),
             "by_day": dict(sorted(t.get("by_day", {}).items())),
-            "recent_used_utc": [_iso(e) for e in
-                                t.get("recent_epochs", [])],
         })
     tools.sort(key=lambda t: (-t["count"], t["tool"]))
     return {
