@@ -13,13 +13,13 @@ to the public port (PORT, default 8080) and routes each request to a rail:
         manteclaw-x402-xrpl.fly.dev      -> xrpl
         manteclaw-x402-cardano.fly.dev   -> cardano
         manteclaw-x402-polygon.fly.dev   -> polygon
-  * X-Manteclaw-Rail: <rail> header overrides Host routing. This exists
-    for testing (e.g. reaching the Solana rail through the Base hostname
-    before the legacy apps are converted to fly-replay). It is stripped
-    before forwarding so rails never see it.
+  * Host is the ONLY routing input. The former X-Manteclaw-Rail
+    override header was removed (audit Dec 27, 2026): a public caller
+    could reach any rail through any hostname. It is stripped before
+    forwarding so rails never see it.
 
 Health semantics (tuned Dec 25, 2026, worker B item 3):
-  * GET /health with a non-Base Host, or with X-Manteclaw-Rail set, is
+  * GET /health with a non-Base Host is
     forwarded to that rail (so per-rail /health keeps working through
     each legacy hostname exactly as today).
   * GET /health on the Base hostname / unknown host / localhost returns
@@ -68,8 +68,9 @@ Edge behaviours (worker B items 5-7, all env-disableable):
     client is effectively never throttled while a bogus-header flood
     is still capped. /health and /healthz are exempt (Fly checks and
     monitors). Over-limit -> 429 JSON + Retry-After. Set either limit
-    to 0 to disable that bucket. Client IP is Fly-Client-IP, else the
-    first X-Forwarded-For hop, else the socket peer.
+    to 0 to disable that bucket. Client IP is Fly-Client-IP (validated, Fly edge
+    only), else the socket peer; client X-Forwarded-For is never trusted and is
+    overwritten with the resolved IP before forwarding to a rail.
 
 The proxy is an ASGI app (run under uvicorn from the Base rail venv,
 which already ships httpx + uvicorn) and forwards method, path, query,
@@ -548,11 +549,8 @@ def _funnel_note(rail, method, path, query, req_headers, status,
 
 
 def _route(headers):
-    """Return (rail, explicit) where explicit means the caller named a
-    rail via X-Manteclaw-Rail or a non-Base legacy hostname."""
-    override = headers.get("x-manteclaw-rail", "").strip().lower()
-    if override in RAIL_PORTS:
-        return override, True
+    """Return (rail, explicit) where explicit means the caller used a
+    non-Base legacy hostname. Host is the only routing input."""
     host = headers.get("host", "").split(":")[0].strip().lower()
     rail = HOST_TO_RAIL.get(host)
     if rail is not None:
@@ -560,7 +558,7 @@ def _route(headers):
     return "base", False
 
 
-def _forward_headers(headers, rail, cacheable=False):
+def _forward_headers(headers, rail, cacheable=False, client_ip=None):
     drop = set(HOP_BY_HOP)
     drop.add("x-manteclaw-rail"); drop.update({"fly-client-ip","x-forwarded-for","x-real-ip"})
     for token in headers.get("connection", "").split(","):
@@ -576,6 +574,12 @@ def _forward_headers(headers, rail, cacheable=False):
         out.setdefault("x-forwarded-host", headers["host"])
     out.setdefault("x-forwarded-proto", "https")
     out["x-manteclaw-front-proxy"] = rail
+    # Rails trust XFF only from this loopback proxy: overwrite any
+    # client-supplied value with the IP resolved at the edge
+    # (Fly-Client-IP validated, else socket peer). Without this the
+    # rails saw 127.0.0.1 for everyone and per-IP caps were global.
+    if client_ip:
+        out["x-forwarded-for"] = client_ip
     # Loopback upstream: fetch identity, gzip once at the edge. Also
     # stops an upstream brotli body httpx cannot decode.
     out["accept-encoding"] = "identity"
@@ -709,6 +713,38 @@ async def _send_body(send, status, headers_list, body, method, req_headers):
                 (k, v + b", Accept-Encoding") if k == b"vary" else (k, v)
                 for k, v in headers
             ]
+    # Security headers on every proxied/static/cache response (audit
+    # Dec 27, 2026 low batch). CSP: catalog pages use inline script/style
+    # + Google Fonts + LaunchNest badge; JSON gets a locked-down policy.
+    _ct = (_header_value(headers, b"content-type") or "").lower()
+    if "text/html" in _ct:
+        _csp = (b"default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                b"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                b"font-src https://fonts.gstatic.com; "
+                b"img-src 'self' data: https://launchnest.io; "
+                b"connect-src 'self' https://manteclaw-x402-registry.fly.dev "
+                b"https://manteclaw-mcp-lite.fly.dev; frame-ancestors 'none'; "
+                b"base-uri 'self'; form-action 'self'")
+    elif "json" in _ct:
+        _csp = b"default-src 'none'; sandbox"
+    else:
+        _csp = b"default-src 'none'; sandbox"
+    for _k, _v in ((b"x-content-type-options", b"nosniff"),
+                   (b"referrer-policy", b"strict-origin-when-cross-origin"),
+                   (b"x-frame-options", b"DENY"),
+                   (b"permissions-policy",
+                    b"camera=(), microphone=(), geolocation=(), payment=()"),
+                   (b"content-security-policy", _csp)):
+        if _header_value(headers, _k) is None:
+            headers.append((_k, _v))
+    # Vary even when this variant was not gzipped (shared-cache correctness).
+    if _compressible(_header_value(headers, b"content-type")):
+        _vary = _header_value(headers, b"vary")
+        if _vary is None:
+            headers.append((b"vary", b"Accept-Encoding"))
+        elif "accept-encoding" not in _vary.lower() and _vary.strip() != "*":
+            headers = [(k, v + b", Accept-Encoding") if k == b"vary" else (k, v)
+                       for k, v in headers]
     headers.append((b"content-length", str(len(body)).encode()))
     await send({
         "type": "http.response.start",
@@ -857,6 +893,21 @@ async def app(scope, receive, send):
         return
 
     headers = _headers_dict(scope)
+    # Duplicate payment headers must not collapse silently: two
+    # different PAYMENT-SIGNATURE/X-PAYMENT values are ambiguous
+    # (rails refuse them; the dict above would keep only the last).
+    _pay_seen = {}
+    for _k, _v in scope.get("headers", []):
+        _name = _k.decode("latin-1").lower()
+        if _name in PAYMENT_HEADERS:
+            _val = _v.decode("latin-1")
+            if _name in _pay_seen and _pay_seen[_name] != _val:
+                await _send_json(send, 400, {
+                    "error": "ambiguous_payment_header",
+                    "detail": "send exactly one payment header",
+                }, scope.get("method", "GET"), headers)
+                return
+            _pay_seen[_name] = _val
     rail, explicit = _route(headers)
     path = scope.get("path", "/")
     method = scope.get("method", "GET")
@@ -953,11 +1004,34 @@ async def app(scope, receive, send):
         url += "?" + query
 
     try:
-        resp = await _get_client().request(
-            method, url,
-            headers=_forward_headers(headers, rail, cacheable=cacheable),
-            content=body if body else None,
-        )
+        # Stream with a hard cap: a rail response is buffered whole
+        # here (cache/gzip), so an unbounded body is a memory DoS on
+        # the shared 1536MB machine (audit Dec 27, 2026).
+        _max_resp = int(os.environ.get(
+            "FRONT_PROXY_MAX_RESPONSE_BYTES", "16777216"))
+        async with _get_client().stream(
+                method, url,
+                headers=_forward_headers(
+                    headers, rail, cacheable=cacheable,
+                    client_ip=_client_ip(scope, headers)),
+                content=body if body else None) as _r:
+            _chunks, _total = [], 0
+            async for _chunk in _r.aiter_bytes():
+                _total += len(_chunk)
+                if _total > _max_resp:
+                    await _send_json(send, 502, {
+                        "error": "upstream_response_too_large",
+                        "rail": rail,
+                    }, method, headers)
+                    return
+                _chunks.append(_chunk)
+
+            class _Resp:
+                pass
+            resp = _Resp()
+            resp.status_code = _r.status_code
+            resp.headers = _r.headers
+            resp.content = b"".join(_chunks)
     except httpx.TimeoutException:
         await _send_json(send, 504, {
             "error": "upstream_timeout", "rail": rail,
@@ -1018,6 +1092,21 @@ async def app(scope, receive, send):
 
 
 if __name__ == "__main__":
+    import logging as _logging
+
+    class _StripQuery(_logging.Filter):
+        """Access logs must not carry query strings (audit Dec 27)."""
+        def filter(self, record):
+            try:
+                args = list(record.args or ())
+                if len(args) >= 3 and isinstance(args[2], str):
+                    args[2] = args[2].split("?", 1)[0]
+                    record.args = tuple(args)
+            except Exception:
+                pass
+            return True
+    _logging.getLogger("uvicorn.access").addFilter(_StripQuery())
+
     import uvicorn
 
     uvicorn.run(

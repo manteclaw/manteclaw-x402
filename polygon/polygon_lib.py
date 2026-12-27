@@ -397,18 +397,223 @@ async def _fetch_public_json(url, timeout=8.0, max_bytes=262144):
         return None
 
 
+
+# ===== upstream hardening (audit Dec 27, 2026) =====
+# Capped, redirect-checked upstream JSON fetches; sanitized error
+# text (no URLs with keys/query, no long hex secrets); trusted
+# client-IP resolution; TTL cache for heavy global payloads.
+_UPSTREAM_MAX_BYTES = 16 * 1024 * 1024
+_HEAVY_CACHE = {}
+_HEAVY_LOCK = None
+
+
+def _safe_url(url):
+    """Origin only (scheme://host[:port]) — safe to echo in errors."""
+    from urllib.parse import urlsplit
+    try:
+        p = urlsplit(str(url))
+        if p.scheme and p.hostname:
+            port = f":{p.port}" if p.port else ""
+            return f"{p.scheme}://{p.hostname}{port}"
+    except Exception:
+        pass
+    return "upstream"
+
+
+def _safe_err(exc, limit=200):
+    """Exception text safe to return to callers: URLs reduced to
+    origin, credential-looking assignments and long hex redacted."""
+    import re as _re
+    text = str(exc)
+    text = _re.sub(r"https?://[^\s'\")\]]+",
+                   lambda m: _safe_url(m.group(0)), text)
+    text = _re.sub(
+        r"(?i)(api[_-]?key|token|secret|password|authorization)"
+        r"[=: ]+[^\s,;]+", r"\1=<redacted>", text)
+    text = _re.sub(r"\b[0-9a-fA-F]{40,}\b", "<redacted>", text)
+    return text[:limit]
+
+
+def _sanitize_upstream_url(url, allow_private=False):
+    """Validate + path-quote an upstream URL built by interpolating
+    caller input into a fixed-host template. Percent-encodes each
+    path segment (so ../, ?, #, %2F in a value cannot traverse or
+    inject query), drops fragment/credentials, rejects local hosts.
+    Returns the URL or None."""
+    import ipaddress as _ipa
+    from urllib.parse import quote, unquote, urlsplit, urlunsplit
+    try:
+        p = urlsplit(str(url))
+        host = (p.hostname or "").lower()
+        _ = p.port  # raises on a malformed port
+    except Exception:
+        return None
+    if p.scheme not in ("http", "https") or not host:
+        return None
+    if p.username or p.password:
+        return None
+    if not allow_private:
+        if host == "localhost" or host.endswith(
+                (".localhost", ".local", ".internal")):
+            return None
+        try:
+            if not _ipa.ip_address(host).is_global:
+                return None
+        except ValueError:
+            pass
+    segs = []
+    for seg in p.path.split("/"):
+        raw = unquote(seg)
+        if raw in (".", ".."):
+            # quote() never encodes "." (unreserved): hard-code
+            segs.append("%2E" if raw == "." else "%2E%2E")
+        else:
+            segs.append(quote(raw, safe="-._~:@!$&'()*+,;="))
+    return urlunsplit((p.scheme, p.netloc, "/".join(segs), p.query, ""))
+
+
+async def _capped_json_request(method, url, params=None, json_body=None,
+                               headers=None, allow_private=False):
+    """One upstream JSON request: 16MiB body cap, redirects followed
+    manually for GET only (max 3, each target re-validated, so an
+    upstream cannot bounce us to loopback/private). Returns
+    (status, data, error); error is None on HTTP 200 + valid JSON."""
+    import json as _json
+    from urllib.parse import urljoin
+    current = _sanitize_upstream_url(url, allow_private=allow_private)
+    if current is None:
+        return 502, None, "upstream URL rejected"
+    for hop in range(4):
+        try:
+            async with http_client.stream(
+                    method, current,
+                    params=params if hop == 0 else None,
+                    json=json_body if method != "GET" else None,
+                    headers=headers, follow_redirects=False) as r:
+                if method == "GET" and r.status_code in (
+                        301, 302, 303, 307, 308):
+                    loc = r.headers.get("location")
+                    if loc:
+                        nxt = _sanitize_upstream_url(
+                            urljoin(current, loc),
+                            allow_private=allow_private)
+                        if nxt is None:
+                            return 502, None, "upstream redirect rejected"
+                        current = nxt
+                        continue
+                body = b""
+                async for chunk in r.aiter_bytes():
+                    body += chunk
+                    if len(body) > _UPSTREAM_MAX_BYTES:
+                        return 502, None, "upstream response too large"
+                if r.status_code != 200:
+                    return (r.status_code, None,
+                            f"upstream HTTP {r.status_code}")
+                try:
+                    return 200, _json.loads(body), None
+                except Exception:
+                    return 502, None, "upstream returned non-JSON"
+        except Exception as exc:
+            return 502, None, _safe_err(exc)
+    return 502, None, "upstream redirect loop"
+
+
+def _sync_get_json_capped(url, params=None, timeout=10.0):
+    """Blocking twin of _capped_json_request for import-time FX
+    seeds: 2MiB cap, manual validated redirects. Data or None."""
+    import json as _json
+    from urllib.parse import urljoin
+    current = _sanitize_upstream_url(url)
+    if current is None:
+        return None
+    for hop in range(4):
+        try:
+            with httpx.stream(
+                    "GET", current,
+                    params=params if hop == 0 else None,
+                    timeout=timeout, follow_redirects=False) as r:
+                if r.status_code in (301, 302, 303, 307, 308):
+                    loc = r.headers.get("location")
+                    nxt = (_sanitize_upstream_url(urljoin(current, loc))
+                           if loc else None)
+                    if nxt is None:
+                        return None
+                    current = nxt
+                    continue
+                if r.status_code != 200:
+                    return None
+                body = b""
+                for chunk in r.iter_bytes():
+                    body += chunk
+                    if len(body) > 2 * 1024 * 1024:
+                        return None
+                return _json.loads(body)
+        except Exception:
+            return None
+    return None
+
+
+async def _heavy_cached(url, params, fetch):
+    """300s TTL + single-flight for heavy global payloads
+    (DeFiLlama /protocols, yields /pools, ...): one upstream fetch
+    serves every caller instead of a multi-MB scan per paid call."""
+    from urllib.parse import urlsplit
+    if params or not urlsplit(str(url)).path.endswith(
+            ("/protocols", "/pools", "/v2/chains", "/stablecoins")):
+        return await fetch()
+    global _HEAVY_LOCK
+    import asyncio as _asyncio
+    import time as _time
+    if _HEAVY_LOCK is None:
+        _HEAVY_LOCK = _asyncio.Lock()
+    async with _HEAVY_LOCK:
+        hit = _HEAVY_CACHE.get(url)
+        if hit and _time.time() - hit[0] < 300:
+            return hit[1]
+        data = await fetch()
+        if not (isinstance(data, dict) and "error" in data):
+            if len(_HEAVY_CACHE) > 32:
+                _HEAVY_CACHE.clear()
+            _HEAVY_CACHE[url] = (_time.time(), data)
+        return data
+
+
+def _trusted_client_ip(request):
+    """Client IP without trusting client-supplied forwarding headers.
+    Loopback peer = consolidated front proxy, which overwrites
+    X-Forwarded-For with the Fly-Client-IP it validated; direct on
+    Fly, Fly-Client-IP is set by Fly's edge; otherwise socket peer."""
+    import ipaddress as _ipa
+    import os as _os
+    peer = (request.client.host
+            if getattr(request, "client", None) else "unknown")
+
+    def _valid(v):
+        try:
+            return str(_ipa.ip_address((v or "").strip()))
+        except Exception:
+            return None
+    try:
+        loopback = _ipa.ip_address(peer).is_loopback
+    except Exception:
+        loopback = False
+    if loopback:
+        return _valid((request.headers.get("x-forwarded-for") or "")
+                      .split(",")[0]) or peer
+    if _os.environ.get("FLY_APP_NAME"):
+        return _valid(request.headers.get("fly-client-ip")) or peer
+    return peer
+
+
 async def _get_json(url, params=None):
     """GET a public JSON API. Returns the parsed body, or an error dict."""
-    try:
-        r = await http_client.get(url, params=params)
-        if r.status_code != 200:
-            return {"error": f"upstream HTTP {r.status_code}", "url": url}
-        try:
-            return r.json()
-        except Exception:
-            return {"error": "upstream returned non-JSON", "url": url}
-    except Exception as exc:
-        return {"error": f"upstream request failed: {exc}", "url": url}
+    async def _fetch():
+        _status, data, err = await _capped_json_request(
+            "GET", url, params=params)
+        if err:
+            return {"error": err, "url": _safe_url(url)}
+        return data
+    return await _heavy_cached(url, params, _fetch)
 
 
 def _first(data):
@@ -444,13 +649,15 @@ async def _cached(key, ttl, factory):
 # ===== Bor / Ethereum JSON-RPC =====
 
 async def _rpc_call(url, method, params):
-    r = await http_client.post(url, json={
-        "jsonrpc": "2.0", "id": 1, "method": method, "params": params})
-    if r.status_code != 200:
-        raise RuntimeError(f"RPC HTTP {r.status_code}")
-    body = r.json()
-    if "error" in body and body["error"]:
-        raise RuntimeError(f"RPC error: {body['error']}")
+    status, body, err = await _capped_json_request(
+        "POST", url, allow_private=True, json_body={
+            "jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+    if err:
+        raise RuntimeError(f"RPC HTTP {status}: {err}")
+    if not isinstance(body, dict):
+        raise RuntimeError("RPC returned non-object")
+    if body.get("error"):
+        raise RuntimeError(f"RPC error: {_safe_err(body['error'])}")
     return body.get("result")
 
 
@@ -466,7 +673,7 @@ async def _rpc(method, params=None, urls=None):
                 return await _rpc_call(url, method, params or [])
             except Exception as exc:
                 last = exc
-    return {"error": f"RPC {method} failed on all endpoints: {last}"}
+    return {"error": f"RPC {method} failed on all endpoints: {_safe_err(last)}"}
 
 
 async def _eth_rpc(method, params=None):

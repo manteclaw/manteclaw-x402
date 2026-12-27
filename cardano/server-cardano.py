@@ -22,6 +22,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Res
 from pydantic import BaseModel
 
 from cardano_lib import (REGISTRY, endpoint, http_client, _get_json,
+                         _capped_json_request, _safe_url, _safe_err,
+                         _trusted_client_ip,
                          _koios_post,
                          NETWORK, IS_MAINNET, FACILITATOR_URL, INCLUDE_USDM,
                          INCLUDE_USDCX,
@@ -49,7 +51,27 @@ _ASSETS_TAGS = [n.lower() for n in _ASSET_NAMES]
 # and never depend on this.
 fetch_ada_price_sync()
 
-app = FastAPI(title="Manteclaw x402 — Cardano", version="1.0.0")
+app = FastAPI(title="Manteclaw x402 — Cardano", version="1.0.0", docs_url=None, redoc_url=None)
+
+
+def _install_access_log_query_strip():
+    """Strip query strings from uvicorn access logs (audit Dec 27)."""
+    import logging as _logging
+
+    class _StripQuery(_logging.Filter):
+        def filter(self, record):
+            try:
+                args = list(record.args or ())
+                if len(args) >= 3 and isinstance(args[2], str):
+                    args[2] = args[2].split("?", 1)[0]
+                    record.args = tuple(args)
+            except Exception:
+                pass
+            return True
+    _logging.getLogger("uvicorn.access").addFilter(_StripQuery())
+
+
+_install_access_log_query_strip()
 
 
 # ===== x-payment-info (AgentCash discovery, Dec 26, 2026) =====
@@ -261,7 +283,7 @@ def _wrap_handler(handler):
             # e.g. checksum/int parsing of a caller-supplied
             # address/id: invalid input, not a server fault.
             return _JSONResponse(
-                {"error": "invalid input: " + str(exc)[:200]},
+                {"error": "invalid input: " + _safe_err(exc)},
                 status_code=400,
                 headers={"x-manteclaw-not-charged": "true"})
         except Exception as exc:
@@ -620,6 +642,48 @@ class _SettleRetryingFacilitatorClient(HTTPFacilitatorClient):
         except Exception:
             return "unknown"
 
+    async def _landed_payment_ok(self, tx_hash, requirements):
+        """Amount/payTo check on the landed tx via Koios /tx_utxos.
+        True = outputs to payTo cover the required amount/asset;
+        False = parsed outputs do NOT cover it; None = shape
+        unrecognized / Koios unavailable (caller decides)."""
+        try:
+            rows = await _koios_post("/tx_utxos",
+                                     {"_tx_hashes": [tx_hash]})
+            if not isinstance(rows, list) or not rows:
+                return None
+            outputs = rows[0].get("outputs")
+            if not isinstance(outputs, list):
+                return None
+            pay_to = (getattr(requirements, "pay_to", None)
+                      or getattr(requirements, "payTo", None) or PAY_TO)
+            amount = int(getattr(requirements, "amount"))
+            asset = str(getattr(requirements, "asset", "") or "")
+            total = 0
+            seen_pay_to = False
+            for out in outputs:
+                if not isinstance(out, dict):
+                    continue
+                addr = ((out.get("payment_addr") or {}).get("bech32")
+                        if isinstance(out.get("payment_addr"), dict)
+                        else None) or out.get("address")
+                if addr != pay_to:
+                    continue
+                seen_pay_to = True
+                if asset in ("lovelace", ""):
+                    total += int(out.get("value") or 0)
+                else:
+                    policy, _, name = asset.partition(".")
+                    for entry in out.get("asset_list") or []:
+                        if (entry.get("policy_id") == policy
+                                and entry.get("asset_name") == name):
+                            total += int(entry.get("quantity") or 0)
+            if not seen_pay_to:
+                return False
+            return total >= amount
+        except Exception:
+            return None
+
     def _fail_closed(self, tx_hash, network):
         print(f"[settle-guard] FAIL CLOSED on payment tx {tx_hash}: "
               f"on-chain state unresolved after a facilitator "
@@ -664,6 +728,15 @@ class _SettleRetryingFacilitatorClient(HTTPFacilitatorClient):
                     print(f"[settle-guard] on-chain resolution for "
                           f"{tx_hash}: {state}", flush=True)
                     if state == "landed":
+                        _ok = await self._landed_payment_ok(
+                            tx_hash, requirements)
+                        if _ok is False:
+                            print(f"[settle-guard] {tx_hash} landed "
+                                  f"but outputs do not cover "
+                                  f"amount/payTo — failing closed",
+                                  flush=True)
+                            return self._fail_closed(
+                                tx_hash, requirements.network)
                         print(f"[settle-guard] {tx_hash} already "
                               f"on-chain — reporting settled with "
                               f"the original tx hash; no further "
@@ -697,6 +770,18 @@ class _SettleRetryingFacilitatorClient(HTTPFacilitatorClient):
                         continue
                     return result
                 if not self._is_pending(result):
+                    if getattr(result, "success", False) and tx_hash \
+                            and result.transaction \
+                            and result.transaction != tx_hash:
+                        print(f"[settle-guard] facilitator success tx "
+                              f"{result.transaction} != payment tx "
+                              f"{tx_hash} — failing closed", flush=True)
+                        return self._fail_closed(
+                            tx_hash, requirements.network)
+                    if getattr(result, "success", False) \
+                            and not result.transaction:
+                        return self._fail_closed(
+                            tx_hash or "", requirements.network)
                     return result
                 last_pending = result
                 print(f"[settle-retry] attempt {attempt}: settlement "
@@ -709,12 +794,26 @@ class _SettleRetryingFacilitatorClient(HTTPFacilitatorClient):
                   f"{delay:.0f}s", flush=True)
             await asyncio.sleep(delay)
         if last_pending is not None:
+            # Pending is NOT success (audit Dec 27, 2026): only a
+            # landed tx whose outputs cover amount/payTo may be
+            # reported settled. Anything else fails closed with
+            # do-not-repay — the journaled payment may still land.
+            _ptx = last_pending.transaction
+            if tx_hash and _ptx != tx_hash:
+                return self._fail_closed(tx_hash, requirements.network)
+            state = await self._resolve_on_chain(_ptx, inputs)
+            if state == "landed":
+                _ok = await self._landed_payment_ok(_ptx, requirements)
+                if _ok is not False:
+                    print(f"[settle-retry] journaled tx {_ptx} landed "
+                          f"— reporting settled", flush=True)
+                    return last_pending.model_copy(update={
+                        "success": True, "error_reason": None,
+                        "error_message": None})
             print(f"[settle-retry] retries exhausted on journaled tx "
-                  f"{last_pending.transaction} — reporting it as "
-                  f"settled", flush=True)
-            return last_pending.model_copy(update={
-                "success": True, "error_reason": None,
-                "error_message": None})
+                  f"{_ptx}, on-chain state {state} — failing closed, "
+                  f"pending is not success", flush=True)
+            return self._fail_closed(_ptx, requirements.network)
         raise last_exc
 
 
@@ -1045,7 +1144,7 @@ async def _dispatch_browse(request, entry):
         result = await entry["handler"](**kwargs)
     except ValueError as exc:
         return JSONResponse(
-            {"error": "invalid input: " + str(exc)[:200]},
+            {"error": "invalid input: " + _safe_err(exc)},
             status_code=400,
             headers={"x-manteclaw-not-charged": "true"})
     except Exception as exc:
@@ -1163,10 +1262,7 @@ def _sample_reset_iso(now=None):
 
 
 def _client_ip(request) -> str:
-    xff = request.headers.get("x-forwarded-for") or ""
-    if xff.strip():
-        return xff.split(",")[0].strip()[:64]
-    return (request.client.host if request.client else "unknown")[:64]
+    return _trusted_client_ip(request)
 
 
 def _sample_consume(wallet: str, ip: str):
@@ -1194,7 +1290,7 @@ def _sample_consume(wallet: str, ip: str):
     # above; False means another machine already served today's
     # sample. Done outside the lock — it is a network call.
     if _receipts is not None and not _refunded:
-        _claimed = _receipts.claim_sample(wallet, day)
+        _claimed = _receipts.claim_sample("cardano:" + wallet, day)
         if _claimed is False:
             with _sample_lock:
                 _sample_usage[wkey] = _SAMPLE_PER_WALLET_PER_DAY
@@ -1230,7 +1326,7 @@ def _sample_refund(wallet: str, ip: str):
     _released = None
     if _receipts is not None:
         try:
-            _released = _receipts.release_sample(wallet, day)
+            _released = _receipts.release_sample("cardano:" + wallet, day)
         except Exception:
             _released = None
     if _released is None:
@@ -1537,7 +1633,7 @@ async def siwx_nonce(address: str):
     try:
         return _siwx.issue_nonce(address)
     except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
+        return JSONResponse({"error": _safe_err(e)}, status_code=400)
 
 
 class _ConnectBody(BaseModel):
@@ -1658,7 +1754,7 @@ def _skill_md_text():
         "key}` → a session token.",
         "4. Send `Authorization: Bearer <token>` (or "
         "`X-Browse-Session: <token>`) on browse-tier requests. "
-        "Caps: 120 free calls per session, ~30/minute per wallet; "
+        "Caps: 120 free calls per wallet per UTC day, ~30/minute per wallet; "
         "past the cap the normal 402 applies. Error responses "
         "(HTTP >= 400) do not consume the browse budget.",
         "",
@@ -1844,6 +1940,10 @@ Honeypot hits and validation failures consume no quota.
 """
 
 import asyncio as _bug_asyncio
+import hmac as _bug_hmac
+import ipaddress as _bug_ipaddress
+import os as _bug_os
+import secrets as _bug_secrets
 import hashlib as _bug_hashlib
 import json as _bug_json
 import math as _bug_math
@@ -1884,11 +1984,42 @@ def _bug_clean(value, multiline=False):
 
 
 def _bug_client_ip(request):
-    """X-Forwarded-For first hop, else socket peer (rail convention)."""
-    xff = request.headers.get("x-forwarded-for") or ""
-    if xff.strip():
-        return xff.split(",")[0].strip()[:64]
-    return (request.client.host if request.client else "unknown")[:64]
+    """Trusted client IP (audit Dec 27, 2026): XFF only from the
+    loopback front proxy (which overwrites it with the validated
+    Fly-Client-IP), Fly-Client-IP only on Fly, else socket peer.
+    Client-supplied forwarding headers are never trusted."""
+    peer = request.client.host if request.client else "unknown"
+
+    def _valid(v):
+        try:
+            return str(_bug_ipaddress.ip_address((v or "").strip()))
+        except Exception:
+            return None
+    try:
+        loopback = _bug_ipaddress.ip_address(peer).is_loopback
+    except Exception:
+        loopback = False
+    if loopback:
+        return _valid((request.headers.get("x-forwarded-for") or "")
+                      .split(",")[0]) or peer
+    if _bug_os.environ.get("FLY_APP_NAME"):
+        return _valid(request.headers.get("fly-client-ip")) or peer
+    return peer
+
+
+# HMAC key for reporter-IP hashing: unsalted sha256(IP) is trivially
+# reversible over the IPv4 space. Keyed by the shared session secret
+# when set (stable across rails/restarts); otherwise ephemeral
+# per-process (hash then only rate-limits within this process).
+_BUG_IP_HMAC_KEY = _bug_hashlib.sha256(
+    b"manteclaw-bug-ip-v1\x00" + (
+        _bug_os.environ.get("SIWX_SESSION_SECRET", "").encode()
+        or _bug_secrets.token_bytes(32))).digest()
+
+
+def _bug_ip_hash(ip):
+    return _bug_hmac.new(_BUG_IP_HMAC_KEY, str(ip).encode("utf-8"),
+                         _bug_hashlib.sha256).hexdigest()
 
 
 def _bug_hash(text):
@@ -2391,7 +2522,7 @@ def install_bug_report(app, rail, public_base_url,
                 status_code=200)
 
         client_ip = _bug_client_ip(request)
-        limit_keys = ["ip:" + _bug_hash(client_ip)]
+        limit_keys = ["ip:" + _bug_ip_hash(client_ip)]
         if cleaned.get("contact"):
             limit_keys.append(
                 "contact:" + _bug_hash(cleaned["contact"].lower()))
@@ -2406,7 +2537,7 @@ def install_bug_report(app, rail, public_base_url,
 
         forward_payload = dict(cleaned)
         forward_payload["source_rail"] = rail
-        forward_payload["client_ip_hash"] = _bug_hash(client_ip)
+        forward_payload["client_ip_hash"] = _bug_ip_hash(client_ip)
         forward_payload["report_hash"] = report_hash
         if error_shape is not None:
             forward_payload["error_shape"] = error_shape
@@ -2713,8 +2844,57 @@ async def a2a_task_lookup(task_id: str):
         status_code=404)
 
 
+# A2A abuse bounds (audit Dec 27, 2026): per-IP rate cap + global
+# in-flight cap on the self-fetch, capped upstream body, no
+# redirects. Type guards in a2a_rpc keep malformed JSON-RPC shapes
+# from 500ing (params/message/metadata/parts/taskId confusion).
+_A2A_RATE = {}
+_A2A_INFLIGHT = [0]
+
+
+def _a2a_admit(request):
+    import time as _t
+    ip = _trusted_client_ip(request)
+    now = _t.time()
+    hits = [x for x in _A2A_RATE.get(ip, []) if now - x < 60]
+    if len(hits) >= 60:
+        _A2A_RATE[ip] = hits
+        return False
+    hits.append(now)
+    _A2A_RATE[ip] = hits
+    if len(_A2A_RATE) > 10000:
+        for _ip in [k for k, v in _A2A_RATE.items()
+                    if not v or now - v[-1] >= 60]:
+            _A2A_RATE.pop(_ip, None)
+    return True
+
+
+async def _a2a_fetch(url, params, headers, timeout):
+    """Self-fetch with caps. Returns (status, headers, text)."""
+    import httpx as _httpx
+    if _A2A_INFLIGHT[0] >= 16:
+        return 503, {}, "a2a busy"
+    _A2A_INFLIGHT[0] += 1
+    try:
+        async with _httpx.AsyncClient(
+                timeout=timeout, follow_redirects=False) as c:
+            async with c.stream("GET", url, params=params,
+                                headers=headers) as r:
+                body = b""
+                async for chunk in r.aiter_bytes():
+                    body += chunk
+                    if len(body) > 4 * 1024 * 1024:
+                        return 502, {}, "a2a upstream response too large"
+                return (r.status_code,
+                        {k.lower(): v for k, v in r.headers.items()},
+                        body.decode("utf-8", "replace"))
+    finally:
+        _A2A_INFLIGHT[0] -= 1
+
+
 @app.post("/a2a", include_in_schema=False)
 @app.post("/", include_in_schema=False)
+
 async def a2a_rpc(request: Request):
     import base64 as _b64
     import json as _json
@@ -2728,7 +2908,20 @@ async def a2a_rpc(request: Request):
     except Exception:
         body = {}
     rid = body.get("id", "1") if isinstance(body, dict) else "1"
+    if not isinstance(rid, (str, int)) or isinstance(rid, bool):
+        rid = "1"
+    rid = str(rid)[:64]
     method = body.get("method") if isinstance(body, dict) else None
+    if not _a2a_admit(request):
+        return _JR({"jsonrpc": "2.0", "id": rid, "error": {
+            "code": -32000, "message": "rate limited"}}, status_code=429)
+    try:
+        if int(request.headers.get("content-length") or 0) > 262144:
+            return _JR({"jsonrpc": "2.0", "id": rid, "error": {
+                "code": -32600, "message": "request too large"}},
+                status_code=413)
+    except ValueError:
+        pass
 
     def rpc(result):
         r = _JR({"jsonrpc": "2.0", "id": rid, "result": result})
@@ -2736,8 +2929,10 @@ async def a2a_rpc(request: Request):
         return r
 
     if method in ("tasks/get", "GetTask"):
-        _tid = ((body.get("params") or {}).get("id")
-                or (body.get("params") or {}).get("taskId"))
+        _params = body.get("params")
+        _params = _params if isinstance(_params, dict) else {}
+        _tid = _params.get("id") or _params.get("taskId")
+        _tid = _tid[:4096] if isinstance(_tid, str) else None
         if _tid and _tid in _A2A_TASKS:
             return rpc(_a2a_task(_tid, "input-required",
                 "Payment is required. Submit x402.payment.payload "
@@ -2750,23 +2945,32 @@ async def a2a_rpc(request: Request):
         return _JR({"jsonrpc": "2.0", "id": rid, "error": {
             "code": -32601,
             "message": "method not found; use message/send"}})
-    params = body.get("params") or {}
-    msg = params.get("message") or {}
-    meta = msg.get("metadata") or {}
-    parts = msg.get("parts") or []
+    params = body.get("params")
+    params = params if isinstance(params, dict) else {}
+    msg = params.get("message")
+    msg = msg if isinstance(msg, dict) else {}
+    meta = msg.get("metadata")
+    meta = meta if isinstance(meta, dict) else {}
+    parts = msg.get("parts")
+    parts = parts[:20] if isinstance(parts, list) else []
     data = {}
     text = ""
     for part in parts:
         if isinstance(part, dict):
-            if isinstance(part.get("data"), dict):
+            if isinstance(part.get("data"), dict) \
+                    and len(part["data"]) <= 50:
                 data.update(part["data"])
             if part.get("kind") == "text" or "text" in part:
-                text += str(part.get("text") or "") + " "
+                text = (text + str(part.get("text") or "")[:4096] + " ")[:8192]
     payload = (meta.get("x402.payment.payload")
                or data.get("x402.payment.payload")
                or params.get("x402.payment.payload"))
+    if not isinstance(payload, (dict, str)) or \
+            (isinstance(payload, str) and len(payload) > 131072):
+        payload = None
     task_id = (msg.get("taskId") or data.get("taskId")
                or meta.get("taskId") or params.get("taskId"))
+    task_id = task_id[:8192] if isinstance(task_id, str) else None
     if payload and task_id and (task_id in _A2A_TASKS
                                  or "." in str(task_id)):
         if task_id in _A2A_TASKS:
@@ -2797,28 +3001,29 @@ async def a2a_rpc(request: Request):
         else:
             hdr = _b64.b64encode(
                 _json.dumps(payload).encode()).decode()
+        if len(hdr) > 131072:
+            return rpc(_a2a_task(task_id, "failed",
+                "Payment payload too large.", {
+                "x402.payment.status": "payment-failed",
+                "x402Version": 2}, rejection_stage="verify"))
         try:
-            # Cardano settle waits for 1 L1 confirmation and the
-            # facilitator retry wrapper can legitimately take >60s
-            # (90.3s observed Dec 13); 240s keeps the A2A task from
-            # failing while its settlement lands.
-            async with _httpx.AsyncClient(timeout=240) as c:
-                resp = await c.get(_A2A_ORIGIN + path, params=query,
-                                   headers={"PAYMENT-SIGNATURE": hdr})
+            _status, _hdrs, _text = await _a2a_fetch(
+                _A2A_ORIGIN + path, query,
+                {"PAYMENT-SIGNATURE": hdr}, 240)
         except Exception as exc:
             return rpc(_a2a_task(task_id, "failed",
                 "Payment settlement request failed.", {
                 "x402.payment.status": "payment-failed",
-                "x402Version": 2, "detail": str(exc)[:300]}, rejection_stage="upstream_5xx"))
-        if resp.status_code != 200:
+                "x402Version": 2, "detail": _safe_err(exc, 300)}, rejection_stage="upstream_5xx"))
+        if _status != 200:
             return rpc(_a2a_task(task_id, "failed",
                 "Payment settlement failed.", {
                 "x402.payment.status": "payment-failed",
-                "x402Version": 2, "httpStatus": resp.status_code,
-                "detail": resp.text[:500]}, rejection_stage=_a2a_rejection_stage(resp.text, resp.status_code)))
+                "x402Version": 2, "httpStatus": _status,
+                "detail": _text[:500]}, rejection_stage=_a2a_rejection_stage(_text, _status)))
         receipt = {}
-        pr = (resp.headers.get("payment-response")
-              or resp.headers.get("x-payment-response"))
+        pr = (_hdrs.get("payment-response")
+              or _hdrs.get("x-payment-response"))
         if pr:
             try:
                 receipt = _json.loads(_b64.b64decode(pr))
@@ -2829,15 +3034,15 @@ async def a2a_rpc(request: Request):
             return rpc(_a2a_task(task_id, "failed",
                 "No settlement proof in payment response.", {
                 "x402.payment.status": "payment-failed",
-                "x402Version": 2, "httpStatus": resp.status_code},
+                "x402Version": 2, "httpStatus": _status},
                 rejection_stage="settle"))
-        signed = resp.headers.get("x-manteclaw-receipt")
+        signed = _hdrs.get("x-manteclaw-receipt")
         if signed:
             receipt = dict(receipt, signedReceipt=signed)
         try:
-            result_data = resp.json()
+            result_data = _json.loads(_text)
         except Exception:
-            result_data = {"raw": resp.text[:2000]}
+            result_data = {"raw": _text[:2000]}
         return rpc(_a2a_task(task_id, "completed",
             "Payment completed. Result attached.", {
             "x402.payment.status": "payment-completed",
@@ -2862,28 +3067,33 @@ async def a2a_rpc(request: Request):
             or not _a2a_re2.fullmatch(r"/[A-Za-z0-9][A-Za-z0-9/_.-]*", path)
             or ".." in path or "//" in path):
         path = _A2A_DEFAULT_PATH
+    if (not isinstance(query, dict) or len(query) > 20
+            or any(not isinstance(k, str)
+                   or not isinstance(v, (str, int, float, bool))
+                   for k, v in query.items())):
+        query = {}
     try:
-        async with _httpx.AsyncClient(timeout=30) as c:
-            resp = await c.get(_A2A_ORIGIN + path, params=query)
+        _status, _hdrs, _text = await _a2a_fetch(
+            _A2A_ORIGIN + path, query, {}, 30)
     except Exception as exc:
         return rpc(_a2a_task(str(_uuid.uuid4()), "failed",
             f"Could not fetch payment terms for {path}.",
             {"x402.payment.status": "payment-failed",
-             "x402Version": 2, "detail": str(exc)[:300]}, rejection_stage="terms_unavailable"))
-    if resp.status_code != 402:
+             "x402Version": 2, "detail": _safe_err(exc, 300)}, rejection_stage="terms_unavailable"))
+    if _status != 402:
         return rpc(_a2a_task(str(_uuid.uuid4()), "failed",
-            f"No payment terms for {path} (HTTP {resp.status_code}).",
+            f"No payment terms for {path} (HTTP {_status}).",
             {"x402.payment.status": "payment-failed",
               "x402Version": 2}, rejection_stage="terms_unavailable"))
     # Terms live in the JSON body on most rails; the Solana SDK 402
     # body is empty and the terms ride the PAYMENT-REQUIRED header.
     try:
-        terms = resp.json()
+        terms = _json.loads(_text)
     except Exception:
         terms = {}
     if not isinstance(terms, dict) or not terms.get("accepts"):
-        pr = (resp.headers.get("payment-required")
-              or resp.headers.get("x-payment-required"))
+        pr = (_hdrs.get("payment-required")
+              or _hdrs.get("x-payment-required"))
         if pr:
             try:
                 terms = _json.loads(_b64.b64decode(pr))

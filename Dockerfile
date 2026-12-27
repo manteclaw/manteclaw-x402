@@ -1,6 +1,6 @@
 # x402 v5 service (FastAPI + uvicorn) on Fly.io
 # Python 3.12 matches the local verification venv (3.12.3).
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 WORKDIR /app
 
@@ -48,6 +48,8 @@ COPY .well-known/x402 ./.well-known/x402
 # listing, proves host control so listings verify and go live.
 COPY .well-known/a2a-marketplace-claim.txt ./.well-known/a2a-marketplace-claim.txt
 
+RUN groupadd -g 10001 app && useradd -u 10001 -g 10001 -M -s /usr/sbin/nologin app && mkdir -p /data && chown -R app:app /app /data
+USER app
 EXPOSE 8080
 
 # Fly sets $PORT (8080 by default); server-v5.py reads it, default 4020.

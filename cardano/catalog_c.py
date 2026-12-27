@@ -13,6 +13,7 @@ import time
 from datetime import datetime, timezone
 
 from cardano_lib import (endpoint, _get_json, _post_json, _koios_get,
+                         _safe_err,
                          _koios_post, _cg, _llama, _yields, _stables,
                          _bridges, _ds, _rpc, _first, USDM_ASSET,
                          USDM_POLICY_ID, refresh_ada_price,
@@ -1237,7 +1238,7 @@ async def util_address_validate(address: str):
         return result
     except Exception as e:
         result["valid"] = False
-        result["error"] = str(e)[:200]
+        result["error"] = _safe_err(e)
         return result
 
 
@@ -1274,7 +1275,7 @@ async def util_unit_decode(unit: str):
                     if name_hex.lower().startswith("0014df10"):
                         result["cip67_note"] = "CIP-67 label 420 (fungible token reference)"
             except Exception as e:
-                result["error"] = str(e)[:200]
+                result["error"] = _safe_err(e)
     else:
         result["asset_name_utf8"] = ""
         result["asset_name_bytes"] = 0

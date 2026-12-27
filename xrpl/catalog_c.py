@@ -1,4 +1,4 @@
-from xrpl_lib import endpoint, _xrpl_rpc, _get_json  # noqa: F401
+from xrpl_lib import endpoint, _xrpl_rpc, _get_json, _safe_err  # noqa: F401
 
 
 @endpoint('/ledger/by-index', 'Ledger by Index', 'Ledger header by sequence number. Query: index. Use when retrieving a block or ledger already identified by its number or slot.', '6250', '0.005')
@@ -257,7 +257,7 @@ async def util_currency_encode(code: str = None):
     try:
         return {"code": code, "hex": resolve_currency_code(code, allow_utf8_symbol=True)}
     except Exception as e:
-        return {"error": str(e)[:200]}
+        return {"error": _safe_err(e)}
 
 @endpoint('/util/currency-decode', 'Currency Code Decode', 'Decode a 40-char hex currency code to its display symbol. Query: hex. Use when converting an encoded XRPL currency value back to its display symbol for reporting.', '6250', '0.005')
 async def util_currency_decode(hex: str = None):
@@ -265,7 +265,7 @@ async def util_currency_decode(hex: str = None):
     try:
         return {"hex": hex, "code": display_currency_code(hex)}
     except Exception as e:
-        return {"error": str(e)[:200]}
+        return {"error": _safe_err(e)}
 
 @endpoint('/util/address-validate', 'Address Validate', 'Validate an XRPL classic address (and X-address if given). Query: address. Use when checking an address or identifier’s format before using it in a lookup or workflow.', '6250', '0.005')
 async def util_address_validate(address: str = None):

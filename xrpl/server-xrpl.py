@@ -22,6 +22,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response as _Response
 
 from xrpl_lib import (REGISTRY, endpoint, http_client, _get_json, _xrpl_rpc,
+                      _capped_json_request, _safe_url, _safe_err,
+                      _trusted_client_ip,
                       NETWORK, IS_MAINNET, FACILITATOR_URL, RPC_URL, INCLUDE_RLUSD,
                       INCLUDE_USDC, USDC_HEX, USDC_ISSUER,
                       PUBLIC_BASE_URL, RLUSD_HEX, RLUSD_ISSUER, PAY_TO,
@@ -34,7 +36,7 @@ try:
 except Exception:  # receipts are additive; never block boot
     _receipts = None
 
-app = FastAPI(title="Manteclaw x402 — XRPL", version="1.2.0")
+app = FastAPI(title="Manteclaw x402 — XRPL", version="1.2.0", docs_url=None, redoc_url=None)
 
 
 # ===== x-payment-info (AgentCash discovery, Dec 26, 2026) =====
@@ -406,32 +408,56 @@ def _valid_session(request):
     return rec
 
 
+_BROWSE_DAY_USAGE = {}  # wallet -> {day, count, minute_start, minute_count}
+
+
+def _browse_day_rec(wallet, now):
+    day = int(now // 86400)
+    rec = _BROWSE_DAY_USAGE.get(wallet)
+    if rec is None or rec["day"] != day:
+        rec = {"day": day, "count": 0,
+               "minute_start": now, "minute_count": 0}
+        _BROWSE_DAY_USAGE[wallet] = rec
+        if len(_BROWSE_DAY_USAGE) > 10000:
+            for _w in [w for w, u in _BROWSE_DAY_USAGE.items()
+                       if u["day"] < day]:
+                _BROWSE_DAY_USAGE.pop(_w, None)
+    return rec
+
+
 def _browse_consume(rec):
-    """Rate/count gate. True = this free browse call is allowed."""
+    """Rate/count gate. True = this free browse call is allowed.
+    Keyed wallet+UTC-day, NOT session: re-signing must not reset
+    the cap (audit Dec 27, 2026)."""
     now = _time.time()
-    if rec["count"] >= _SIWX_MAX_BROWSE_PER_SESSION:
+    day_rec = _browse_day_rec(rec["wallet"], now)
+    if day_rec["count"] >= _SIWX_MAX_BROWSE_PER_SESSION:
         return False
-    if now - rec["minute_start"] >= 60:
-        rec["minute_start"] = now
-        rec["minute_count"] = 0
-    if rec["minute_count"] >= _SIWX_MAX_BROWSE_PER_MINUTE:
+    if now - day_rec["minute_start"] >= 60:
+        day_rec["minute_start"] = now
+        day_rec["minute_count"] = 0
+    if day_rec["minute_count"] >= _SIWX_MAX_BROWSE_PER_MINUTE:
         return False
-    rec["count"] += 1
-    rec["minute_count"] += 1
+    day_rec["count"] += 1
+    day_rec["minute_count"] += 1
     return True
 
 
 def _browse_refund(rec):
     """Refund one browse call that served no data (error response
     or handler exception, Dec 24, 2026 — same rule as the free
-    daily sample): decrement the per-session count and, if still
-    in the same minute window, the per-minute count, so errors
-    never consume the browse budget."""
-    if rec["count"] > 0:
-        rec["count"] -= 1
-    if rec["minute_count"] > 0 and \
-            _time.time() - rec["minute_start"] < 60:
-        rec["minute_count"] -= 1
+    daily sample): decrement the per-wallet-per-day count and, if
+    still in the same minute window, the per-minute count, so
+    errors never consume the browse budget."""
+    now = _time.time()
+    day_rec = _BROWSE_DAY_USAGE.get(rec["wallet"])
+    if day_rec is None or day_rec["day"] != int(now // 86400):
+        return
+    if day_rec["count"] > 0:
+        day_rec["count"] -= 1
+    if day_rec["minute_count"] > 0 and \
+            now - day_rec["minute_start"] < 60:
+        day_rec["minute_count"] -= 1
 
 
 # Browse tier: lowest price tier (minimum drops in the registry) AND a
@@ -612,10 +638,7 @@ def _sample_reset_iso(now=None):
 
 
 def _client_ip(request) -> str:
-    xff = request.headers.get("x-forwarded-for") or ""
-    if xff.strip():
-        return xff.split(",")[0].strip()[:64]
-    return (request.client.host if request.client else "unknown")[:64]
+    return _trusted_client_ip(request)
 
 
 def _sample_consume(wallet: str, ip: str):
@@ -643,7 +666,7 @@ def _sample_consume(wallet: str, ip: str):
     with _sample_lock:
         _refunded = (day, wallet) in _sample_skip_claim
     if _receipts is not None and not _refunded:
-        _claimed = _receipts.claim_sample(wallet, day)
+        _claimed = _receipts.claim_sample("xrpl:" + wallet, day)
         if _claimed is False:
             with _sample_lock:
                 _sample_usage[wkey] = _SAMPLE_PER_WALLET_PER_DAY
@@ -680,7 +703,7 @@ def _sample_refund(wallet: str, ip: str):
     _released = None
     if _receipts is not None:
         try:
-            _released = _receipts.release_sample(wallet, day)
+            _released = _receipts.release_sample("xrpl:" + wallet, day)
         except Exception:
             _released = None
     if _released is None:
@@ -1185,16 +1208,11 @@ HYPERLIQUID = "https://api.hyperliquid.xyz/info"
 
 async def _post_json(url, payload):
     """POST a JSON body to a public API. Returns parsed body or error dict."""
-    try:
-        r = await http_client.post(url, json=payload)
-        if r.status_code != 200:
-            return {"error": f"upstream HTTP {r.status_code}", "url": url}
-        try:
-            return r.json()
-        except Exception:
-            return {"error": "upstream returned non-JSON", "url": url}
-    except Exception as e:
-        return {"error": str(e)[:200], "url": url}
+    _status, data, err = await _capped_json_request(
+        "POST", url, json_body=payload)
+    if err:
+        return {"error": err, "url": _safe_url(url)}
+    return data
 
 
 def _as_of_now():
@@ -1999,15 +2017,11 @@ async def _surplus_fetch_board():
     api_key = os.environ.get("SURPLUS_API_KEY", "").strip()
     if api_key:
         headers["Authorization"] = "Bearer " + api_key
-    r = await http_client.get(
-        _SURPLUS_TASKS_URL,
-        params={"limit": _SURPLUS_FETCH_LIMIT},
-        headers=headers,
-        follow_redirects=False,
-    )
-    if r.status_code != 200:
-        raise RuntimeError(f"upstream HTTP {r.status_code}")
-    data = r.json()
+    _status, data, _err = await _capped_json_request(
+        "GET", _SURPLUS_TASKS_URL,
+        params={"limit": _SURPLUS_FETCH_LIMIT}, headers=headers)
+    if _err:
+        raise RuntimeError(_err)
     tasks = data.get("data") if isinstance(data, dict) else None
     if not isinstance(tasks, list):
         raise RuntimeError("upstream returned no task list")
@@ -2366,12 +2380,11 @@ _ECONOMY_RAIL_HOSTS = {
 async def _economy_receipt_counts():
     async def _one(rail, host):
         try:
-            r = await asyncio.wait_for(
-                http_client.get(host + "/receipt-counts"),
+            _status, data, _err = await asyncio.wait_for(
+                _capped_json_request("GET", host + "/receipt-counts"),
                 timeout=12)
-            if r.status_code != 200:
-                raise RuntimeError(f"HTTP {r.status_code}")
-            data = r.json()
+            if _err:
+                raise RuntimeError(_err)
             windows = data.get("windows") or {}
             return rail, {
                 "status": "ok",
@@ -2381,7 +2394,7 @@ async def _economy_receipt_counts():
             }
         except Exception as exc:
             return rail, {"status": "unavailable",
-                          "error": str(exc)[:200]}
+                          "error": _safe_err(exc)}
     pairs = await asyncio.gather(*[
         _one(rail, host)
         for rail, host in _ECONOMY_RAIL_HOSTS.items()])
@@ -2395,7 +2408,7 @@ async def _agent_economy_report(network):
         _economy_receipt_counts(), return_exceptions=True)
     if isinstance(jobs_result, Exception):
         job_board = {"status": "unavailable",
-                     "error": str(jobs_result)[:200],
+                     "error": _safe_err(jobs_result),
                      "as_of": now_iso, "count": 0, "jobs": []}
     else:
         jobs_payload, jobs_cache = jobs_result
@@ -2417,14 +2430,14 @@ async def _agent_economy_report(network):
         }
     if isinstance(surplus_result, Exception):
         surplus_board = {"status": "unavailable",
-                         "error": str(surplus_result)[:200],
+                         "error": _safe_err(surplus_result),
                          "as_of": now_iso}
     else:
         surplus_payload, surplus_cache = surplus_result
         if surplus_cache == "error" or "error" in surplus_payload:
             surplus_board = {
                 "status": "unavailable",
-                "error": str(surplus_payload.get("error"))[:200],
+                "error": _safe_err(surplus_payload.get("error")),
                 "as_of": now_iso, "cache": surplus_cache}
         else:
             surplus_board = {
@@ -2448,7 +2461,7 @@ async def _agent_economy_report(network):
             }
     if isinstance(counts, Exception):
         counts = {rail: {"status": "unavailable",
-                         "error": str(counts)[:200]}
+                         "error": _safe_err(counts)}
                   for rail in _ECONOMY_RAIL_HOSTS}
     return {
         "issue": 1,
@@ -3180,7 +3193,7 @@ def _wrap_handler(handler):
             # e.g. checksum/int parsing of a caller-supplied
             # address/id: invalid input, not a server fault.
             return _JSONResponse(
-                {"error": "invalid input: " + str(exc)[:200]},
+                {"error": "invalid input: " + _safe_err(exc)},
                 status_code=400,
                 headers={"x-manteclaw-not-charged": "true"})
         except Exception as exc:
@@ -3611,6 +3624,37 @@ async def _receipts_middleware(request, call_next):
         return _Response(content=_body, status_code=response.status_code,
                          headers=dict(response.headers),
                          media_type=response.media_type)
+    # Facilitator-trust guard (audit Dec 27, 2026): a 200 to a
+    # payment-presenting request must carry settlement proof
+    # (payment-response success + tx hash); without it, withhold
+    # the data and answer do-not-repay. Browse-tier paths are
+    # exempt (a browse session may serve free despite a payment
+    # header) as are watermarked free-sample responses.
+    if _fp and response.status_code == 200 \
+            and request.url.path != "/receipt" \
+            and request.url.path not in BROWSE_PATHS \
+            and not response.headers.get("x-manteclaw-sample"):
+        _proof_ok = False
+        try:
+            import base64 as _b64p
+            import json as _jsonp
+            _pr = (response.headers.get("payment-response")
+                   or response.headers.get("x-payment-response"))
+            _settle = _jsonp.loads(_b64p.b64decode(_pr)) if _pr else {}
+            _proof_ok = bool(
+                isinstance(_settle, dict)
+                and _settle.get("success") is not False
+                and str(_settle.get("transaction") or ""))
+        except Exception:
+            _proof_ok = False
+        if not _proof_ok:
+            return JSONResponse(
+                {"x402Version": 2,
+                 "error": "settlement_unresolved_do_not_repay",
+                 "message": "Settlement could not be confirmed. "
+                            "The payment may have settled — do NOT "
+                            "pay again."},
+                status_code=502)
     # Attach to settled paid responses (additive — body untouched)
     # and record the settlement in the used-settlement registry.
     if _fp and response.status_code == 200 and \
@@ -5422,6 +5466,10 @@ Honeypot hits and validation failures consume no quota.
 """
 
 import asyncio as _bug_asyncio
+import hmac as _bug_hmac
+import ipaddress as _bug_ipaddress
+import os as _bug_os
+import secrets as _bug_secrets
 import hashlib as _bug_hashlib
 import json as _bug_json
 import math as _bug_math
@@ -5462,11 +5510,42 @@ def _bug_clean(value, multiline=False):
 
 
 def _bug_client_ip(request):
-    """X-Forwarded-For first hop, else socket peer (rail convention)."""
-    xff = request.headers.get("x-forwarded-for") or ""
-    if xff.strip():
-        return xff.split(",")[0].strip()[:64]
-    return (request.client.host if request.client else "unknown")[:64]
+    """Trusted client IP (audit Dec 27, 2026): XFF only from the
+    loopback front proxy (which overwrites it with the validated
+    Fly-Client-IP), Fly-Client-IP only on Fly, else socket peer.
+    Client-supplied forwarding headers are never trusted."""
+    peer = request.client.host if request.client else "unknown"
+
+    def _valid(v):
+        try:
+            return str(_bug_ipaddress.ip_address((v or "").strip()))
+        except Exception:
+            return None
+    try:
+        loopback = _bug_ipaddress.ip_address(peer).is_loopback
+    except Exception:
+        loopback = False
+    if loopback:
+        return _valid((request.headers.get("x-forwarded-for") or "")
+                      .split(",")[0]) or peer
+    if _bug_os.environ.get("FLY_APP_NAME"):
+        return _valid(request.headers.get("fly-client-ip")) or peer
+    return peer
+
+
+# HMAC key for reporter-IP hashing: unsalted sha256(IP) is trivially
+# reversible over the IPv4 space. Keyed by the shared session secret
+# when set (stable across rails/restarts); otherwise ephemeral
+# per-process (hash then only rate-limits within this process).
+_BUG_IP_HMAC_KEY = _bug_hashlib.sha256(
+    b"manteclaw-bug-ip-v1\x00" + (
+        _bug_os.environ.get("SIWX_SESSION_SECRET", "").encode()
+        or _bug_secrets.token_bytes(32))).digest()
+
+
+def _bug_ip_hash(ip):
+    return _bug_hmac.new(_BUG_IP_HMAC_KEY, str(ip).encode("utf-8"),
+                         _bug_hashlib.sha256).hexdigest()
 
 
 def _bug_hash(text):
@@ -5969,7 +6048,7 @@ def install_bug_report(app, rail, public_base_url,
                 status_code=200)
 
         client_ip = _bug_client_ip(request)
-        limit_keys = ["ip:" + _bug_hash(client_ip)]
+        limit_keys = ["ip:" + _bug_ip_hash(client_ip)]
         if cleaned.get("contact"):
             limit_keys.append(
                 "contact:" + _bug_hash(cleaned["contact"].lower()))
@@ -5984,7 +6063,7 @@ def install_bug_report(app, rail, public_base_url,
 
         forward_payload = dict(cleaned)
         forward_payload["source_rail"] = rail
-        forward_payload["client_ip_hash"] = _bug_hash(client_ip)
+        forward_payload["client_ip_hash"] = _bug_ip_hash(client_ip)
         forward_payload["report_hash"] = report_hash
         if error_shape is not None:
             forward_payload["error_shape"] = error_shape
@@ -6169,7 +6248,7 @@ Standard browse-tier endpoints can be read **free for ~2 hours** after one walle
 1. `GET /x402/nonce?address=<your classic address>` (free) → returns a ready-to-sign message, a `nonce`, and its expiry (10 minutes).
 2. Sign the message's **exact UTF-8 bytes** with your XRPL keypair — the raw-message convention of xrpl-py (`xrpl.core.keypairs.sign(message_bytes, private_key)`); no prefix is added. Both ed25519 and secp256k1 keys work. The signature is hex.
 3. `POST /x402/connect` (free) with JSON `{{"address", "publicKey", "message", "signature"}}` — `publicKey` (hex) is required because an XRPL address is a hash of the public key and cannot be reversed; the server checks it derives your address. Returns a session `token` valid ~2 hours.
-4. Send the token as `Authorization: Bearer <token>` (or `X-Browse-Session: <token>`) on browse-tier routes — they answer `200` with no payment. Limits: 120 free browse calls per session, ~30 per minute per wallet; beyond that the normal `402` applies (not an error). Error responses (HTTP >= 400) do not consume the browse budget.
+4. Send the token as `Authorization: Bearer <token>` (or `X-Browse-Session: <token>`) on browse-tier routes — they answer `200` with no payment. Limits: 120 free browse calls per wallet per UTC day, ~30 per minute per wallet; beyond that the normal `402` applies (not an error). Error responses (HTTP >= 400) do not consume the browse budget.
 
 Browse-tier routes (lowest price tier — {_xrp_str(_MIN_DROPS)} XRP — in browse categories; premium routes are never browse-tier):
 
@@ -6353,8 +6432,57 @@ async def a2a_task_lookup(task_id: str):
         status_code=404)
 
 
+# A2A abuse bounds (audit Dec 27, 2026): per-IP rate cap + global
+# in-flight cap on the self-fetch, capped upstream body, no
+# redirects. Type guards in a2a_rpc keep malformed JSON-RPC shapes
+# from 500ing (params/message/metadata/parts/taskId confusion).
+_A2A_RATE = {}
+_A2A_INFLIGHT = [0]
+
+
+def _a2a_admit(request):
+    import time as _t
+    ip = _trusted_client_ip(request)
+    now = _t.time()
+    hits = [x for x in _A2A_RATE.get(ip, []) if now - x < 60]
+    if len(hits) >= 60:
+        _A2A_RATE[ip] = hits
+        return False
+    hits.append(now)
+    _A2A_RATE[ip] = hits
+    if len(_A2A_RATE) > 10000:
+        for _ip in [k for k, v in _A2A_RATE.items()
+                    if not v or now - v[-1] >= 60]:
+            _A2A_RATE.pop(_ip, None)
+    return True
+
+
+async def _a2a_fetch(url, params, headers, timeout):
+    """Self-fetch with caps. Returns (status, headers, text)."""
+    import httpx as _httpx
+    if _A2A_INFLIGHT[0] >= 16:
+        return 503, {}, "a2a busy"
+    _A2A_INFLIGHT[0] += 1
+    try:
+        async with _httpx.AsyncClient(
+                timeout=timeout, follow_redirects=False) as c:
+            async with c.stream("GET", url, params=params,
+                                headers=headers) as r:
+                body = b""
+                async for chunk in r.aiter_bytes():
+                    body += chunk
+                    if len(body) > 4 * 1024 * 1024:
+                        return 502, {}, "a2a upstream response too large"
+                return (r.status_code,
+                        {k.lower(): v for k, v in r.headers.items()},
+                        body.decode("utf-8", "replace"))
+    finally:
+        _A2A_INFLIGHT[0] -= 1
+
+
 @app.post("/a2a", include_in_schema=False)
 @app.post("/", include_in_schema=False)
+
 async def a2a_rpc(request: Request):
     import base64 as _b64
     import json as _json
@@ -6368,7 +6496,20 @@ async def a2a_rpc(request: Request):
     except Exception:
         body = {}
     rid = body.get("id", "1") if isinstance(body, dict) else "1"
+    if not isinstance(rid, (str, int)) or isinstance(rid, bool):
+        rid = "1"
+    rid = str(rid)[:64]
     method = body.get("method") if isinstance(body, dict) else None
+    if not _a2a_admit(request):
+        return _JR({"jsonrpc": "2.0", "id": rid, "error": {
+            "code": -32000, "message": "rate limited"}}, status_code=429)
+    try:
+        if int(request.headers.get("content-length") or 0) > 262144:
+            return _JR({"jsonrpc": "2.0", "id": rid, "error": {
+                "code": -32600, "message": "request too large"}},
+                status_code=413)
+    except ValueError:
+        pass
 
     def rpc(result):
         r = _JR({"jsonrpc": "2.0", "id": rid, "result": result})
@@ -6376,8 +6517,10 @@ async def a2a_rpc(request: Request):
         return r
 
     if method in ("tasks/get", "GetTask"):
-        _tid = ((body.get("params") or {}).get("id")
-                or (body.get("params") or {}).get("taskId"))
+        _params = body.get("params")
+        _params = _params if isinstance(_params, dict) else {}
+        _tid = _params.get("id") or _params.get("taskId")
+        _tid = _tid[:4096] if isinstance(_tid, str) else None
         if _tid and _tid in _A2A_TASKS:
             return rpc(_a2a_task(_tid, "input-required",
                 "Payment is required. Submit x402.payment.payload "
@@ -6390,23 +6533,32 @@ async def a2a_rpc(request: Request):
         return _JR({"jsonrpc": "2.0", "id": rid, "error": {
             "code": -32601,
             "message": "method not found; use message/send"}})
-    params = body.get("params") or {}
-    msg = params.get("message") or {}
-    meta = msg.get("metadata") or {}
-    parts = msg.get("parts") or []
+    params = body.get("params")
+    params = params if isinstance(params, dict) else {}
+    msg = params.get("message")
+    msg = msg if isinstance(msg, dict) else {}
+    meta = msg.get("metadata")
+    meta = meta if isinstance(meta, dict) else {}
+    parts = msg.get("parts")
+    parts = parts[:20] if isinstance(parts, list) else []
     data = {}
     text = ""
     for part in parts:
         if isinstance(part, dict):
-            if isinstance(part.get("data"), dict):
+            if isinstance(part.get("data"), dict) \
+                    and len(part["data"]) <= 50:
                 data.update(part["data"])
             if part.get("kind") == "text" or "text" in part:
-                text += str(part.get("text") or "") + " "
+                text = (text + str(part.get("text") or "")[:4096] + " ")[:8192]
     payload = (meta.get("x402.payment.payload")
                or data.get("x402.payment.payload")
                or params.get("x402.payment.payload"))
+    if not isinstance(payload, (dict, str)) or \
+            (isinstance(payload, str) and len(payload) > 131072):
+        payload = None
     task_id = (msg.get("taskId") or data.get("taskId")
                or meta.get("taskId") or params.get("taskId"))
+    task_id = task_id[:8192] if isinstance(task_id, str) else None
     if payload and task_id and (task_id in _A2A_TASKS
                                  or "." in str(task_id)):
         if task_id in _A2A_TASKS:
@@ -6437,24 +6589,29 @@ async def a2a_rpc(request: Request):
         else:
             hdr = _b64.b64encode(
                 _json.dumps(payload).encode()).decode()
+        if len(hdr) > 131072:
+            return rpc(_a2a_task(task_id, "failed",
+                "Payment payload too large.", {
+                "x402.payment.status": "payment-failed",
+                "x402Version": 2}, rejection_stage="verify"))
         try:
-            async with _httpx.AsyncClient(timeout=60) as c:
-                resp = await c.get(_A2A_ORIGIN + path, params=query,
-                                   headers={"PAYMENT-SIGNATURE": hdr})
+            _status, _hdrs, _text = await _a2a_fetch(
+                _A2A_ORIGIN + path, query,
+                {"PAYMENT-SIGNATURE": hdr}, 60)
         except Exception as exc:
             return rpc(_a2a_task(task_id, "failed",
                 "Payment settlement request failed.", {
                 "x402.payment.status": "payment-failed",
-                "x402Version": 2, "detail": str(exc)[:300]}, rejection_stage="upstream_5xx"))
-        if resp.status_code != 200:
+                "x402Version": 2, "detail": _safe_err(exc, 300)}, rejection_stage="upstream_5xx"))
+        if _status != 200:
             return rpc(_a2a_task(task_id, "failed",
                 "Payment settlement failed.", {
                 "x402.payment.status": "payment-failed",
-                "x402Version": 2, "httpStatus": resp.status_code,
-                "detail": resp.text[:500]}, rejection_stage=_a2a_rejection_stage(resp.text, resp.status_code)))
+                "x402Version": 2, "httpStatus": _status,
+                "detail": _text[:500]}, rejection_stage=_a2a_rejection_stage(_text, _status)))
         receipt = {}
-        pr = (resp.headers.get("payment-response")
-              or resp.headers.get("x-payment-response"))
+        pr = (_hdrs.get("payment-response")
+              or _hdrs.get("x-payment-response"))
         if pr:
             try:
                 receipt = _json.loads(_b64.b64decode(pr))
@@ -6465,15 +6622,15 @@ async def a2a_rpc(request: Request):
             return rpc(_a2a_task(task_id, "failed",
                 "No settlement proof in payment response.", {
                 "x402.payment.status": "payment-failed",
-                "x402Version": 2, "httpStatus": resp.status_code},
+                "x402Version": 2, "httpStatus": _status},
                 rejection_stage="settle"))
-        signed = resp.headers.get("x-manteclaw-receipt")
+        signed = _hdrs.get("x-manteclaw-receipt")
         if signed:
             receipt = dict(receipt, signedReceipt=signed)
         try:
-            result_data = resp.json()
+            result_data = _json.loads(_text)
         except Exception:
-            result_data = {"raw": resp.text[:2000]}
+            result_data = {"raw": _text[:2000]}
         return rpc(_a2a_task(task_id, "completed",
             "Payment completed. Result attached.", {
             "x402.payment.status": "payment-completed",
@@ -6498,28 +6655,33 @@ async def a2a_rpc(request: Request):
             or not _a2a_re2.fullmatch(r"/[A-Za-z0-9][A-Za-z0-9/_.-]*", path)
             or ".." in path or "//" in path):
         path = _A2A_DEFAULT_PATH
+    if (not isinstance(query, dict) or len(query) > 20
+            or any(not isinstance(k, str)
+                   or not isinstance(v, (str, int, float, bool))
+                   for k, v in query.items())):
+        query = {}
     try:
-        async with _httpx.AsyncClient(timeout=30) as c:
-            resp = await c.get(_A2A_ORIGIN + path, params=query)
+        _status, _hdrs, _text = await _a2a_fetch(
+            _A2A_ORIGIN + path, query, {}, 30)
     except Exception as exc:
         return rpc(_a2a_task(str(_uuid.uuid4()), "failed",
             f"Could not fetch payment terms for {path}.",
             {"x402.payment.status": "payment-failed",
-             "x402Version": 2, "detail": str(exc)[:300]}, rejection_stage="terms_unavailable"))
-    if resp.status_code != 402:
+             "x402Version": 2, "detail": _safe_err(exc, 300)}, rejection_stage="terms_unavailable"))
+    if _status != 402:
         return rpc(_a2a_task(str(_uuid.uuid4()), "failed",
-            f"No payment terms for {path} (HTTP {resp.status_code}).",
+            f"No payment terms for {path} (HTTP {_status}).",
             {"x402.payment.status": "payment-failed",
               "x402Version": 2}, rejection_stage="terms_unavailable"))
     # Terms live in the JSON body on most rails; the Solana SDK 402
     # body is empty and the terms ride the PAYMENT-REQUIRED header.
     try:
-        terms = resp.json()
+        terms = _json.loads(_text)
     except Exception:
         terms = {}
     if not isinstance(terms, dict) or not terms.get("accepts"):
-        pr = (resp.headers.get("payment-required")
-              or resp.headers.get("x-payment-required"))
+        pr = (_hdrs.get("payment-required")
+              or _hdrs.get("x-payment-required"))
         if pr:
             try:
                 terms = _json.loads(_b64.b64decode(pr))
@@ -6640,6 +6802,7 @@ async def siwx_connect(request: Request):
             "expires_at": _iso(exp), "browse_tier_routes": BROWSE_PATHS,
             "freeSample": _free_sample_terms(),
             "limits": {"max_browse_calls_per_session": _SIWX_MAX_BROWSE_PER_SESSION,
+                       "max_browse_calls_per_wallet_per_day": _SIWX_MAX_BROWSE_PER_SESSION,
                        "max_browse_calls_per_minute": _SIWX_MAX_BROWSE_PER_MINUTE},
             "usage": "Send 'Authorization: Bearer <token>' (or 'X-Browse-Session: <token>') "
                      "on browse-tier routes, and on one freeSample route per UTC day "
@@ -6969,6 +7132,26 @@ app.add_middleware(_FeatureAskDiscoveryMiddleware)
 
 app.add_middleware(_DualBazaarMiddleware)
 
+
+def _install_access_log_query_strip():
+    """Strip query strings from uvicorn access logs (audit Dec 27,
+    2026): query params can carry addresses/tokens. Consolidated
+    rails run --no-access-log; this covers standalone runs."""
+    import logging as _logging
+
+    class _StripQuery(_logging.Filter):
+        def filter(self, record):
+            try:
+                args = list(record.args or ())
+                if len(args) >= 3 and isinstance(args[2], str):
+                    args[2] = args[2].split("?", 1)[0]
+                    record.args = tuple(args)
+            except Exception:
+                pass
+            return True
+    _logging.getLogger("uvicorn.access").addFilter(_StripQuery())
+
 if __name__ == "__main__":
+    _install_access_log_query_strip()
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8080")))

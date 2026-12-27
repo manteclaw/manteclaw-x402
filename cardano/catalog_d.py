@@ -44,6 +44,7 @@ import time
 from datetime import datetime, timezone
 
 from cardano_lib import (NETWORK, endpoint, http_client, _get_json,
+                         _safe_err, _capped_json_request,
                          _post_json, _koios_post, _first,
                          USDM_POLICY_ID, USDCX_POLICY_ID,
                          ada_price_usd_sync, refresh_ada_price)
@@ -278,7 +279,7 @@ async def _agent_jobs_board():
     for name, res in zip(_AGENT_JOBS_SOURCES, results):
         if isinstance(res, Exception):
             sources_meta[name] = {"status": "unavailable",
-                                  "error": str(res)[:200],
+                                  "error": _safe_err(res),
                                   "item_count": 0}
         else:
             sources_meta[name] = {"status": "ok",
@@ -534,15 +535,11 @@ async def _surplus_fetch_board():
     api_key = os.environ.get("SURPLUS_API_KEY", "").strip()
     if api_key:
         headers["Authorization"] = "Bearer " + api_key
-    r = await http_client.get(
-        _SURPLUS_TASKS_URL,
-        params={"limit": _SURPLUS_FETCH_LIMIT},
-        headers=headers,
-        follow_redirects=False,
-    )
-    if r.status_code != 200:
-        raise RuntimeError(f"upstream HTTP {r.status_code}")
-    data = r.json()
+    _status, data, _err = await _capped_json_request(
+        "GET", _SURPLUS_TASKS_URL,
+        params={"limit": _SURPLUS_FETCH_LIMIT}, headers=headers)
+    if _err or _status != 200:
+        raise RuntimeError(f"upstream HTTP {_status}")
     tasks = data.get("data") if isinstance(data, dict) else None
     if not isinstance(tasks, list):
         raise RuntimeError("upstream returned no task list")
@@ -751,7 +748,7 @@ async def _surplus_board():
     except Exception as exc:
         if cached is not None:
             return cached, "stale_fallback"
-        return {"error": f"Surplus board unavailable: {exc}"[:200],
+        return {"error": f"Surplus board unavailable: {_safe_err(exc)}"[:200],
                 "source": _SURPLUS_TASKS_URL, "network": NETWORK}, "error"
     payload = _surplus_build_payload(tasks, now)
     _SURPLUS_CACHE.update(fetched_at=now, payload=payload)
@@ -900,12 +897,12 @@ _ECONOMY_RAIL_HOSTS = {
 async def _economy_receipt_counts():
     async def _one(rail, host):
         try:
-            r = await asyncio.wait_for(
-                http_client.get(host + "/receipt-counts"),
+            _status, data, _err = await asyncio.wait_for(
+                _capped_json_request("GET",
+                                     host + "/receipt-counts"),
                 timeout=12)
-            if r.status_code != 200:
-                raise RuntimeError(f"HTTP {r.status_code}")
-            data = r.json()
+            if _err or _status != 200:
+                raise RuntimeError(f"HTTP {_status}")
             windows = data.get("windows") or {}
             return rail, {
                 "status": "ok",
@@ -915,7 +912,7 @@ async def _economy_receipt_counts():
             }
         except Exception as exc:
             return rail, {"status": "unavailable",
-                          "error": str(exc)[:200]}
+                          "error": _safe_err(exc)}
     pairs = await asyncio.gather(*[
         _one(rail, host)
         for rail, host in _ECONOMY_RAIL_HOSTS.items()])
@@ -929,7 +926,7 @@ async def _agent_economy_report(network):
         _economy_receipt_counts(), return_exceptions=True)
     if isinstance(jobs_result, Exception):
         job_board = {"status": "unavailable",
-                     "error": str(jobs_result)[:200],
+                     "error": _safe_err(jobs_result),
                      "as_of": now_iso, "count": 0, "jobs": []}
     else:
         jobs_payload, jobs_cache = jobs_result
@@ -951,14 +948,14 @@ async def _agent_economy_report(network):
         }
     if isinstance(surplus_result, Exception):
         surplus_board = {"status": "unavailable",
-                         "error": str(surplus_result)[:200],
+                         "error": _safe_err(surplus_result),
                          "as_of": now_iso}
     else:
         surplus_payload, surplus_cache = surplus_result
         if surplus_cache == "error" or "error" in surplus_payload:
             surplus_board = {
                 "status": "unavailable",
-                "error": str(surplus_payload.get("error"))[:200],
+                "error": _safe_err(surplus_payload.get("error")),
                 "as_of": now_iso, "cache": surplus_cache}
         else:
             surplus_board = {
@@ -982,7 +979,7 @@ async def _agent_economy_report(network):
             }
     if isinstance(counts, Exception):
         counts = {rail: {"status": "unavailable",
-                         "error": str(counts)[:200]}
+                         "error": _safe_err(counts)}
                   for rail in _ECONOMY_RAIL_HOSTS}
     return {
         "issue": 1,
@@ -1117,7 +1114,7 @@ def _pc_now():
 def _pc_section(res):
     """Normalize a gathered component result to a dict section."""
     if isinstance(res, Exception):
-        return {"error": str(res)[:200]}
+        return {"error": _safe_err(res)}
     if isinstance(res, dict):
         return res
     return {"error": "unexpected component response"}

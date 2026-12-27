@@ -47,9 +47,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         # Drain any request body so the connection stays well-formed;
         # Fly replays the original request, not what we read here.
-        length = int(self.headers.get("Content-Length") or 0)
-        if length:
-            self.rfile.read(length)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length > 0:
+            # Drain at most 1MiB; Fly replays the original request,
+            # this only keeps the stub connection well-formed.
+            self.rfile.read(min(length, 1048576))
         body = b"replaying to " + REPLAY_APP.encode()
         self.send_response(200)
         self.send_header("fly-replay", f"app={REPLAY_APP}")

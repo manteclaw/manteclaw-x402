@@ -11,6 +11,7 @@ import hashlib
 import time
 
 from cardano_lib import (endpoint, _koios_get, _koios_post, _get_json,
+                         _safe_err,
                          _first, USDM_ASSET, USDM_POLICY_ID,
                          USDM_ASSET_NAME_HEX)
 
@@ -603,7 +604,7 @@ async def cardano_asset_fingerprint(policy: str, name: str = ""):
     try:
         fp = _asset_fingerprint(policy, name)
     except Exception as e:
-        return {"error": f"invalid policy/name hex: {e}"}
+        return {"error": f"invalid policy/name hex: {_safe_err(e)}"}
     return {"policy_id": policy, "asset_name_hex": name,
             "unit": policy + name, "fingerprint": fp, "standard": "CIP-14"}
 

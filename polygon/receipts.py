@@ -595,10 +595,12 @@ class _Registry:
         for alias in rec.get("aliases") or []:
             if isinstance(alias, str) and alias:
                 self._by_fp.setdefault(alias, rec)
+        # First record wins for tx/call indexes: a later record
+        # must not hijack another settlement's lookup keys.
         if rec.get("settlement_hash"):
-            self._by_tx[rec["settlement_hash"]] = rec
+            self._by_tx.setdefault(rec["settlement_hash"], rec)
         if rec.get("call_id"):
-            self._by_call[rec["call_id"]] = rec
+            self._by_call.setdefault(rec["call_id"], rec)
 
     def is_used(self, fingerprint):
         return fingerprint in self._by_fp
@@ -650,8 +652,14 @@ class _Registry:
         settlement hash; None when unknown."""
         if not key:
             return None
-        return (self._by_fp.get(key) or self._by_call.get(key)
-                or self._by_tx.get(key))
+        hits = [r for r in (self._by_fp.get(key),
+                            self._by_call.get(key),
+                            self._by_tx.get(key)) if r is not None]
+        if not hits:
+            return None
+        if len({r.get("fingerprint") for r in hits}) > 1:
+            return None  # ambiguous key: fail closed, no oracle
+        return hits[0]
 
     def note_attempt(self, fingerprint):
         """Record the first presentation of a fresh payment
@@ -717,6 +725,8 @@ class _Registry:
             n = sum(1 for e in self._recovery_events
                     if e[0] == kind and e[1] == key)
             if n >= limit:
+                return False
+            if len(self._recovery_events) >= 10000:
                 return False
             self._recovery_events.append((kind, key, now))
             return True
@@ -1181,13 +1191,28 @@ _HEX_FIELD_KEYS = frozenset({
 def _canon_decimal(d):
     if d == 0:
         return "0"
-    out = format(d.normalize(), "f")
-    return out
+    # Manual normalize: Decimal.normalize() overflows the
+    # default context (Emax=999999) on 1e1000000.
+    _sign, _digits, _exp = d.as_tuple()
+    _digits = list(_digits)
+    while len(_digits) > 1 and _digits[-1] == 0:
+        _digits.pop(); _exp += 1
+    from decimal import Decimal as _Dec
+    n = _Dec((_sign, tuple(_digits), _exp))
+    # Exponent-expansion guard: 1e1000000 must not materialize a
+    # megabyte digit string. Beyond a generous plain range use the
+    # normalized scientific form (still unique per value, so
+    # 1e1000000 == 10e999999 canonicalize identically).
+    if n.adjusted() > 1000 or n.as_tuple().exponent < -1000:
+        return format(n, "E")
+    return format(n, "f")
 
 
 def _b64_decode_flexible(text):
     """Base64 decode tolerating whitespace, urlsafe alphabet and
     missing/excess padding. Raises ValueError on anything else."""
+    if len(text) > 262144:
+        raise ValueError("base64 input too large")
     compact = re.sub(r"\s+", "", text)
     if not compact or not _B64_VALUE_RE.match(compact):
         raise ValueError("not base64")
@@ -1218,7 +1243,9 @@ def _canon_string(key, value):
     return v
 
 
-def _canon_bytes(obj, key=None):
+def _canon_bytes(obj, key=None, _depth=0):
+    if _depth > 64:
+        raise ValueError("payment payload nested too deeply")
     """Type-tagged canonical serialization (length-prefixed
     strings, so no concatenation ambiguity; "1" != 1 != true)."""
     if obj is None:
@@ -1236,7 +1263,7 @@ def _canon_bytes(obj, key=None):
         return b"s" + str(len(raw)).encode("ascii") + b":" + raw
     if isinstance(obj, (list, tuple)):
         return b"[" + b",".join(
-            _canon_bytes(v) for v in obj) + b"]"
+            _canon_bytes(v, _depth=_depth + 1) for v in obj) + b"]"
     if isinstance(obj, dict):
         items = {}
         for k, v in obj.items():
@@ -1247,7 +1274,8 @@ def _canon_bytes(obj, key=None):
             raw = k.encode("utf-8")
             parts.append(
                 b"k" + str(len(raw)).encode("ascii") + b":" + raw
-                + b"=" + _canon_bytes(items[k], key=k))
+                + b"=" + _canon_bytes(items[k], key=k,
+                                      _depth=_depth + 1))
         return b"{" + b",".join(parts) + b"}"
     # Unreachable for JSON-decoded payloads; fail safe, never crash
     # the payment path on an unexpected type.
@@ -1259,6 +1287,36 @@ def _reject_constant(name):
     raise ValueError(f"non-JSON constant {name}")
 
 
+
+def _json_too_deep(text, limit=128):
+    """Iterative bracket-depth scan (string/escape aware) so
+    deeply nested JSON is refused before the recursive parser
+    can exhaust the C stack (RecursionError is not reliably
+    raised by the C scanner)."""
+    if isinstance(text, (bytes, bytearray)):
+        text = bytes(text).decode("utf-8", "replace")
+    depth = 0
+    in_str = False
+    esc = False
+    for ch in text:
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch in "[{":
+            depth += 1
+            if depth > limit:
+                return True
+        elif ch in "]}":
+            depth -= 1
+    return False
+
 def _parse_payment_json(raw):
     """Parse JSON bytes/str with exact numbers (Decimal for both
     int and float, so 1 / 1.0 / 1e0 canonicalize identically and
@@ -1267,6 +1325,8 @@ def _parse_payment_json(raw):
         raw = bytes(raw)
         if raw.startswith(b"\xef\xbb\xbf"):
             raw = raw[3:]
+    if _json_too_deep(raw):
+        raise ValueError("JSON nested too deeply")
     return json.loads(
         raw, parse_float=Decimal, parse_int=Decimal,
         parse_constant=_reject_constant)
@@ -1300,11 +1360,15 @@ def canonical_payment_fingerprint(value):
     """V2 fingerprint of one payment header value (see block
     comment above)."""
     obj = _decode_payment_payload(value)
-    if obj is None:
+    try:
+        canon = _canon_bytes(obj) if obj is not None else None
+    except Exception:
+        canon = None  # e.g. nesting depth: raw-hash fallback
+    if canon is None:
         preimage = _FP_DOMAIN + b"raw:" + \
             value.strip().encode("utf-8")
     else:
-        preimage = _FP_DOMAIN + _canon_bytes(obj)
+        preimage = _FP_DOMAIN + canon
     return "sha256:" + hashlib.sha256(preimage).hexdigest()
 
 
@@ -1670,22 +1734,9 @@ def retrieve(key, request_headers):
     SHA-256 must equal the settled record's fingerprint. The key
     alone never suffices. Returns (status, payload) with status one
     of: ok, legacy, not_found, auth_required, forbidden."""
-    rec = _registry().lookup(key)
-    source = "local" if rec is not None else None
-    if rec is None and _shared_cfg():
-        # Local miss: the call may have settled on another machine
-        # of this rail. The shared registry holds every machine's
-        # records; the payer-side authentication below is applied
-        # to the shared record exactly as to a local one.
-        rec = _shared_lookup(key)
-        source = "shared" if rec is not None else None
-    if rec is None:
-        return "not_found", {
-            "error": "receipt_not_found",
-            "message": (
-                "No settled call matches that call_id, fingerprint "
-                "or settlement_hash on this service."),
-        }
+    # Existence oracle guard: without a presented payment header
+    # the answer is auth_required whether or not the key exists;
+    # with one, unknown and mismatched keys answer identically.
     presented = fingerprints_from_headers(request_headers)
     if not presented:
         return "auth_required", {
@@ -1697,14 +1748,24 @@ def retrieve(key, request_headers):
                 "payment fingerprint; the lookup key alone is not a "
                 "credential."),
         }
-    if rec["fingerprint"] not in presented and not (
-            set(rec.get("aliases") or []) & set(presented)):
+    rec = _registry().lookup(key)
+    source = "local" if rec is not None else None
+    if rec is None and _shared_cfg():
+        # Local miss: the call may have settled on another machine
+        # of this rail. The shared registry holds every machine's
+        # records; the payer-side authentication below is applied
+        # to the shared record exactly as to a local one.
+        rec = _shared_lookup(key)
+        source = "shared" if rec is not None else None
+    if rec is None or (rec["fingerprint"] not in presented
+                       and not (set(rec.get("aliases") or [])
+                                & set(presented))):
         return "forbidden", {
             "error": "payment_header_mismatch",
             "message": (
-                "The presented payment header does not match the "
-                "payment that settled this call. Only the payer can "
-                "retrieve a call's receipt."),
+                "The presented payment header does not match a "
+                "settled payment for that key on this service. "
+                "Only the payer can retrieve a call's receipt."),
         }
     temporal = _temporal_fields(rec, source)
     if rec.get("receipt"):
@@ -1877,6 +1938,8 @@ _B58_ALPHABET = \
 
 
 def _b58decode(text):
+    if not isinstance(text, str) or len(text) > 256:
+        raise ValueError("base58 input too large")
     n = 0
     for ch in text.strip():
         idx = _B58_ALPHABET.find(ch)
@@ -1901,7 +1964,8 @@ def _b58encode(raw):
 def _sig_bytes(value):
     """Decode a client signature given as 0x-hex, hex, base64 or
     base58. Returns bytes or None."""
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str) or not value.strip() \
+            or len(value) > 4096:
         return None
     v = value.strip()
     try:
@@ -2083,19 +2147,10 @@ def _sol_verify(payer_pubkey_b58, message, sig):
         return False
     if len(pub) != 32:
         return False
-    try:
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-            Ed25519PublicKey)
-        Ed25519PublicKey.from_public_bytes(pub).verify(sig, message)
-        return True
-    except Exception:
-        pass
-    try:
-        from nacl.signing import VerifyKey
-        VerifyKey(pub).verify(message, sig)
-        return True
-    except Exception:
-        return False
+    # Strict small-order gate first (defined below; resolved at
+    # call time), then the shared verifier -- a backend that
+    # rejects must not fall through to a laxer one.
+    return _ed25519_verify(pub, message, sig)
 
 
 # ===== supplied-key recovery for hashed-payer rails (1.3.5) =====
@@ -2215,11 +2270,16 @@ _BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 def _bech32_decode(addr):
     """Bech32 (BIP-173) decode -> payload bytes (5->8 bit regroup,
     no padding), or None."""
-    if not isinstance(addr, str) or not addr:
+    if not isinstance(addr, str) or not addr or len(addr) > 1023:
         return None
+    if addr != addr.lower() and addr != addr.upper():
+        return None  # mixed case is invalid bech32
     addr = addr.strip().lower()
     pos = addr.rfind("1")
-    if pos < 1:
+    if pos < 1 or pos + 7 > len(addr):
+        return None
+    hrp = addr[:pos]
+    if any(ord(c) < 33 or ord(c) > 126 for c in hrp):
         return None
     try:
         data = [_BECH32_CHARSET.index(c) for c in addr[pos+1:]]
@@ -2227,7 +2287,20 @@ def _bech32_decode(addr):
         return None
     if len(data) < 6:
         return None
-    data = data[:-6]  # drop checksum
+    # BIP-173 checksum (polymod == 1); previously the checksum
+    # was dropped unverified, so a corrupted address decoded to
+    # a wrong payment credential.
+    chk = 1
+    for c in hrp:
+        chk = _bech32_polymod_step(chk, ord(c) >> 5)
+    chk = _bech32_polymod_step(chk, 0)
+    for c in hrp:
+        chk = _bech32_polymod_step(chk, ord(c) & 31)
+    for v in data:
+        chk = _bech32_polymod_step(chk, v)
+    if chk != 1:
+        return None
+    data = data[:-6]
     acc, bits, out = 0, 0, bytearray()
     for v in data:
         acc = (acc << 5) | v
@@ -2235,7 +2308,19 @@ def _bech32_decode(addr):
         while bits >= 8:
             bits -= 8
             out.append((acc >> bits) & 0xFF)
+    if bits >= 5 or ((acc << (8 - bits)) & 0xFF):
+        return None  # non-zero / oversize padding
     return bytes(out)
+
+
+def _bech32_polymod_step(chk, v):
+    top = chk >> 25
+    chk = ((chk & 0x1FFFFFF) << 5) ^ v
+    for i, gen in enumerate((0x3B6A57B2, 0x26508E6D, 0x1EA119FA,
+                             0x3D4233DD, 0x2A1462B3)):
+        if (top >> i) & 1:
+            chk ^= gen
+    return chk
 
 
 def _cardano_payment_credential(stored_payer):
@@ -2305,8 +2390,49 @@ def _ed25519_verify_pure(pub, message, sig):
         return False
 
 
+def _ed25519_point_strict(data):
+    """True iff data is a canonical Ed25519 point encoding of a
+    prime-order-subgroup point: on-curve, y < q, x=0 sign bit 0,
+    and [8]P != identity (rejects small-order / weak keys and R
+    values, against which cofactorless verification is forgeable
+    regardless of which crypto backend runs)."""
+    if len(data) != 32:
+        return False
+    try:
+        def inv(x): return pow(x, _ED_Q - 2, _ED_Q)
+        d = -121665 * inv(121666) % _ED_Q
+        y = int.from_bytes(data, "little") & (2**255 - 1)
+        sign = (data[31] >> 7) & 1
+        if y >= _ED_Q:
+            return False
+        xx = (y*y - 1) * inv(d*y*y + 1) % _ED_Q
+        x = pow(xx, (_ED_Q + 3)//8, _ED_Q)
+        if (x*x - xx) % _ED_Q != 0:
+            x = x * pow(2, (_ED_Q - 1)//4, _ED_Q) % _ED_Q
+        if (x*x - xx) % _ED_Q != 0:
+            return False
+        if x == 0 and sign:
+            return False
+        if x & 1 != sign:
+            x = _ED_Q - x
+        def add(P, Q):
+            x1, y1 = P; x2, y2 = Q
+            t = d * x1 * x2 * y1 * y2 % _ED_Q
+            return ((x1*y2 + x2*y1) * inv(1 + t) % _ED_Q,
+                    (y1*y2 + x1*x2) * inv(1 - t) % _ED_Q)
+        p = (x, y)
+        for _ in range(3):
+            p = add(p, p)
+        return p != (0, 1)
+    except Exception:
+        return False
+
+
 def _ed25519_verify(pub, message, sig):
     if len(sig) != 64 or len(pub) != 32:
+        return False
+    if not _ed25519_point_strict(pub) \
+            or not _ed25519_point_strict(sig[:32]):
         return False
     try:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import (
@@ -2334,7 +2460,7 @@ def _secp256k1_verify(pubkey33, digest, sig):
     signature may be raw r||s (64 bytes) or DER-encoded (the
     XRPL tooling default)."""
     if len(pubkey33) != 33 or pubkey33[0] not in (0x02, 0x03) \
-            or len(digest) != 32:
+            or len(digest) != 32 or not (64 <= len(sig) <= 128):
         return False
     if len(sig) != 64:
         # DER: SEQUENCE { INTEGER r, INTEGER s }
@@ -2427,7 +2553,7 @@ def _recovery_challenge_impl(key):
         }
     reg = _registry()
     if not reg.recovery_rate_ok(
-            "challenge", rec["fingerprint"], 5, 600.0):
+            "challenge", rec["fingerprint"], 20, 600.0):
         return "rate_limited", {
             "error": "rate_limited",
             "message": (
@@ -2866,7 +2992,7 @@ def _accepted_terms(request_headers):
             value = request_headers.get(name)
         except Exception:
             pass
-        if not value:
+        if not value or len(str(value)) > 262144:
             continue
         try:
             payload = json.loads(base64.b64decode(value))
@@ -2890,11 +3016,17 @@ def _decimal_string(value):
     if isinstance(value, bool):
         return str(value)
     if isinstance(value, int):
-        return str(value)
+        return str(value) if value.bit_length() <= 512 else None
+    text = str(value).strip()
+    if len(text) > 128:
+        return None
     try:
-        d = Decimal(str(value).strip())
+        d = Decimal(text)
     except (InvalidOperation, ValueError, AttributeError):
-        return str(value)
+        return text[:128]
+    if not d.is_finite() or (d and (d.adjusted() > 100
+                                    or d.as_tuple().exponent < -100)):
+        return None  # exponent expansion (1e1000000) refused
     out = format(d, "f")
     if "." in out:
         out = out.rstrip("0").rstrip(".")
@@ -2923,13 +3055,18 @@ _NOT_BOUND_V2 = ["result_coverage", "response_headers"]
 def issue_receipt(*, rail_default, network_hint, resource, method,
                   response_body, settle, accepted, fingerprint,
                   pay_to_default, req_digest=None,
-                  client_reference_sha256=None):
+                  client_reference_sha256=None, asset_default=None):
     s = _load_signer()
     if not s:
         return None
     sign, pub = s
-    network = settle.get("network") or accepted.get("network") \
-        or network_hint
+    # Signed terms come from the facilitator settle result or
+    # server-side defaults ONLY. `accepted` is client-presented
+    # (its asset/payTo/amount/network are not covered by the
+    # payment signature), so echoing it into a signed receipt
+    # would let a payer mint a receipt claiming another asset,
+    # payee or amount. Missing server-side values sign as null.
+    network = settle.get("network") or network_hint
     receipt = {
         "type": "manteclaw-x402-receipt",
         "version": 2,
@@ -2940,11 +3077,9 @@ def issue_receipt(*, rail_default, network_hint, resource, method,
         "network": network,
         "resource": resource,
         "method": method,
-        "amount": _decimal_string(
-            settle.get("amount") or accepted.get("amount")),
-        "asset": accepted.get("asset"),
-        "pay_to": accepted.get("payTo") or accepted.get("pay_to")
-        or pay_to_default,
+        "amount": _decimal_string(settle.get("amount")),
+        "asset": settle.get("asset") or asset_default,
+        "pay_to": pay_to_default,
         "payer": settle.get("payer"),
         "settlement_hash": settle.get("transaction"),
         "request_sha256": req_digest,
@@ -3030,7 +3165,7 @@ async def _read_body(response):
 
 
 async def attach(request, response, *, rail_default, network_hint=None,
-                 pay_to_default=None):
+                 pay_to_default=None, asset_default=None):
     """Record a settled paid response in the used-settlement
     registry and attach its signed receipt. Recording no longer
     depends on the signing key: a settlement is recorded even
@@ -3119,6 +3254,7 @@ async def attach(request, response, *, rail_default, network_hint=None,
                 response_body=body, settle=settle,
                 accepted=accepted, fingerprint=fingerprint,
                 pay_to_default=pay_to_default,
+                asset_default=asset_default,
                 req_digest=req_digest,
                 client_reference_sha256=_ref_hash)
         now_iso = datetime.fromtimestamp(
@@ -3137,7 +3273,7 @@ async def attach(request, response, *, rail_default, network_hint=None,
                       else settle.get("payer")),
             "network": (receipt["network"] if receipt else
                         settle.get("network")
-                        or accepted.get("network") or network_hint),
+                        or network_hint),
             "resource": request.url.path,
             "receipt": header_value(receipt) if receipt else None,
         })

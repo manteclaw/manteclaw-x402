@@ -319,18 +319,20 @@ def session_from_headers(headers) -> dict | None:
 # Browse abuse controls (in-memory)
 # ------------------------------------------------------------------
 
-_browse_usage = {}  # (wallet, exp) -> {"total": int, "window": deque[float]}
+_browse_usage = {}  # (wallet, UTC day) -> {"total": int, "window": deque[float]}
 
 
 def browse_allow(session: dict) -> bool:
-    """Record-and-check one free browse call for this session.
-    True = serve free; False = caller falls back to the 402 path."""
+    """Record-and-check one free browse call. Keyed wallet+UTC-day,
+    NOT session: re-signing must not reset the cap (audit Dec 27,
+    2026). True = serve free; False = caller falls back to 402."""
     now = time.time()
-    key = (session["wallet"], int(session["exp"]))
+    day = int(now // 86400)
+    key = (session["wallet"], day)
     rec = _browse_usage.get(key)
     if rec is None:
         if len(_browse_usage) > 500:  # opportunistic prune
-            for k in [k for k in _browse_usage if k[1] < now]:
+            for k in [k for k in _browse_usage if k[1] < day]:
                 _browse_usage.pop(k, None)
         rec = _browse_usage[key] = {"total": 0, "window": deque()}
     if rec["total"] >= BROWSE_MAX_PER_SESSION:
@@ -348,10 +350,10 @@ def browse_allow(session: dict) -> bool:
 def browse_refund(session: dict) -> None:
     """Refund one browse call that served no data (error response
     or handler exception, Dec 24, 2026 — same rule as the free
-    daily sample): decrement the per-session total and drop one
-    per-minute window entry, so errors never consume the browse
-    budget."""
-    key = (session["wallet"], int(session["exp"]))
+    daily sample): decrement the per-wallet-per-day total and drop
+    one per-minute window entry, so errors never consume the
+    browse budget."""
+    key = (session["wallet"], int(time.time() // 86400))
     rec = _browse_usage.get(key)
     if rec is None:
         return

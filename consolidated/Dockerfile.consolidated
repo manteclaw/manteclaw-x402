@@ -31,33 +31,33 @@
 #     as in production today despite AWS_SCHEME_ENABLED=1.
 
 # ---------- per-rail venv stages ----------
-FROM python:3.12-slim AS venv-base
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS venv-base
 COPY requirements.txt /tmp/requirements.txt
 RUN python -m venv /opt/venvs/base \
  && /opt/venvs/base/bin/pip install --no-cache-dir -r /tmp/requirements.txt
 
-FROM python:3.12-slim AS venv-solana
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS venv-solana
 COPY solana/requirements.txt /tmp/requirements.txt
 RUN python -m venv /opt/venvs/solana \
  && /opt/venvs/solana/bin/pip install --no-cache-dir -r /tmp/requirements.txt
 
-FROM python:3.12-slim AS venv-xrpl
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS venv-xrpl
 COPY xrpl/requirements.txt /tmp/requirements.txt
 RUN python -m venv /opt/venvs/xrpl \
  && /opt/venvs/xrpl/bin/pip install --no-cache-dir -r /tmp/requirements.txt
 
-FROM python:3.12-slim AS venv-cardano
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS venv-cardano
 COPY cardano/requirements.txt /tmp/requirements.txt
 RUN python -m venv /opt/venvs/cardano \
  && /opt/venvs/cardano/bin/pip install --no-cache-dir -r /tmp/requirements.txt
 
-FROM python:3.12-slim AS venv-polygon
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS venv-polygon
 COPY polygon/requirements.txt /tmp/requirements.txt
 RUN python -m venv /opt/venvs/polygon \
  && /opt/venvs/polygon/bin/pip install --no-cache-dir -r /tmp/requirements.txt
 
 # ---------- final image ----------
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 WORKDIR /app
 
 COPY --from=venv-base    /opt/venvs/base    /opt/venvs/base
@@ -89,15 +89,20 @@ COPY solana/.well-known/x402.json solana/.well-known/agent-catalog.json \
      /app/rails/solana/.well-known/
 
 # ----- XRPL rail (mirrors xrpl/Dockerfile: *.py + schemas + verify) -----
-COPY xrpl/*.py xrpl/output_schemas.json xrpl/402index-verify.txt \
+COPY xrpl/server-xrpl.py xrpl/xrpl_lib.py xrpl/catalog_a.py xrpl/catalog_b.py xrpl/catalog_c.py \
+     xrpl/receipts.py xrpl/receipt_verify.py xrpl/output_schemas.json xrpl/402index-verify.txt \
      /app/rails/xrpl/
 
 # ----- Cardano rail (mirrors cardano/Dockerfile) -----
-COPY cardano/*.py cardano/output_schemas.json cardano/402index-verify.txt \
+COPY cardano/server-cardano.py cardano/cardano_lib.py cardano/siwx.py cardano/catalog_a.py cardano/catalog_b.py \
+     cardano/catalog_c.py cardano/catalog_d.py cardano/receipts.py cardano/receipt_verify.py \
+     cardano/output_schemas.json cardano/402index-verify.txt \
      /app/rails/cardano/
 
 # ----- Polygon rail (mirrors polygon/Dockerfile) -----
-COPY polygon/*.py polygon/output_schemas.json polygon/402index-verify.txt \
+COPY polygon/server-polygon.py polygon/polygon_lib.py polygon/catalog_a.py polygon/catalog_b.py \
+     polygon/catalog_c.py polygon/catalog_d.py polygon/receipts.py polygon/receipt_verify.py \
+     polygon/output_schemas.json polygon/402index-verify.txt \
      /app/rails/polygon/
 
 # ----- Supervisor + front proxy -----

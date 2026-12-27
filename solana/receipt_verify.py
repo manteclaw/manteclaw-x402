@@ -102,10 +102,42 @@ def _reject_constant(name):
     raise AmbiguousParse(f"non-canonical number literal: {name}")
 
 
+
+def _json_too_deep(text, limit=128):
+    """Iterative bracket-depth scan (string/escape aware) so
+    deeply nested JSON is refused before the recursive parser
+    can exhaust the C stack (RecursionError is not reliably
+    raised by the C scanner)."""
+    if isinstance(text, (bytes, bytearray)):
+        text = bytes(text).decode("utf-8", "replace")
+    depth = 0
+    in_str = False
+    esc = False
+    for ch in text:
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch in "[{":
+            depth += 1
+            if depth > limit:
+                return True
+        elif ch in "]}":
+            depth -= 1
+    return False
+
 def strict_parse(text):
     """Parse a receipt document strictly. Raises AmbiguousParse on
     duplicate keys at any object level, precision-losing numbers,
     non-canonical number forms, or invalid JSON."""
+    if _json_too_deep(text):
+        raise AmbiguousParse("JSON nested too deeply")
     try:
         return json.loads(text,
                           object_pairs_hook=_no_duplicate_keys,
@@ -114,6 +146,8 @@ def strict_parse(text):
                           parse_constant=_reject_constant)
     except AmbiguousParse:
         raise
+    except RecursionError:
+        raise AmbiguousParse("JSON nested too deeply")
     except ValueError as e:
         raise AmbiguousParse(f"not parseable as strict JSON: {e}")
 
@@ -122,7 +156,8 @@ def request_digest(method, path, raw_query, body_bytes):
     """manteclaw-request-digest/v1: SHA-256 over four '\\n'-joined
     lines: METHOD, path, sorted raw query pairs, hex sha256 of
     the body."""
-    pairs = sorted(raw_query.split("&")) if raw_query else []
+    pairs = sorted(p for p in raw_query.split("&") if p != "") \
+        if raw_query else []
     lines = [method.upper(), path, "&".join(pairs),
              hashlib.sha256(body_bytes).hexdigest()]
     return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
@@ -132,6 +167,8 @@ def _b64decode_flexible(text):
     """Base64 / base64url decode tolerant of missing padding and of
     '+' having been turned into a space by query-string encoding.
     Raises ValueError on anything that is not decodable."""
+    if len(text) > 131072:
+        raise ValueError("base64 input too large")
     cleaned = "".join(text.split()).replace(" ", "+")
     cleaned = cleaned.replace("-", "+").replace("_", "/")
     cleaned += "=" * (-len(cleaned) % 4)
@@ -164,13 +201,28 @@ _HEX_FIELD_KEYS = frozenset({
 def _canon_decimal(d):
     if d == 0:
         return "0"
-    out = format(d.normalize(), "f")
-    return out
+    # Manual normalize: Decimal.normalize() overflows the
+    # default context (Emax=999999) on 1e1000000.
+    _sign, _digits, _exp = d.as_tuple()
+    _digits = list(_digits)
+    while len(_digits) > 1 and _digits[-1] == 0:
+        _digits.pop(); _exp += 1
+    from decimal import Decimal as _Dec
+    n = _Dec((_sign, tuple(_digits), _exp))
+    # Exponent-expansion guard: 1e1000000 must not materialize a
+    # megabyte digit string. Beyond a generous plain range use the
+    # normalized scientific form (still unique per value, so
+    # 1e1000000 == 10e999999 canonicalize identically).
+    if n.adjusted() > 1000 or n.as_tuple().exponent < -1000:
+        return format(n, "E")
+    return format(n, "f")
 
 
 def _b64_decode_flexible(text):
     """Base64 decode tolerating whitespace, urlsafe alphabet and
     missing/excess padding. Raises ValueError on anything else."""
+    if len(text) > 262144:
+        raise ValueError("base64 input too large")
     compact = re.sub(r"\s+", "", text)
     if not compact or not _B64_VALUE_RE.match(compact):
         raise ValueError("not base64")
@@ -201,7 +253,9 @@ def _canon_string(key, value):
     return v
 
 
-def _canon_bytes(obj, key=None):
+def _canon_bytes(obj, key=None, _depth=0):
+    if _depth > 64:
+        raise ValueError("payment payload nested too deeply")
     """Type-tagged canonical serialization (length-prefixed
     strings, so no concatenation ambiguity; "1" != 1 != true)."""
     if obj is None:
@@ -219,7 +273,7 @@ def _canon_bytes(obj, key=None):
         return b"s" + str(len(raw)).encode("ascii") + b":" + raw
     if isinstance(obj, (list, tuple)):
         return b"[" + b",".join(
-            _canon_bytes(v) for v in obj) + b"]"
+            _canon_bytes(v, _depth=_depth + 1) for v in obj) + b"]"
     if isinstance(obj, dict):
         items = {}
         for k, v in obj.items():
@@ -230,7 +284,8 @@ def _canon_bytes(obj, key=None):
             raw = k.encode("utf-8")
             parts.append(
                 b"k" + str(len(raw)).encode("ascii") + b":" + raw
-                + b"=" + _canon_bytes(items[k], key=k))
+                + b"=" + _canon_bytes(items[k], key=k,
+                                      _depth=_depth + 1))
         return b"{" + b",".join(parts) + b"}"
     # Unreachable for JSON-decoded payloads; fail safe, never crash
     # the payment path on an unexpected type.
@@ -283,11 +338,15 @@ def canonical_payment_fingerprint(value):
     """V2 fingerprint of one payment header value (see block
     comment above)."""
     obj = _decode_payment_payload(value)
-    if obj is None:
+    try:
+        canon = _canon_bytes(obj) if obj is not None else None
+    except Exception:
+        canon = None
+    if canon is None:
         preimage = _FP_DOMAIN + b"raw:" + \
             value.strip().encode("utf-8")
     else:
-        preimage = _FP_DOMAIN + _canon_bytes(obj)
+        preimage = _FP_DOMAIN + canon
     return "sha256:" + hashlib.sha256(preimage).hexdigest()
 
 
@@ -304,6 +363,8 @@ def parse_public_key(value):
     """32 raw Ed25519 public-key bytes from base64 or 64-char hex.
     Raises ValueError otherwise."""
     text = (value or "").strip()
+    if len(text) > 256:
+        raise ValueError("public key input too large")
     if re.fullmatch(r"(0x)?[0-9a-fA-F]{64}", text):
         return bytes.fromhex(text.removeprefix("0x"))
     raw = _b64decode_flexible(text)
@@ -311,6 +372,41 @@ def parse_public_key(value):
         raise ValueError(
             f"public key must decode to 32 bytes, got {len(raw)}")
     return raw
+
+
+_ED_Q = 2 ** 255 - 19
+_ED_D = (-121665 * pow(121666, _ED_Q - 2, _ED_Q)) % _ED_Q
+_ED_I = pow(2, (_ED_Q - 1) // 4, _ED_Q)
+
+
+def _ed_point_strict(data):
+    """Canonical prime-order-subgroup Ed25519 point encoding:
+    on-curve, y<q, x=0 sign 0, [8]P != identity. Rejects
+    small-order keys/R that cofactorless backends may accept."""
+    if len(data) != 32:
+        return False
+    y = int.from_bytes(data, "little") & ((1 << 255) - 1)
+    sign = data[31] >> 7
+    if y >= _ED_Q:
+        return False
+    xx = (y*y - 1) * pow(_ED_D*y*y + 1, _ED_Q - 2, _ED_Q) % _ED_Q
+    x = pow(xx, (_ED_Q + 3)//8, _ED_Q)
+    if (x*x - xx) % _ED_Q != 0:
+        x = x * _ED_I % _ED_Q
+    if (x*x - xx) % _ED_Q != 0 or (x == 0 and sign):
+        return False
+    if x & 1 != sign:
+        x = _ED_Q - x
+    # extended coords, double 3x -> [8]P
+    P = (x, y, 1, x*y % _ED_Q)
+    for _ in range(3):
+        x1, y1, z1, _t = P
+        A = x1*x1 % _ED_Q; B = y1*y1 % _ED_Q
+        C = 2*z1*z1 % _ED_Q; Dd = (-A) % _ED_Q
+        E = ((x1+y1)**2 - A - B) % _ED_Q
+        G = (Dd+B) % _ED_Q; F = (G-C) % _ED_Q; H = (Dd-B) % _ED_Q
+        P = (E*F % _ED_Q, G*H % _ED_Q, F*G % _ED_Q, E*H % _ED_Q)
+    return not (P[0] % _ED_Q == 0 and (P[1]-P[2]) % _ED_Q == 0)
 
 
 def _signature_verifies(receipt, pub_bytes):
@@ -325,6 +421,12 @@ def _signature_verifies(receipt, pub_bytes):
         sig = _b64decode_flexible(sig_field)
     except Exception:
         return False
+    if len(sig) != 64 or not _ed_point_strict(pub_bytes) \
+            or not _ed_point_strict(sig[:32]):
+        return False
+    if int.from_bytes(sig[32:], "little") >= \
+            2**252 + 27742317777372353535851937790883648493:
+        return False  # non-canonical S
     if r.get("version") == 1:
         data = json.dumps(r, sort_keys=True, separators=(",", ":"),
                           ensure_ascii=False).encode("utf-8")
@@ -344,6 +446,71 @@ def _signature_verifies(receipt, pub_bytes):
         from nacl.signing import VerifyKey
         VerifyKey(pub_bytes).verify(data, sig)
         return True
+    except ImportError:
+        pass
+    except Exception:
+        return False
+    return _ed_verify_pure(pub_bytes, sig, data)
+
+
+def _ed_decode_point(data):
+    y = int.from_bytes(data, "little") & ((1 << 255) - 1)
+    sign = data[31] >> 7
+    if y >= _ED_Q:
+        return None
+    xx = (y*y - 1) * pow(_ED_D*y*y + 1, _ED_Q - 2, _ED_Q) % _ED_Q
+    x = pow(xx, (_ED_Q + 3)//8, _ED_Q)
+    if (x*x - xx) % _ED_Q != 0:
+        x = x * _ED_I % _ED_Q
+    if (x*x - xx) % _ED_Q != 0 or (x == 0 and sign):
+        return None
+    if x & 1 != sign:
+        x = _ED_Q - x
+    return (x, y, 1, x*y % _ED_Q)
+
+
+def _ed_add_ext(P, Q):
+    x1, y1, z1, t1 = P
+    x2, y2, z2, t2 = Q
+    A = (y1-x1)*(y2-x2) % _ED_Q
+    B = (y1+x1)*(y2+x2) % _ED_Q
+    C = 2*_ED_D*t1*t2 % _ED_Q
+    Dd = 2*z1*z2 % _ED_Q
+    E, F, G, H = (B-A) % _ED_Q, (Dd-C) % _ED_Q, \
+        (Dd+C) % _ED_Q, (B+A) % _ED_Q
+    return (E*F % _ED_Q, G*H % _ED_Q, F*G % _ED_Q, E*H % _ED_Q)
+
+
+def _ed_mul_ext(P, e):
+    Q = (0, 1, 1, 0)
+    while e:
+        if e & 1:
+            Q = _ed_add_ext(Q, P)
+        P = _ed_add_ext(P, P)
+        e >>= 1
+    return Q
+
+
+def _ed_verify_pure(pub_bytes, sig, data):
+    """Strict pure-stdlib Ed25519 verify (fallback when no
+    crypto library): small-order A/R already rejected by the
+    caller; S canonicality likewise."""
+    try:
+        A = _ed_decode_point(pub_bytes)
+        R = _ed_decode_point(sig[:32])
+        if A is None or R is None:
+            return False
+        by = 4 * pow(5, _ED_Q - 2, _ED_Q) % _ED_Q
+        base = _ed_decode_point(
+            (by | (0 << 255)).to_bytes(32, "little"))
+        # base point x is even; decode above yields it directly
+        S = int.from_bytes(sig[32:], "little")
+        h = int.from_bytes(hashlib.sha512(
+            sig[:32] + pub_bytes + data).digest(), "little")
+        left = _ed_mul_ext(base, S)
+        right = _ed_add_ext(R, _ed_mul_ext(A, h))
+        return ((left[0]*right[2] - right[0]*left[2]) % _ED_Q == 0
+                and (left[1]*right[2] - right[1]*left[2]) % _ED_Q == 0)
     except Exception:
         return False
 
@@ -391,6 +558,8 @@ def verify_presented(receipt_input, public_key=None,
         "verdict": "input_error",
         "checks": checks,
         "key_source": None,
+        "signature_valid": False,
+        "issuer_authenticated": False,
         "note": _REPLAY_NOTE,
         "free_alternative": (
             "The reference verifier and test vectors are public and "
@@ -523,8 +692,28 @@ def verify_presented(receipt_input, public_key=None,
             + " public key")
         return result
     checks["signature"] = "verified"
-    result["valid"] = True
-    result["verdict"] = "valid"
+    result["signature_valid"] = True
+    # A caller-supplied key proves only self-consistency: anyone
+    # can self-sign a receipt under their own key. `valid` is
+    # reserved for the Manteclaw published/default key; a
+    # caller-key verdict is reported distinctly so it cannot be
+    # quoted as issuer-authenticated.
+    trusted = (result["key_source"] != "caller_supplied"
+               or result["key_is_manteclaw_published"])
+    result["issuer_authenticated"] = bool(trusted)
+    if trusted:
+        result["valid"] = True
+        result["verdict"] = "valid"
+    else:
+        result["valid"] = False
+        result["verdict"] = "valid_under_caller_supplied_key"
+        result["note"] = (
+            "Signature verifies under the CALLER-SUPPLIED key "
+            "only. That does not authenticate the issuer: anyone "
+            "can self-sign a receipt under their own key. Supply "
+            "the issuer's published key from a trusted source "
+            "(for Manteclaw receipts, omit public_key). "
+            + _REPLAY_NOTE)
     return result
 
 
