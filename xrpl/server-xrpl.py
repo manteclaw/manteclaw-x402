@@ -3635,14 +3635,64 @@ def _catalog():
     }
 
 
+
+# ===== PayCheck payout declaration + manifest cache (Dec 26, 2026) =====
+# Lumiere PayCheck reads /.well-known/paycheck.json on the host that
+# serves the endpoints to learn the seller's declared payout wallets
+# (undeclared wallet changes are flagged/blocked as possible hijack).
+# All five rails declare the same full payTo set, so the declaration
+# is correct on the consolidated host and every legacy rail hostname.
+_PAYCHECK_PAY_TO = [
+    "0xea0aad6dfa33d6ea4aec842c24d2015e3a4b3175",
+    "Bkd6W9THp8qKgCYcamEkYx4Rk6TTHkUnRsegMaDZXwz2",
+    "0x63ab663eCdbd46c5E645C5160c04C154bb71cCfd",
+    "rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM",
+    "addr1qy384tgja4s8fd63a27xwz8659w4m2pumpnjxt9apcctwzarm0t749upxqxxg9rg79679g4k8h728yty3mrqyq7p6tdsxar0eq",
+]
+
+# The x402 manifest is 0.6-1.2MB regenerated per request (1.4-2.9s
+# live Dec 26, 2026; PayCheck domain intake failed reading the
+# Solana/Cardano manifests). Serialize once per 300s TTL and serve
+# the cached bytes; accept amounts inside may lag live FX by up to
+# the TTL (402 quotes themselves are never cached).
+_X402_MANIFEST_CACHE = {"at": 0.0, "body": b""}
+_X402_MANIFEST_TTL_SECONDS = 300
+
+
+def _x402_manifest_response(builder):
+    from fastapi.responses import Response
+
+    now = time.time()
+    if not _X402_MANIFEST_CACHE["body"] or \
+            now - _X402_MANIFEST_CACHE["at"] > _X402_MANIFEST_TTL_SECONDS:
+        _X402_MANIFEST_CACHE["body"] = json.dumps(
+            builder(), separators=(",", ":")).encode()
+        _X402_MANIFEST_CACHE["at"] = now
+    return Response(
+        content=_X402_MANIFEST_CACHE["body"],
+        media_type="application/json",
+        headers={"Cache-Control": "public, max-age=300"},
+    )
+
+
+@app.get("/.well-known/paycheck.json", include_in_schema=False)
+async def well_known_paycheck_json():
+    """Declared payout wallets for Lumiere PayCheck (free)."""
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(
+        {"payTo": _PAYCHECK_PAY_TO},
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
 @app.get("/.well-known/x402")
 async def well_known_x402():
-    return _catalog()
+    return _x402_manifest_response(_catalog)
 
 
 @app.get("/.well-known/x402.json")
 async def well_known_x402_json():
-    return _catalog()
+    return _x402_manifest_response(_catalog)
 
 
 @app.get("/.well-known/402index-verify.txt")

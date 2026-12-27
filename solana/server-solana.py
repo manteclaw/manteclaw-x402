@@ -1246,10 +1246,28 @@ def _stable_combine_rates(local_rates, global_rate):
     return None
 
 
+def _stable_rate_from_defillama(spec, data):
+    """USD per token from a DefiLlama coins.llama.fi prices response
+    (global fallback when CoinGecko misses/rate-limits at consolidated
+    startup; mirrors the Base/Polygon rails, Dec 26, 2026). Band- and
+    confidence-gated like the other rails."""
+    try:
+        want = f"solana:{spec['mint']}"
+        coin = next(v for k, v in data["coins"].items() if k == want)
+        rate = float(coin["price"])
+        if float(coin.get("confidence") or 0) < 0.5:
+            return None
+    except Exception:
+        return None
+    return rate if _stable_rate_in_band(rate) else None
+
+
 def _stable_rate_sync_fetch(spec):
     """Blocking USD-per-token fetch: Jupiter + DexScreener (local)
-    and CoinGecko (global), combined by _stable_combine_rates."""
+    and CoinGecko (global, DefiLlama fallback), combined by
+    _stable_combine_rates."""
     local_rates, global_rate = [], None
+    global_src = "coingecko"
     try:
         r = httpx.get(
             f"{JUPITER}/price/v3", params={"ids": spec["mint"]},
@@ -1284,9 +1302,22 @@ def _stable_rate_sync_fetch(spec):
                 global_rate = _fnum(entry.get("usd"))
     except Exception:
         pass
+    if not global_rate:
+        try:
+            r = httpx.get(
+                "https://coins.llama.fi/prices/current/"
+                f"solana:{spec['mint']}",
+                timeout=10.0, follow_redirects=True,
+            )
+            if r.status_code == 200:
+                global_rate = _stable_rate_from_defillama(spec, r.json())
+                if global_rate:
+                    global_src = "defillama"
+        except Exception:
+            pass
     rate = _stable_combine_rates(local_rates, global_rate)
     if rate:
-        return rate, "local+coingecko median-peg"
+        return rate, f"local+{global_src} median-peg"
     return None, None
 
 
@@ -1307,27 +1338,50 @@ async def _stable_rate_async_fetch(spec):
     cg = await _get_json(
         f"{COINGECKO}/simple/token_price/solana"
         f"?contract_addresses={spec['mint']}&vs_currencies=usd", ttl=30)
+    global_src = "coingecko"
     if isinstance(cg, dict) and not _is_error(cg):
         entry = cg.get(spec["mint"])
         if isinstance(entry, dict):
             global_rate = _fnum(entry.get("usd"))
+    if not global_rate:
+        llama = await _get_json(
+            "https://coins.llama.fi/prices/current/"
+            f"solana:{spec['mint']}", ttl=30)
+        if isinstance(llama, dict) and not _is_error(llama):
+            global_rate = _stable_rate_from_defillama(spec, llama)
+            if global_rate:
+                global_src = "defillama"
     rate = _stable_combine_rates(local_rates, global_rate)
     if rate:
-        return rate, "local+coingecko median-peg"
+        return rate, f"local+{global_src} median-peg"
     return None, None
 
 
 def _stable_seed_fx_cache():
-    """Seed every token's FX cache once at import. A token whose seed
-    fails (or prices outside the peg band) stays unoffered."""
+    """Seed every token's FX cache at import, retrying failures.
+
+    Dec 26, 2026: this rail had neither the seed retry nor the
+    DefiLlama fallback the Base/Polygon rails got, so one transient
+    CoinGecko rate-limit at consolidated startup (all rails seed at
+    once) would keep a token dark for the process lifetime, accepts
+    being frozen at import. Retry only failed tokens (3 attempts
+    total, 3s/6s backoff). A token whose seed still fails — or whose
+    local market prices outside the peg band (AUSD Solana ~$0.34 on
+    ~$28 liquidity vs ~$0.999 global, read live Dec 26, 2026: the
+    _stable_combine_rates local-market veto, by design) — stays
+    unoffered; a wrong price is still never served."""
     for spec in EXTRA_STABLE_TOKENS:
         _STABLE_FX[spec["symbol"]] = {
             "usd_per_token": None, "fetched_at": 0.0, "source": None,
         }
-        if not spec["enabled"]:
-            continue
-        rate, source = _stable_rate_sync_fetch(spec)
-        if rate:
+    _pending = [spec for spec in EXTRA_STABLE_TOKENS if spec["enabled"]]
+    for _attempt in range(3):
+        _failed = []
+        for spec in _pending:
+            rate, source = _stable_rate_sync_fetch(spec)
+            if not rate:
+                _failed.append(spec)
+                continue
             _STABLE_FX[spec["symbol"]].update(
                 usd_per_token=rate, fetched_at=time.time(), source=source
             )
@@ -1336,12 +1390,17 @@ def _stable_seed_fx_cache():
                 f"(via {source})",
                 file=sys.stderr,
             )
-        else:
-            print(
-                f"[stable] FX seed failed or out-of-band for "
-                f"{spec['symbol']}; not offering it",
-                file=sys.stderr,
-            )
+        _pending = _failed
+        if not _pending:
+            return
+        if _attempt < 2:
+            time.sleep(3 * (_attempt + 1))
+    for spec in _pending:
+        print(
+            f"[stable] FX seed failed or out-of-band for "
+            f"{spec['symbol']}; not offering it",
+            file=sys.stderr,
+        )
 
 
 async def _stable_fx_refresh_loop():
@@ -1351,6 +1410,13 @@ async def _stable_fx_refresh_loop():
         await asyncio.sleep(_STABLE_FX_REFRESH_SECONDS)
         for spec in EXTRA_STABLE_TOKENS:
             if not spec["enabled"]:
+                continue
+            if (_STABLE_FX.get(spec["symbol"]) or {}).get(
+                    "usd_per_token") is None:
+                # Seed-dark token: accepts are frozen at import, so a
+                # later refresh must not flip health/manifest to
+                # accepted=true for an accept the 402s do not carry
+                # (Base rail contract, Dec 25, 2026).
                 continue
             try:
                 rate, source = await _stable_rate_async_fetch(spec)
@@ -10442,19 +10508,69 @@ async def catalog():
     return {"service": SERVICE_NAME, "endpoints": _discovery_endpoints()}
 
 
+
+# ===== PayCheck payout declaration + manifest cache (Dec 26, 2026) =====
+# Lumiere PayCheck reads /.well-known/paycheck.json on the host that
+# serves the endpoints to learn the seller's declared payout wallets
+# (undeclared wallet changes are flagged/blocked as possible hijack).
+# All five rails declare the same full payTo set, so the declaration
+# is correct on the consolidated host and every legacy rail hostname.
+_PAYCHECK_PAY_TO = [
+    "0xea0aad6dfa33d6ea4aec842c24d2015e3a4b3175",
+    "Bkd6W9THp8qKgCYcamEkYx4Rk6TTHkUnRsegMaDZXwz2",
+    "0x63ab663eCdbd46c5E645C5160c04C154bb71cCfd",
+    "rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM",
+    "addr1qy384tgja4s8fd63a27xwz8659w4m2pumpnjxt9apcctwzarm0t749upxqxxg9rg79679g4k8h728yty3mrqyq7p6tdsxar0eq",
+]
+
+# The x402 manifest is 0.6-1.2MB regenerated per request (1.4-2.9s
+# live Dec 26, 2026; PayCheck domain intake failed reading the
+# Solana/Cardano manifests). Serialize once per 300s TTL and serve
+# the cached bytes; accept amounts inside may lag live FX by up to
+# the TTL (402 quotes themselves are never cached).
+_X402_MANIFEST_CACHE = {"at": 0.0, "body": b""}
+_X402_MANIFEST_TTL_SECONDS = 300
+
+
+def _x402_manifest_response(builder):
+    from fastapi.responses import Response
+
+    now = time.time()
+    if not _X402_MANIFEST_CACHE["body"] or \
+            now - _X402_MANIFEST_CACHE["at"] > _X402_MANIFEST_TTL_SECONDS:
+        _X402_MANIFEST_CACHE["body"] = json.dumps(
+            builder(), separators=(",", ":")).encode()
+        _X402_MANIFEST_CACHE["at"] = now
+    return Response(
+        content=_X402_MANIFEST_CACHE["body"],
+        media_type="application/json",
+        headers={"Cache-Control": "public, max-age=300"},
+    )
+
+
+@app.get("/.well-known/paycheck.json", include_in_schema=False)
+async def well_known_paycheck_json():
+    """Declared payout wallets for Lumiere PayCheck (free)."""
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(
+        {"payTo": _PAYCHECK_PAY_TO},
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
 @app.get("/x402")
 async def x402_discovery():
-    return _x402_document()
+    return _x402_manifest_response(_x402_document)
 
 
 @app.get("/.well-known/x402.json")
 async def well_known_x402_json():
-    return _x402_document()
+    return _x402_manifest_response(_x402_document)
 
 
 @app.get("/.well-known/x402")
 async def well_known_x402():
-    return _x402_document()
+    return _x402_manifest_response(_x402_document)
 
 
 @app.get("/.well-known/agent-catalog.json")
