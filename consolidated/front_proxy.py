@@ -169,6 +169,36 @@ CACHEABLE_PATHS = {
 }
 PAYMENT_HEADERS = ("payment-signature", "x-payment")
 HEALTH_PATHS = {"/health", "/healthz"}
+# Static terms/privacy/logo (assets COPYed to /app by
+# Dockerfile.consolidated; handler was missing, /terms 404'd live).
+STATIC_ASSETS = {
+    "/terms": ("terms.html", "text/html; charset=utf-8", False),
+    "/terms.html": ("terms.html", "text/html; charset=utf-8", False),
+    "/privacy": ("privacy.html", "text/html; charset=utf-8", False),
+    "/privacy.html": ("privacy.html", "text/html; charset=utf-8", False),
+    "/logo-192.png": ("logo-192.png.b64", "image/png", True),
+}
+_static_cache = {}
+
+
+def _static_asset(path):
+    if path in _static_cache:
+        return _static_cache[path]
+    fname, ctype, is_b64 = STATIC_ASSETS[path]
+    here = os.path.dirname(os.path.abspath(__file__))
+    for cand in (os.path.join("/app", fname), os.path.join(here, fname),
+                 os.path.join(here, "consolidated", fname)):
+        try:
+            with open(cand, "rb") as fh:
+                raw = fh.read()
+        except OSError:
+            continue
+        body = base64.b64decode(raw) if is_b64 else raw
+        etag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+        _static_cache[path] = (body, ctype, etag)
+        return _static_cache[path]
+    return None
+
 
 _client = None
 
@@ -333,6 +363,62 @@ def _funnel_terms(req_headers, resp_headers):
     return None, None, None
 
 
+_REJECTION_STAGES = frozenset({
+    "verify", "settle", "payment_rejected",
+    "payment_failed_no_reason", "upstream_5xx"})
+
+
+def _rejection_stage(resp_body, status):
+    # Stage only, derived from which sanitized reason field the rail
+    # returned; never from free text. invalidReason = facilitator
+    # verify rejected; errorReason = settle failed.
+    try:
+        obj = json.loads(resp_body or b"{}")
+    except Exception:
+        obj = None
+    if isinstance(obj, dict):
+        if obj.get("invalidReason") or obj.get("invalid_reason"):
+            return "verify"
+        if obj.get("errorReason") or obj.get("error_reason"):
+            return "settle"
+        err = obj.get("error")
+        if isinstance(err, dict):
+            return _rejection_stage(json.dumps(err).encode(), status)
+    if status and int(status) >= 500:
+        return "upstream_5xx"
+    if _rejection_reason(resp_body):
+        return "payment_rejected"
+    return "payment_failed_no_reason"
+
+
+_REJECTION_STAGES = frozenset({
+    "verify", "settle", "payment_rejected",
+    "payment_failed_no_reason", "upstream_5xx"})
+
+
+def _rejection_stage(resp_body, status):
+    # Stage only, derived from which sanitized reason field the rail
+    # returned; never from free text. invalidReason = facilitator
+    # verify rejected; errorReason = settle failed.
+    try:
+        obj = json.loads(resp_body or b"{}")
+    except Exception:
+        obj = None
+    if isinstance(obj, dict):
+        if obj.get("invalidReason") or obj.get("invalid_reason"):
+            return "verify"
+        if obj.get("errorReason") or obj.get("error_reason"):
+            return "settle"
+        err = obj.get("error")
+        if isinstance(err, dict):
+            return _rejection_stage(json.dumps(err).encode(), status)
+    if status and int(status) >= 500:
+        return "upstream_5xx"
+    if _rejection_reason(resp_body):
+        return "payment_rejected"
+    return "payment_failed_no_reason"
+
+
 def _rejection_reason(resp_body):
     # Facilitator verify-rejection reason only (sanitized token);
     # never log payloads, signatures, or free-text errors.
@@ -394,6 +480,12 @@ def _funnel_event(rail, method, path, query, req_headers, status,
         "rejection_reason": (_rejection_reason(resp_body)
                              if kind == "paid_attempt_failed"
                              else None),
+        "rejection_stage": (_rejection_stage(resp_body, status)
+                            if kind == "paid_attempt_failed"
+                            else None),
+        "rejection_stage": (_rejection_stage(resp_body, status)
+                            if kind == "paid_attempt_failed"
+                            else None),
     }
 
 
@@ -429,20 +521,22 @@ def _funnel_note(rail, method, path, query, req_headers, status,
                               status, resp_headers, resp_body)
         if event is None:
             return
-        if event.get("rejection_reason"):
+        if event.get("rejection_stage"):
             with _REJECTION_LOCK:
-                k = (rail, event["rejection_reason"])
+                k = (rail, event["rejection_stage"],
+                     event.get("rejection_reason"))
                 _REJECTION_COUNTS[k] = _REJECTION_COUNTS.get(k, 0) + 1
                 count = _REJECTION_COUNTS[k]
             print("[rejection] " + json.dumps(
-                {"rail": rail, "reason": event["rejection_reason"],
+                {"rail": rail, "stage": event["rejection_stage"],
+                 "reason": event.get("rejection_reason"),
                  "count": count}, sort_keys=True), flush=True)
         if FUNNEL_LOG:
             print("[funnel] " + json.dumps(
                 {**event, "ts": int(time.time())}, sort_keys=True),
                 flush=True)
-        event = {k: v for k, v in event.items()
-                 if k != "rejection_reason"}
+        # rejection_stage/reason persist via registry /hits
+        # (sanitized counts only; registry re-sanitizes).
         with _FUNNEL_LOCK:
             if not _FUNNEL_WORKER_STARTED:
                 threading.Thread(target=_funnel_worker,
@@ -789,6 +883,20 @@ async def app(scope, receive, send):
             "service": "manteclaw-x402-front-proxy",
         }, method, headers)
         return
+
+    if method in ("GET", "HEAD") and path in STATIC_ASSETS:
+        asset = _static_asset(path)
+        if asset is not None:
+            body, ctype, etag = asset
+            hdrs = [(b"content-type", ctype.encode()),
+                    (b"etag", etag.encode()),
+                    (b"cache-control", b"public, max-age=86400")]
+            if _if_none_match_matches(headers.get("if-none-match"), etag):
+                await _send_body(send, 304, hdrs, b"", method, headers)
+            else:
+                await _send_body(send, 200, hdrs, body, method, headers)
+            return
+        # asset missing: fall through to rail (fail-soft)
 
     if method in ("GET", "HEAD") and path == "/health" and not explicit:
         strict = HEALTH_STRICT or \

@@ -1278,10 +1278,16 @@ def _sample_paid_call(request):
             "return the same data plus a signed receipt "
             "(X-Manteclaw-Receipt header)."),
         "catalog": "/catalog",
+        "secondCall": (
+            "Make the second call paid: repeat this route with "
+            "an x402 payment header (request it unpaid first to "
+            "get the 402 terms). No intro discount runs on this "
+            "rail; the first100_50pct intro offer (50% off a "
+            "wallet's first 100 settled primary-USDC calls) "
+            "runs on the Base and Solana rails."),
         "note": (
-            "No deadline or discount is tied to this sample, "
-            "and the free sample resets at 00:00 UTC either "
-            "way."),
+            "No deadline is tied to this sample, and the free "
+            "sample resets at 00:00 UTC either way."),
     }
 
 
@@ -2464,6 +2470,31 @@ async def llms_txt():
         "CAIP-10 addresses. Full examples + the "
         "counts-window/as-of convention: "
         "https://manteclaw-x402.fly.dev/skill.md\n\n"
+        "## Start here: workflow bundles, proof, second-call offer\n"
+        "\n"
+        "Start with a workflow bundle, not 200 single calls: flagship\n"
+        "composites bundle a whole job into one paid call —\n"
+        "/premium/agent-market-brief ($0.50),\n"
+        "/premium/derivatives-risk-brief ($0.25),\n"
+        "/premium/wallet-risk-report/{address} ($0.25),\n"
+        "/premium/agent-economy-report ($0.15), /premium/agent-jobs ($0.10),\n"
+        "/premium/surplus-board-intelligence ($0.05) — same USD price on\n"
+        "every rail (Cardano ADA leg differs; USDM/USDCx pay the same USD\n"
+        "amount). Always trust the live 402 accepts over listing copy.\n"
+        "\n"
+        "Proof, not promises: vet402 checks delivered 8/8 settled calls\n"
+        "(HTTP 200, L2 match) against this service, and every settled call\n"
+        "returns a signed receipt binding the settlement hash, response\n"
+        "digest and call ID — verify it against the public key at\n"
+        "/.well-known/receipt-key on each rail. Paid-call proof wall:\n"
+        "https://manteclaw-x402-registry.fly.dev/proof\n"
+        "\n"
+        "Sampled it? Your second call can be half price on Base and\n"
+        "Solana: a payer wallet's first 100 settled primary-USDC calls are\n"
+        "50% off (floor $0.01, extra.introOffer='first100_50pct' in the 402\n"
+        "accepts). The free daily sample does not consume the offer.\n"
+        "\n"
+        "\n"
         "## Sister catalogs\n\n"
         "- Base: https://manteclaw-x402.fly.dev/catalog\n"
         "- Solana: https://manteclaw-x402-solana.fly.dev/catalog\n"
@@ -2591,8 +2622,11 @@ _A2A_ORIGIN = PUBLIC_BASE_URL.rstrip("/")
 _A2A_DEFAULT_PATH = "/ada/price"
 
 
-def _a2a_task(task_id, state, text, metadata, artifacts=None):
+def _a2a_task(task_id, state, text, metadata, artifacts=None,
+              task_created=False, rejection_stage=None):
     import uuid as _uuid
+    metadata = {**metadata, "taskCreated": bool(task_created),
+                "rejectionStage": rejection_stage}
     t = {"kind": "task", "id": task_id, "contextId": task_id,
          "status": {"state": state, "message": {
              "kind": "message", "role": "agent",
@@ -2602,6 +2636,26 @@ def _a2a_task(task_id, state, text, metadata, artifacts=None):
     if artifacts is not None:
         t["artifacts"] = artifacts
     return t
+
+
+def _a2a_rejection_stage(text, status):
+    # Stage only, from which sanitized reason field came back.
+    import json as _j
+    try:
+        obj = _j.loads(text or "{}")
+    except Exception:
+        obj = None
+    if isinstance(obj, dict):
+        if obj.get("invalidReason") or obj.get("invalid_reason"):
+            return "verify"
+        if obj.get("errorReason") or obj.get("error_reason"):
+            return "settle"
+        err = obj.get("error")
+        if isinstance(err, dict):
+            return _a2a_rejection_stage(_j.dumps(err), status)
+    if status and int(status) >= 500:
+        return "upstream_5xx"
+    return "payment_failed_no_reason"
 
 
 @app.get("/v1/tasks/{task_id}", include_in_schema=False)
@@ -2700,13 +2754,13 @@ async def a2a_rpc(request: Request):
             return rpc(_a2a_task(task_id, "failed",
                 "Payment settlement request failed.", {
                 "x402.payment.status": "payment-failed",
-                "x402Version": 2, "detail": str(exc)[:300]}))
+                "x402Version": 2, "detail": str(exc)[:300]}, rejection_stage="upstream_5xx"))
         if resp.status_code != 200:
             return rpc(_a2a_task(task_id, "failed",
                 "Payment settlement failed.", {
                 "x402.payment.status": "payment-failed",
                 "x402Version": 2, "httpStatus": resp.status_code,
-                "detail": resp.text[:500]}))
+                "detail": resp.text[:500]}, rejection_stage=_a2a_rejection_stage(resp.text, resp.status_code)))
         receipt = {}
         pr = (resp.headers.get("payment-response")
               or resp.headers.get("x-payment-response"))
@@ -2750,12 +2804,12 @@ async def a2a_rpc(request: Request):
         return rpc(_a2a_task(str(_uuid.uuid4()), "failed",
             f"Could not fetch payment terms for {path}.",
             {"x402.payment.status": "payment-failed",
-             "x402Version": 2, "detail": str(exc)[:300]}))
+             "x402Version": 2, "detail": str(exc)[:300]}, rejection_stage="terms_unavailable"))
     if resp.status_code != 402:
         return rpc(_a2a_task(str(_uuid.uuid4()), "failed",
             f"No payment terms for {path} (HTTP {resp.status_code}).",
             {"x402.payment.status": "payment-failed",
-              "x402Version": 2}))
+              "x402Version": 2}, rejection_stage="terms_unavailable"))
     # Terms live in the JSON body on most rails; the Solana SDK 402
     # body is empty and the terms ride the PAYMENT-REQUIRED header.
     try:
@@ -2781,7 +2835,7 @@ async def a2a_rpc(request: Request):
          "x402.payment.required": {
              "x402Version": terms.get("x402Version", 2),
              "resource": terms.get("resource"),
-             "accepts": terms.get("accepts", [])}}))
+             "accepts": terms.get("accepts", [])}}, task_created=True))
 
 
 @app.get("/mcp.json")
@@ -3634,6 +3688,9 @@ def _catalog_page():
       stake pools, native assets, governance and market data. Every call is priced in <strong>ADA</strong>__ASSETS_LEDE__,
       paid per request with the x402 protocol. <strong>No API key, no subscription.</strong></p>
     <p class="lede" id="free-daily-sample"><strong>Free daily sample: 1 free sample call per wallet per UTC day</strong> on representative sample routes — sign in with your wallet (SIWX, off-chain, no gas) and call one sample route with no payment header; resets 00:00 UTC. Sample routes and terms: <code>/.well-known/x402</code> (<code>freeSample</code>).</p>
+    <p id="sample-to-paid"><strong>Sampled it? Your second call can be half price</strong> on Base and Solana: a payer wallet's first 100 settled primary-USDC calls are 50% off (floor $0.01, <code>extra.introOffer="first100_50pct"</code> in the 402 accepts). The free sample does not consume the offer.</p>
+    <p id="workflow-bundles"><strong>Start with a workflow bundle, not 200 single calls:</strong> flagship composites bundle a whole job into one paid call &mdash; <code>/premium/agent-market-brief</code> ($0.50), <code>/premium/derivatives-risk-brief</code> ($0.25), <code>/premium/wallet-risk-report/{address}</code> ($0.25), <code>/premium/agent-economy-report</code> ($0.15), <code>/premium/agent-jobs</code> ($0.10), <code>/premium/surplus-board-intelligence</code> ($0.05) &mdash; same USD price on every rail (Cardano ADA leg differs; USDM/USDCx pay the same USD amount).</p>
+    <p id="proof"><strong>Proof, not promises:</strong> vet402 checks delivered 8/8 settled calls (HTTP 200, L2 match) against this service, and every settled call returns a signed receipt binding the settlement hash, response digest and call ID &mdash; verify it against the public key at <code>/.well-known/receipt-key</code>. Paid-call proof wall: <a href="https://manteclaw-x402-registry.fly.dev/proof">manteclaw-x402-registry.fly.dev/proof</a>.</p>
     <p>Solana hand-builders: exact-SVM payloads must start with SetComputeUnitLimit (20,000 CU) then SetComputeUnitPrice, before TransferChecked; official x402 SDKs do this by default.</p>
     <p><strong>Human?</strong> No wallet checkout needed to explore: use the free daily sample (1 free call per wallet per UTC day on representative routes), <a href="https://manteclaw-mcp-lite.fly.dev/mcp">MCP Lite's 100 free tools</a>, the <a href="https://github.com/manteclaw/manteclaw-x402/tree/main/examples">copy-paste SDK quickstarts</a>, or buy the <a href="https://payhip.com/b/K0okQ">x402 Seller Starter Kit on Payhip</a>.</p>
     <p><a href="https://launchnest.io/p/manteclaw" target="_blank"><img src="https://launchnest.io/badge/manteclaw.svg?variant=featured" alt="Manteclaw on LaunchNest" width="220" height="56" /></a></p>

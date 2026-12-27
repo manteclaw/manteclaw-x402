@@ -9031,7 +9031,11 @@ def _free_sample_terms() -> dict:
         "afterSample": (
             "Further calls the same UTC day answer the normal x402 "
             "402 with payment terms; the sample resets at 00:00 "
-            "UTC."),
+            "UTC. Your second call can be half price on Solana: "
+            "a payer wallet's first 100 settled primary-USDC "
+            "calls are 50% off (floor $0.01) via the accepts "
+            "entry marked extra.introOffer='first100_50pct'; "
+            "the sample does not consume it."),
     }
 
 
@@ -9751,10 +9755,19 @@ def _sample_paid_call(request):
             "return the same data plus a signed receipt "
             "(X-Manteclaw-Receipt header)."),
         "catalog": "/catalog",
+        "introOffer": {
+            "marker": "first100_50pct",
+            "terms": (
+                "Your second call can be half price: a payer "
+                "wallet's first 100 settled calls on the primary "
+                "USDC accept are 50% off (floor $0.01) on Solana. "
+                "Pick the accepts entry marked "
+                "extra.introOffer='first100_50pct' in the 402; "
+                "the sample does not consume it."),
+        },
         "note": (
-            "No deadline or discount is tied to this sample, "
-            "and the free sample resets at 00:00 UTC either "
-            "way."),
+            "No deadline is tied to this sample, and the free "
+            "sample resets at 00:00 UTC either way."),
     }
 
 
@@ -11771,6 +11784,29 @@ async def llms_txt():
         "CAIP-10 addresses. Full examples + the "
         "counts-window/as-of convention: "
         "https://manteclaw-x402.fly.dev/skill.md\n\n"
+        "## Start here: workflow bundles, proof, second-call offer\n"
+        "\n"
+        "Start with a workflow bundle, not 200 single calls: flagship\n"
+        "composites bundle a whole job into one paid call —\n"
+        "/premium/agent-market-brief ($0.50),\n"
+        "/premium/derivatives-risk-brief ($0.25),\n"
+        "/premium/wallet-risk-report/{address} ($0.25),\n"
+        "/premium/agent-economy-report ($0.15), /premium/agent-jobs ($0.10),\n"
+        "/premium/surplus-board-intelligence ($0.05) — same USD price on\n"
+        "every rail (Cardano ADA leg differs; USDM/USDCx pay the same USD\n"
+        "amount). Always trust the live 402 accepts over listing copy.\n"
+        "\n"
+        "Proof, not promises: vet402 checks delivered 8/8 settled calls\n"
+        "(HTTP 200, L2 match) against this service, and every settled call\n"
+        "returns a signed receipt binding the settlement hash, response\n"
+        "digest and call ID — verify it against the public key at\n"
+        "/.well-known/receipt-key on each rail. Paid-call proof wall:\n"
+        "https://manteclaw-x402-registry.fly.dev/proof\n"
+        "\n"
+        "Sampled it? Your second call can be half price on Base and\n"
+        "Solana: a payer wallet's first 100 settled primary-USDC calls are\n"
+        "50% off (floor $0.01, extra.introOffer='first100_50pct' in the 402\n"
+        "accepts). The free daily sample does not consume the offer.\n\n"
         "## Sister catalogs\n\n"
         "- Base: https://manteclaw-x402.fly.dev/catalog\n"
         "- Solana: https://manteclaw-x402-solana.fly.dev/catalog\n"
@@ -11806,8 +11842,11 @@ _A2A_ORIGIN = BASE_URL
 _A2A_DEFAULT_PATH = "/chain/slot"
 
 
-def _a2a_task(task_id, state, text, metadata, artifacts=None):
+def _a2a_task(task_id, state, text, metadata, artifacts=None,
+              task_created=False, rejection_stage=None):
     import uuid as _uuid
+    metadata = {**metadata, "taskCreated": bool(task_created),
+                "rejectionStage": rejection_stage}
     t = {"kind": "task", "id": task_id, "contextId": task_id,
          "status": {"state": state, "message": {
              "kind": "message", "role": "agent",
@@ -11817,6 +11856,26 @@ def _a2a_task(task_id, state, text, metadata, artifacts=None):
     if artifacts is not None:
         t["artifacts"] = artifacts
     return t
+
+
+def _a2a_rejection_stage(text, status):
+    # Stage only, from which sanitized reason field came back.
+    import json as _j
+    try:
+        obj = _j.loads(text or "{}")
+    except Exception:
+        obj = None
+    if isinstance(obj, dict):
+        if obj.get("invalidReason") or obj.get("invalid_reason"):
+            return "verify"
+        if obj.get("errorReason") or obj.get("error_reason"):
+            return "settle"
+        err = obj.get("error")
+        if isinstance(err, dict):
+            return _a2a_rejection_stage(_j.dumps(err), status)
+    if status and int(status) >= 500:
+        return "upstream_5xx"
+    return "payment_failed_no_reason"
 
 
 @app.get("/v1/tasks/{task_id}", include_in_schema=False)
@@ -11911,13 +11970,13 @@ async def a2a_rpc(request: Request):
             return rpc(_a2a_task(task_id, "failed",
                 "Payment settlement request failed.", {
                 "x402.payment.status": "payment-failed",
-                "x402Version": 2, "detail": str(exc)[:300]}))
+                "x402Version": 2, "detail": str(exc)[:300]}, rejection_stage="upstream_5xx"))
         if resp.status_code != 200:
             return rpc(_a2a_task(task_id, "failed",
                 "Payment settlement failed.", {
                 "x402.payment.status": "payment-failed",
                 "x402Version": 2, "httpStatus": resp.status_code,
-                "detail": resp.text[:500]}))
+                "detail": resp.text[:500]}, rejection_stage=_a2a_rejection_stage(resp.text, resp.status_code)))
         receipt = {}
         pr = (resp.headers.get("payment-response")
               or resp.headers.get("x-payment-response"))
@@ -11961,12 +12020,12 @@ async def a2a_rpc(request: Request):
         return rpc(_a2a_task(str(_uuid.uuid4()), "failed",
             f"Could not fetch payment terms for {path}.",
             {"x402.payment.status": "payment-failed",
-             "x402Version": 2, "detail": str(exc)[:300]}))
+             "x402Version": 2, "detail": str(exc)[:300]}, rejection_stage="terms_unavailable"))
     if resp.status_code != 402:
         return rpc(_a2a_task(str(_uuid.uuid4()), "failed",
             f"No payment terms for {path} (HTTP {resp.status_code}).",
             {"x402.payment.status": "payment-failed",
-              "x402Version": 2}))
+              "x402Version": 2}, rejection_stage="terms_unavailable"))
     # Terms live in the JSON body on most rails; the Solana SDK 402
     # body is empty and the terms ride the PAYMENT-REQUIRED header.
     try:
@@ -11992,7 +12051,7 @@ async def a2a_rpc(request: Request):
          "x402.payment.required": {
              "x402Version": terms.get("x402Version", 2),
              "resource": terms.get("resource"),
-             "accepts": terms.get("accepts", [])}}))
+             "accepts": terms.get("accepts", [])}}, task_created=True))
 
 
 @app.get("/mcp.json")

@@ -9782,7 +9782,11 @@ def _free_sample_terms() -> dict:
         "afterSample": (
             "Further calls the same UTC day answer the normal x402 "
             "402 with payment terms; the sample resets at 00:00 "
-            "UTC."),
+            "UTC. Your second call can be half price on Base: "
+            "a payer wallet's first 100 settled primary-USDC "
+            "calls are 50% off (floor $0.01) via the accepts "
+            "entry marked extra.introOffer='first100_50pct'; "
+            "the sample does not consume it."),
     }
 
 
@@ -10504,7 +10508,10 @@ async def receipt_counts(request: Request):
 _A2A_TASKS = {}
 _A2A_EXT = "https://github.com/google-a2a/a2a-x402/v0.1"
 
-def _a2a_task(task_id, state, text, metadata, artifacts=None):
+def _a2a_task(task_id, state, text, metadata, artifacts=None,
+              task_created=False, rejection_stage=None):
+    metadata = {**metadata, "taskCreated": bool(task_created),
+                "rejectionStage": rejection_stage}
     t = {"kind": "task", "id": task_id, "contextId": task_id,
          "status": {"state": state, "message": {
              "kind": "message", "role": "agent", "messageId": str(uuid.uuid4()),
@@ -10513,6 +10520,26 @@ def _a2a_task(task_id, state, text, metadata, artifacts=None):
     if artifacts is not None:
         t["artifacts"] = artifacts
     return t
+
+
+def _a2a_rejection_stage(text, status):
+    # Stage only, from which sanitized reason field came back.
+    import json as _j
+    try:
+        obj = _j.loads(text or "{}")
+    except Exception:
+        obj = None
+    if isinstance(obj, dict):
+        if obj.get("invalidReason") or obj.get("invalid_reason"):
+            return "verify"
+        if obj.get("errorReason") or obj.get("error_reason"):
+            return "settle"
+        err = obj.get("error")
+        if isinstance(err, dict):
+            return _a2a_rejection_stage(_j.dumps(err), status)
+    if status and int(status) >= 500:
+        return "upstream_5xx"
+    return "payment_failed_no_reason"
 
 async def a2a_rpc(request: Request):
     from fastapi.responses import JSONResponse
@@ -10572,7 +10599,7 @@ async def a2a_rpc(request: Request):
                 "Payment settlement failed.", {
                 "x402.payment.status": "payment-failed",
                 "x402Version": 2, "httpStatus": resp.status_code,
-                "detail": resp.text[:500]}))
+                "detail": resp.text[:500]}, rejection_stage=_a2a_rejection_stage(resp.text, resp.status_code)))
         receipt = {}
         pr = resp.headers.get("payment-response") or resp.headers.get("x-payment-response")
         if pr:
@@ -10606,7 +10633,7 @@ async def a2a_rpc(request: Request):
     if resp.status_code != 402:
         return rpc(_a2a_task(str(uuid.uuid4()), "failed",
             f"No payment terms for {path} (HTTP {resp.status_code}).",
-            {"x402.payment.status": "payment-failed", "x402Version": 2}))
+            {"x402.payment.status": "payment-failed", "x402Version": 2}, rejection_stage="terms_unavailable"))
     terms = resp.json()
     task_id = str(uuid.uuid4()) + "." + base64.urlsafe_b64encode(
         json.dumps({"path": path, "query": query}).encode()
@@ -10618,7 +10645,7 @@ async def a2a_rpc(request: Request):
          "x402.payment.required": {
              "x402Version": terms.get("x402Version", 2),
              "resource": terms.get("resource"),
-             "accepts": terms.get("accepts", [])}}))
+             "accepts": terms.get("accepts", [])}}, task_created=True))
 
 # Workstream D+E routes (Dec 10, 2026) — all FREE, registered before
 # the StaticFiles mount so /.well-known/agent.json wins over the mount
@@ -10798,10 +10825,19 @@ def _sample_paid_call(request):
             "return the same data plus a signed receipt "
             "(X-Manteclaw-Receipt header)."),
         "catalog": "/catalog",
+        "introOffer": {
+            "marker": "first100_50pct",
+            "terms": (
+                "Your second call can be half price: a payer "
+                "wallet's first 100 settled calls on the primary "
+                "USDC accept are 50% off (floor $0.01) on Base. "
+                "Pick the accepts entry marked "
+                "extra.introOffer='first100_50pct' in the 402; "
+                "the sample does not consume it."),
+        },
         "note": (
-            "No deadline or discount is tied to this sample, "
-            "and the free sample resets at 00:00 UTC either "
-            "way."),
+            "No deadline is tied to this sample, and the free "
+            "sample resets at 00:00 UTC either way."),
     }
 
 
