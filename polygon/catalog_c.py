@@ -8,7 +8,7 @@ DexScreener and GeckoTerminal for market context, and Aave V3's
 on-chain user account data for wallet DeFi positions.
 """
 from polygon_lib import (
-    endpoint, _rpc, _eth_call, _get_json, _first, _cap_list, _cached,
+    endpoint, _rpc, _eth_call, _get_json, _fetch_public_json, _first, _cap_list, _cached,
     _sel, _enc_addr, _enc_uint, _dec_uint, _dec_addr, _dec_str, _hex_int,
     _token_meta, _erc20_uint, _pol_price_usd, _checksum,
     CG_BASE, DS_BASE, GT_BASE, AAVE_V3_POOL, USDC,
@@ -461,8 +461,8 @@ async def nft_uri(collection: str, token_id: int):
         return raw
     uri = _dec_str(raw)
     out = {"collection": collection, "token_id": int(token_id), "uri": uri}
-    if uri.startswith("http"):
-        meta = await _get_json(uri)
+    if uri.startswith(("http://", "https://")):
+        meta = await _fetch_public_json(uri)
         if isinstance(meta, dict) and "error" not in meta:
             out["metadata"] = {k: meta.get(k) for k in
                                ["name", "description", "image",

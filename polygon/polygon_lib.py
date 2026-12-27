@@ -353,6 +353,50 @@ def atomic_for(price) -> str:
 
 # ===== generic JSON helpers =====
 
+# --- SSRF guard for attacker-influenced URLs (NFT tokenURI) ---
+# Audit Dec 27, 2026: tokenURI is contract-controlled; fetching it
+# unchecked let a paid caller make the rail GET loopback/Fly-private
+# URLs and return the JSON. Only https to a host resolving entirely
+# to global IPs, no redirects, capped body. (http allowed:
+# IP guard is the boundary; metadata integrity is not load-bearing.) Residual: DNS is
+# re-resolved by httpx (rebinding TOCTOU); pinning would break TLS
+# SNI/cert validation, so this is defence-in-depth, not proof.
+async def _fetch_public_json(url, timeout=8.0, max_bytes=262144):
+    import ipaddress as _ipaddr
+    import socket as _socket
+    from urllib.parse import urlparse as _urlparse
+    try:
+        parts = _urlparse(url)
+        host = (parts.hostname or "").lower()
+        if parts.scheme not in ("http", "https") or not host:
+            return None
+        if host == "localhost" or host.endswith((".localhost", ".internal", ".local")):
+            return None
+        if parts.username or parts.password:
+            return None
+        infos = await asyncio.get_running_loop().getaddrinfo(
+            host, parts.port or 443, proto=_socket.IPPROTO_TCP)
+        if not infos:
+            return None
+        for info in infos:
+            ip = _ipaddr.ip_address(info[4][0])
+            if not ip.is_global:
+                return None
+        async with http_client.stream(
+                "GET", url, timeout=timeout,
+                follow_redirects=False) as r:
+            if r.status_code != 200:
+                return None
+            body = b""
+            async for chunk in r.aiter_bytes():
+                body += chunk
+                if len(body) > max_bytes:
+                    return None
+        return json.loads(body)
+    except Exception:
+        return None
+
+
 async def _get_json(url, params=None):
     """GET a public JSON API. Returns the parsed body, or an error dict."""
     try:

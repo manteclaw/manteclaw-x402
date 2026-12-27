@@ -2961,32 +2961,70 @@ async def chain_address_code(address: str):
 def _ipfs_to_http(uri: str):
     """Convert an ipfs:// URI to a public gateway URL."""
     if uri.startswith("ipfs://"):
+        from urllib.parse import quote as _quote
         cid = uri[len("ipfs://"):]
-        return f"https://ipfs.io/ipfs/{cid}"
+        return "https://ipfs.io/ipfs/" + "/".join(
+            _quote(seg, safe="") for seg in cid.split("/"))
     return uri
+
+# --- SSRF guard for attacker-influenced URLs (NFT tokenURI) ---
+# Audit Dec 27, 2026: tokenURI is contract-controlled; fetching it
+# unchecked let a paid caller make the rail GET loopback/Fly-private
+# URLs and return the JSON. Only https to a host resolving entirely
+# to global IPs, no redirects, capped body. (http allowed:
+# IP guard is the boundary; metadata integrity is not load-bearing.) Residual: DNS is
+# re-resolved by httpx (rebinding TOCTOU); pinning would break TLS
+# SNI/cert validation, so this is defence-in-depth, not proof.
+async def _fetch_public_json(url, timeout=8.0, max_bytes=262144):
+    import ipaddress as _ipaddr
+    import socket as _socket
+    from urllib.parse import urlparse as _urlparse
+    try:
+        parts = _urlparse(url)
+        host = (parts.hostname or "").lower()
+        if parts.scheme not in ("http", "https") or not host:
+            return None
+        if host == "localhost" or host.endswith((".localhost", ".internal", ".local")):
+            return None
+        if parts.username or parts.password:
+            return None
+        infos = await asyncio.get_running_loop().getaddrinfo(
+            host, parts.port or 443, proto=_socket.IPPROTO_TCP)
+        if not infos:
+            return None
+        for info in infos:
+            ip = _ipaddr.ip_address(info[4][0])
+            if not ip.is_global:
+                return None
+        async with http_client.stream(
+                "GET", url, timeout=timeout,
+                follow_redirects=False) as r:
+            if r.status_code != 200:
+                return None
+            body = b""
+            async for chunk in r.aiter_bytes():
+                body += chunk
+                if len(body) > max_bytes:
+                    return None
+        return json.loads(body)
+    except Exception:
+        return None
+
 
 
 async def _fetch_nft_metadata(uri: str):
     """Fetch NFT metadata JSON from an http(s) or ipfs:// tokenURI."""
     url = _ipfs_to_http(uri)
-    if not url.startswith("http"):
-        return None
-    try:
-        r = await http_client.get(url, timeout=8.0)
-        if r.status_code == 200:
-            return r.json()
-    except Exception:
-        pass
+    meta = await _fetch_public_json(url)
+    if meta is not None:
+        return meta
     # Fallback gateway for ipfs URIs.
     if uri.startswith("ipfs://"):
-        try:
-            r = await http_client.get(
-                f"https://cloudflare-ipfs.com/ipfs/{uri[len('ipfs://'):]}", timeout=8.0
-            )
-            if r.status_code == 200:
-                return r.json()
-        except Exception:
-            pass
+        from urllib.parse import quote as _quote
+        cid = "/".join(_quote(seg, safe="")
+                       for seg in uri[len("ipfs://"):].split("/"))
+        return await _fetch_public_json(
+            f"https://cloudflare-ipfs.com/ipfs/{cid}")
     return None
 
 
@@ -10590,6 +10628,20 @@ async def a2a_rpc(request: Request):
                 path, query = _d["path"], _d.get("query") or {}
             except Exception:
                 path, query = "/dex/chains", {}
+        # Audit Dec 27, 2026: taskId is unsigned base64; never trust
+        # its path (host-confusion SSRF + payment-header exfiltration
+        # via "@attacker/..." or "//attacker/..."). Allowlist shape.
+        import re as _a2a_re
+        if (not isinstance(path, str)
+                or not _a2a_re.fullmatch(
+                    r"/[A-Za-z0-9][A-Za-z0-9/_.-]*", path)
+                or ".." in path or "//" in path):
+            path, query = "/dex/chains", {}
+        if (not isinstance(query, dict) or len(query) > 20
+                or any(not isinstance(k, str)
+                       or not isinstance(v, (str, int, float, bool))
+                       for k, v in query.items())):
+            query = {}
         hdr = base64.b64encode(json.dumps(payload).encode()).decode()
         async with httpx.AsyncClient(timeout=60) as c:
             resp = await c.get(PUBLIC_ORIGIN + path, params=query,
@@ -10607,6 +10659,13 @@ async def a2a_rpc(request: Request):
                 receipt = json.loads(base64.b64decode(pr))
             except Exception:
                 receipt = {"raw": pr}
+        if not pr or (isinstance(receipt, dict)
+                      and receipt.get("success") is False):
+            return rpc(_a2a_task(task_id, "failed",
+                "No settlement proof in payment response.", {
+                "x402.payment.status": "payment-failed",
+                "x402Version": 2, "httpStatus": resp.status_code},
+                rejection_stage="settle"))
         try:
             result_data = resp.json()
         except Exception:
@@ -10626,7 +10685,10 @@ async def a2a_rpc(request: Request):
     if not path:
         m = _re.search(r"(/[a-z0-9][a-z0-9/_-]*)", text)
         path = m.group(1) if m else "/dex/chains"
-    if not str(path).startswith("/") or ".." in str(path):
+    import re as _a2a_re2
+    if (not isinstance(path, str)
+            or not _a2a_re2.fullmatch(r"/[A-Za-z0-9][A-Za-z0-9/_.-]*", path)
+            or ".." in path or "//" in path):
         path = "/dex/chains"
     async with httpx.AsyncClient(timeout=30) as c:
         resp = await c.get(PUBLIC_ORIGIN + path, params=query)
@@ -10638,6 +10700,8 @@ async def a2a_rpc(request: Request):
     task_id = str(uuid.uuid4()) + "." + base64.urlsafe_b64encode(
         json.dumps({"path": path, "query": query}).encode()
     ).decode().rstrip("=")
+    while len(_A2A_TASKS) >= 1000:
+        _A2A_TASKS.pop(next(iter(_A2A_TASKS)), None)
     _A2A_TASKS[task_id] = (path, query)
     return rpc(_a2a_task(task_id, "input-required",
         "Payment is required. Submit x402.payment.payload with this taskId.",

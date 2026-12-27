@@ -9291,6 +9291,7 @@ def changelog_page():
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = 30  # audit Dec 27, 2026: slowloris bound
 
     def log_message(self, *args):  # keep logs quiet
         pass
@@ -9475,6 +9476,12 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length") or 0)
         except Exception:
             n = 0
+        # Audit Dec 27, 2026: cap before reading (was unbounded
+        # attacker-controlled Content-Length -> memory exhaustion;
+        # undrained oversize body must not desync keep-alive).
+        if n < 0 or n > 1048576:
+            self.close_connection = True
+            return None
         raw = self.rfile.read(n) if n > 0 else b""
         try:
             obj = json.loads(raw.decode("utf-8"))

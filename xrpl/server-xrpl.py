@@ -6376,6 +6376,20 @@ async def a2a_rpc(request: Request):
                 path, query = _d["path"], _d.get("query") or {}
             except Exception:
                 path, query = _A2A_DEFAULT_PATH, {}
+        # Audit Dec 27, 2026: taskId is unsigned base64; never trust
+        # its path (host-confusion SSRF + payment-header exfiltration
+        # via "@attacker/..." or "//attacker/..."). Allowlist shape.
+        import re as _a2a_re
+        if (not isinstance(path, str)
+                or not _a2a_re.fullmatch(
+                    r"/[A-Za-z0-9][A-Za-z0-9/_.-]*", path)
+                or ".." in path or "//" in path):
+            path, query = _A2A_DEFAULT_PATH, {}
+        if (not isinstance(query, dict) or len(query) > 20
+                or any(not isinstance(k, str)
+                       or not isinstance(v, (str, int, float, bool))
+                       for k, v in query.items())):
+            query = {}
         if isinstance(payload, str):
             hdr = payload
         else:
@@ -6404,6 +6418,13 @@ async def a2a_rpc(request: Request):
                 receipt = _json.loads(_b64.b64decode(pr))
             except Exception:
                 receipt = {"raw": pr}
+        if not pr or (isinstance(receipt, dict)
+                      and receipt.get("success") is False):
+            return rpc(_a2a_task(task_id, "failed",
+                "No settlement proof in payment response.", {
+                "x402.payment.status": "payment-failed",
+                "x402Version": 2, "httpStatus": resp.status_code},
+                rejection_stage="settle"))
         signed = resp.headers.get("x-manteclaw-receipt")
         if signed:
             receipt = dict(receipt, signedReceipt=signed)
@@ -6430,7 +6451,10 @@ async def a2a_rpc(request: Request):
     if not path:
         m = _re.search(r"(/[a-z0-9][a-z0-9/_-]*)", text)
         path = m.group(1) if m else _A2A_DEFAULT_PATH
-    if not str(path).startswith("/") or ".." in str(path):
+    import re as _a2a_re2
+    if (not isinstance(path, str)
+            or not _a2a_re2.fullmatch(r"/[A-Za-z0-9][A-Za-z0-9/_.-]*", path)
+            or ".." in path or "//" in path):
         path = _A2A_DEFAULT_PATH
     try:
         async with _httpx.AsyncClient(timeout=30) as c:
@@ -6462,6 +6486,8 @@ async def a2a_rpc(request: Request):
     task_id = str(_uuid.uuid4()) + "." + _b64.urlsafe_b64encode(
         _json.dumps({"path": path, "query": query}).encode()
     ).decode().rstrip("=")
+    while len(_A2A_TASKS) >= 1000:
+        _A2A_TASKS.pop(next(iter(_A2A_TASKS)), None)
     _A2A_TASKS[task_id] = (path, query)
     return rpc(_a2a_task(task_id, "input-required",
         "Payment is required. Submit x402.payment.payload "

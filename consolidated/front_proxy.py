@@ -923,12 +923,22 @@ async def app(scope, receive, send):
                                  method, headers)
             return
 
-    # Read the full request body (payment payloads are small).
+    # Read the request body with a hard cap (audit Dec 27, 2026:
+    # unbounded buffering on the shared 1536MB machine was a memory
+    # DoS; payment/A2A/bug-report payloads are far below this).
+    max_body = int(os.environ.get(
+        "FRONT_PROXY_MAX_BODY_BYTES", "1048576"))
     body = b""
     while True:
         msg = await receive()
         if msg["type"] == "http.request":
             body += msg.get("body", b"")
+            if len(body) > max_body:
+                await _send_json(send, 413, {
+                    "error": "payload_too_large",
+                    "detail": f"request body exceeds {max_body} bytes",
+                }, method, headers)
+                return
             if not msg.get("more_body"):
                 break
         elif msg["type"] == "http.disconnect":
