@@ -49,7 +49,20 @@ Behaviour:
     honestly instead of the machine looking dead);
   * restarts any crashed subprocess (rails and proxy) with backoff
     1s -> 2s -> 5s -> 10s -> 30s cap, reset after 60s of uptime;
-  * SIGTERM/SIGINT: terminates proxy + rails, waits 10s, then kills.
+  * SIGTERM/SIGINT: terminates proxy + rails, waits 10s, then kills;
+  * log capture with rotation caps (worker B item 4, Dec 25, 2026):
+    each child's stdout+stderr is piped through a pump thread that
+    prefixes lines with [<name>], truncates any single line at 8KiB,
+    echoes to this process's stdout (Fly logs keep working) and, when
+    LOG_TO_FILE=1 (default), appends to $LOG_DIR/<name>.log with
+    size rotation: LOG_MAX_BYTES (default 2MiB) x LOG_BACKUP_COUNT
+    (default 2) backups, so worst case 6 children x 2MiB x 3 files =
+    ~36MiB on the /data volume, hard-capped. LOG_DIR defaults to
+    $DATA_ROOT/logs. File logging is fail-open: an unwritable log dir
+    disables the file copy, never the child. LOG_CAPTURE=0 restores
+    plain inherited stdout (rollback switch). Rails run uvicorn with
+    --no-access-log (the front proxy's access log is the single edge
+    record; five duplicate rail access logs were pure volume).
 
 Stdlib only, so it runs under any python3.12 in the image.
 """
@@ -58,6 +71,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 
@@ -132,9 +146,107 @@ RAILS = {
 BACKOFF = [1, 2, 5, 10, 30]
 _shutting_down = False
 
+# Log capture / rotation caps (see module docstring).
+LOG_CAPTURE = os.environ.get("LOG_CAPTURE", "1") != "0"
+LOG_TO_FILE = os.environ.get("LOG_TO_FILE", "1") != "0"
+LOG_DIR = os.environ.get("LOG_DIR", os.path.join(DATA_ROOT, "logs"))
+LOG_MAX_BYTES = max(1024, int(os.environ.get("LOG_MAX_BYTES",
+                                             str(2 * 1024 * 1024))))
+LOG_BACKUP_COUNT = max(0, int(os.environ.get("LOG_BACKUP_COUNT", "2")))
+LOG_LINE_MAX = 8192
+_stdout_lock = threading.Lock()
+
 
 def log(msg):
-    print(f"[entrypoint] {msg}", flush=True)
+    with _stdout_lock:
+        print(f"[entrypoint] {msg}", flush=True)
+
+
+class RotatingLogWriter:
+    """Append-only line writer with size rotation and a hard cap:
+    <name>.log plus <name>.log.1 .. <name>.log.<backups>. Fail-open:
+    any OSError disables file logging for this writer."""
+
+    def __init__(self, name, directory=LOG_DIR,
+                 max_bytes=LOG_MAX_BYTES, backups=LOG_BACKUP_COUNT):
+        self.path = os.path.join(directory, f"{name}.log")
+        self.max_bytes = max_bytes
+        self.backups = backups
+        self._fh = None
+        self._size = 0
+        self._disabled = False
+        try:
+            os.makedirs(directory, exist_ok=True)
+            self._open()
+        except OSError:
+            self._disabled = True
+
+    def _open(self):
+        self._fh = open(self.path, "ab")
+        self._size = os.fstat(self._fh.fileno()).st_size
+
+    def _rotate(self):
+        if self._fh is not None:
+            self._fh.close()
+            self._fh = None
+        if self.backups > 0:
+            for i in range(self.backups - 1, 0, -1):
+                src = f"{self.path}.{i}"
+                if os.path.exists(src):
+                    os.replace(src, f"{self.path}.{i + 1}")
+            if os.path.exists(self.path):
+                os.replace(self.path, f"{self.path}.1")
+        elif os.path.exists(self.path):
+            os.remove(self.path)
+        self._open()
+
+    def write(self, line):
+        if self._disabled:
+            return
+        try:
+            if self._size > 0 and self._size + len(line) > self.max_bytes:
+                self._rotate()
+            self._fh.write(line)
+            self._fh.flush()
+            self._size += len(line)
+        except OSError:
+            self._disabled = True
+            try:
+                if self._fh is not None:
+                    self._fh.close()
+            except OSError:
+                pass
+            self._fh = None
+
+
+def _pump_child_output(name, stream):
+    """Copy one child's stdout to ours (prefixed, line-capped) and to
+    its rotating log file. Runs in a daemon thread per child spawn;
+    ends on EOF when the child exits."""
+    writer = RotatingLogWriter(name) if LOG_TO_FILE else None
+    prefix = f"[{name}] ".encode()
+    try:
+        for raw in iter(stream.readline, b""):
+            if len(raw) > LOG_LINE_MAX:
+                raw = raw[:LOG_LINE_MAX] + b" ...[truncated]\n"
+            if not raw.endswith(b"\n"):
+                raw += b"\n"
+            line = prefix + raw
+            with _stdout_lock:
+                try:
+                    sys.stdout.buffer.write(line)
+                    sys.stdout.buffer.flush()
+                except (OSError, ValueError):
+                    pass
+            if writer is not None:
+                writer.write(line)
+    except (OSError, ValueError):
+        pass
+    finally:
+        try:
+            stream.close()
+        except Exception:
+            pass
 
 
 def rail_port(rail):
@@ -199,8 +311,17 @@ class Child:
     def start(self):
         log(f"starting {self.name}: {' '.join(self.argv)} (cwd={self.cwd})")
         try:
-            self.proc = subprocess.Popen(self.argv, cwd=self.cwd,
-                                         env=self.env)
+            if LOG_CAPTURE:
+                self.proc = subprocess.Popen(
+                    self.argv, cwd=self.cwd, env=self.env,
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                threading.Thread(
+                    target=_pump_child_output,
+                    args=(self.name, self.proc.stdout),
+                    name=f"log-{self.name}", daemon=True).start()
+            else:
+                self.proc = subprocess.Popen(self.argv, cwd=self.cwd,
+                                             env=self.env)
         except Exception as exc:
             log(f"{self.name} failed to spawn: {exc!r}")
             self.proc = None
@@ -248,7 +369,11 @@ def make_rail_child(rail):
     return Child(
         rail,
         [rail_python(rail), "-m", "uvicorn", RAILS[rail]["module"],
-         "--host", "127.0.0.1", "--port", str(rail_port(rail))],
+         "--host", "127.0.0.1", "--port", str(rail_port(rail)),
+         # Edge access log lives on the front proxy; per-rail access
+         # logs only multiply volume (rotation caps in module doc).
+         "--no-access-log",
+         "--log-level", os.environ.get("RAIL_LOG_LEVEL", "info")],
         cwd=rail_dir(rail),
         env=rail_env(rail),
     )

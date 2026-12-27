@@ -52,6 +52,46 @@ fetch_ada_price_sync()
 app = FastAPI(title="Manteclaw x402 — Cardano", version="1.0.0")
 
 
+# ===== x-payment-info (AgentCash discovery, Dec 26, 2026) =====
+# AgentCash-style parsers drop priced operations unless x-payment-info
+# carries currency "USD" (not "USDC"), a plain-decimal amount, and
+# protocols as objects [{"x402": {}}] (not ["x402"]). Stamp it from
+# REGISTRY at schema-build time; free ops get no block. Document-only.
+def _x_payment_amount(_e):
+    return format(usd_for_tier(_e["ada"]), ".2f")
+
+
+def _openapi_with_payment_info(_prev_openapi):
+    def _wrapped():
+        _schema = _prev_openapi()
+        _prices = {}
+        for _e in REGISTRY:
+            try:
+                _amt = _x_payment_amount(_e)
+            except Exception:
+                continue
+            if _amt:
+                _prices[_e["path"]] = _amt
+        for _path, _item in (_schema.get("paths") or {}).items():
+            _amt = _prices.get(_path)
+            if not _amt or not isinstance(_item, dict):
+                continue
+            for _method, _op in _item.items():
+                if _method not in ("get", "post", "put", "patch", "delete"):
+                    continue
+                if isinstance(_op, dict):
+                    _op["x-payment-info"] = {
+                        "price": {"mode": "fixed", "currency": "USD",
+                                  "amount": _amt},
+                        "protocols": [{"x402": {}}],
+                    }
+        return _schema
+    return _wrapped
+
+
+app.openapi = _openapi_with_payment_info(app.openapi)
+
+
 # ===== service endpoints (registered first, like the other rails) =====
 
 @endpoint('/status', 'Service Status',

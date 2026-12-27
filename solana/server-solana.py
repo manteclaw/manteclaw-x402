@@ -65,6 +65,10 @@
 
 import os
 
+# Single source for the public service version (health/root/app/
+# catalog placeholder); bump here only. Dec 26, 2026.
+SERVICE_VERSION = "2.2.0"
+
 # --- proxy env sanitization -------------------------------------------
 # httpx (used by the x402 facilitator client) builds a URL pattern out of
 # every NO_PROXY entry when it constructs a client. Bracketed IPv6
@@ -9148,7 +9152,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from x402.http import PaymentOption
 from x402.http.types import RouteConfig
 
-app = FastAPI(title="Manteclaw x402 — Solana Data APIs", version="2.2.0")
+app = FastAPI(title="Manteclaw x402 — Solana Data APIs", version=SERVICE_VERSION)
 
 # Query-param aliases (Dec 23, 2026, Qavvi workaround): gateways that
 # pass input as query only cannot fill path params, so every
@@ -9993,6 +9997,46 @@ def _openapi_with_inputs():
 
 app.openapi = _openapi_with_inputs
 
+
+# ===== x-payment-info (AgentCash discovery, Dec 26, 2026) =====
+# AgentCash-style parsers drop priced operations unless x-payment-info
+# carries currency "USD" (not "USDC"), a plain-decimal amount, and
+# protocols as objects [{"x402": {}}] (not ["x402"]). Stamp it from
+# REGISTRY at schema-build time; free ops get no block. Document-only.
+def _x_payment_amount(_e):
+    return str(_e["price"]).lstrip("$")
+
+
+def _openapi_with_payment_info(_prev_openapi):
+    def _wrapped():
+        _schema = _prev_openapi()
+        _prices = {}
+        for _e in REGISTRY + ALIAS_REGISTRY:
+            try:
+                _amt = _x_payment_amount(_e)
+            except Exception:
+                continue
+            if _amt:
+                _prices[_e["path"]] = _amt
+        for _path, _item in (_schema.get("paths") or {}).items():
+            _amt = _prices.get(_path)
+            if not _amt or not isinstance(_item, dict):
+                continue
+            for _method, _op in _item.items():
+                if _method not in ("get", "post", "put", "patch", "delete"):
+                    continue
+                if isinstance(_op, dict):
+                    _op["x-payment-info"] = {
+                        "price": {"mode": "fixed", "currency": "USD",
+                                  "amount": _amt},
+                        "protocols": [{"x402": {}}],
+                    }
+        return _schema
+    return _wrapped
+
+
+app.openapi = _openapi_with_payment_info(app.openapi)
+
 # ============ FREE DISCOVERY / HEALTH / CATALOG ROUTES ============
 _HERE = os.path.dirname(os.path.abspath(__file__))
 BASE_URL = "https://manteclaw-x402-solana.fly.dev"
@@ -10336,6 +10380,12 @@ async def catalog():
     if os.path.exists(html_path):
         with open(html_path, encoding="utf-8") as f:
             html = f.read()
+        # Single source: catalog.html carries __PAID_ENDPOINTS__ /
+        # __SERVICE_VERSION__ placeholders filled from the live paid
+        # registry at serve time — the static file disagreed with
+        # itself (227 meta vs 228 body) on Dec 26, 2026.
+        html = (html.replace("__PAID_ENDPOINTS__", str(len(REGISTRY)))
+                    .replace("__SERVICE_VERSION__", SERVICE_VERSION))
         if "Query-param aliases" not in html and "</main>" in html:
             html = html.replace(
                 "</main>",
@@ -10352,7 +10402,7 @@ async def catalog():
                 "</section>\n</main>", 1)
             return HTMLResponse(html)
         if "More Manteclaw x402 catalogs" in html:
-            return FileResponse(html_path, media_type="text/html")
+            return HTMLResponse(html)
         # Stale catalog.html without the sister-catalog cross-links:
         # inject the section (same markup catalog.html carries)
         # before </main> so the links are still served.
@@ -10361,7 +10411,7 @@ async def catalog():
                 "</main>", _SISTER_CATALOGS_HTML + "\n</main>", 1
             )
             return HTMLResponse(html)
-        return FileResponse(html_path, media_type="text/html")
+        return HTMLResponse(html)
     return {"service": SERVICE_NAME, "endpoints": _discovery_endpoints()}
 
 

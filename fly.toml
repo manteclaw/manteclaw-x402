@@ -12,8 +12,9 @@
 # polygon apps become fly-replay stubs (proxy-app/) preserving their
 # hostnames; front_proxy.py routes by the replayed Host header.
 #
-# Sizing: shared-cpu-1x 1GB — measured sum RSS of the five rails
-# ~596MB plus proxy/supervisor, too close for 512MB.
+# Sizing: shared-cpu-1x 1536MB — 1GB proved insufficient Dec 26, 2026
+# (consolidated machine hung at boot/health despite ~596MB idle RSS;
+# 1536MB boots healthy). Do NOT deploy at 1GB.
 
 app = "manteclaw-x402"
 primary_region = "iad"
@@ -29,19 +30,25 @@ primary_region = "iad"
   min_machines_running = 1
   processes = ["app"]
 
-  # Aggregate health: front proxy probes all five rails and answers
-  # 200 only if every rail is up. Timeout is generous because Cardano
-  # /health does a (cached) ADA price read.
+  # Aggregate health with degraded semantics (worker B, Dec 25, 2026):
+  # front proxy probes all five rails (5s probe timeout, results
+  # cached/coalesced 5s) and answers 200 "ok" if all are up, 200
+  # "degraded" if at least one rail serves, 503 only if none do — a
+  # single sick rail must not pull the machine (and the four healthy
+  # rails) out of rotation; the supervisor restarts rails itself.
+  # /health?strict=1 (503 unless all up) is for monitors/cutover
+  # verification, NOT this check. Timeout covers the 5s probe cap
+  # plus Cardano's (cached) ADA price read.
   [[http_service.checks]]
     name = "health"
     path = "/health"
-    interval = "30s"
-    timeout = "15s"
+    interval = "15s"
+    timeout = "10s"
     grace_period = "120s"
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "1gb"
+  memory = "1536mb"
 
 # Non-secret env. entrypoint.py re-sets the per-rail values below for
 # each subprocess (and adds PUBLIC_BASE_URL / REGISTRY_RAIL /
@@ -53,6 +60,20 @@ primary_region = "iad"
 # (front-door leg) and the Cardano subprocess gets the same public
 # address injected by entrypoint.py.
 [env]
+  # Front-proxy / supervisor tuning (worker B, Dec 25, 2026). These
+  # duplicate the code defaults so the knobs are visible and a
+  # rollback is an env change + restart, not a rebuild:
+  # FRONT_PROXY_HEALTH_STRICT="1" restores 503-on-any-rail-down,
+  # FRONT_PROXY_CACHE_ENABLED/GZIP_ENABLED="0" disable those, a rate
+  # limit of "0" disables that bucket, LOG_CAPTURE="0" restores
+  # inherited stdout. Log files: $DATA_ROOT/logs/<child>.log capped
+  # at LOG_MAX_BYTES x (1 + LOG_BACKUP_COUNT) per child (~36MiB max
+  # across 6 children on the receipts volume).
+  FRONT_PROXY_RATE_LIMIT_PER_MIN = "1200"
+  FRONT_PROXY_RATE_LIMIT_PAID_PER_MIN = "6000"
+  FRONT_PROXY_CACHE_MAX_AGE = "300"
+  LOG_MAX_BYTES = "2097152"
+  LOG_BACKUP_COUNT = "2"
   AWS_SCHEME_ENABLED = "1"
   XRPL_NETWORK = "xrpl:0"
   XRPL_FACILITATOR_URL = "https://xrpl-facilitator-mainnet.t54.ai"

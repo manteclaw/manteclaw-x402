@@ -33,8 +33,6 @@ primary_region = "iad"
 [env]
   REPLAY_APP = "manteclaw-x402"
 
-# Keep existing volume attached (deploy refuses mount removal; $0.15/mo,
-# deleted after verification if detach path allows).
-[[mounts]]
-  source = "manteclaw_receipts"
-  destination = "/data"
+# No volume mount: legacy receipts volume deleted Dec 25, 2026 after
+# all 5 paid proofs passed; stub never touches /data. Do not re-add a
+# mount or the next stub deploy recreates a $0.15/mo volume.

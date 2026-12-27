@@ -43,6 +43,12 @@
 
 import os
 
+# Single source for the public service version: /health, /, the
+# FastAPI app version, /mcp/status and the /catalog page (via the
+# __SERVICE_VERSION__ placeholder in catalog.html) all print this.
+# Bump here only (Dec 26, 2026 count/version single-source fix).
+SERVICE_VERSION = "5.3"
+
 # --- proxy env sanitization -------------------------------------------
 # httpx (used by the x402 facilitator client) builds a URL pattern out of
 # every NO_PROXY entry when it constructs a client. Bracketed IPv6
@@ -1164,11 +1170,24 @@ async def _eurc_rate_async_fetch():
 
 
 def _eurc_seed_fx_cache():
-    """Seed the FX cache once at import. Failure leaves it empty, which
-    the route builder treats as 'EURC unavailable' (USDC-only)."""
+    """Seed the FX cache at import, retrying transient failures.
+
+    Dec 25, 2026 (consolidated cutover): a single seed miss at subprocess
+    start disabled an accept leg for the process lifetime, because route
+    accepts and _EURC_LIVE are frozen at import and the refresh loop only
+    maintains an already-live cache. Retry the seed (3 attempts, 3s/6s
+    backoff) before giving up; failure still leaves the cache empty,
+    which the route builder treats as 'EURC unavailable' (USDC-only).
+    A wrong price is still never served."""
     if not EURC_ENABLED:
         return
-    rate, source = _eurc_rate_sync_fetch()
+    rate, source = None, None
+    for _attempt in range(3):
+        rate, source = _eurc_rate_sync_fetch()
+        if rate:
+            break
+        if _attempt < 2:
+            time.sleep(3 * (_attempt + 1))
     if rate:
         _EURC_FX.update(
             usd_per_eurc=rate, fetched_at=time.time(), source=source
@@ -1511,27 +1530,46 @@ async def _xtoken_rate_async_fetch(sym, cfg):
 
 
 def _xtoken_seed_fx_caches():
-    """Seed each enabled token's FX cache once at import. A token whose
-    seed fails stays not-live and is not offered (USDC/EURC unaffected)."""
-    for sym, cfg in _EXTRA_TOKENS.items():
-        if not cfg["enabled"]:
-            continue
-        rate, source = _xtoken_rate_sync_fetch(sym, cfg)
-        if rate:
-            cfg["fx"].update(
-                usd_per_token=rate, fetched_at=time.time(), source=source
-            )
-            cfg["live"] = True
-            print(
-                f"[xtoken] {sym} FX seeded: 1 {sym} = ${rate:.4f} "
-                f"(via {source})",
-                file=sys.stderr,
-            )
-        else:
-            print(
-                f"[xtoken] {sym} FX seed fetch failed; not offering {sym}",
-                file=sys.stderr,
-            )
+    """Seed each enabled token's FX cache at import, retrying failures.
+
+    Dec 25, 2026: consolidated Base came up with ausd_accepted:false
+    (pre-cutover true) after a transient DexScreener/CoinGecko seed miss
+    at subprocess start; with accepts frozen at import and the refresh
+    loop skipping not-live tokens, one miss disabled AUSD until restart.
+    Retry only the failed tokens (3 attempts total, 3s/6s backoff).
+    A token whose seed still fails stays not-live and is not offered
+    (USDC/EURC unaffected); a wrong price is still never served.
+    Do NOT flip "live" in the refresh loop instead: routes/middleware
+    are built once at import, so health/manifest would claim an accept
+    the 402s do not carry."""
+    _pending = [(sym, cfg) for sym, cfg in _EXTRA_TOKENS.items()
+                if cfg["enabled"]]
+    for _attempt in range(3):
+        _failed = []
+        for sym, cfg in _pending:
+            rate, source = _xtoken_rate_sync_fetch(sym, cfg)
+            if rate:
+                cfg["fx"].update(
+                    usd_per_token=rate, fetched_at=time.time(), source=source
+                )
+                cfg["live"] = True
+                print(
+                    f"[xtoken] {sym} FX seeded: 1 {sym} = ${rate:.4f} "
+                    f"(via {source})",
+                    file=sys.stderr,
+                )
+            else:
+                _failed.append((sym, cfg))
+        _pending = _failed
+        if not _pending:
+            return
+        if _attempt < 2:
+            time.sleep(3 * (_attempt + 1))
+    for sym, cfg in _pending:
+        print(
+            f"[xtoken] {sym} FX seed fetch failed; not offering {sym}",
+            file=sys.stderr,
+        )
 
 
 async def _xtoken_fx_refresh_loop():
@@ -1778,7 +1816,7 @@ async def token_security(token_address: str):
           "MCP server status. Use when checking whether this service is online before routing calls to it. $0.01 USDC per call.",
           "status", ["status", "mcp"], "mcp-status")
 async def mcp_status():
-    return {"status": "online", "version": "5.0", "endpoints": len(ORDERED), "paid_endpoints": len(ORDERED), "network": "base", "x402_version": "2.9.0"}
+    return {"status": "online", "version": SERVICE_VERSION, "endpoints": len(ORDERED), "paid_endpoints": len(ORDERED), "network": "base", "x402_version": "2.9.0"}
 
 
 @endpoint("/mcp/tools", "$0.01",
@@ -10185,7 +10223,7 @@ async def mcp_descriptor():
 
 
 # Create FastAPI app
-app = FastAPI(title="Manteclaw x402 service", version="5.3")
+app = FastAPI(title="Manteclaw x402 service", version=SERVICE_VERSION)
 
 # Extensionless x402 discovery document. Agent402 probes /.well-known/x402
 # (no extension) and expects JSON. StaticFiles serves an extensionless
@@ -10449,7 +10487,15 @@ async def llms_txt():
     from fastapi.responses import PlainTextResponse
     try:
         with open(_LLMS_TXT_PATH, encoding="utf-8") as fh:
-            return PlainTextResponse(fh.read(), media_type="text/plain")
+            text = fh.read()
+        # Single source: the Base count in llms.txt is a placeholder
+        # filled from the live paid registry at serve time, so it can
+        # never drift from /health, / and the manifest again (it read
+        # 234 vs the live 233 on Dec 26, 2026). Other rails' counts
+        # in the file are refreshed by ai-catalog/generate_ai_catalog.py
+        # from each rail's /health paid_endpoints.
+        text = text.replace("__BASE_PAID_ENDPOINTS__", str(len(ORDERED)))
+        return PlainTextResponse(text, media_type="text/plain")
     except OSError:
         return PlainTextResponse("llms.txt unavailable", status_code=503)
 
@@ -10905,7 +10951,7 @@ async def health():
     return {
         "status": "ok",
         "service": "x402-service",
-        "version": "5.3",
+        "version": SERVICE_VERSION,
         "network": "base",
         "payee": WALLET_ADDRESS,
         "rpc_connected": w3.is_connected(),
@@ -10938,7 +10984,7 @@ async def root():
     Directories probe the bare root and require a 200."""
     return {
         "service": "Manteclaw x402 service",
-        "version": "5.3",
+        "version": SERVICE_VERSION,
         "network": "base",
         "payment": (
             "x402 v2, USDC on Base, per call ($0.01-$0.02)"
@@ -10996,10 +11042,17 @@ async def catalog_page():
     as the API, so the page's Pay & Call buttons are same-origin calls.
     Free, no payment. The HTML is a static export of the catalog
     artifact; keep catalog.html next to this file in the repo."""
-    from fastapi.responses import FileResponse
+    from fastapi.responses import HTMLResponse
 
     _catalog = os.path.join(os.path.dirname(os.path.abspath(__file__)), "catalog.html")
-    return FileResponse(_catalog, media_type="text/html")
+    with open(_catalog, encoding="utf-8") as fh:
+        html = fh.read()
+    # Single source: catalog.html carries __PAID_ENDPOINTS__ /
+    # __SERVICE_VERSION__ placeholders, filled from the live paid
+    # registry and SERVICE_VERSION at serve time (Dec 26, 2026).
+    html = (html.replace("__PAID_ENDPOINTS__", str(len(ORDERED)))
+                .replace("__SERVICE_VERSION__", SERVICE_VERSION))
+    return HTMLResponse(html)
 
 
 # ===== BARE-PATH INFO PAGES (free, no payment) =====
@@ -11330,6 +11383,46 @@ def _custom_openapi():
 
 
 app.openapi = _custom_openapi
+
+
+# ===== x-payment-info (AgentCash discovery, Dec 26, 2026) =====
+# AgentCash-style parsers drop priced operations unless x-payment-info
+# carries currency "USD" (not "USDC"), a plain-decimal amount, and
+# protocols as objects [{"x402": {}}] (not ["x402"]). Stamp it from
+# REGISTRY at schema-build time; free ops get no block. Document-only.
+def _x_payment_amount(_e):
+    return str(_e["price"]).lstrip("$")
+
+
+def _openapi_with_payment_info(_prev_openapi):
+    def _wrapped():
+        _schema = _prev_openapi()
+        _prices = {}
+        for _e in REGISTRY:
+            try:
+                _amt = _x_payment_amount(_e)
+            except Exception:
+                continue
+            if _amt:
+                _prices[_e["path"]] = _amt
+        for _path, _item in (_schema.get("paths") or {}).items():
+            _amt = _prices.get(_path)
+            if not _amt or not isinstance(_item, dict):
+                continue
+            for _method, _op in _item.items():
+                if _method not in ("get", "post", "put", "patch", "delete"):
+                    continue
+                if isinstance(_op, dict):
+                    _op["x-payment-info"] = {
+                        "price": {"mode": "fixed", "currency": "USD",
+                                  "amount": _amt},
+                        "protocols": [{"x402": {}}],
+                    }
+        return _schema
+    return _wrapped
+
+
+app.openapi = _openapi_with_payment_info(app.openapi)
 
 
 # ===== Dual Bazaar schemas (Dec 24, 2026, Alex approved) =====

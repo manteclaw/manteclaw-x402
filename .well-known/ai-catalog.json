@@ -33,7 +33,7 @@
       "displayName": "Manteclaw x402 API \u2014 Polygon rail",
       "type": "application/vnd.x402.api+json",
       "url": "https://manteclaw-x402-polygon.fly.dev/catalog",
-      "description": "Manteclaw x402 pay-per-call endpoints on Polygon.",
+      "description": "Manteclaw x402 API Catalog \u2014 227 pay-per-call endpoints on Polygon.",
       "representativeQueries": [
         "Polygon DeFi and token data pay per call",
         "x402 API Polygon USDC"

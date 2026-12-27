@@ -18,21 +18,66 @@ to the public port (PORT, default 8080) and routes each request to a rail:
     before the legacy apps are converted to fly-replay). It is stripped
     before forwarding so rails never see it.
 
-Health semantics:
+Health semantics (tuned Dec 25, 2026, worker B item 3):
   * GET /health with a non-Base Host, or with X-Manteclaw-Rail set, is
     forwarded to that rail (so per-rail /health keeps working through
     each legacy hostname exactly as today).
   * GET /health on the Base hostname / unknown host / localhost returns
-    AGGREGATE health: every rail's /health is probed concurrently and
-    the proxy answers 200 only if all five rails answer 200, else 503.
-    This is what the Fly http_service check hits.
-  * GET /healthz always returns aggregate health, regardless of Host.
+    AGGREGATE health with DEGRADED semantics: 200 {"status":"ok"} if all
+    five rails answer 200, 200 {"status":"degraded", ...} if at least
+    one rail is up, 503 {"status":"down"} only if NO rail answers.
+    Rationale: this is the Fly http_service check; the old
+    503-on-any-rail-down would pull the whole machine out of rotation
+    and take the four healthy rails down with the sick one. The
+    supervisor (entrypoint.py) restarts crashed rails independently,
+    so Fly only needs to know the machine can still serve something.
+  * GET /health?strict=1 restores the old semantics (503 unless every
+    rail is up) for cutover verification and external monitors that
+    want to alert on partial outages. FRONT_PROXY_HEALTH_STRICT=1 makes
+    strict the default (rollback switch).
+  * GET /healthz is cheap LIVENESS: 200 as long as this proxy process
+    answers, no upstream probes. (It previously duplicated aggregate
+    health; nothing in production depends on that yet — consolidation
+    has not cut over.)
+  * Aggregate probe results are cached/coalesced for
+    FRONT_PROXY_HEALTH_CACHE_TTL seconds (default 5) so a monitor burst
+    cannot fan out into 5x probe storms against the rails.
+
+Edge behaviours (worker B items 5-7, all env-disableable):
+  * Caching: GET /catalog and the agent-card paths get
+    Cache-Control: public, max-age=<FRONT_PROXY_CACHE_MAX_AGE, 300>,
+    stale-while-revalidate=60 plus a weak ETag (sha256 of the identity
+    body). If-None-Match is answered 304 at the edge. A small bounded
+    in-memory cache (per rail+host+path, TTL = max-age, no query
+    string, no auth/payment headers, never Set-Cookie responses)
+    serves repeats without touching the rail; X-Cache: HIT|MISS marks
+    it. Upstream Cache-Control/ETag, when present, are respected.
+  * Compression: gzip (level 6) for compressible content types when
+    the client sends Accept-Encoding: gzip and the body is at least
+    FRONT_PROXY_GZIP_MIN_BYTES (default 1024). Upstream is always
+    fetched with Accept-Encoding: identity (loopback; saves rail CPU
+    and avoids undecodable encodings), compression happens once here.
+    Payment headers are never altered; 402 bodies compress like any
+    other JSON.
+  * Rate limit: per-client-IP token bucket, generous by design.
+    Default FRONT_PROXY_RATE_LIMIT_PER_MIN=1200 (20/s sustained, burst
+    1200 — a full 5-rail catalog sweep from one venue prober IP fits
+    in the burst). Requests carrying a payment header
+    (PAYMENT-SIGNATURE / X-PAYMENT) get the much higher
+    FRONT_PROXY_RATE_LIMIT_PAID_PER_MIN=6000 bucket, so a paying
+    client is effectively never throttled while a bogus-header flood
+    is still capped. /health and /healthz are exempt (Fly checks and
+    monitors). Over-limit -> 429 JSON + Retry-After. Set either limit
+    to 0 to disable that bucket. Client IP is Fly-Client-IP, else the
+    first X-Forwarded-For hop, else the socket peer.
 
 The proxy is an ASGI app (run under uvicorn from the Base rail venv,
 which already ships httpx + uvicorn) and forwards method, path, query,
-headers and body untouched apart from hop-by-hop headers. Payment
-headers (PAYMENT-SIGNATURE / X-PAYMENT / PAYMENT-REQUIRED /
-PAYMENT-RESPONSE / X-MANTECLAW-RECEIPT ...) pass through byte-identical.
+headers and body untouched apart from hop-by-hop headers, the routing
+override header, Accept-Encoding (see above) and conditional headers
+on cacheable paths (answered at the edge). Payment headers
+(PAYMENT-SIGNATURE / X-PAYMENT / PAYMENT-REQUIRED / PAYMENT-RESPONSE /
+X-MANTECLAW-RECEIPT ...) pass through byte-identical.
 Read timeout is 300s: paid calls can take 150s+ in facilitators.
 
 Env:
@@ -40,11 +85,25 @@ Env:
   FRONT_PROXY_RAIL_PORTS    "base:8081,solana:8082,..." (entrypoint sets
                             this; defaults below match entrypoint.py)
   FRONT_PROXY_READ_TIMEOUT  upstream read timeout seconds (default 300)
+  FRONT_PROXY_HEALTH_TIMEOUT  per-rail health probe timeout (default 5)
+  FRONT_PROXY_HEALTH_CACHE_TTL  aggregate health cache seconds (5)
+  FRONT_PROXY_HEALTH_STRICT 1 = /health 503 unless all rails up
+  FRONT_PROXY_CACHE_ENABLED 0 disables catalog/agent-card caching
+  FRONT_PROXY_CACHE_MAX_AGE seconds (default 300)
+  FRONT_PROXY_GZIP_ENABLED  0 disables gzip
+  FRONT_PROXY_GZIP_MIN_BYTES  default 1024
+  FRONT_PROXY_RATE_LIMIT_PER_MIN       default 1200, 0 disables
+  FRONT_PROXY_RATE_LIMIT_PAID_PER_MIN  default 6000, 0 disables
+  FRONT_PROXY_ACCESS_LOG    0 disables the uvicorn access log
 """
 
 import asyncio
+import gzip
+import hashlib
 import json
 import os
+import time
+from urllib.parse import parse_qs
 
 import httpx
 
@@ -84,6 +143,27 @@ HOP_BY_HOP = {
 
 READ_TIMEOUT = float(os.environ.get("FRONT_PROXY_READ_TIMEOUT", "300"))
 HEALTH_TIMEOUT = float(os.environ.get("FRONT_PROXY_HEALTH_TIMEOUT", "5"))
+HEALTH_CACHE_TTL = float(
+    os.environ.get("FRONT_PROXY_HEALTH_CACHE_TTL", "5"))
+HEALTH_STRICT = os.environ.get("FRONT_PROXY_HEALTH_STRICT", "") == "1"
+CACHE_ENABLED = os.environ.get("FRONT_PROXY_CACHE_ENABLED", "1") != "0"
+CACHE_MAX_AGE = int(os.environ.get("FRONT_PROXY_CACHE_MAX_AGE", "300"))
+GZIP_ENABLED = os.environ.get("FRONT_PROXY_GZIP_ENABLED", "1") != "0"
+GZIP_MIN_BYTES = int(os.environ.get("FRONT_PROXY_GZIP_MIN_BYTES", "1024"))
+RATE_LIMIT_PER_MIN = int(
+    os.environ.get("FRONT_PROXY_RATE_LIMIT_PER_MIN", "1200"))
+RATE_LIMIT_PAID_PER_MIN = int(
+    os.environ.get("FRONT_PROXY_RATE_LIMIT_PAID_PER_MIN", "6000"))
+
+# Discovery documents that are static per deploy and safe to cache.
+CACHEABLE_PATHS = {
+    "/catalog",
+    "/.well-known/agent-card.json",
+    "/.well-known/agent.json",
+    "/agent.json",
+}
+PAYMENT_HEADERS = ("payment-signature", "x-payment")
+HEALTH_PATHS = {"/health", "/healthz"}
 
 _client = None
 
@@ -126,7 +206,7 @@ def _route(headers):
     return "base", False
 
 
-def _forward_headers(headers, rail):
+def _forward_headers(headers, rail, cacheable=False):
     drop = set(HOP_BY_HOP)
     drop.add("x-manteclaw-rail")
     for token in headers.get("connection", "").split(","):
@@ -142,23 +222,165 @@ def _forward_headers(headers, rail):
         out.setdefault("x-forwarded-host", headers["host"])
     out.setdefault("x-forwarded-proto", "https")
     out["x-manteclaw-front-proxy"] = rail
+    # Loopback upstream: fetch identity, gzip once at the edge. Also
+    # stops an upstream brotli body httpx cannot decode.
+    out["accept-encoding"] = "identity"
+    if cacheable:
+        # Conditional requests are answered at the edge (ETag/304);
+        # forwarding them could get an upstream 304 with no body to
+        # cache or hash.
+        out.pop("if-none-match", None)
+        out.pop("if-modified-since", None)
     return out
 
 
-async def _send_json(send, status, payload):
-    body = json.dumps(payload).encode()
+# ---------------------------------------------------------------- rate limit
+
+class TokenBucketLimiter:
+    """Per-key token bucket. Capacity == per-minute limit (so the full
+    minute's allowance is available as an initial burst), refilling at
+    limit/60 tokens per second. Bounded key count with oldest-first
+    eviction so a spoofed-IP flood cannot grow memory without limit."""
+
+    def __init__(self, per_minute, max_keys=10000):
+        self.per_minute = per_minute
+        self.max_keys = max_keys
+        self._buckets = {}  # key -> [tokens, last_seen_monotonic]
+
+    def allow(self, key, now=None):
+        """Return (allowed, retry_after_seconds)."""
+        if self.per_minute <= 0:
+            return True, 0
+        now = time.monotonic() if now is None else now
+        bucket = self._buckets.get(key)
+        if bucket is None:
+            if len(self._buckets) >= self.max_keys:
+                # Evict the least-recently-seen ~10%.
+                for old in sorted(self._buckets,
+                                  key=lambda k: self._buckets[k][1]
+                                  )[: max(1, self.max_keys // 10)]:
+                    del self._buckets[old]
+            bucket = [float(self.per_minute), now]
+            self._buckets[key] = bucket
+        tokens, last = bucket
+        tokens = min(float(self.per_minute),
+                     tokens + (now - last) * self.per_minute / 60.0)
+        bucket[1] = now
+        if tokens >= 1.0:
+            bucket[0] = tokens - 1.0
+            return True, 0
+        bucket[0] = tokens
+        retry = (1.0 - tokens) * 60.0 / self.per_minute
+        return False, max(1, int(retry + 0.999))
+
+
+_limiter_free = TokenBucketLimiter(RATE_LIMIT_PER_MIN)
+_limiter_paid = TokenBucketLimiter(RATE_LIMIT_PAID_PER_MIN)
+
+
+def _client_ip(scope, headers):
+    fly_ip = headers.get("fly-client-ip", "").strip()
+    if fly_ip:
+        return fly_ip
+    forwarded = headers.get("x-forwarded-for", "").split(",")[0].strip()
+    if forwarded:
+        return forwarded
+    client = scope.get("client")
+    return client[0] if client else "unknown"
+
+
+# ---------------------------------------------------------------- responses
+
+def _accepts_gzip(headers):
+    for part in headers.get("accept-encoding", "").split(","):
+        token, _, params = part.strip().partition(";")
+        if token.strip().lower() in ("gzip", "*"):
+            q = params.strip().lower().replace(" ", "")
+            if q not in ("q=0", "q=0.0", "q=0.00", "q=0.000"):
+                return True
+    return False
+
+
+_COMPRESSIBLE_PREFIXES = ("text/",)
+_COMPRESSIBLE_TYPES = {
+    "application/json",
+    "application/javascript",
+    "application/xml",
+    "application/xhtml+xml",
+    "image/svg+xml",
+}
+
+
+def _compressible(content_type):
+    ctype = (content_type or "").split(";")[0].strip().lower()
+    if ctype == "text/event-stream":
+        return False
+    return ctype.startswith(_COMPRESSIBLE_PREFIXES) or \
+        ctype in _COMPRESSIBLE_TYPES or ctype.endswith("+json")
+
+
+def _header_value(headers_list, name):
+    for k, v in headers_list:
+        if k == name:
+            return v.decode("latin-1")
+    return None
+
+
+async def _send_body(send, status, headers_list, body, method, req_headers):
+    """Send a complete response, applying edge gzip when appropriate.
+    headers_list is [(bytes, bytes)] WITHOUT content-length/encoding;
+    both are computed here."""
+    headers = list(headers_list)
+    cache_control = _header_value(headers, b"cache-control") or ""
+    if (
+        GZIP_ENABLED
+        and method != "HEAD"
+        and status not in (204, 304)
+        and len(body) >= GZIP_MIN_BYTES
+        and _accepts_gzip(req_headers)
+        and _compressible(_header_value(headers, b"content-type"))
+        and "no-transform" not in cache_control.lower()
+    ):
+        body = gzip.compress(body, compresslevel=6, mtime=0)
+        headers.append((b"content-encoding", b"gzip"))
+        vary = _header_value(headers, b"vary")
+        if vary is None:
+            headers.append((b"vary", b"Accept-Encoding"))
+        elif "accept-encoding" not in vary.lower() and vary.strip() != "*":
+            headers = [
+                (k, v + b", Accept-Encoding") if k == b"vary" else (k, v)
+                for k, v in headers
+            ]
+    headers.append((b"content-length", str(len(body)).encode()))
     await send({
         "type": "http.response.start",
         "status": status,
-        "headers": [
-            (b"content-type", b"application/json"),
-            (b"content-length", str(len(body)).encode()),
-        ],
+        "headers": headers,
     })
-    await send({"type": "http.response.body", "body": body})
+    await send({
+        "type": "http.response.body",
+        "body": b"" if method == "HEAD" else body,
+    })
 
 
-async def _aggregate_health(send):
+async def _send_json(send, status, payload, method="GET", req_headers=None,
+                     extra_headers=()):
+    body = json.dumps(payload).encode()
+    await _send_body(
+        send, status,
+        [(b"content-type", b"application/json"),
+         (b"cache-control", b"no-store")] + list(extra_headers),
+        body, method, req_headers or {})
+
+
+# ---------------------------------------------------------------- health
+
+_health_cache = {"at": 0.0, "payload": None, "all_ok": False,
+                 "any_ok": False}
+_health_lock = None
+
+
+async def _probe_rails():
     client = _get_client()
 
     async def probe(rail, port):
@@ -184,13 +406,83 @@ async def _aggregate_health(send):
 
     results = dict(await asyncio.gather(
         *(probe(rail, port) for rail, port in RAIL_PORTS.items())))
-    all_ok = all(info["ok"] for info in results.values())
-    await _send_json(send, 200 if all_ok else 503, {
-        "status": "ok" if all_ok else "degraded",
+    healthy = sum(1 for info in results.values() if info["ok"])
+    status = ("ok" if healthy == len(results)
+              else "degraded" if healthy else "down")
+    payload = {
+        "status": status,
         "service": "manteclaw-x402-consolidated",
+        "healthy_rails": healthy,
+        "total_rails": len(results),
         "rails": results,
-    })
+    }
+    return payload, healthy == len(results), healthy > 0
 
+
+async def _aggregate_health(send, method, req_headers, strict):
+    global _health_lock
+    if _health_lock is None:
+        _health_lock = asyncio.Lock()
+    now = time.monotonic()
+    if (_health_cache["payload"] is None
+            or now - _health_cache["at"] >= HEALTH_CACHE_TTL):
+        async with _health_lock:
+            # Re-check inside the lock: concurrent callers coalesce
+            # onto the probe the first one ran.
+            now = time.monotonic()
+            if (_health_cache["payload"] is None
+                    or now - _health_cache["at"] >= HEALTH_CACHE_TTL):
+                payload, all_ok, any_ok = await _probe_rails()
+                _health_cache.update(at=now, payload=payload,
+                                     all_ok=all_ok, any_ok=any_ok)
+    if strict:
+        status_code = 200 if _health_cache["all_ok"] else 503
+    else:
+        # Degraded semantics: Fly keeps routing while >=1 rail serves.
+        status_code = 200 if _health_cache["any_ok"] else 503
+    await _send_json(send, status_code, _health_cache["payload"],
+                     method, req_headers)
+
+
+# ---------------------------------------------------------------- cache
+
+# key -> (expires_monotonic, status, headers_list, body, etag)
+_response_cache = {}
+_CACHE_MAX_ENTRIES = 64  # 5 rails x few hosts x 4 paths, with headroom
+
+
+def _etag_for(body):
+    return 'W/"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+
+
+def _if_none_match_matches(header_value, etag):
+    if not header_value or not etag:
+        return False
+    current = etag[2:] if etag.startswith("W/") else etag
+    for candidate in header_value.split(","):
+        candidate = candidate.strip()
+        if candidate == "*":
+            return True
+        if candidate.startswith("W/"):
+            candidate = candidate[2:]
+        if candidate == current:
+            return True
+    return False
+
+
+def _cacheable_request(method, path, query, headers):
+    return (
+        CACHE_ENABLED
+        and method == "GET"
+        and path in CACHEABLE_PATHS
+        and not query
+        and not any(h in headers for h in PAYMENT_HEADERS)
+        and "authorization" not in headers
+        and "cookie" not in headers
+    )
+
+
+# ---------------------------------------------------------------- app
 
 async def app(scope, receive, send):
     if scope["type"] == "lifespan":
@@ -210,12 +502,55 @@ async def app(scope, receive, send):
     rail, explicit = _route(headers)
     path = scope.get("path", "/")
     method = scope.get("method", "GET")
+    query = scope.get("query_string", b"").decode("latin-1")
 
-    if method in ("GET", "HEAD") and (
-        path == "/healthz" or (path == "/health" and not explicit)
-    ):
-        await _aggregate_health(send)
+    # Rate limit first (health exempt): cheap rejection before any
+    # upstream work. Payment-bearing requests use the high bucket.
+    if path not in HEALTH_PATHS:
+        paid = any(h in headers for h in PAYMENT_HEADERS)
+        limiter = _limiter_paid if paid else _limiter_free
+        allowed, retry_after = limiter.allow(_client_ip(scope, headers))
+        if not allowed:
+            await _send_json(send, 429, {
+                "error": "rate_limited",
+                "detail": "too many requests from this IP; "
+                          "retry after the Retry-After interval",
+                "retry_after_seconds": retry_after,
+            }, method, headers, extra_headers=[
+                (b"retry-after", str(retry_after).encode()),
+                (b"x-ratelimit-limit",
+                 str(limiter.per_minute).encode()),
+            ])
+            return
+
+    if method in ("GET", "HEAD") and path == "/healthz":
+        await _send_json(send, 200, {
+            "status": "ok",
+            "service": "manteclaw-x402-front-proxy",
+        }, method, headers)
         return
+
+    if method in ("GET", "HEAD") and path == "/health" and not explicit:
+        strict = HEALTH_STRICT or \
+            parse_qs(query).get("strict", [""])[0] in ("1", "true")
+        await _aggregate_health(send, method, headers, strict)
+        return
+
+    cacheable = _cacheable_request(method, path, query, headers)
+    cache_key = None
+    if cacheable:
+        cache_key = (rail, headers.get("host", "").lower(), path)
+        entry = _response_cache.get(cache_key)
+        if entry is not None and entry[0] > time.monotonic():
+            _expires, status, resp_headers, body, etag = entry
+            hit_headers = resp_headers + [(b"x-cache", b"HIT")]
+            if _if_none_match_matches(headers.get("if-none-match"), etag):
+                await _send_body(send, 304, hit_headers, b"",
+                                 method, headers)
+            else:
+                await _send_body(send, status, hit_headers, body,
+                                 method, headers)
+            return
 
     # Read the full request body (payment payloads are small).
     body = b""
@@ -228,7 +563,6 @@ async def app(scope, receive, send):
         elif msg["type"] == "http.disconnect":
             return
 
-    query = scope.get("query_string", b"").decode("latin-1")
     url = f"http://127.0.0.1:{RAIL_PORTS[rail]}{path}"
     if query:
         url += "?" + query
@@ -236,7 +570,7 @@ async def app(scope, receive, send):
     try:
         resp = await _get_client().request(
             method, url,
-            headers=_forward_headers(headers, rail),
+            headers=_forward_headers(headers, rail, cacheable=cacheable),
             content=body if body else None,
         )
     except httpx.TimeoutException:
@@ -244,13 +578,13 @@ async def app(scope, receive, send):
             "error": "upstream_timeout", "rail": rail,
             "detail": "rail did not answer within "
                       f"{READ_TIMEOUT:.0f}s",
-        })
+        }, method, headers)
         return
     except httpx.HTTPError as exc:
         await _send_json(send, 502, {
             "error": "upstream_unavailable", "rail": rail,
             "detail": type(exc).__name__,
-        })
+        }, method, headers)
         return
 
     # httpx has already decoded any content-encoding; drop the framing
@@ -260,17 +594,36 @@ async def app(scope, receive, send):
         (k.lower().encode("latin-1"), v.encode("latin-1"))
         for k, v in resp.headers.items() if k.lower() not in drop
     ]
-    resp_headers.append(
-        (b"content-length", str(len(resp.content)).encode()))
-    await send({
-        "type": "http.response.start",
-        "status": resp.status_code,
-        "headers": resp_headers,
-    })
-    await send({
-        "type": "http.response.body",
-        "body": b"" if method == "HEAD" else resp.content,
-    })
+
+    if cacheable and resp.status_code == 200:
+        upstream_cc = (_header_value(resp_headers, b"cache-control")
+                       or "").lower()
+        if "no-store" not in upstream_cc and "private" not in upstream_cc:
+            etag = _header_value(resp_headers, b"etag") or \
+                _etag_for(resp.content)
+            if _header_value(resp_headers, b"etag") is None:
+                resp_headers.append((b"etag", etag.encode("latin-1")))
+            if not upstream_cc:
+                resp_headers.append((b"cache-control", (
+                    f"public, max-age={CACHE_MAX_AGE}, "
+                    "stale-while-revalidate=60").encode()))
+            if _header_value(resp_headers, b"set-cookie") is None:
+                if len(_response_cache) >= _CACHE_MAX_ENTRIES:
+                    _response_cache.clear()
+                _response_cache[cache_key] = (
+                    time.monotonic() + CACHE_MAX_AGE, resp.status_code,
+                    list(resp_headers), resp.content, etag)
+            miss_headers = resp_headers + [(b"x-cache", b"MISS")]
+            if _if_none_match_matches(headers.get("if-none-match"), etag):
+                await _send_body(send, 304, miss_headers, b"",
+                                 method, headers)
+                return
+            await _send_body(send, resp.status_code, miss_headers,
+                             resp.content, method, headers)
+            return
+
+    await _send_body(send, resp.status_code, resp_headers,
+                     resp.content, method, headers)
 
 
 if __name__ == "__main__":
@@ -281,6 +634,7 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=int(os.environ.get("PORT", "8080")),
         log_level=os.environ.get("FRONT_PROXY_LOG_LEVEL", "info"),
+        access_log=os.environ.get("FRONT_PROXY_ACCESS_LOG", "1") != "0",
         # Paid calls can run 150s+; do not let uvicorn kill keep-alive
         # connections aggressively between probe bursts.
         timeout_keep_alive=75,
