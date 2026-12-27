@@ -114,3 +114,5 @@ harmonisation): /premium/agent-market-brief $0.50,
 4 / 2 / 2 ADA for the first three and the 1.2 ADA min-UTxO floor
 for the rest, or the same USD amount in USDM/USDCx). Always trust
 the live 402 accepts over any listing copy.
+
+Solana hand-builders: exact-SVM payloads must start with SetComputeUnitLimit (20,000 CU) then SetComputeUnitPrice, before TransferChecked; official x402 SDKs do this by default.

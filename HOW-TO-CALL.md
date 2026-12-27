@@ -128,3 +128,5 @@ print(r.status_code, r.json())
   An invalid receipt or unknown call_id is a successful verdict, not a
   failed call; failed calls are never charged and there are no refunds
   (a settled payment was for a call that succeeded).
+
+Solana hand-builders: exact-SVM payloads must start with SetComputeUnitLimit (20,000 CU) then SetComputeUnitPrice, before TransferChecked; official x402 SDKs do this by default.

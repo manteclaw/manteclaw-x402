@@ -60,3 +60,5 @@ Postman: import `postman_collection.json` — free discovery for all five rails 
 - `llms.txt` — agent-readable index of all five rails
 - `catalog-landing-copy.md` — drop-in catalog landing copy
 - `test_quickstart.py`, `package.json`, `requirements.txt`
+
+Solana hand-builders: exact-SVM payloads must start with SetComputeUnitLimit (20,000 CU) then SetComputeUnitPrice, before TransferChecked; official x402 SDKs do this by default.

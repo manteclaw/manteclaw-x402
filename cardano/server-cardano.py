@@ -3633,8 +3633,9 @@ def _catalog_page():
     <p class="lede">__TOTAL__ premium pay-per-call APIs on <strong>Cardano</strong> — chain data,
       stake pools, native assets, governance and market data. Every call is priced in <strong>ADA</strong>__ASSETS_LEDE__,
       paid per request with the x402 protocol. <strong>No API key, no subscription.</strong></p>
-      <p class="lede" id="free-daily-sample"><strong>Free daily sample: 1 free sample call per wallet per UTC day</strong> on representative sample routes — sign in with your wallet (SIWX, off-chain, no gas) and call one sample route with no payment header; resets 00:00 UTC. Sample routes and terms: <code>/.well-known/x402</code> (<code>freeSample</code>).</p>
-      <p><a href="https://launchnest.io/p/manteclaw" target="_blank"><img src="https://launchnest.io/badge/manteclaw.svg?variant=featured" alt="Manteclaw on LaunchNest" width="220" height="56" /></a></p>
+    <p class="lede" id="free-daily-sample"><strong>Free daily sample: 1 free sample call per wallet per UTC day</strong> on representative sample routes — sign in with your wallet (SIWX, off-chain, no gas) and call one sample route with no payment header; resets 00:00 UTC. Sample routes and terms: <code>/.well-known/x402</code> (<code>freeSample</code>).</p>
+    <p>Solana hand-builders: exact-SVM payloads must start with SetComputeUnitLimit (20,000 CU) then SetComputeUnitPrice, before TransferChecked; official x402 SDKs do this by default.</p>
+    <p><a href="https://launchnest.io/p/manteclaw" target="_blank"><img src="https://launchnest.io/badge/manteclaw.svg?variant=featured" alt="Manteclaw on LaunchNest" width="220" height="56" /></a></p>
     <div class="baseurl">
       <code class="mono" id="baseUrl">__BASE__</code>
       <button type="button" class="btn btn-primary" data-copy="__BASE__">Copy base URL</button>

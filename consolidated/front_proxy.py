@@ -226,6 +226,8 @@ _FUNNEL_DISCOVERY = {
 _FUNNEL_Q = queue.Queue(maxsize=1000)
 _FUNNEL_WORKER_STARTED = False
 _FUNNEL_LOCK = threading.Lock()
+_REJECTION_COUNTS = {}
+_REJECTION_LOCK = threading.Lock()
 
 
 def _funnel_src(query):
@@ -331,8 +333,29 @@ def _funnel_terms(req_headers, resp_headers):
     return None, None, None
 
 
+def _rejection_reason(resp_body):
+    # Facilitator verify-rejection reason only (sanitized token);
+    # never log payloads, signatures, or free-text errors.
+    try:
+        obj = json.loads(resp_body or b"{}")
+    except Exception:
+        return None
+    if not isinstance(obj, dict):
+        return None
+    for key in ("invalidReason", "invalid_reason", "errorReason",
+                "error_reason", "reason"):
+        v = obj.get(key)
+        if isinstance(v, str) and re.fullmatch(
+                r"[a-z0-9_]{3,96}", v):
+            return v
+    err = obj.get("error")
+    if isinstance(err, dict):
+        return _rejection_reason(json.dumps(err).encode())
+    return None
+
+
 def _funnel_event(rail, method, path, query, req_headers, status,
-                  resp_headers):
+                  resp_headers, resp_body=None):
     """Classify one proxied request into a funnel stage, or None to
     skip (health, rate-limit rejections, non-discovery free GETs are
     still recorded as free_other only when they carry src/referral)."""
@@ -368,6 +391,9 @@ def _funnel_event(rail, method, path, query, req_headers, status,
         "amount_atomic": amount, "asset": asset, "network": network,
         "referral_host": _funnel_referral_host(req_headers),
         "ua_class": _funnel_ua_class(req_headers.get("user-agent")),
+        "rejection_reason": (_rejection_reason(resp_body)
+                             if kind == "paid_attempt_failed"
+                             else None),
     }
 
 
@@ -393,20 +419,30 @@ def _funnel_worker():
 
 
 def _funnel_note(rail, method, path, query, req_headers, status,
-                 resp_headers):
+                 resp_headers, resp_body=None):
     """Enqueue one funnel event. Never raises, never blocks."""
     global _FUNNEL_WORKER_STARTED
     if not FUNNEL_ENABLED:
         return
     try:
         event = _funnel_event(rail, method, path, query, req_headers,
-                              status, resp_headers)
+                              status, resp_headers, resp_body)
         if event is None:
             return
+        if event.get("rejection_reason"):
+            with _REJECTION_LOCK:
+                k = (rail, event["rejection_reason"])
+                _REJECTION_COUNTS[k] = _REJECTION_COUNTS.get(k, 0) + 1
+                count = _REJECTION_COUNTS[k]
+            print("[rejection] " + json.dumps(
+                {"rail": rail, "reason": event["rejection_reason"],
+                 "count": count}, sort_keys=True), flush=True)
         if FUNNEL_LOG:
             print("[funnel] " + json.dumps(
                 {**event, "ts": int(time.time())}, sort_keys=True),
                 flush=True)
+        event = {k: v for k, v in event.items()
+                 if k != "rejection_reason"}
         with _FUNNEL_LOCK:
             if not _FUNNEL_WORKER_STARTED:
                 threading.Thread(target=_funnel_worker,
@@ -597,41 +633,6 @@ async def _send_json(send, status, payload, method="GET", req_headers=None,
         body, method, req_headers or {})
 
 
-# ------------------------------------------------------- static pages
-# Terms/privacy/logo (Dec 26, 2026, Alex improve item 2): served by the
-# front proxy on every hostname so directory submissions can cite
-# https://manteclaw-x402.fly.dev/terms, /privacy and /logo-192.png.
-# Assets ship beside this file (consolidated/ in repo, /app/ in image);
-# the logo is base64 text because the GitHub connector push path is
-# UTF-8-only and would corrupt a binary PNG. Fail-soft: a missing or
-# corrupt asset simply falls through to the rail (404, as before).
-def _load_static():
-    here = os.path.dirname(os.path.abspath(__file__))
-    out = {}
-    for path, fname, ctype in (
-            ("/terms", "terms.html", b"text/html; charset=utf-8"),
-            ("/privacy", "privacy.html", b"text/html; charset=utf-8")):
-        try:
-            with open(os.path.join(here, fname), "rb") as fh:
-                body = fh.read()
-            if body:
-                out[path] = (ctype, body)
-                out[path + ".html"] = (ctype, body)
-        except Exception:
-            pass
-    try:
-        with open(os.path.join(here, "logo-192.png.b64"), "rb") as fh:
-            body = base64.b64decode(fh.read(), validate=False)
-        if body[:8] == b"\x89PNG\r\n\x1a\n":
-            out["/logo-192.png"] = (b"image/png", body)
-    except Exception:
-        pass
-    return out
-
-
-_STATIC_PAGES = _load_static()
-
-
 # ---------------------------------------------------------------- health
 
 _health_cache = {"at": 0.0, "payload": None, "all_ok": False,
@@ -795,23 +796,6 @@ async def app(scope, receive, send):
         await _aggregate_health(send, method, headers, strict)
         return
 
-    if method in ("GET", "HEAD") and path in _STATIC_PAGES:
-        ctype, body = _STATIC_PAGES[path]
-        etag = _etag_for(body)
-        static_headers = [
-            (b"content-type", ctype),
-            (b"cache-control",
-             b"public, max-age=86400, stale-while-revalidate=3600"),
-            (b"etag", etag.encode("latin-1")),
-        ]
-        if _if_none_match_matches(headers.get("if-none-match"), etag):
-            await _send_body(send, 304, static_headers, b"",
-                             method, headers)
-        else:
-            await _send_body(send, 200, static_headers, body,
-                             method, headers)
-        return
-
     cacheable = _cacheable_request(method, path, query, headers)
     cache_key = None
     if cacheable:
@@ -905,7 +889,8 @@ async def app(scope, receive, send):
             return
 
     _funnel_note(rail, method, path, query, headers, resp.status_code,
-                 {k.lower(): v for k, v in resp.headers.items()})
+                 {k.lower(): v for k, v in resp.headers.items()},
+                 resp.content)
     await _send_body(send, resp.status_code, resp_headers,
                      resp.content, method, headers)
 
