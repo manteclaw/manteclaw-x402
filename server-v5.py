@@ -11897,6 +11897,7 @@ async def root():
     Directories probe the bare root and require a 200."""
     return {
         "service": "Manteclaw x402 service",
+        "github": "https://github.com/manteclaw",
         "version": SERVICE_VERSION,
         "network": "base",
         "payment": (

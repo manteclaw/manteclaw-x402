@@ -3901,6 +3901,7 @@ async def root():
 max-width:760px;margin:40px auto;padding:0 16px;line-height:1.55}}
 a{{color:#b79cff}}h1{{color:#b79cff}}</style></head><body>
 <h1>Manteclaw x402 — Polygon</h1>
+<p><a href="https://github.com/manteclaw">github.com/manteclaw</a></p>
 <p>{len(REGISTRY)} Polygon-native endpoints — Bor chain data, gas,
 staking &amp; validators, checkpoints, bridges, Polygon DeFi, DEX,
 tokens, NFTs and wallets — pay per call in {_assets_text()} on
@@ -3977,6 +3978,7 @@ def _catalog_page() -> str:
 <title>Manteclaw x402 — Polygon Catalog</title><style>{_CATALOG_CSS}</style>
 </head><body><div class="wrap">
 <h1>Manteclaw x402 — Polygon</h1>
+<p><a href="https://github.com/manteclaw">github.com/manteclaw</a></p>
 <p class="sub">{len(REGISTRY)} Polygon-native endpoints · total route
 value ${total:.2f} · pay per call in {_assets_text()} on Polygon PoS
 (eip155:137) via x402 v2 · no API keys. Pay to <code>{PAY_TO}</code>.

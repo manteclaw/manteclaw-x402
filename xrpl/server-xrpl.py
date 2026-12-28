@@ -4071,7 +4071,7 @@ async def health():
 
 @app.get("/")
 async def root():
-    return {"service": "manteclaw-x402-xrpl", "network": NETWORK, "pay_to": PAY_TO,
+    return {"service": "manteclaw-x402-xrpl", "github": "https://github.com/manteclaw", "network": NETWORK, "pay_to": PAY_TO,
             "endpoints": len(REGISTRY), "paid_endpoints": len(REGISTRY), "catalog": "/.well-known/x402",
             "catalog_page": "/catalog", "health": "/health",
             "agent_card": "/.well-known/agent.json",

@@ -10858,6 +10858,7 @@ def _agent_catalog_document():
 async def root():
     return {
         "service": "manteclaw-x402-solana",
+        "github": "https://github.com/manteclaw",
         "name": SERVICE_NAME,
         "description": SERVICE_DESCRIPTION,
         "version": "2.2.0",
