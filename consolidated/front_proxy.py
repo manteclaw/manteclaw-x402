@@ -101,6 +101,11 @@ Env:
   FRONT_PROXY_GZIP_MIN_BYTES  default 1024
   FRONT_PROXY_RATE_LIMIT_PER_MIN       default 1200, 0 disables
   FRONT_PROXY_RATE_LIMIT_PAID_PER_MIN  default 6000, 0 disables
+  FRONT_PROXY_RATE_LIMIT_MANIFEST_PER_MIN default 300, 0 disables
+    (per-IP bucket for /.well-known/x402[.json] + /openapi.json only;
+    payment-bearing requests always use the paid bucket, so paid
+    traffic is unaffected. Manifest/openapi GETs are also edge-cached
+    like /catalog.)
   FRONT_PROXY_ACCESS_LOG    0 disables the uvicorn access log
 """
 
@@ -168,13 +173,27 @@ RATE_LIMIT_PER_MIN = int(
 RATE_LIMIT_PAID_PER_MIN = int(
     os.environ.get("FRONT_PROXY_RATE_LIMIT_PAID_PER_MIN", "6000"))
 
+# Large discovery documents (manifest/openapi): own per-IP rate-limit
+# bucket + edge cache (hardening Dec 28, 2026). Static per deploy;
+# prices/accepts change only on deploy, which restarts the proxy and
+# clears the in-memory cache.
+MANIFEST_PATHS = {
+    "/.well-known/x402",
+    "/.well-known/x402.json",
+    "/openapi.json",
+    "/.well-known/openapi.json",
+}
+TOOLINDEX_BACKLINK = (
+    '<p><a href="https://toolindex.net/tools/manteclaw-x402-api'
+    '?ref=badge" rel="nofollow">Listed on Tool Index</a></p>')
+
 # Discovery documents that are static per deploy and safe to cache.
 CACHEABLE_PATHS = {
     "/catalog",
     "/.well-known/agent-card.json",
     "/.well-known/agent.json",
     "/agent.json",
-}
+} | MANIFEST_PATHS
 PAYMENT_HEADERS = ("payment-signature", "x-payment")
 HEALTH_PATHS = {"/health", "/healthz"}
 # Static terms/privacy/logo (assets COPYed to /app by
@@ -663,6 +682,8 @@ class TokenBucketLimiter:
 _limiter_free = TokenBucketLimiter(RATE_LIMIT_PER_MIN)
 _limiter_paid = TokenBucketLimiter(RATE_LIMIT_PAID_PER_MIN)
 _limiter_browse = TokenBucketLimiter(int(os.environ.get('FRONT_PROXY_RATE_LIMIT_BROWSE_PER_MIN','300')))
+_limiter_manifest = TokenBucketLimiter(int(os.environ.get(
+    "FRONT_PROXY_RATE_LIMIT_MANIFEST_PER_MIN", "300")))
 
 # --- Voidpay seller health + gateway POST (Dec 28, 2026, Alex approved) ---
 # Listing svc_0c9e848b93424389a7437f620f5d412d, upstream is the exact
@@ -1060,7 +1081,8 @@ def _challenge_needs_normalization(status, body, resp_headers,
 
 # key -> (expires_monotonic, status, headers_list, body, etag)
 _response_cache = {}
-_CACHE_MAX_ENTRIES = 64  # 5 rails x few hosts x 4 paths, with headroom
+_CACHE_MAX_ENTRIES = 128  # 5 rails x few hosts x ~8 paths, headroom
+_CACHE_MAX_BODY_BYTES = 2_000_000  # never pin an oversized body in RAM
 
 
 def _etag_for(body):
@@ -1135,7 +1157,10 @@ async def app(scope, receive, send):
     # upstream work. Payment-bearing requests use the high bucket.
     if path not in HEALTH_PATHS:
         paid = any(h in headers for h in PAYMENT_HEADERS)
-        limiter = _limiter_paid if paid else (_limiter_browse if path in BROWSE_PATHS else _limiter_free)
+        limiter = (_limiter_paid if paid else
+                   _limiter_manifest if path in MANIFEST_PATHS else
+                   _limiter_browse if path in BROWSE_PATHS else
+                   _limiter_free)
         allowed, retry_after = limiter.allow(_client_ip(scope, headers))
         if not allowed:
             await _send_json(send, 429, {
@@ -1422,6 +1447,23 @@ async def app(scope, receive, send):
         except Exception:
             pass
 
+    # ToolIndex backlink (Dec 28, 2026): one exact nofollow anchor in
+    # every rail's catalog footer, injected at the proxy so all five
+    # catalogs carry it in page source without five template edits.
+    # Runs before caching, so the cached catalog carries it too.
+    if (path == "/catalog" and resp.status_code == 200
+            and b"toolindex.net/tools/manteclaw-x402-api"
+            not in resp.content):
+        _ct = (resp.headers.get("content-type") or "").lower()
+        if "text/html" in _ct:
+            _link = TOOLINDEX_BACKLINK.encode()
+            if b"</footer>" in resp.content:
+                resp.content = resp.content.replace(
+                    b"</footer>", _link + b"</footer>", 1)
+            elif b"</body>" in resp.content:
+                resp.content = resp.content.replace(
+                    b"</body>", _link + b"</body>", 1)
+
     # httpx has already decoded any content-encoding; drop the framing
     # headers that no longer describe the bytes we send.
     drop = HOP_BY_HOP | {"content-length", "content-encoding"}
@@ -1442,7 +1484,8 @@ async def app(scope, receive, send):
                 resp_headers.append((b"cache-control", (
                     f"public, max-age={CACHE_MAX_AGE}, "
                     "stale-while-revalidate=60").encode()))
-            if _header_value(resp_headers, b"set-cookie") is None:
+            if (_header_value(resp_headers, b"set-cookie") is None
+                    and len(resp.content) <= _CACHE_MAX_BODY_BYTES):
                 if len(_response_cache) >= _CACHE_MAX_ENTRIES:
                     _response_cache.clear()
                 _response_cache[cache_key] = (
