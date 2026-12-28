@@ -582,7 +582,7 @@ def _route(headers, method="GET"):
                 "authorization", "cookie")):
         wanted = headers.get("x-manteclaw-rail", "").strip().lower()
         if wanted in RAIL_PORTS:
-            return wanted, wanted != "base"
+            return wanted, True  # explicit even for base: /health then answers for that rail, aggregate stays headerless
     return "base", False
 
 
