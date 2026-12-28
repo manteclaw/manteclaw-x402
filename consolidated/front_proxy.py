@@ -249,7 +249,12 @@ FUNNEL_LOG = os.environ.get("FUNNEL_LOG", "1") != "0"
 _FUNNEL_SRC_TAGS = frozenset({
     "idx402", "sml", "agentpay", "hive402", "402radar", "market402",
     "mcp", "direct-catalog", "forum", "unknown", "free-sample",
-    "qavvi", "agentbazaar", "paycheck", "none"})
+    "qavvi", "agentbazaar", "paycheck", "none",
+    # Social conversion tagging (Dec 27, 2026 gap item 12): links we
+    # post ourselves carry ?src= so discovery->sample->paid can be
+    # split by channel. Allowlist only; unknown tags still collapse
+    # to "unknown" and never echo.
+    "agent-social", "threads", "instagram", "circuitai"})
 _FUNNEL_DISCOVERY = {
     "/catalog", "/.well-known/x402", "/.well-known/agent.json",
     "/.well-known/agent-card.json", "/agent.json", "/skill.md",

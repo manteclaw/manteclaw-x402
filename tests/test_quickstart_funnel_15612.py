@@ -30,6 +30,14 @@ def test_quickstart_location():
         "/skill.md?src=idx402"
     # unknown tags never echo into the redirect
     assert fp._quickstart_location("src=evil") == "/skill.md"
+    # social conversion tags (gap item 12) survive the redirect and
+    # are recorded verbatim in funnel events
+    for tag in ("agent-social", "threads", "instagram", "circuitai",
+                "forum"):
+        assert fp._quickstart_location(f"src={tag}") == \
+            f"/skill.md?src={tag}"
+        assert fp._funnel_src(f"src={tag}") == tag
+    assert fp._funnel_src("src=evil") == "unknown"
 
 
 def test_dummy_normalization_trigger():
