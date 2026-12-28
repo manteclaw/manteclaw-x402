@@ -1003,6 +1003,12 @@ class DualFacilitatorClient:
             name, client = self._clients[i]
             try:
                 result = await client.verify(payload, requirements)
+                if not getattr(result, "is_valid", False):
+                    if _receipts is not None:
+                        _receipts.note_payment_rejection(
+                            "verify", "polygon", name,
+                            getattr(result, "invalid_reason", None),
+                            getattr(result, "invalid_message", None))
                 with self._lock:
                     self._verified_by[self._resource_key(
                         payload, requirements)] = i
@@ -1061,6 +1067,14 @@ class DualFacilitatorClient:
                         "Facilitator reported success without a "
                         "matching transaction. The payment may have "
                         "settled — do NOT pay again.")})
+        if (result is not None
+                and not getattr(result, "success", False)
+                and _receipts is not None
+                and not _receipts.is_facilitator_gas_failure(result)):
+            _receipts.note_payment_rejection(
+                "settle", "polygon", name,
+                getattr(result, "error_reason", None),
+                getattr(result, "error_message", None))
         return result
 
     def get_supported(self):

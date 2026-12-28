@@ -684,11 +684,25 @@ class _SettleRetryingFacilitatorClient(HTTPFacilitatorClient):
         except Exception:
             return None
 
+    async def verify(self, payload, requirements):
+        result = await super().verify(payload, requirements)
+        if not getattr(result, "is_valid", False):
+            if _receipts is not None:
+                _receipts.note_payment_rejection(
+                    "verify", "cardano", "cardano-foundation",
+                    getattr(result, "invalid_reason", None),
+                    getattr(result, "invalid_message", None))
+        return result
+
     def _fail_closed(self, tx_hash, network):
         print(f"[settle-guard] FAIL CLOSED on payment tx {tx_hash}: "
               f"on-chain state unresolved after a facilitator "
               f"transport failure — no retry; buyer told not to "
               f"pay again", flush=True)
+        if _receipts is not None:
+            _receipts.note_payment_rejection(
+                "settle", "cardano", "cardano-foundation",
+                self._FAIL_CLOSED_REASON, None)
         return SettleResponse(
             success=False,
             transaction=tx_hash,
@@ -782,6 +796,14 @@ class _SettleRetryingFacilitatorClient(HTTPFacilitatorClient):
                             and not result.transaction:
                         return self._fail_closed(
                             tx_hash or "", requirements.network)
+                    if (not getattr(result, "success", False)
+                            and _receipts is not None
+                            and not _receipts.is_facilitator_gas_failure(
+                                result)):
+                        _receipts.note_payment_rejection(
+                            "settle", "cardano", "cardano-foundation",
+                            getattr(result, "error_reason", None),
+                            getattr(result, "error_message", None))
                     return result
                 last_pending = result
                 print(f"[settle-retry] attempt {attempt}: settlement "

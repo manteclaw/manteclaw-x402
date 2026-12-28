@@ -666,6 +666,11 @@ class DualFacilitatorClient:
         if discounted and payer:
             rejection = self._intro_rejection(payer)
             if rejection is not None:
+                if _receipts is not None:
+                    _receipts.note_payment_rejection(
+                        "verify", "solana", "intro_gate",
+                        getattr(rejection, "invalid_reason", None),
+                        getattr(rejection, "invalid_message", None))
                 return rejection
         order = self._order(payload, requirements)
         first_error = None
@@ -673,12 +678,25 @@ class DualFacilitatorClient:
             name, client = self._clients[i]
             try:
                 result = await client.verify(payload, requirements)
+                if not getattr(result, "is_valid", False):
+                    if _receipts is not None:
+                        _receipts.note_payment_rejection(
+                            "verify", "solana", name,
+                            getattr(result, "invalid_reason", None),
+                            getattr(result, "invalid_message", None))
                 if discounted and getattr(result, "is_valid", False):
                     # Payer fallback: the facilitator's own payer field
                     # covers payloads our local derivation missed.
                     eff_payer = payer or getattr(result, "payer", "") or ""
                     rejection = self._intro_rejection(eff_payer)
                     if rejection is not None:
+                        if _receipts is not None:
+                            _receipts.note_payment_rejection(
+                                "verify", "solana", "intro_gate",
+                                getattr(rejection, "invalid_reason",
+                                        None),
+                                getattr(rejection, "invalid_message",
+                                        None))
                         return rejection
                     if eff_payer and not _discount_reserve(eff_payer):
                         return self._intro_rejection_exhausted(eff_payer)
@@ -741,6 +759,14 @@ class DualFacilitatorClient:
                                 "Facilitator reported success without "
                                 "a matching transaction. The payment "
                                 "may have settled — do NOT pay again.")})
+                if (not getattr(result, "success", False)
+                        and _receipts is not None
+                        and not _receipts.is_facilitator_gas_failure(
+                            result)):
+                    _receipts.note_payment_rejection(
+                        "settle", "solana", name,
+                        getattr(result, "error_reason", None),
+                        getattr(result, "error_message", None))
                 # Intro-discount accounting: commit the verify-time
                 # reservation on confirmed success, release otherwise
                 # (exactly once — only the final result is inspected).

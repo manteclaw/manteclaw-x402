@@ -3665,6 +3665,23 @@ async def _receipts_middleware(request, call_next):
                 return JSONResponse(
                     _receipts.facilitator_gas_body(),
                     status_code=402, headers=_headers)
+            elif _settle and not _settle.get("success", True):
+                _receipts.note_payment_rejection(
+                    "settle", "xrpl", "t54", _reason or None,
+                    _msg or None)
+            elif not _pr:
+                # No settle header: verify-stage rejection; the
+                # payment-required header/body error carries the
+                # facilitator wording (redacted upstream if it
+                # contains identifiers).
+                _req_h = response.headers.get("payment-required")
+                _err = ""
+                if _req_h:
+                    _err = str(_json.loads(
+                        _b64.b64decode(_req_h)).get("error") or "")
+                if _err and _err != "Payment required":
+                    _receipts.note_payment_rejection(
+                        "verify", "xrpl", "t54", None, _err)
         except Exception:
             pass
 
