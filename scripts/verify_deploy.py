@@ -42,9 +42,9 @@ def fetch(host, path):
                  "User-Agent": "manteclaw-verify-deploy"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
-            return r.status, dict(r.headers), r.read()
+            return r.status, {k.lower(): v for k, v in r.headers.items()}, r.read()
     except urllib.error.HTTPError as e:
-        return e.code, dict(e.headers), e.read()
+        return e.code, {k.lower(): v for k, v in e.headers.items()}, e.read()
 
 
 def main():
@@ -91,7 +91,7 @@ def main():
             size = len(body)
             over = size > args.budget_bytes
             print(f"  {rail} {path}: {status} {size} bytes "
-                  f"x-cache={headers.get('X-Cache', '-')}"
+                  f"x-cache={headers.get('x-cache', '-')}"
                   f"{'  ALERT: manifest over 900KB budget!' if over else ''}")
             if status != 200:
                 failures.append(f"{rail} {path} status {status}")
@@ -100,9 +100,9 @@ def main():
                     f"ALERT {rail} {path} {size} > {args.budget_bytes} bytes")
         # second manifest fetch should hit the edge cache
         _, headers, _ = fetch(host, "/.well-known/x402")
-        hit = headers.get("X-Cache") == "HIT"
+        hit = headers.get("x-cache") == "HIT"
         print(f"  {rail} manifest cache second fetch: "
-              f"{headers.get('X-Cache', '-')} {'OK' if hit else 'WARN'}")
+              f"{headers.get('x-cache', '-')} {'OK' if hit else 'WARN'}")
 
     status, _, _ = fetch(RAILS["base"], "/defi/gas-tracker")
     print(f"unpaid paid-endpoint: {status} "
