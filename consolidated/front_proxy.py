@@ -13,10 +13,16 @@ to the public port (PORT, default 8080) and routes each request to a rail:
         manteclaw-x402-xrpl.fly.dev      -> xrpl
         manteclaw-x402-cardano.fly.dev   -> cardano
         manteclaw-x402-polygon.fly.dev   -> polygon
-  * Host is the ONLY routing input. The former X-Manteclaw-Rail
-    override header was removed (audit Dec 27, 2026): a public caller
-    could reach any rail through any hostname. It is stripped before
-    forwarding so rails never see it.
+  * Host is the primary routing input. X-Manteclaw-Rail is honoured
+    ONLY on the consolidated (Base/unknown) host, ONLY for GET/HEAD
+    requests carrying no payment/authorization/cookie headers, so
+    registries and gate checks can reach each rail manifest/health
+    and unpaid-402 terms through one hostname (Dec 28, 2026,
+    x402scan gate). Paid/authenticated traffic always routes by
+    Host alone (audit Dec 27, 2026 concern preserved: a payment
+    cannot be steered to another rail by header), a non-Base legacy
+    Host always wins over the header, and the header is stripped
+    before forwarding so rails never see it.
 
 Health semantics (tuned Dec 25, 2026, worker B item 3):
   * GET /health with a non-Base Host is
@@ -561,13 +567,22 @@ def _funnel_note(rail, method, path, query, req_headers, status,
         pass
 
 
-def _route(headers):
-    """Return (rail, explicit) where explicit means the caller used a
-    non-Base legacy hostname. Host is the only routing input."""
+def _route(headers, method="GET"):
+    """Return (rail, explicit) where explicit means the caller
+    addressed a specific non-Base rail (legacy hostname, or the
+    scoped X-Manteclaw-Rail header on the consolidated host).
+    Header routing is GET/HEAD + no payment/auth/cookie only;
+    see module docstring."""
     host = headers.get("host", "").split(":")[0].strip().lower()
     rail = HOST_TO_RAIL.get(host)
-    if rail is not None:
-        return rail, rail != "base"
+    if rail is not None and rail != "base":
+        return rail, True
+    if method in ("GET", "HEAD") and not any(
+            h in headers for h in PAYMENT_HEADERS + (
+                "authorization", "cookie")):
+        wanted = headers.get("x-manteclaw-rail", "").strip().lower()
+        if wanted in RAIL_PORTS:
+            return wanted, wanted != "base"
     return "base", False
 
 
@@ -1109,7 +1124,7 @@ async def app(scope, receive, send):
                 }, scope.get("method", "GET"), headers)
                 return
             _pay_seen[_name] = _val
-    rail, explicit = _route(headers)
+    rail, explicit = _route(headers, scope.get("method", "GET"))
     path = scope.get("path", "/")
     method = scope.get("method", "GET")
     query = scope.get("query_string", b"").decode("latin-1")

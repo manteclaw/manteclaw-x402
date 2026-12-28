@@ -485,8 +485,9 @@ def _job_flags(source, raw):
     2026; shiro/open-ledger/museng/bothireagent asks). Evidence is
     only what the source API itself reports: a lock is
     "locked_source_reported" when the source names escrow evidence
-    (tx hash / escrow program), never independently verified here;
-    otherwise "lock_unverified". agent_biddable is True/False only
+    (tx hash / escrow program); the _verify_*_locks helpers below
+    then upgrade it to "locked_verified_onchain" only when a public
+    RPC re-check matches, else it stays source-reported/unverified. agent_biddable is True/False only
     on explicit source signals, else "unknown" with kill_reason
     naming the gate that prevents a yes."""
     raw = raw if isinstance(raw, dict) else {}
@@ -497,7 +498,10 @@ def _job_flags(source, raw):
         funding = "escrow_funded" if tx else "poster_promise"
         lock = "locked_source_reported" if tx else "lock_unverified"
         evidence = ({"escrow_tx_hash": tx,
-                     "chain_id": raw.get("chainId")} if tx else None)
+                     "chain_id": raw.get("chainId"),
+                     "task_id": raw.get("id"),
+                     "reward_atomic": raw.get("reward")}
+                    if tx else None)
         tags = [str(x).lower() for x in (raw.get("tags") or [])]
         desc = (raw.get("description") or "").lower()
         human = ("human-in-the-loop" in tags
@@ -526,6 +530,13 @@ def _job_flags(source, raw):
                 else "lock_unverified")
         evidence = ({"escrow_program_id": esc.get("program_id"),
                      "cluster": esc.get("cluster"),
+                     "escrow_account": esc.get("escrow"),
+                     "vault_account": esc.get("vault"),
+                     "mint": esc.get("mint"),
+                     "held_base_units": esc.get("held_base_units"),
+                     "claimed_base_units": esc.get(
+                         "claimed_base_units"),
+                     "open_tx": esc.get("open_tx"),
                      "lifecycle_state": (raw.get("escrowLifecycle")
                                          or {}).get("state")}
                     if isinstance(esc, dict) else None)
@@ -567,11 +578,204 @@ def _job_flags(source, raw):
         "funding_type": funding,
         "lock_status": lock,
         "lock_evidence": evidence,
+        "lock_verification": {
+            "status": "unverified",
+            "reason": "no_escrow_evidence_from_source"},
         "agent_biddable": biddable,
         "kill_reason": kill,
         "eligibility_gates": gates,
         "entry_cost_usd": entry_cost,
     }
+
+
+
+# ===== Independent on-chain lock verification (Dec 28, 2026) =====
+# _job_flags only reports what the source API claims. The helpers
+# below re-check that claim against public chain RPC (read-only, no
+# keys, batched, board-cache TTL bounds call rate) and upgrade
+# lock_status to "locked_verified_onchain" ONLY when the chain
+# evidence matches; any RPC failure / mismatch / unknown chain
+# leaves the honest "locked_source_reported" (or "lock_unverified")
+# in place with lock_verification.status="unverified" + reason.
+# TaskMarket (Base 8453 / Tempo 4217): escrow tx receipt must be
+# successful, carry a log indexed by the task id, and contain an
+# ERC-20 Transfer of at least the reward (atomic units).
+# make.fun (Solana mainnet): escrow account must be owned by the
+# named program and its vault token account (mint + owner checked)
+# must hold at least held-minus-claimed base units.
+_JOB_RPC = {
+    8453: ["https://mainnet.base.org",
+           "https://base-rpc.publicnode.com"],
+    4217: ["https://rpc.tempo.xyz",
+           "https://tempo-rpc.publicnode.com"],
+}
+_JOB_SOLANA_RPC = ["https://api.mainnet-beta.solana.com",
+                   "https://solana-rpc.publicnode.com"]
+_JOB_TRANSFER_TOPIC = (
+    "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef")
+
+
+def _job_int(x):
+    try:
+        return int(str(x), 0)
+    except Exception:
+        try:
+            return int(float(x))
+        except Exception:
+            return None
+
+
+async def _job_rpc_batch(urls, calls):
+    """JSON-RPC batch via _post_json; {id: result} or None."""
+    for url in urls:
+        try:
+            data = await _post_json(url, calls)
+        except Exception:
+            continue
+        if isinstance(data, list) and data:
+            out = {}
+            for entry in data:
+                if isinstance(entry, dict) and "result" in entry:
+                    out[entry.get("id")] = entry["result"]
+            if out:
+                return out
+    return None
+
+
+async def _verify_taskmarket_locks(rows):
+    by_chain = {}
+    for i, row in enumerate(rows):
+        ev = row.get("lock_evidence") or {}
+        if ev.get("escrow_tx_hash") and ev.get("chain_id") in _JOB_RPC:
+            by_chain.setdefault(ev["chain_id"], []).append(i)
+    checked = datetime.now(timezone.utc).isoformat()
+    for chain_id, idxs in by_chain.items():
+        calls = [{"jsonrpc": "2.0", "id": i,
+                  "method": "eth_getTransactionReceipt",
+                  "params": [rows[i]["lock_evidence"]["escrow_tx_hash"]]}
+                 for i in idxs]
+        results = await _job_rpc_batch(_JOB_RPC[chain_id], calls)
+        for i in idxs:
+            row, ev = rows[i], rows[i]["lock_evidence"]
+            ver = {"status": "unverified",
+                   "method": "evm_escrow_tx_receipt",
+                   "chain_id": chain_id, "checked_at": checked}
+            receipt = (results or {}).get(i)
+            if not isinstance(receipt, dict):
+                ver["reason"] = "rpc_unavailable_or_tx_not_found"
+            elif receipt.get("status") not in ("0x1", 1, True):
+                ver["reason"] = "escrow_tx_not_successful"
+            else:
+                task_id = str(ev.get("task_id") or "").lower()
+                reward = _job_int(ev.get("reward_atomic"))
+                task_log = None
+                best = None
+                for log in receipt.get("logs") or []:
+                    if not isinstance(log, dict):
+                        continue
+                    topics = [str(t).lower()
+                              for t in (log.get("topics") or [])]
+                    if task_id and task_id in topics:
+                        task_log = log
+                    if topics and topics[0] == _JOB_TRANSFER_TOPIC:
+                        amount = _job_int(log.get("data"))
+                        if amount is not None and (
+                                best is None or amount > best[0]):
+                            best = (amount, log)
+                if task_id and task_log is None:
+                    ver["reason"] = "no_log_indexed_by_task_id"
+                elif best is None:
+                    ver["reason"] = "no_erc20_transfer_in_escrow_tx"
+                elif reward is not None and best[0] < reward:
+                    ver["reason"] = "transfer_below_reward"
+                    ver["transfer_amount_atomic"] = str(best[0])
+                else:
+                    row["lock_status"] = "locked_verified_onchain"
+                    ver.update({
+                        "status": "verified_onchain",
+                        "block_number": _job_int(
+                            receipt.get("blockNumber")),
+                        "transfer_token": best[1].get("address"),
+                        "transfer_amount_atomic": str(best[0]),
+                        "escrow_contract": (task_log or {}).get(
+                            "address"),
+                    })
+            row["lock_verification"] = ver
+    for row in rows:
+        ev = row.get("lock_evidence") or {}
+        if ev.get("escrow_tx_hash") and "lock_verification" not in row:
+            row["lock_verification"] = {
+                "status": "unverified",
+                "method": "evm_escrow_tx_receipt",
+                "chain_id": ev.get("chain_id"),
+                "checked_at": checked,
+                "reason": "unsupported_chain_id"}
+
+
+async def _verify_make_fun_locks(rows):
+    checked = datetime.now(timezone.utc).isoformat()
+    todo = [r for r in rows
+            if (r.get("lock_evidence") or {}).get("escrow_account")
+            and (r.get("lock_evidence") or {}).get("vault_account")]
+    for start in range(0, len(todo), 50):
+        chunk = todo[start:start + 50]
+        accounts = []
+        for row in chunk:
+            ev = row["lock_evidence"]
+            accounts += [ev["escrow_account"], ev["vault_account"]]
+        results = await _job_rpc_batch(_JOB_SOLANA_RPC, [{
+            "jsonrpc": "2.0", "id": 1, "method": "getMultipleAccounts",
+            "params": [accounts, {"encoding": "jsonParsed"}]}])
+        values = ((results or {}).get(1) or {}).get("value")
+        for j, row in enumerate(chunk):
+            ev = row["lock_evidence"]
+            ver = {"status": "unverified",
+                   "method": "solana_escrow_vault_balance",
+                   "cluster": ev.get("cluster"),
+                   "checked_at": checked}
+            if ev.get("cluster") not in (None, "mainnet",
+                                         "mainnet-beta"):
+                ver["reason"] = "unsupported_cluster"
+            elif not isinstance(values, list)                     or len(values) < 2 * j + 2:
+                ver["reason"] = "rpc_unavailable"
+            else:
+                escrow_acct, vault_acct = values[2 * j], values[2 * j + 1]
+                info = (((vault_acct or {}).get("data") or {})
+                        .get("parsed") or {}).get("info") or {}
+                amount = _job_int((info.get("tokenAmount") or {})
+                                  .get("amount"))
+                held = _job_int(ev.get("held_base_units"))
+                claimed = _job_int(ev.get("claimed_base_units")) or 0
+                required = None if held is None else max(
+                    held - claimed, 0)
+                if not escrow_acct:
+                    ver["reason"] = "escrow_account_not_found"
+                elif escrow_acct.get("owner") != ev.get(
+                        "escrow_program_id"):
+                    ver["reason"] = "escrow_owner_mismatch"
+                elif not vault_acct or not info:
+                    ver["reason"] = "vault_not_token_account"
+                elif info.get("mint") != ev.get("mint"):
+                    ver["reason"] = "vault_mint_mismatch"
+                elif info.get("owner") != ev.get("escrow_account"):
+                    ver["reason"] = "vault_owner_mismatch"
+                elif amount is None or amount <= 0:
+                    ver["reason"] = "vault_empty"
+                elif required is not None and amount < required:
+                    ver["reason"] = "vault_below_held_minus_claimed"
+                    ver["vault_amount_base_units"] = str(amount)
+                    ver["required_base_units"] = str(required)
+                else:
+                    row["lock_status"] = "locked_verified_onchain"
+                    ver.update({
+                        "status": "verified_onchain",
+                        "vault_amount_base_units": str(amount),
+                        "required_base_units": (
+                            str(required) if required is not None
+                            else None),
+                        "mint": info.get("mint"),
+                    })
+            row["lock_verification"] = ver
 
 
 async def _jobs_make_fun():
@@ -604,7 +808,12 @@ async def _jobs_make_fun():
             **_job_flags("make-fun", it),
         })
     rows.sort(key=lambda r: r["reward_usd"] or 0, reverse=True)
-    return rows[:50]
+    rows = rows[:50]
+    try:
+        await _verify_make_fun_locks(rows)
+    except Exception:
+        pass  # verification is additive; source-reported stands
+    return rows
 
 
 async def _jobs_taskmarket():
@@ -642,7 +851,12 @@ async def _jobs_taskmarket():
             "submissions": t.get("submissionCount"),
         })
     rows.sort(key=lambda r: r["reward_usd"] or 0, reverse=True)
-    return rows[:50]
+    rows = rows[:50]
+    try:
+        await _verify_taskmarket_locks(rows)
+    except Exception:
+        pass  # verification is additive; source-reported stands
+    return rows
 
 
 async def _jobs_surplus():
@@ -718,7 +932,7 @@ async def _agent_jobs_board():
 
 
 @endpoint('/premium/agent-jobs', 'Premium Agent Jobs',
-          'Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status, agent_biddable, kill_reason and eligibility gates per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately. $0.10 USDC per call.',
+          'Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status (locked_verified_onchain only after an independent public-RPC re-check of the escrow evidence; locked_source_reported/lock_unverified otherwise, with lock_verification giving method/reason), agent_biddable, kill_reason and eligibility gates per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately. $0.10 USDC per call.',
           0.10, 'premium')
 async def premium_agent_jobs():
     """Aggregated open agent job board across three marketplaces."""
@@ -737,7 +951,7 @@ async def premium_agent_jobs():
 
 
 @endpoint('/premium/agent-jobs/{source}', 'Premium Agent Jobs Source',
-          "Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status, agent_biddable, kill_reason and eligibility gates per item, with source status and an as-of timestamp. Use when an agent only wants one board's open work, at half the price of the full aggregate. $0.05 USDC per call.",
+          "Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status (locked_verified_onchain only after an independent public-RPC re-check of the escrow evidence; locked_source_reported/lock_unverified otherwise, with lock_verification giving method/reason), agent_biddable, kill_reason and eligibility gates per item, with source status and an as-of timestamp. Use when an agent only wants one board's open work, at half the price of the full aggregate. $0.05 USDC per call.",
           0.05, 'premium')
 async def premium_agent_jobs_source(source: str):
     """One marketplace's open agent jobs. source: make-fun|taskmarket|surplus."""
