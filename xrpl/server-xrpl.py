@@ -7137,6 +7137,69 @@ async def siwx_connect(request: Request):
                      "with no payment header; all other calls require x402 payment."}
 
 
+# ===== Buyer-ID claim via connect session (Dec 28, 2026, item 8) =====
+# XRPL classic addresses are pubkey hashes with no arbitrary-message
+# signing convention, so identity comes from the /x402/connect
+# session above (publicKey derives address + signature verified
+# there): POST /buyer-claim/session {label, contact?} with the
+# session token binds the SESSION's wallet (never a body wallet) to
+# a self-chosen label in the shared private buyer_funnel DB.
+# Flag-gated: BUYER_CLAIM_ENABLED unset/off -> 404, exactly as
+# before. Measure-stage deploy keeps the claim flag OFF.
+try:
+    import buyer_funnel as _BF
+    _BF_CFG = _BF.config()
+except Exception as _bf_exc:  # never let funnel code break serving
+    _BF, _BF_CFG = None, {}
+    print(f"[buyer-funnel] disabled (import failed: {_bf_exc})",
+          file=sys.stderr)
+_BF_STORE = None
+_BF_RATE = {}
+
+
+def _bf_store():
+    global _BF_STORE
+    if _BF_STORE is None and _BF is not None:
+        _BF_STORE = _BF.Store(cfg=_BF_CFG)
+    return _BF_STORE
+
+
+@app.post("/buyer-claim/session", include_in_schema=False)
+async def buyer_claim_session(request: Request):
+    if _BF is None or not _BF_CFG.get("claim_enabled"):
+        return JSONResponse({"error": "not found"}, status_code=404)
+    rec = _valid_session(request)
+    if rec is None:
+        return JSONResponse(
+            {"error": "valid /x402/connect session required"},
+            status_code=401)
+    # Per-IP abuse bound, same shape as the Base claim routes.
+    ip = request.client.host if request.client else "?"
+    now = _time.time()
+    hits = [t for t in _BF_RATE.get(ip, []) if now - t < 3600]
+    if len(hits) >= 30:
+        return JSONResponse({"error": "rate limited"}, status_code=429)
+    hits.append(now)
+    _BF_RATE[ip] = hits
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    try:
+        status, result = _BF.record_session_claim(
+            _bf_store(), rec["wallet"], "xrpl",
+            label=str(body.get("label") or ""),
+            contact=str(body.get("contact") or ""), cfg=_BF_CFG)
+    except Exception as _exc:
+        print(f"[buyer-funnel] xrpl session claim failed: {_exc}",
+              file=sys.stderr)
+        return JSONResponse({"error": "claim failed"},
+                            status_code=500)
+    return JSONResponse(result, status_code=status)
+
+
 
 # ===== Dual Bazaar schemas (Dec 24, 2026, Alex approved) =====
 # 402 challenges already carry the x402 v2 extensions.bazaar

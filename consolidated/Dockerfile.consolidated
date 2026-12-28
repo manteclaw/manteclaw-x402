@@ -67,7 +67,7 @@ COPY --from=venv-cardano /opt/venvs/cardano /opt/venvs/cardano
 COPY --from=venv-polygon /opt/venvs/polygon /opt/venvs/polygon
 
 # ----- Base rail (repo root; mirrors ./Dockerfile) -----
-COPY server-v5.py receipts.py receipt_verify.py dataset_rows.py \
+COPY server-v5.py buyer_funnel.py receipts.py receipt_verify.py dataset_rows.py \
      okx_x402.py aws_agentic_commerce.py aws-products.json tx_store.json output_schemas.json discount_store.json \
      catalog.html llms.txt \
      /app/rails/base/
@@ -89,7 +89,7 @@ COPY solana/.well-known/x402.json solana/.well-known/agent-catalog.json \
      /app/rails/solana/.well-known/
 
 # ----- XRPL rail (mirrors xrpl/Dockerfile: *.py + schemas + verify) -----
-COPY xrpl/server-xrpl.py xrpl/xrpl_lib.py xrpl/catalog_a.py xrpl/catalog_b.py xrpl/catalog_c.py \
+COPY xrpl/server-xrpl.py xrpl/buyer_funnel.py xrpl/xrpl_lib.py xrpl/catalog_a.py xrpl/catalog_b.py xrpl/catalog_c.py \
      xrpl/receipts.py xrpl/receipt_verify.py xrpl/output_schemas.json xrpl/402index-verify.txt \
      /app/rails/xrpl/
 
@@ -107,6 +107,7 @@ COPY polygon/server-polygon.py polygon/polygon_lib.py polygon/catalog_a.py polyg
 
 # ----- Supervisor + front proxy -----
 COPY consolidated/entrypoint.py consolidated/front_proxy.py \
+     consolidated/catalog_receipt_ui.py \
      consolidated/terms.html consolidated/privacy.html \
      consolidated/logo-192.png.b64 /app/
 

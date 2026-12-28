@@ -89,6 +89,14 @@ primary_region = "iad"
   POLYGON_FACILITATOR_URL = "https://facilitator.payai.network"
   POLYGON_FACILITATOR_FALLBACK_URL = "https://x402.polygon.technology"
   POLYGON_PAY_TO = "0x63ab663eCdbd46c5E645C5160c04C154bb71cCfd"
+  # Buyer funnel measure-stage (Dec 28, 2026): measurement ON,
+  # claim + sample A/B + extra samples explicitly OFF. Own wallets
+  # excluded from conversion readout (verification, never demand).
+  BUYER_FUNNEL_MEASURE = "1"
+  BUYER_CLAIM_ENABLED = "0"
+  SAMPLE_AB_ENABLED = "0"
+  BUYER_FUNNEL_EXTRA_SAMPLES_LOCAL_OK = "0"
+  BUYER_FUNNEL_EXCLUDE_WALLETS = "base:0xea0aad6dfa33d6ea4aec842c24d2015e3a4b3175,base:0xd2cD1e4beEd4D24C8e4864e5fcd62C8492C2c983"
 
 # Quote-signing private key for AWS Agentic Commerce (same secret as
 # today; guest_path moves with the Base rail code). The key itself

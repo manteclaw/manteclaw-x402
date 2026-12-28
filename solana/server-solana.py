@@ -10957,15 +10957,20 @@ def _manifest_accepts(entry):
     offers (see _route_config): full-price USDC, the intro-discount
     USDC accept, then EURC / extra stables when live, priced with the
     same FX helpers the route builder uses."""
+    # Slim accepts (Dec 28, 2026): manifest was 996,947 bytes with
+    # 10 accepts x 355 resources; per-accept maxTimeoutSeconds and
+    # empty extra:{} were ~117KB of repetition. XRPL's manifest
+    # already omits both. Scheme/network/asset/amount/payTo (all
+    # pricing) and the introOffer marker are untouched; the 402
+    # challenge itself still carries the full accepts shape.
     full = _usdc_atomic_for_price(entry["price"])
     accepts = [
         {"scheme": "exact", "network": SOLANA_NETWORK,
          "asset": SOLANA_USDC, "amount": str(full),
-         "payTo": WALLET_ADDRESS, "maxTimeoutSeconds": 300, "extra": {}},
+         "payTo": WALLET_ADDRESS},
         {"scheme": "exact", "network": SOLANA_NETWORK,
-         "asset": SOLANA_USDC,
-         "amount": str(_discounted_usdc_atomic(full)),
-         "payTo": WALLET_ADDRESS, "maxTimeoutSeconds": 300,
+          "amount": str(_discounted_usdc_atomic(full)),
+         "payTo": WALLET_ADDRESS,
          "extra": {"introOffer": INTRO_OFFER_MARKER}},
     ]
     if _EURC_LIVE:
@@ -10973,16 +10978,14 @@ def _manifest_accepts(entry):
             {"scheme": "exact", "network": SOLANA_NETWORK,
              "asset": SOLANA_EURC,
              "amount": _eurc_atomic_amount(entry["price"]),
-             "payTo": WALLET_ADDRESS, "maxTimeoutSeconds": 300,
-             "extra": {}})
+             "payTo": WALLET_ADDRESS})
     for spec in EXTRA_STABLE_TOKENS:
         if _stable_live(spec):
             accepts.append(
                 {"scheme": "exact", "network": SOLANA_NETWORK,
                  "asset": spec["mint"],
                  "amount": _stable_atomic_amount(spec, entry["price"]),
-                 "payTo": WALLET_ADDRESS, "maxTimeoutSeconds": 300,
-                 "extra": {}})
+                 "payTo": WALLET_ADDRESS})
     return accepts
 
 
@@ -10990,8 +10993,9 @@ def _x402_document():
     # Shape aligned to the Cardano service's manifest (Dec 10, 2026):
     # top-level {name, description, version, wallet, network,
     # x402Version, resources:[{url, name, description, mimeType,
-    # accepts}]}. The legacy fields below it (asset, accepted_assets,
-    # scheme, contact, endpoints) are kept for existing consumers.
+    # accepts}]}. Legacy duplicate fields (asset, scheme, contact,
+    # endpoints) stripped Dec 28, 2026 for size; accepted_assets
+    # kept (per-asset pricing notes). Counts/pricing untouched.
     resources = [
         {
             "url": BASE_URL + e["path"],
@@ -11024,7 +11028,6 @@ def _x402_document():
         "receipt_registry": RECEIPT_REGISTRY,
         "bug_report": {"free": True, "method": "POST", "url": "https://manteclaw-x402-solana.fly.dev/bug-report", "schema": "GET https://manteclaw-x402-solana.fly.dev/bug-report", "note": "Free support endpoint, not a paid catalog endpoint."},
         "dataset_subscription": DATASET_SUBSCRIPTION,
-        "asset": SOLANA_USDC,
         "accepted_assets": [
             {"symbol": "USDC", "network": SOLANA_NETWORK, "asset": SOLANA_USDC, "decimals": 6},
             {"symbol": "EURC", "network": SOLANA_NETWORK, "asset": SOLANA_EURC, "decimals": 6,
@@ -11035,7 +11038,6 @@ def _x402_document():
              "note": f"Accepted on every paid route since {spec.get('since', 'Dec 5, 2026')}; amount is the route's USD price converted at the token's live USD rate (see each route's 402 response for the exact amount)."}
             for spec in EXTRA_STABLE_TOKENS if _stable_live(spec)
         ],
-        "scheme": "exact",
         "receipts": {
             "header": "X-MANTECLAW-RECEIPT",
             "verification": f"{BASE_URL}/.well-known/receipt-key",
@@ -11044,8 +11046,6 @@ def _x402_document():
                     "digest and a unique call ID. Re-presenting "
                     "a settled payment is refused (replay "
                     "protection)."},
-        "contact": {"github": "https://github.com/manteclaw"},
-        "endpoints": _discovery_endpoints(),
     }
 
 

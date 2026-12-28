@@ -1,0 +1,30 @@
+{
+  "note": "SYNTHETIC sample receipt for verifier tests/demo. Not a real settlement, not signed by the Manteclaw key, payer/pay_to are dummy addresses.",
+  "public_key_b64": "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=",
+  "receipt": {
+    "type": "manteclaw-x402-receipt",
+    "version": 2,
+    "call_id": "00000000-0000-4000-8000-000000000001",
+    "issued_at": "2026-12-28T00:00:00Z",
+    "rail": "base",
+    "network": "eip155:8453",
+    "resource": "/dex/chains",
+    "method": "GET",
+    "amount": "10000",
+    "asset": "USDC",
+    "pay_to": "0x00000000000000000000000000000000000000aa",
+    "payer": "0x00000000000000000000000000000000000000bb",
+    "settlement_hash": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "request_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "response_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "payment_fingerprint": "4444444444444444444444444444444444444444444444444444444444444444",
+    "not_bound": [
+      "result_coverage",
+      "response_headers"
+    ],
+    "key_id": "sample-fixture-key-not-manteclaw",
+    "algorithm": "Ed25519",
+    "signature": "BhCCQzZJcshMc9253D+wOaAPt/yYuW/Z/cdI7VnQ0+N1tSSKuVpma5ClaZq1wvuVdSFgHSdlaWYcy7v4UDaeAw=="
+  },
+  "receipt_header_b64": "eyJ0eXBlIjoibWFudGVjbGF3LXg0MDItcmVjZWlwdCIsInZlcnNpb24iOjIsImNhbGxfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJpc3N1ZWRfYXQiOiIyMDI2LTEyLTI4VDAwOjAwOjAwWiIsInJhaWwiOiJiYXNlIiwibmV0d29yayI6ImVpcDE1NTo4NDUzIiwicmVzb3VyY2UiOiIvZGV4L2NoYWlucyIsIm1ldGhvZCI6IkdFVCIsImFtb3VudCI6IjEwMDAwIiwiYXNzZXQiOiJVU0RDIiwicGF5X3RvIjoiMHgwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMGFhIiwicGF5ZXIiOiIweDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwYmIiLCJzZXR0bGVtZW50X2hhc2giOiIweDExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJyZXF1ZXN0X3NoYTI1NiI6IjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJyZXNwb25zZV9zaGEyNTYiOiIzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwicGF5bWVudF9maW5nZXJwcmludCI6IjQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQiLCJub3RfYm91bmQiOlsicmVzdWx0X2NvdmVyYWdlIiwicmVzcG9uc2VfaGVhZGVycyJdLCJrZXlfaWQiOiJzYW1wbGUtZml4dHVyZS1rZXktbm90LW1hbnRlY2xhdyIsImFsZ29yaXRobSI6IkVkMjU1MTkiLCJzaWduYXR1cmUiOiJCaENDUXpaSmNzaE1jOTI1M0Qrd09hQVB0L3lZdVcvWi9jZEk3Vm5RMCtOMXRTU0t1VnBtYTVDbGFacTF3dnVWZFNGZ0hTZGxhV1ljeTd2NFVEYWVBdz09In0="
+}

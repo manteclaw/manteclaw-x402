@@ -125,6 +125,21 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 
+# Catalog tag/sort enhancement + receipt verifier page (worker C
+# items 4+5, Dec 28, 2026). Fail-soft: a missing/broken UI module
+# disables those surfaces, never the proxy. Kill switch:
+# FRONT_PROXY_CATALOG_ENHANCE=0 (injection only; verifier page and
+# exercised counts stay up).
+try:
+    import catalog_receipt_ui as _catalog_ui
+except Exception:  # pragma: no cover - deploy packaging guard
+    try:
+        from consolidated import catalog_receipt_ui as _catalog_ui
+    except Exception:
+        _catalog_ui = None
+CATALOG_ENHANCE_ENABLED = os.environ.get(
+    "FRONT_PROXY_CATALOG_ENHANCE", "1") != "0"
+
 RAIL_PORTS = {
     "base": 8081,
     "solana": 8082,
@@ -825,7 +840,7 @@ async def _voidpay_gas_summary():
     _voidpay_gas_cache.update(at=now, summary=summary)
     return summary
 
-BROWSE_PATHS={'/catalog','/llms.txt','/.well-known/x402','/.well-known/agent.json','/.well-known/ai-catalog.json','/quickstart','/quickstart.md','/skill.md'}
+BROWSE_PATHS={'/catalog','/llms.txt','/.well-known/x402','/.well-known/agent.json','/.well-known/ai-catalog.json','/quickstart','/quickstart.md','/skill.md','/verify-receipt','/verify-receipt.html','/catalog-exercised.json'}
 
 
 def _client_ip(scope, headers):
@@ -1037,6 +1052,62 @@ async def _aggregate_health(send, method, req_headers, strict):
 # that would drift. ?src= is preserved (allowlisted tags only) so the
 # attribution denominator survives the redirect.
 QUICKSTART_PATHS = {"/quickstart", "/quickstart.md"}
+
+# ------------------------------------------------ catalog exercised
+# Public aggregate for the catalog "most exercised" sort (worker C
+# item 4). The registry holds the raw hits (secret-authed); this
+# proxy republishes ONLY per-endpoint counts with normalised paths
+# (catalog_receipt_ui.aggregate_exercised strips any address/id path
+# segment), cached 5 minutes per rail. Fail-soft: registry down or
+# unconfigured -> empty counts + unavailable flag, catalog unaffected.
+_EXERCISED_CACHE = {}
+_EXERCISED_TTL = 300.0
+VERIFIER_PATHS = {"/verify-receipt", "/verify-receipt.html"}
+
+
+async def _catalog_exercised(rail):
+    now = time.monotonic()
+    hit = _EXERCISED_CACHE.get(rail)
+    if hit is not None and now - hit[0] < _EXERCISED_TTL:
+        return hit[1]
+    payload = {
+        "rail": rail,
+        "counts": {},
+        "unavailable": True,
+        "definition": (
+            "exercised = paid attempts recorded at the front proxy "
+            "for this rail (settled or failed), all time; unpaid "
+            "402 probes and discovery excluded. Counts only; "
+            "endpoint paths are normalised, no addresses."),
+        "generated_at": time.strftime(
+            "%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    url = os.environ.get("REGISTRY_URL", "").strip().rstrip("/")
+    secret = os.environ.get("REGISTRY_SECRET", "").strip()
+    if url and secret and _catalog_ui is not None:
+        try:
+            resp = await _get_client().get(
+                url + "/endpoint-exercised",
+                params={"rail": rail},
+                headers={"X-Registry-Secret": secret},
+                timeout=httpx.Timeout(3.0))
+            if resp.status_code == 200:
+                data = resp.json()
+                rows = data.get("rows") if isinstance(data, dict) \
+                    else None
+                if isinstance(rows, list):
+                    # Re-aggregate here even though the registry
+                    # already did: the public surface never trusts
+                    # an upstream path spelling.
+                    payload["counts"] = _catalog_ui.aggregate_exercised(
+                        [(r.get("endpoint"), r.get("kind"),
+                          r.get("count")) for r in rows
+                         if isinstance(r, dict)])
+                    payload["unavailable"] = False
+        except Exception:
+            pass  # fail-soft, payload stays unavailable
+    _EXERCISED_CACHE[rail] = (now, payload)
+    return payload
 
 
 def _quickstart_location(query):
@@ -1261,6 +1332,27 @@ async def app(scope, receive, send):
             return
         # asset missing: fall through to rail (fail-soft)
 
+    # Public receipt verifier page + catalog exercised aggregate
+    # (worker C items 4+5). Served by the proxy on every rail host;
+    # verification itself is client-side, no receipt reaches a server.
+    if method in ("GET", "HEAD") and path in VERIFIER_PATHS \
+            and _catalog_ui is not None:
+        await _send_body(send, 200, [
+            (b"content-type", b"text/html; charset=utf-8"),
+            (b"cache-control", b"public, max-age=300"),
+        ], _catalog_ui.VERIFIER_PAGE_HTML.encode(), method, headers)
+        return
+
+    if method in ("GET", "HEAD") and path == "/catalog-exercised.json":
+        payload = await _catalog_exercised(rail)
+        body = json.dumps(payload).encode()
+        await _send_body(send, 200, [
+            (b"content-type", b"application/json"),
+            (b"cache-control",
+             b"public, max-age=300, stale-while-revalidate=60"),
+        ], body, method, headers)
+        return
+
     if method in ("GET", "HEAD") and path == "/health" and not explicit:
         strict = HEALTH_STRICT or \
             parse_qs(query).get("strict", [""])[0] in ("1", "true")
@@ -1463,6 +1555,17 @@ async def app(scope, receive, send):
             elif b"</body>" in resp.content:
                 resp.content = resp.content.replace(
                     b"</body>", _link + b"</body>", 1)
+
+    # Catalog tag filter + most-exercised sort (worker C item 4,
+    # Dec 28, 2026): one client-side script injected into every
+    # rail's catalog, after the ToolIndex backlink above (preserved
+    # untouched) and before caching, so the cached catalog carries
+    # both. Counts/pricing/manifests are not modified.
+    if (CATALOG_ENHANCE_ENABLED and _catalog_ui is not None
+            and path == "/catalog" and resp.status_code == 200
+            and "text/html" in (resp.headers.get("content-type")
+                                or "").lower()):
+        resp.content = _catalog_ui.inject_catalog_enhance(resp.content)
 
     # httpx has already decoded any content-encoding; drop the framing
     # headers that no longer describe the bytes we send.

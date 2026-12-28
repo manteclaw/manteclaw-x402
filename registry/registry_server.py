@@ -196,6 +196,12 @@ Endpoints (JSON in/out):
        seen, UTC day/hour buckets (Dec 27, 2026). No payer/src/
        UA/amount, so no payer correlation. HTML dashboard also
        pulls MCP Lite /usage.json client-side.
+  GET  /endpoint-exercised?rail=<r>
+                                   -> secret-authed per-endpoint
+       exercised counts for one rail (paid attempts only; worker C
+       item 4 catalog sort). Rows {endpoint, kind, count} from raw
+       hits + daily rollup; the front proxy normalises paths and
+       republishes counts only — no payer, no addresses.
   GET  /sample-claims              -> every free-sample claim row
        {day, wallet, rail, epoch} + free-sample hits {epoch, rail,
        endpoint, payer} (Improvement 4 conversion tracking)
@@ -5820,6 +5826,41 @@ class Store:
         }
 
 
+    # Paid-attempt kinds = "exercised" for the catalog sort. Keep in
+    # sync with catalog_receipt_ui.EXERCISED_KINDS (front proxy
+    # re-filters + normalises before anything becomes public).
+    _EXERCISED_KINDS = ("paid_success", "paid_200_no_settle_header",
+                        "paid_attempt_failed")
+
+    def endpoint_exercised(self, rail):
+        """Per-endpoint exercised counts for one rail, all time
+        (worker C item 4, Dec 28, 2026). Secret-authed; returns
+        {endpoint, kind, count} rows only — no payer/src/amount.
+        Raw hits plus the daily rollup (pruned anonymous hits), so
+        the ranking does not decay when retention prunes raw rows.
+        Endpoint paths are concrete here; the front proxy MUST
+        normalise them (address/id segments -> {}) before public
+        republication and does so in aggregate_exercised()."""
+        rail = str(rail or "")[:32]
+        marks = ",".join("?" * len(self._EXERCISED_KINDS))
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT endpoint, kind, COUNT(*) FROM hits"
+                " WHERE rail = ? AND kind IN (%s)"
+                " GROUP BY endpoint, kind" % marks,
+                (rail,) + self._EXERCISED_KINDS).fetchall()
+            try:
+                rows += self._db.execute(
+                    "SELECT endpoint, kind, SUM(hits)"
+                    " FROM hits_daily_rollup"
+                    " WHERE rail = ? AND kind IN (%s)"
+                    " GROUP BY endpoint, kind" % marks,
+                    (rail,) + self._EXERCISED_KINDS).fetchall()
+            except Exception:
+                pass  # rollup table absent on very old DBs
+        return [{"endpoint": e, "kind": k, "count": int(n)}
+                for e, k, n in rows if e and n]
+
     def usage_report(self, hours, limit=500, compact=False):
         """Which x402 endpoints get used when (Dec 27, 2026).
 
@@ -6320,8 +6361,10 @@ $("verifyBtn").onclick=async()=>{
     }catch(e){
       throw new Error("This browser does not support Ed25519 in WebCrypto ("+e.message+"). Use the paid hosted verifier GET /receipts/verify on any rail, or the public reference verifier.");
     }
-    const fields=["call_id","version","issued_at","rail","network","resource","method","amount","asset","settlement_hash","response_sha256","key_id"]
-      .filter(k=>receipt[k]!==undefined).map(k=>k+": "+receipt[k]).join("\n");
+    const mask=v=>(v===undefined||v===null||v==="")?"absent / null":"present \u2014 masked (addresses are never shown publicly)";
+    const fields=["call_id","version","issued_at","rail","network","resource","method","amount","asset","settlement_hash","request_sha256","response_sha256","not_bound","key_id","algorithm"]
+      .filter(k=>receipt[k]!==undefined).map(k=>k+": "+(Array.isArray(receipt[k])?receipt[k].join(", "):receipt[k]))
+      .concat(["payer: "+mask(receipt.payer),"pay_to: "+mask(receipt.pay_to!==undefined?receipt.pay_to:receipt.payTo)]).join("\n");
     out.innerHTML=(valid?'<span class="ok">VALID signature</span> Document verified. Settlement not checked.':'<span class="err">INVALID signature</span> Document not verified. Settlement not checked.')
       +"\n"+fields.replace(/</g,"&lt;")
       +"\n\nSignature validity proves this receipt was issued by the key holder and is unaltered. "
@@ -14075,7 +14118,7 @@ class Handler(BaseHTTPRequestHandler):
                                 "writes are idempotent."})
                 return self._send(200, _ret)
             return self._send(404, {"error": "not_found"})
-        _AUTHED_GET = {"/records","/used","/settlements","/attempts-map","/counts","/attribution","/funnel","/usage","/hits-retention","/sample-claims","/observability","/tenant-attribution","/tenant-stats"}
+        _AUTHED_GET = {"/records","/used","/settlements","/attempts-map","/counts","/attribution","/funnel","/usage","/endpoint-exercised","/hits-retention","/sample-claims","/observability","/tenant-attribution","/tenant-stats"}
         if path not in _AUTHED_GET:
             return self._send(404, {"error": "not_found", "discovery": ["/llms.txt","/.well-known/agent.json","/.well-known/mcp.json","/openapi.json","/docs","/status"]})
         if not self._authed():
@@ -14146,6 +14189,22 @@ class Handler(BaseHTTPRequestHandler):
                 time.time(), tz=timezone.utc).strftime(
                 "%Y-%m-%dT%H:%M:%SZ")
             return self._send(200, out)
+        if path == "/endpoint-exercised":
+            rail = (qs.get("rail") or [None])[0]
+            if not rail:
+                return self._send(400, {"error": "rail_required"})
+            return self._send(200, {
+                "service": ("Manteclaw x402 endpoint exercised counts"
+                            " (shared registry, secret-authed)"),
+                "rail": rail,
+                "generated_at": datetime.fromtimestamp(
+                    time.time(), tz=timezone.utc).strftime(
+                    "%Y-%m-%dT%H:%M:%SZ"),
+                "rows": STORE.endpoint_exercised(rail),
+                "note": ("paid attempts only; concrete paths -- the"
+                         " front proxy normalises before public"
+                         " republication, counts only"),
+            })
         if path == "/usage":
             try:
                 hours = float((qs.get("hours") or ["168"])[0])

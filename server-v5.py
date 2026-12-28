@@ -441,6 +441,11 @@ class DualFacilitatorClient:
                     _discount_commit(_payer)
                 else:
                     _discount_release(_payer)
+            if getattr(result, "success", False):
+                # Funnel conversion event for EVERY settled payment
+                # (flag-gated, defined with the sample code below;
+                # resolved at call time). Aggregate readout only.
+                _bf_record_paid(payload, requirements)
         except Exception as _exc:
             print(f"[intro] discount accounting failed: {_exc}",
                   file=sys.stderr)
@@ -10393,7 +10398,107 @@ def _is_browse_request(path: str) -> bool:
 # a payment header never consumes the sample. Kill switch:
 # SAMPLE_ENABLED=0 restores the identical paid-only flow.
 _SAMPLE_ENABLED = os.environ.get("SAMPLE_ENABLED", "1") != "0"
-_SAMPLE_PER_WALLET_PER_DAY = 1
+# Buyer-ID funnel + sample A/B (Dec 28, 2026, Worker B): shared
+# buyer_funnel module, ALL flags default off / default-unchanged
+# (BUYER_CLAIM_ENABLED, SAMPLE_AB_ENABLED, BUYER_FUNNEL_MEASURE;
+# SAMPLE_CALLS_PER_DAY defaults to 1 = today's cap). If the module
+# is absent the service behaves exactly as before.
+try:
+    import buyer_funnel as _BF
+    _BF_CFG = _BF.config()
+except Exception as _bf_exc:  # never let funnel code break serving
+    _BF, _BF_CFG = None, {}
+    print(f"[buyer-funnel] disabled (import failed: {_bf_exc})",
+          file=sys.stderr)
+_BF_STORE = None
+
+
+def _bf_store():
+    global _BF_STORE
+    if _BF_STORE is None and _BF is not None:
+        _BF_STORE = _BF.Store(cfg=_BF_CFG)
+    return _BF_STORE
+
+
+def _bf_record(kind, wallet, path=None, rail="base"):
+    """Funnel measurement (sample/paid events), flag-gated and
+    fail-open: bookkeeping must never fail a served/paid call."""
+    if _BF is None or not _BF_CFG.get("measure") or not wallet:
+        return
+    try:
+        _bf_store().record_event(kind, wallet, rail, path=path,
+                                 cfg=_BF_CFG)
+    except Exception as _exc:
+        print(f"[buyer-funnel] record {kind} failed: {_exc}",
+              file=sys.stderr)
+
+
+_BF_RAIL_BY_NETWORK = {"eip155:8453": "base", "eip155:137": "polygon",
+                       "xrpl:0": "xrpl"}
+
+
+def _bf_record_paid(payload, requirements):
+    """Record a settled payment's payer for sample->paid
+    conversion. Payer shapes mirror receipts.payer_from_headers
+    (EVM exact authorization.from; generic payer/from/account/
+    source). Unknown shape/network: record nothing rather than
+    guess a rail. NOTE: front-door Solana/Cardano settlements
+    whose payload carries no plain payer field are not recorded
+    here; those rails record on their own servers when wired."""
+    if _BF is None or not _BF_CFG.get("measure"):
+        return
+    try:
+        network = str(getattr(requirements, "network", "") or "")
+        rail = _BF_RAIL_BY_NETWORK.get(network)
+        if rail is None:
+            if network.startswith("solana"):
+                rail = "solana"
+            elif network.startswith("cardano"):
+                rail = "cardano"
+            else:
+                return
+        body = getattr(payload, "payload", None)
+        if not isinstance(body, dict):
+            body = payload if isinstance(payload, dict) else {}
+            body = body.get("payload") or body
+        payer = None
+        if isinstance(body, dict):
+            auth = body.get("authorization")
+            if isinstance(auth, dict) and auth.get("from"):
+                payer = str(auth["from"])
+            else:
+                for _k in ("payer", "from", "account", "source"):
+                    if body.get(_k):
+                        payer = str(body[_k])
+                        break
+        if payer:
+            _bf_record("paid", payer, rail=rail)
+    except Exception as _exc:
+        print(f"[buyer-funnel] record paid failed: {_exc}",
+              file=sys.stderr)
+
+
+# Claim-endpoint abuse bound: per-IP sliding window, in-memory.
+_BF_RATE = {}
+
+
+def _bf_rate_ok(ip, limit=30, window=3600):
+    now = time.time()
+    with _siwx_lock:
+        hits = [t for t in _BF_RATE.get(ip, []) if now - t < window]
+        if len(hits) >= limit:
+            _BF_RATE[ip] = hits
+            return False
+        hits.append(now)
+        _BF_RATE[ip] = hits
+        if len(_BF_RATE) > 10000:
+            for _ip in [k for k, v in _BF_RATE.items()
+                        if not v or now - v[-1] >= window]:
+                _BF_RATE.pop(_ip, None)
+        return True
+
+
+_SAMPLE_PER_WALLET_PER_DAY = _BF_CFG.get("base_calls", 1)
 _SAMPLE_PER_IP_PER_DAY = 10
 _SAMPLE_EXACT_PATHS = {
     "/defi/token-security/{token_address}",
@@ -10451,13 +10556,29 @@ def _sample_consume(wallet: str, ip: str):
     """Consume today's sample for wallet+ip. Returns (ok, reason);
     reason is 'wallet' or 'ip' when a cap is already spent."""
     day = _sample_day()
+    # Per-wallet limit: base (default 1) raised only by the A/B
+    # treatment and/or same-day buyer-claim credits, and capped
+    # back to 1 unless BUYER_FUNNEL_EXTRA_SAMPLES_LOCAL_OK=1 (the
+    # shared registry claim below cannot express slot 2+).
+    _limit = _SAMPLE_PER_WALLET_PER_DAY
+    if _BF is not None and (_BF_CFG.get("ab_enabled")
+                            or _BF_CFG.get("claim_enabled")):
+        try:
+            _credits = (_bf_store().credits_for(wallet, "base")
+                        if _BF_CFG.get("claim_enabled") else 0)
+            _limit = _BF.effective_limit(wallet, "base", _BF_CFG,
+                                         credits=_credits)
+        except Exception as _exc:
+            print(f"[buyer-funnel] limit failed: {_exc}",
+                  file=sys.stderr)
+            _limit = 1
     with _siwx_lock:
         if len(_sample_usage) > 20000:  # opportunistic prune
             for _k in [k for k in _sample_usage if k[0] != day]:
                 _sample_usage.pop(_k, None)
         wkey = (day, "wallet", wallet.lower())
         ikey = (day, "ip", ip)
-        if _sample_usage.get(wkey, 0) >= _SAMPLE_PER_WALLET_PER_DAY:
+        if _sample_usage.get(wkey, 0) >= _limit:
             return False, "wallet"
         if _sample_usage.get(ikey, 0) >= _SAMPLE_PER_IP_PER_DAY:
             return False, "ip"
@@ -10471,13 +10592,20 @@ def _sample_consume(wallet: str, ip: str):
     # local cap only, at most _SAMPLE_MAX_REFUNDS times a day.
     with _siwx_lock:
         _refunded = (day, wallet.lower()) in _sample_skip_claim
-    if _receipts is not None and not _refunded:
+        _used = _sample_usage.get(wkey, 0)
+    # Shared-registry claim covers slot 1 only; slots 2+ exist
+    # solely under the extra-samples-local gate above, where the
+    # local count is authoritative (single-machine host).
+    if _receipts is not None and not _refunded and _used == 0:
         _claimed = _receipts.claim_sample("base:" + wallet, day)
         if _claimed is False:
             with _siwx_lock:
-                _sample_usage[wkey] = _SAMPLE_PER_WALLET_PER_DAY
+                _sample_usage[wkey] = max(
+                    _sample_usage.get(wkey, 0), _limit)
             return False, "wallet"
     with _siwx_lock:
+        if _sample_usage.get(wkey, 0) >= _limit:
+            return False, "wallet"
         _sample_usage[wkey] = _sample_usage.get(wkey, 0) + 1
         _sample_usage[ikey] = _sample_usage.get(ikey, 0) + 1
         return True, None
@@ -10497,6 +10625,8 @@ def _sample_refund(wallet: str, ip: str):
     day = _sample_day()
     with _siwx_lock:
         key = (day, wallet.lower())
+        _used_before = _sample_usage.get(
+            (day, "wallet", wallet.lower()), 0)
         if _sample_refunds.get(key, 0) >= _SAMPLE_MAX_REFUNDS:
             return
         _sample_refunds[key] = _sample_refunds.get(key, 0) + 1
@@ -10507,12 +10637,14 @@ def _sample_refund(wallet: str, ip: str):
     # a retry may land on another machine). Best-effort; the local
     # refund above stands if the registry is unreachable.
     _released = None
-    if _receipts is not None:
+    # Slot 2+ samples never claimed in the registry; releasing
+    # would delete the slot-1 claim and leak an extra sample.
+    if _receipts is not None and _used_before <= 1:
         try:
             _released = _receipts.release_sample("base:" + wallet, day)
         except Exception:
             _released = None
-    if _released is None:
+    if _released is None and _used_before <= 1:
         # Registry unreachable: retry on THIS machine skips the
         # (possibly still-standing) shared claim, local cap only.
         # When release succeeds the retry claims normally, so no
@@ -10549,7 +10681,121 @@ def _free_sample_terms() -> dict:
             "calls are 50% off (floor $0.01) via the accepts "
             "entry marked extra.introOffer='first100_50pct'; "
             "the sample does not consume it."),
+        **({"buyerClaim": {
+            "description": (
+                "Optional: claim a buyer identity for this wallet "
+                "(self-chosen label, contact optional) and get "
+                "extra free sample credit today. Stored privately, "
+                "never published."),
+            "challenge": "POST /buyer-claim/challenge {address, "
+                         "label, contact?}",
+            "claim": "POST /buyer-claim {address, rail, message, "
+                     "signature, label, contact} — or, with a SIWX "
+                     "session token, POST /buyer-claim/session "
+                     "{label, contact}. One claim per wallet per "
+                     "UTC day.",
+            "sampleCreditsOnClaimDay":
+                _BF_CFG.get("claim_credits", 0),
+        }} if _BF is not None and _BF_CFG.get("claim_enabled")
+            else {}),
     }
+
+
+# --- Buyer-claim handlers (Dec 28, 2026, Worker B) -------------------
+# All 404 unless BUYER_CLAIM_ENABLED=1. Signature path is EIP-191
+# (EVM rails) / ed25519 (Solana) via buyer_funnel; XRPL/Cardano
+# wallets claim via their own rail's verified SIWX session (see
+# buyer_funnel docstring) — on Base the session path below uses
+# the existing /x402/connect token, whose wallet is taken from
+# the verified session, never from the request body.
+
+async def buyer_claim_challenge(request: Request):
+    from fastapi.responses import JSONResponse
+    if _BF is None or not _BF_CFG.get("claim_enabled"):
+        return JSONResponse({"error": "not found"}, status_code=404)
+    if not _bf_rate_ok(_client_ip(request)):
+        return JSONResponse({"error": "rate limited"},
+                            status_code=429)
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "JSON body required"},
+                            status_code=400)
+    address = str(body.get("address") or "").strip()
+    # This host serves the Base sample; claim credit is keyed to
+    # the rail claimed on, so other rails claim on their own host
+    # (module supports solana signature + xrpl/cardano session).
+    if str(body.get("rail") or "base").strip().lower() != "base":
+        return JSONResponse(
+            {"error": "claim on the rail you sample on; this host "
+                      "is Base"}, status_code=400)
+    if not Web3.is_address(address):
+        return JSONResponse(
+            {"error": "'address' must be an EVM address"},
+            status_code=400)
+    try:
+        ch = _BF.make_challenge(
+            address, "base",
+            label=str(body.get("label") or ""),
+            contact=str(body.get("contact") or ""))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    ch["signing"] = ("Sign 'message' exactly (EIP-191 "
+                     "personal_sign), then POST /buyer-claim. "
+                     "No payment, no transaction, no gas.")
+    return ch
+
+
+async def buyer_claim(request: Request):
+    from fastapi.responses import JSONResponse
+    if _BF is None or not _BF_CFG.get("claim_enabled"):
+        return JSONResponse({"error": "not found"}, status_code=404)
+    if not _bf_rate_ok(_client_ip(request)):
+        return JSONResponse({"error": "rate limited"},
+                            status_code=429)
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "JSON body required"},
+                            status_code=400)
+    if str(body.get("rail") or "base").strip().lower() != "base":
+        return JSONResponse(
+            {"error": "claim on the rail you sample on; this host "
+                      "is Base"}, status_code=400)
+    status, payload = _BF.verify_and_claim(
+        _bf_store(), str(body.get("address") or ""), "base",
+        str(body.get("message") or ""),
+        str(body.get("signature") or ""),
+        label=str(body.get("label") or ""),
+        contact=str(body.get("contact") or ""), cfg=_BF_CFG)
+    return JSONResponse(payload, status_code=status)
+
+
+async def buyer_claim_session(request: Request):
+    from fastapi.responses import JSONResponse
+    if _BF is None or not _BF_CFG.get("claim_enabled"):
+        return JSONResponse({"error": "not found"}, status_code=404)
+    sess = _browse_session(request)
+    if not sess:
+        return JSONResponse(
+            {"error": "valid SIWX session token required "
+                      "(GET /x402/nonce, POST /x402/connect)"},
+            status_code=401)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    status, payload = _BF.record_session_claim(
+        _bf_store(), sess["wallet"], "base",
+        label=str(body.get("label") or ""),
+        contact=str(body.get("contact") or ""), cfg=_BF_CFG)
+    return JSONResponse(payload, status_code=status)
 
 
 # --- SIWX handlers ----------------------------------------------------
@@ -11601,6 +11847,9 @@ app.add_api_route("/", a2a_rpc, methods=["POST"], include_in_schema=False)
 app.add_api_route("/mcp.json", mcp_descriptor, methods=["GET"], include_in_schema=False)
 app.add_api_route("/x402/nonce", siwx_nonce, methods=["GET"], include_in_schema=False)
 app.add_api_route("/x402/connect", siwx_connect, methods=["POST"], include_in_schema=False)
+app.add_api_route("/buyer-claim/challenge", buyer_claim_challenge, methods=["POST"], include_in_schema=False)
+app.add_api_route("/buyer-claim", buyer_claim, methods=["POST"], include_in_schema=False)
+app.add_api_route("/buyer-claim/session", buyer_claim_session, methods=["POST"], include_in_schema=False)
 
 
 # Serve the discovery + verification files for free (no payment):
@@ -11645,7 +11894,9 @@ async def _xtoken_fx_refresher():
 # /catalog is the public shareable catalog page (LinkedIn): it must load
 # free, or nobody can open the link.
 HEALTH_PATHS = {"/health", "/", "/catalog", "/skill.md", "/llms.txt", "/mcp.json",
-                "/x402/nonce", "/x402/connect", "/a2a", "/bug-report"}
+                "/x402/nonce", "/x402/connect", "/a2a", "/bug-report",
+                "/buyer-claim/challenge", "/buyer-claim",
+                "/buyer-claim/session"}
 
 
 # AiPayGen gateway-secret bypass. AiPayGen charges the buyer, then forwards
@@ -11871,6 +12122,9 @@ async def x402_middleware(request: Request, call_next):
                         # wallet can retry today.
                         _sample_refund(_ssess["wallet"],
                                        _client_ip(request))
+                    if _resp.status_code < 400:
+                        _bf_record("sample", _ssess["wallet"],
+                                   path=request.url.path)
                     if _receipts:
                         _receipts.note_hit(
                             "free-sample", request.url.path,
