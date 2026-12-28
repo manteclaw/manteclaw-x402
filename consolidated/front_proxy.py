@@ -898,7 +898,9 @@ async def _send_body(send, status, headers_list, body, method, req_headers):
         _csp = b"default-src 'none'; sandbox"
     else:
         _csp = b"default-src 'none'; sandbox"
-    for _k, _v in ((b"x-content-type-options", b"nosniff"),
+    for _k, _v in ((b"strict-transport-security",
+                    b"max-age=31536000; includeSubDomains"),
+                   (b"x-content-type-options", b"nosniff"),
                    (b"referrer-policy", b"strict-origin-when-cross-origin"),
                    (b"x-frame-options", b"DENY"),
                    (b"permissions-policy",
@@ -1290,8 +1292,20 @@ async def app(scope, receive, send):
         # the shared 1536MB machine (audit Dec 27, 2026).
         _max_resp = int(os.environ.get(
             "FRONT_PROXY_MAX_RESPONSE_BYTES", "16777216"))
+        # HEAD semantics (conformance R16a/P10, Dec 28, 2026): an
+        # unpaid HEAD must describe the same paid GET call and return
+        # the same headers as GET (manifest included), body stripped
+        # by _send_body. Rails declare the request method in their
+        # 402 bazaar info and 405 HEAD on manifest routes, so ask
+        # upstream with GET. Payment-bearing HEAD forwards as-is:
+        # converting it could settle a payment whose body is then
+        # stripped.
+        upstream_method = "GET" if (
+            method == "HEAD"
+            and not any(h in headers for h in PAYMENT_HEADERS)
+        ) else method
         async with _get_client().stream(
-                method, url,
+                upstream_method, url,
                 headers=_forward_headers(
                     headers, rail, cacheable=cacheable,
                     client_ip=_client_ip(scope, headers)),
@@ -1372,6 +1386,39 @@ async def app(scope, receive, send):
                     resp.status_code = 402
                     resp.headers = _u.headers
                     resp.content = json.dumps(_terms).encode()
+        except Exception:
+            pass
+
+    # Oversized manifest slimming (conformance P10, Dec 28, 2026):
+    # discovery clients cap manifest reads (x402-conformance at
+    # 1 MiB); Cardano's manifest was 1.19 MB and read as non-JSON.
+    # Above 900 KB strip per-resource examples, then the duplicate
+    # endpoints list, then output schemas if still near the cap.
+    # Resource count/accepts/pricing untouched; the 402 challenge
+    # still carries full schema+example per endpoint.
+    if (path in ("/.well-known/x402", "/.well-known/x402.json")
+            and resp.status_code == 200
+            and len(resp.content) > 900_000):
+        try:
+            _manifest = json.loads(resp.content)
+            if isinstance(_manifest, dict):
+                for _res in _manifest.get("resources", []):
+                    if isinstance(_res, dict):
+                        _res.pop("example", None)
+                _slim = json.dumps(
+                    _manifest, separators=(",", ":")).encode()
+                if len(_slim) > 900_000:
+                    _manifest.pop("endpoints", None)
+                    _slim = json.dumps(
+                        _manifest, separators=(",", ":")).encode()
+                if len(_slim) > 980_000:
+                    for _res in _manifest.get("resources", []):
+                        if isinstance(_res, dict):
+                            _res.pop("outputSchema", None)
+                    _slim = json.dumps(
+                        _manifest, separators=(",", ":")).encode()
+                if len(_slim) < len(resp.content):
+                    resp.content = _slim
         except Exception:
             pass
 

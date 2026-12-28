@@ -128,8 +128,16 @@ PORT = int(os.environ.get("PORT", "4020"))
 # /supported, which made every paid endpoint 500) to PayAI's facilitator,
 # verified to support scheme "exact" on eip155:8453. Coinbase's reference
 # facilitator (x402.org) only supports Base Sepolia, not Base mainnet.
+# Staging/probe override (Dec 28, 2026): X402_FACILITATOR_URL points
+# the primary client at a facilitator double and disables every
+# other facilitator below, so fault-injection probes can never hit
+# a real mainnet facilitator. Unset in production.
+_FACILITATOR_URL_OVERRIDE = os.environ.get(
+    "X402_FACILITATOR_URL", "").strip() or None
 facilitator = HTTPFacilitatorClient(
-    FacilitatorConfig(url="https://facilitator.payai.network")
+    FacilitatorConfig(
+        url=_FACILITATOR_URL_OVERRIDE
+        or "https://facilitator.payai.network")
 )
 
 
@@ -655,6 +663,10 @@ if os.environ.get("OPENFACILITATOR_ENABLED", "0").strip().lower() not in (
 # untouched), Daydreams (independent fallback, token-gated above),
 # OpenFacilitator (final fallback).
 _named_clients = {"payai": (facilitator, frozenset())}
+if _FACILITATOR_URL_OVERRIDE:
+    # Probe/staging: the override facilitator is the ONLY client.
+    _cdp_client = _dexter_client = None
+    _daydreams_client = _openfacilitator_client = None
 if _cdp_client is not None:
     _named_clients["cdp"] = (_cdp_client, frozenset())
 if _dexter_client is not None:
