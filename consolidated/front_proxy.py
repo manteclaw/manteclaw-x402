@@ -101,6 +101,7 @@ Env:
 import asyncio
 import base64
 import gzip
+import hmac
 import hashlib
 import json
 import os
@@ -647,6 +648,114 @@ class TokenBucketLimiter:
 _limiter_free = TokenBucketLimiter(RATE_LIMIT_PER_MIN)
 _limiter_paid = TokenBucketLimiter(RATE_LIMIT_PAID_PER_MIN)
 _limiter_browse = TokenBucketLimiter(int(os.environ.get('FRONT_PROXY_RATE_LIMIT_BROWSE_PER_MIN','300')))
+
+# --- Voidpay seller health + gateway POST (Dec 28, 2026, Alex approved) ---
+# Listing svc_0c9e848b93424389a7437f620f5d412d, upstream is the exact
+# GET /defi/gas-tracker URL. Secret ONLY via Fly secret
+# VOIDPAY_HMAC_SECRET_HEX (never in source/logs/responses).
+VOIDPAY_LISTING_ID = os.environ.get(
+    "VOIDPAY_LISTING_ID", "svc_0c9e848b93424389a7437f620f5d412d")
+VOIDPAY_HEALTH_URL = os.environ.get(
+    "VOIDPAY_HEALTH_URL",
+    "https://manteclaw-x402.fly.dev/defi/gas-tracker")
+VOIDPAY_KEY_VERSION = os.environ.get("VOIDPAY_KEY_VERSION", "1")
+_limiter_voidpay = TokenBucketLimiter(int(os.environ.get(
+    "FRONT_PROXY_RATE_LIMIT_VOIDPAY_PER_MIN", "300")))
+_voidpay_gas_cache = {"at": 0.0, "summary": None}
+_voidpay_nonces = {}
+
+def _voidpay_key():
+    raw = os.environ.get("VOIDPAY_HMAC_SECRET_HEX", "").strip()
+    if not raw:
+        return None
+    try:
+        key = bytes.fromhex(raw)
+    except ValueError:
+        return None
+    return key if len(key) == 32 else None
+
+def _voidpay_hmac(key, fields):
+    return hmac.new(key, "\n".join(str(f) for f in fields).encode(),
+                    hashlib.sha256).hexdigest()
+
+async def _voidpay_health(send, method, headers):
+    """Verify signed Voidpay health GET; return True if handled."""
+    key = _voidpay_key()
+    listing = headers.get("x-voidpay-health-listing", "")
+    kver = headers.get("x-voidpay-health-key-version", "")
+    nonce = headers.get("x-voidpay-health-nonce", "")
+    issued_s = headers.get("x-voidpay-health-issued-at", "")
+    expires_s = headers.get("x-voidpay-health-expires-at", "")
+    sig = headers.get("x-voidpay-signature", "").strip().lower()
+    ok = False
+    try:
+        issued = int(issued_s); expires = int(expires_s)
+        now_ms = int(time.time() * 1000)
+        # Replay guard: prune + reject reused nonce within window.
+        for n, exp in list(_voidpay_nonces.items()):
+            if exp < now_ms:
+                del _voidpay_nonces[n]
+        if (key is not None and listing == VOIDPAY_LISTING_ID
+                and kver == VOIDPAY_KEY_VERSION and nonce
+                and len(nonce) <= 256 and nonce not in _voidpay_nonces
+                and 0 < expires - issued <= 30000
+                and issued - 5000 <= now_ms <= expires):
+            expect = _voidpay_hmac(key, [
+                "voidpay-health-request-v1", listing, kver,
+                VOIDPAY_HEALTH_URL, nonce, issued_s, expires_s])
+            ok = hmac.compare_digest(expect, sig)
+    except (ValueError, TypeError):
+        ok = False
+    if not ok:
+        await _send_json(send, 401, {
+            "error": "voidpay_health_verification_failed"},
+            method, headers)
+        return True
+    _voidpay_nonces[nonce] = expires
+    observed = int(time.time() * 1000)
+    resp_sig = _voidpay_hmac(key, [
+        "voidpay-health-response-v1", listing, kver,
+        VOIDPAY_HEALTH_URL, nonce, issued_s, expires_s,
+        str(observed), "ok"])
+    await _send_json(send, 200, {
+        "listingId": listing, "keyVersion": int(kver),
+        "url": VOIDPAY_HEALTH_URL, "nonce": nonce,
+        "issuedAtMs": issued, "expiresAtMs": expires,
+        "observedAtMs": observed, "status": "ok",
+        "signature": resp_sig}, method, headers)
+    return True
+
+async def _voidpay_gas_summary():
+    now = time.monotonic()
+    if (_voidpay_gas_cache["summary"]
+            and now - _voidpay_gas_cache["at"] < 15):
+        return _voidpay_gas_cache["summary"]
+    client = _get_client()
+    async def rpc(method_name):
+        last = None
+        for url in ("https://mainnet.base.org",
+                    "https://base-rpc.publicnode.com",
+                    "https://base.drpc.org"):
+            try:
+                r = await client.post(url, json={
+                    "jsonrpc": "2.0", "id": 1, "method": method_name,
+                    "params": []}, timeout=httpx.Timeout(10.0))
+                return int(r.json()["result"], 16)
+            except Exception as exc:
+                last = exc
+        raise last
+    gas_price, priority = await asyncio.gather(
+        rpc("eth_gasPrice"), rpc("eth_maxPriorityFeePerGas"))
+    summary = (
+        f"Base gas tracker: gasPrice {gas_price/1e9:.6f} gwei, "
+        f"maxPriorityFeePerGas {priority/1e9:.6f} gwei "
+        f"(observed {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}). "
+        "One of 233 Base endpoints (1,143 across Base, Solana, XRPL, "
+        "Cardano, Polygon); catalog "
+        "https://manteclaw-x402.fly.dev/catalog")[:1200]
+    _voidpay_gas_cache.update(at=now, summary=summary)
+    return summary
+
 BROWSE_PATHS={'/catalog','/llms.txt','/.well-known/x402','/.well-known/agent.json','/.well-known/ai-catalog.json','/quickstart','/quickstart.md','/skill.md'}
 
 
@@ -989,6 +1098,58 @@ async def app(scope, receive, send):
                 (b"x-ratelimit-limit",
                  str(limiter.per_minute).encode()),
             ])
+            return
+
+    # Voidpay: signed health GET at exact upstream URL, and gateway
+    # POST (buyer already paid Voidpay terms naming our fresh wallet;
+    # serving POST avoids double-charge). Direct GET without Voidpay
+    # headers falls through to the unchanged x402 402 flow.
+    if path == "/defi/gas-tracker" and rail == "base":
+        if method == "GET" and "x-voidpay-signature" in headers:
+            allowed, retry_after = _limiter_voidpay.allow(
+                _client_ip(scope, headers))
+            if not allowed:
+                await _send_json(send, 429, {"error": "rate_limited"},
+                                 method, headers, extra_headers=[
+                                     (b"retry-after",
+                                      str(retry_after).encode())])
+                return
+            await _voidpay_health(send, method, headers)
+            return
+        if method == "POST":
+            allowed, retry_after = _limiter_voidpay.allow(
+                _client_ip(scope, headers))
+            if not allowed:
+                await _send_json(send, 429, {"error": "rate_limited"},
+                                 method, headers, extra_headers=[
+                                     (b"retry-after",
+                                      str(retry_after).encode())])
+                return
+            # Drain body with small cap; inputSchema is {query?} only.
+            _vb = b""
+            while True:
+                _msg = await receive()
+                if _msg["type"] == "http.request":
+                    _vb += _msg.get("body", b"")
+                    if len(_vb) > 8192:
+                        await _send_json(send, 413, {
+                            "error": "payload_too_large"},
+                            method, headers)
+                        return
+                    if not _msg.get("more_body"):
+                        break
+                elif _msg["type"] == "http.disconnect":
+                    return
+            try:
+                _summary = await _voidpay_gas_summary()
+            except Exception:
+                await _send_json(send, 502, {
+                    "summary": "Base gas tracker temporarily "
+                               "unavailable; retry shortly."},
+                    method, headers)
+                return
+            await _send_json(send, 200, {"summary": _summary},
+                             method, headers)
             return
 
     if method in ("GET", "HEAD") and path == "/healthz":
