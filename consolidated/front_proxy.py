@@ -725,6 +725,39 @@ async def _voidpay_health(send, method, headers):
         "signature": resp_sig}, method, headers)
     return True
 
+
+def _voidpay_post_authorized(headers, body):
+    """Gateway POST must carry valid Voidpay HMAC; unsigned = blocked.
+    Primary docs specify HMAC only for health; accept health-style
+    signed headers, or x-voidpay-signature over raw body / canonical
+    upstream fields, all keyed by the same listing secret."""
+    key=_voidpay_key(); sig=headers.get("x-voidpay-signature","").strip().lower()
+    if key is None or not sig: return False
+    listing=headers.get("x-voidpay-health-listing","")
+    kver=headers.get("x-voidpay-health-key-version","")
+    nonce=headers.get("x-voidpay-health-nonce","")
+    issued_s=headers.get("x-voidpay-health-issued-at","")
+    expires_s=headers.get("x-voidpay-health-expires-at","")
+    if listing and nonce:
+        try:
+            issued=int(issued_s); expires=int(expires_s); now_ms=int(time.time()*1000)
+            for n,exp in list(_voidpay_nonces.items()):
+                if exp<now_ms: del _voidpay_nonces[n]
+            if not (listing==VOIDPAY_LISTING_ID and kver==VOIDPAY_KEY_VERSION and len(nonce)<=256 and nonce not in _voidpay_nonces and 0<expires-issued<=30000 and issued-5000<=now_ms<=expires):
+                return False
+            expect=_voidpay_hmac(key,["voidpay-health-request-v1",listing,kver,VOIDPAY_HEALTH_URL,nonce,issued_s,expires_s])
+            if hmac.compare_digest(expect,sig):
+                _voidpay_nonces[nonce]=expires; return True
+            return False
+        except (ValueError,TypeError):
+            return False
+    cands=[
+        hmac.new(key,body,hashlib.sha256).hexdigest(),
+        _voidpay_hmac(key,["voidpay-upstream-request-v1",VOIDPAY_LISTING_ID,VOIDPAY_HEALTH_URL,hashlib.sha256(body).hexdigest()]),
+        _voidpay_hmac(key,["voidpay-call-request-v1",VOIDPAY_LISTING_ID,VOIDPAY_HEALTH_URL,hashlib.sha256(body).hexdigest()]),
+    ]
+    return any(hmac.compare_digest(c,sig) for c in cands)
+
 async def _voidpay_gas_summary():
     now = time.monotonic()
     if (_voidpay_gas_cache["summary"]
@@ -1140,6 +1173,11 @@ async def app(scope, receive, send):
                         break
                 elif _msg["type"] == "http.disconnect":
                     return
+            if not _voidpay_post_authorized(headers, _vb):
+                await _send_json(send, 401, {
+                    "error": "voidpay_signature_required"},
+                    method, headers)
+                return
             try:
                 _summary = await _voidpay_gas_summary()
             except Exception:
