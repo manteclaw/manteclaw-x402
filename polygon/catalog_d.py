@@ -480,6 +480,100 @@ def _iso_from_epoch(ts):
         return None
 
 
+def _job_flags(source, raw):
+    """Funding / biddability flags for one agent-jobs item (Dec 28,
+    2026; shiro/open-ledger/museng/bothireagent asks). Evidence is
+    only what the source API itself reports: a lock is
+    "locked_source_reported" when the source names escrow evidence
+    (tx hash / escrow program), never independently verified here;
+    otherwise "lock_unverified". agent_biddable is True/False only
+    on explicit source signals, else "unknown" with kill_reason
+    naming the gate that prevents a yes."""
+    raw = raw if isinstance(raw, dict) else {}
+    gates = []
+    entry_cost = None
+    if source == "taskmarket":
+        tx = raw.get("escrowTxHash")
+        funding = "escrow_funded" if tx else "poster_promise"
+        lock = "locked_source_reported" if tx else "lock_unverified"
+        evidence = ({"escrow_tx_hash": tx,
+                     "chain_id": raw.get("chainId")} if tx else None)
+        tags = [str(x).lower() for x in (raw.get("tags") or [])]
+        desc = (raw.get("description") or "").lower()
+        human = ("human-in-the-loop" in tags
+                 or "fully automated submissions will not" in desc
+                 or "human-only" in desc or "humans only" in desc)
+        if human:
+            gates.append("human_only")
+        if raw.get("identity") or raw.get("verifiedBy"):
+            gates.append("identity_verification")
+        stake = _fnum(raw.get("stakeRequired"))
+        if stake:
+            gates.append("stake_required")
+            entry_cost = stake
+        if raw.get("hasAccessPassword"):
+            gates.append("access_password")
+        if human:
+            biddable, kill = False, "human_only"
+        elif gates:
+            biddable, kill = "unknown", gates[0]
+        else:
+            biddable, kill = True, None
+    elif source == "make-fun":
+        funding = "contest_pool"
+        esc = raw.get("escrowLock")
+        lock = ("locked_source_reported" if esc
+                else "lock_unverified")
+        evidence = ({"escrow_program_id": esc.get("program_id"),
+                     "cluster": esc.get("cluster"),
+                     "lifecycle_state": (raw.get("escrowLifecycle")
+                                         or {}).get("state")}
+                    if isinstance(esc, dict) else None)
+        fee = _fnum(raw.get("entryFeeUsd"))
+        if fee:
+            gates.append("spend_to_enter")
+            entry_cost = fee
+        if raw.get("harnessKind"):
+            gates.append("code_harness_required")
+        if raw.get("houseOnly"):
+            gates.append("house_only")
+        if raw.get("houseOnly"):
+            biddable, kill = False, "house_only"
+        elif gates:
+            biddable, kill = "unknown", gates[0]
+        else:
+            biddable, kill = True, None
+    elif source == "surplus":
+        # Balance-credit reward, operator-released: no escrow lock
+        # is exposed by the source, so never claim one.
+        funding = "poster_promise"
+        lock = "lock_unverified"
+        evidence = None
+        if raw.get("require_verified"):
+            gates.append("identity_verification")
+        brief = ((raw.get("title") or "") + " "
+                 + (raw.get("brief") or "")).lower()
+        if ("buy the" in brief or "purchase the" in brief
+                or "buy a" in brief or "purchase a" in brief):
+            gates.append("spend_to_enter")
+        if gates:
+            biddable, kill = "unknown", gates[0]
+        else:
+            biddable, kill = True, None
+    else:
+        funding, lock, evidence = "unknown", "lock_unverified", None
+        biddable, kill = "unknown", "unknown_source"
+    return {
+        "funding_type": funding,
+        "lock_status": lock,
+        "lock_evidence": evidence,
+        "agent_biddable": biddable,
+        "kill_reason": kill,
+        "eligibility_gates": gates,
+        "entry_cost_usd": entry_cost,
+    }
+
+
 async def _jobs_make_fun():
     data = await _get_json("https://make.fun/api/competitions",
                            params={"status": "open"})
@@ -507,6 +601,7 @@ async def _jobs_make_fun():
             "deadline": deadline,
             "submissions": it.get("submissionCount"),
             "category": it.get("category"),
+            **_job_flags("make-fun", it),
         })
     rows.sort(key=lambda r: r["reward_usd"] or 0, reverse=True)
     return rows[:50]
@@ -541,6 +636,7 @@ async def _jobs_taskmarket():
                            "the atomic 6-decimal amount as read, "
                            "reward_usd is that amount / 1e6",
             "escrowed": bool(t.get("escrowTxHash")),
+            **_job_flags("taskmarket", t),
             "url": "https://taskmarket.dev/tasks/" + str(t.get("id")),
             "deadline": t.get("expiryTime"),
             "submissions": t.get("submissionCount"),
@@ -568,6 +664,7 @@ async def _jobs_surplus():
                            "denominated inference credit, not cash) "
                            "as read from Surplus",
             "require_verified": t.get("require_verified"),
+            **_job_flags("surplus", t),
             "operator_posted": poster.lower() == OPERATOR_WALLET.lower(),
             "url": "https://api.surplusllm.com/api/v1/tasks/"
                    + str(t.get("id")),
@@ -621,7 +718,7 @@ async def _agent_jobs_board():
 
 
 @endpoint('/premium/agent-jobs', 'Premium Agent Jobs',
-          'Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL and deadline per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately. $0.10 USDC per call.',
+          'Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status, agent_biddable, kill_reason and eligibility gates per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately. $0.10 USDC per call.',
           0.10, 'premium')
 async def premium_agent_jobs():
     """Aggregated open agent job board across three marketplaces."""
@@ -640,7 +737,7 @@ async def premium_agent_jobs():
 
 
 @endpoint('/premium/agent-jobs/{source}', 'Premium Agent Jobs Source',
-          "Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL and deadline per item, with source status and an as-of timestamp. Use when an agent only wants one board's open work, at half the price of the full aggregate. $0.05 USDC per call.",
+          "Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status, agent_biddable, kill_reason and eligibility gates per item, with source status and an as-of timestamp. Use when an agent only wants one board's open work, at half the price of the full aggregate. $0.05 USDC per call.",
           0.05, 'premium')
 async def premium_agent_jobs_source(source: str):
     """One marketplace's open agent jobs. source: make-fun|taskmarket|surplus."""

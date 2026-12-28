@@ -926,13 +926,16 @@ def _shared_enqueue(item):
         pass
 
 
-def _shared_note_event(kind, reason=None, fingerprint=None):
+def _shared_note_event(kind, reason=None, fingerprint=None,
+                       stage=None, facilitator=None, wording=None):
     """Queue an observability event for the shared registry.
     Fire-and-forget, following the write-through pattern: never
     blocks, never raises, silently dropped when no shared
     registry is configured."""
     _shared_enqueue(("event", {
-        "kind": kind, "reason": reason, "fingerprint": fingerprint}))
+        "kind": kind, "reason": reason, "fingerprint": fingerprint,
+        "stage": stage, "facilitator": facilitator,
+        "wording": wording}))
 
 
 def _shared_backfill_worker():
@@ -3367,6 +3370,56 @@ def note_facilitator_gas(rail, facilitator_name, reason=None):
           f"valid, retrying/failing over with the same payment "
           f"(no re-sign requested)", flush=True)
     _shared_note_event("facilitator_gas", reason=code)
+
+
+_REJECTION_ID_RE = None
+
+
+def _rejection_wording(wording):
+    """Lokimuse rule (Dec 28, 2026): stage wording is persisted
+    verbatim ONLY where it carries no identifier; where redaction
+    would edit the wording, persist "redacted" and stage is
+    not stated. Over-cap wording is redacted, never truncated
+    (truncation breaks verbatim). Returns (wording, stage_ok)."""
+    global _REJECTION_ID_RE
+    if _REJECTION_ID_RE is None:
+        import re as _re
+        _REJECTION_ID_RE = _re.compile(
+            r"0x[0-9a-fA-F]{16,}|[0-9a-fA-F]{32,}"
+            r"|[1-9A-HJ-NP-Za-km-z]{32,}"
+            r"|r[1-9A-HJ-NP-Za-km-z]{24,}"
+            r"|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}"
+            r"-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+            r"|[^\s@]+@[^\s@]+\.[^\s@]+|https?://|www\."
+            r"|[\x00-\x1f\x7f]")
+    if not wording or not isinstance(wording, str):
+        return None, True
+    if len(wording) > 200 or _REJECTION_ID_RE.search(wording):
+        return "redacted", False
+    return wording, True
+
+
+def note_payment_rejection(stage, rail, facilitator,
+                           reason_code=None, wording=None):
+    """Persist a verify/settle rejection (Dec 28, 2026). No payer,
+    fingerprint, payload or secret. Reason code persisted only if
+    it is a plain code; wording per _rejection_wording. When
+    wording is redacted the stage is withheld too
+    (stage_not_stated), per the literal rule. Fire-and-forget."""
+    import re as _re
+    code = reason_code if (isinstance(reason_code, str)
+                           and _re.fullmatch(
+                               r"[a-z0-9_.\-]{1,64}", reason_code)
+                           ) else "redacted"
+    text, stage_ok = _rejection_wording(wording)
+    _shared_note_event(
+        "payment_rejected", reason=code, fingerprint=None,
+        stage=stage if stage_ok else "stage_not_stated",
+        facilitator=(facilitator if isinstance(facilitator, str)
+                     and _re.fullmatch(r"[a-z0-9_.\-]{1,32}",
+                                       facilitator) else None),
+        wording=text)
+
 
 
 def facilitator_gas_body():
