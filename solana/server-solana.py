@@ -10969,7 +10969,8 @@ def _manifest_accepts(entry):
          "asset": SOLANA_USDC, "amount": str(full),
          "payTo": WALLET_ADDRESS},
         {"scheme": "exact", "network": SOLANA_NETWORK,
-          "amount": str(_discounted_usdc_atomic(full)),
+         "asset": SOLANA_USDC,
+         "amount": str(_discounted_usdc_atomic(full)),
          "payTo": WALLET_ADDRESS,
          "extra": {"introOffer": INTRO_OFFER_MARKER}},
     ]
