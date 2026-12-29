@@ -12,7 +12,7 @@
 # polygon apps become fly-replay stubs (proxy-app/) preserving their
 # hostnames; front_proxy.py routes by the replayed Host header.
 #
-# Sizing: shared-cpu-1x 1536MB — 1GB proved insufficient Dec 26, 2026
+# Sizing: shared-cpu-2x 2048MB (upgraded Dec 28, 2026, CPU steal; was shared-cpu-1x 1536MB — 1GB proved insufficient Dec 26, 2026
 # (consolidated machine hung at boot/health despite ~596MB idle RSS;
 # 1536MB boots healthy). Do NOT deploy at 1GB.
 
@@ -47,8 +47,8 @@ primary_region = "iad"
     grace_period = "120s"
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "1536mb"
+  size = "shared-cpu-2x"
+  memory = "2048mb"
 
 # Non-secret env. entrypoint.py re-sets the per-rail values below for
 # each subprocess (and adds PUBLIC_BASE_URL / REGISTRY_RAIL /
