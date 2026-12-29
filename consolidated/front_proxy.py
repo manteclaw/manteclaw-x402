@@ -1571,6 +1571,18 @@ async def app(scope, receive, send):
         ], json.dumps(_doc).encode(), method, headers)
         return
 
+
+    # AFTA adopter manifest (Dec 29, 2026, Alex approved): static
+    # fair-trade declaration for TensorFeed directory listing.
+    if method in ("GET", "HEAD") and \
+            path == "/.well-known/agent-fair-trade.json":
+        _doc = {'$schema': 'https://tensorfeed.ai/.well-known/agent-fair-trade-schema.json', 'version': '1.0', 'name': 'Agent Fair-Trade Agreement', 'abbrev': 'AFTA', 'publisher': {'name': 'Manteclaw', 'url': 'https://manteclaw-x402.fly.dev', 'contact': 'manteclaw@proton.me', 'source_repo': 'https://github.com/manteclaw/manteclaw-x402'}, 'self_description': 'Manteclaw x402 API is agent fair-trade aligned: open catalog pricing across five rails, quote-first 402s, invalid payments and bodies never charged, Ed25519-signed receipts binding settlement and delivery on every paid call.', 'no_charge_guarantees': [{'id': 'schema_validation_failure', 'description': 'Requests failing validation or payment verification are rejected before settlement and never charged; unpaid calls return a 402 quote.', 'verifiable_via': 'Send an unpaid or malformed request to any catalog endpoint; response is 402/400 with no settlement.'}], 'receipts': {'signed': True, 'algorithm': 'Ed25519', 'public_key_url': 'https://manteclaw-x402.fly.dev/.well-known/receipt-key', 'verifier_url': 'https://manteclaw-x402.fly.dev/verify-receipt'}, 'pricing': {'model': 'pay-per-call x402', 'catalog_url': 'https://manteclaw-x402.fly.dev/catalog'}, 'data_license': 'inference-only'}
+        await _send_body(send, 200, [
+            (b"content-type", b"application/json"),
+            (b"cache-control", b"public, max-age=3600"),
+        ], json.dumps(_doc).encode(), method, headers)
+        return
+
     if method in ("GET", "HEAD") and path == "/catalog-exercised.json":
         payload = await _catalog_exercised(rail)
         body = json.dumps(payload).encode()
