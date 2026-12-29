@@ -1428,6 +1428,37 @@ async def app(scope, receive, send):
         ], _catalog_ui.VERIFIER_PAGE_HTML.encode(), method, headers)
         return
 
+    # Seller Probe delivery-receipt discovery (Dec 28, 2026): static
+    # signed-receipt info on every rail host. No addresses beyond the
+    # payTo already public in 402 accepts (none listed here at all).
+    if method in ("GET", "HEAD") and \
+            path == "/.well-known/x402-receipt.json":
+        _host = headers.get("host", "manteclaw-x402.fly.dev")
+        _doc = {
+            "service": "Manteclaw x402 API",
+            "rail": rail,
+            "signed_receipts": True,
+            "algorithm": "Ed25519",
+            "public_key_url":
+                f"https://{_host}/.well-known/receipt-key",
+            "verifier_url": f"https://{_host}/verify-receipt",
+            "registry_url":
+                "https://manteclaw-x402-registry.fly.dev",
+            "receipt_binds": [
+                "settlement_tx_hash", "amount", "asset", "payer",
+                "payTo", "rail/network", "resource",
+                "response_digest", "request_digest", "call_id",
+                "timestamp"],
+            "not_bound": ("proves payment and delivery bytes, not "
+                          "usefulness or listing match"),
+            "catalog_url": f"https://{_host}/catalog",
+        }
+        await _send_body(send, 200, [
+            (b"content-type", b"application/json"),
+            (b"cache-control", b"public, max-age=3600"),
+        ], json.dumps(_doc).encode(), method, headers)
+        return
+
     if method in ("GET", "HEAD") and path == "/catalog-exercised.json":
         payload = await _catalog_exercised(rail)
         body = json.dumps(payload).encode()
@@ -1657,6 +1688,48 @@ async def app(scope, receive, send):
                         _manifest, separators=(",", ":")).encode()
                 if len(_slim) < len(resp.content):
                     resp.content = _slim
+        except Exception:
+            pass
+
+    # Output shape mirror (Seller Probe prep, Dec 28, 2026): rails
+    # publish output under extensions.bazaar.info.output, but some
+    # checkers only read outputSchema.output. Mirror it into the
+    # top-level and per-accept outputSchema where missing, and into
+    # the PAYMENT-REQUIRED header terms. Fail-soft, terms unchanged.
+    if resp.status_code == 402:
+        try:
+            _terms = json.loads(resp.content)
+            _out = (((_terms.get("extensions") or {}).get("bazaar")
+                     or {}).get("info") or {}).get("output")
+            if isinstance(_terms, dict) and _out:
+                _changed = False
+                _os = _terms.setdefault("outputSchema", {})
+                if isinstance(_os, dict) and "output" not in _os:
+                    _os["output"] = _out
+                    _changed = True
+                for _acc in _terms.get("accepts") or []:
+                    if isinstance(_acc, dict):
+                        _aos = _acc.setdefault("outputSchema", {})
+                        if isinstance(_aos, dict) \
+                                and "output" not in _aos:
+                            _aos["output"] = _out
+                            _changed = True
+                if _changed:
+                    resp.content = json.dumps(_terms).encode()
+                    # Refresh PAYMENT-REQUIRED header to match body.
+                    try:
+                        _hdr = {k.lower(): v for k, v
+                                in resp.headers.items()}
+                        _name = next(
+                            (n for n in ("payment-required",
+                                         "x-payment-required")
+                             if n in _hdr), None)
+                        if _name:
+                            _enc = base64.b64encode(
+                                resp.content).decode()
+                            resp.headers[_name] = _enc
+                    except Exception:
+                        pass
         except Exception:
             pass
 
