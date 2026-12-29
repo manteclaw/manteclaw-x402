@@ -4070,8 +4070,12 @@ async def _receipts_middleware(request, call_next):
     # (payment-response success + tx hash); without it, withhold
     # the data and answer do-not-repay. Browse-tier paths are
     # exempt (a browse session may serve free despite a payment
-    # header) as are watermarked free-sample responses.
+    # header) as are watermarked free-sample responses. Scoped to
+    # paid registry paths only (Dec 29, 2026): free paths
+    # (/health, /catalog, /) never settle, so a stray payment
+    # header there must not turn a free 200 into a 502.
     if _fp and response.status_code == 200 \
+            and request.url.path in _REGISTRY_BY_PATH \
             and request.url.path != "/receipt" \
             and request.url.path not in BROWSE_PATHS \
             and not response.headers.get("x-manteclaw-sample"):
