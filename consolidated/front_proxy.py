@@ -121,7 +121,7 @@ import re
 import threading
 import time
 import urllib.request
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
 import httpx
 
@@ -842,6 +842,88 @@ async def _voidpay_gas_summary():
 
 BROWSE_PATHS={'/catalog','/llms.txt','/.well-known/x402','/.well-known/agent.json','/.well-known/ai-catalog.json','/quickstart','/quickstart.md','/skill.md','/verify-receipt','/verify-receipt.html','/catalog-exercised.json'}
 
+# --- POST quote-first (Dec 28, 2026, Alex approved item 9) ---
+# Paid rail routes are GET/HEAD-only, so a direct unpaid POST used to
+# answer 405 (401 on Base /defi/gas-tracker, where the Voidpay gateway
+# intercept claimed every POST) with no price -- gateways/agents that
+# POST JSON input could never discover terms. Now: a POST to a paid
+# route is translated at the proxy to the equivalent GET (JSON body
+# scalar fields merge into the query string; URL query wins), so
+# unpaid POST answers the same 402 quote as GET on every rail, and a
+# paid POST runs the same handler/payment/receipt flow as GET.
+# Ordering guarantees:
+#   * quote-first: unpaid POST gets 402 even if its body is invalid
+#     (body ignored for the quote; terms are path-priced).
+#   * paid invalid input is validated BEFORE settlement: a payment-
+#     or auth-bearing POST with a malformed/non-object/non-scalar
+#     body answers 400 x-manteclaw-not-charged at the proxy and the
+#     payment header never reaches the rail (authorization nonce
+#     unconsumed, retryable after fixing input). Semantically invalid
+#     values (bad address etc.) are rejected by the rail handler as
+#     non-200 error dicts, which the x402 middleware does not settle.
+# Native free POST routes and free GET surfaces are never translated.
+# Kill switch: FRONT_PROXY_POST_QUOTE=0 restores POST passthrough
+# (Voidpay gateway scoping below stays: it is a correctness fix).
+POST_QUOTE_ENABLED = os.environ.get(
+    "FRONT_PROXY_POST_QUOTE", "1") != "0"
+POST_NATIVE_PATHS = {
+    "/", "/a2a", "/bug-report", "/x402/connect",
+    "/buyer-claim", "/buyer-claim/challenge", "/buyer-claim/session",
+    "/receipt-recovery/challenge", "/receipt-recovery/redeem",
+}
+_POST_QUOTE_EXCLUDED = BROWSE_PATHS | MANIFEST_PATHS | HEALTH_PATHS | {
+    "/terms", "/terms.html", "/privacy", "/privacy.html",
+    "/logo-192.png", "/mcp.json", "/agent.json",
+    "/.well-known/agent-card.json", "/openapi.json",
+    "/.well-known/openapi.json",
+}
+_POST_FIELD_RE = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
+
+
+def _is_voidpay_gateway(headers):
+    """True only for requests actually coming through Voidpay's
+    gateway (any x-voidpay-* header). Direct buyers send none and
+    must see the ordinary x402 flow, never the HMAC gate."""
+    return any(k.startswith("x-voidpay-") for k in headers)
+
+
+def _post_quote_query(query, body):
+    """Merge a POST JSON body into the query string for the GET
+    translation. Returns (merged_query, error_detail_or_None).
+    Empty body merges cleanly; body must otherwise be a JSON object
+    of scalar fields (the paid handlers take path/query params)."""
+    if not body or not body.strip():
+        return query, None
+    try:
+        obj = json.loads(body)
+    except Exception:
+        return query, "request body is not valid JSON"
+    if not isinstance(obj, dict):
+        return query, "request body must be a JSON object of input fields"
+    if len(obj) > 64:
+        return query, "request body has too many input fields (max 64)"
+    pairs = parse_qsl(query, keep_blank_values=True)
+    seen = {k for k, _v in pairs}
+    for key, value in obj.items():
+        if not isinstance(key, str) or not _POST_FIELD_RE.match(key):
+            return query, f"invalid input field name: {key!r}"
+        if isinstance(value, bool):
+            value = "true" if value else "false"
+        elif isinstance(value, (int, float)):
+            value = repr(value)
+        elif not isinstance(value, str):
+            return query, (
+                f"input field {key!r} must be a scalar "
+                "(string/number/boolean); pass it as a query "
+                "parameter instead")
+        if len(value) > 2048:
+            return query, f"input field {key!r} is too long (max 2048)"
+        if key not in seen:  # explicit URL query wins over body
+            pairs.append((key, value))
+            seen.add(key)
+    return urlencode(pairs), None
+
+
 
 def _client_ip(scope, headers):
     # Trust Fly-Client-IP only on Fly edge (FLY_APP_NAME set by Fly)
@@ -1248,8 +1330,11 @@ async def app(scope, receive, send):
 
     # Voidpay: signed health GET at exact upstream URL, and gateway
     # POST (buyer already paid Voidpay terms naming our fresh wallet;
-    # serving POST avoids double-charge). Direct GET without Voidpay
-    # headers falls through to the unchanged x402 402 flow.
+    # serving POST avoids double-charge). The HMAC gate is scoped to
+    # Voidpay's gateway path only -- requests carrying x-voidpay-*
+    # headers. Direct GET/POST without Voidpay headers falls through
+    # to the ordinary x402 flow (POST quote-first below), so direct
+    # buyers always see the 402 price, never a bare 401.
     if path == "/defi/gas-tracker" and rail == "base":
         if method == "GET" and "x-voidpay-signature" in headers:
             allowed, retry_after = _limiter_voidpay.allow(
@@ -1262,7 +1347,7 @@ async def app(scope, receive, send):
                 return
             await _voidpay_health(send, method, headers)
             return
-        if method == "POST":
+        if method == "POST" and _is_voidpay_gateway(headers):
             allowed, retry_after = _limiter_voidpay.allow(
                 _client_ip(scope, headers))
             if not allowed:
@@ -1399,9 +1484,38 @@ async def app(scope, receive, send):
         elif msg["type"] == "http.disconnect":
             return
 
+    # POST quote-first translation (see block above BROWSE_PATHS):
+    # paid-route POST -> equivalent GET upstream. Native free POST
+    # routes and free GET surfaces pass through untouched.
+    upstream_query = query
+    upstream_body = body
+    post_translated = False
+    if (POST_QUOTE_ENABLED and method == "POST"
+            and path not in POST_NATIVE_PATHS
+            and path not in _POST_QUOTE_EXCLUDED):
+        merged, _post_err = _post_quote_query(query, body)
+        if _post_err is not None and (
+                any(h in headers for h in PAYMENT_HEADERS)
+                or "authorization" in headers or "cookie" in headers):
+            # Paid/authenticated + invalid input: reject here, before
+            # the payment header reaches the rail -- nothing is
+            # verified, settled or charged, and the same payment
+            # authorization can be retried with fixed input.
+            await _send_json(send, 400, {
+                "error": "invalid_input",
+                "detail": _post_err + "; payment not taken",
+            }, method, headers, extra_headers=[
+                (b"x-manteclaw-not-charged", b"true")])
+            return
+        # Unpaid + invalid body still gets the 402 quote (body
+        # ignored); valid body fields merge into the query.
+        upstream_query = merged if _post_err is None else query
+        upstream_body = b""
+        post_translated = True
+
     url = f"http://127.0.0.1:{RAIL_PORTS[rail]}{path}"
-    if query:
-        url += "?" + query
+    if upstream_query:
+        url += "?" + upstream_query
 
     try:
         # Stream with a hard cap: a rail response is buffered whole
@@ -1418,15 +1532,22 @@ async def app(scope, receive, send):
         # converting it could settle a payment whose body is then
         # stripped.
         upstream_method = "GET" if (
-            method == "HEAD"
-            and not any(h in headers for h in PAYMENT_HEADERS)
+            post_translated
+            or (method == "HEAD"
+                and not any(h in headers for h in PAYMENT_HEADERS))
         ) else method
+        _fwd = headers
+        if post_translated:
+            # Body became query params: stale framing must not ride
+            # along on the GET (content-length would hang/truncate).
+            _fwd = {k: v for k, v in headers.items()
+                    if k not in ("content-length", "content-type")}
         async with _get_client().stream(
                 upstream_method, url,
                 headers=_forward_headers(
-                    headers, rail, cacheable=cacheable,
+                    _fwd, rail, cacheable=cacheable,
                     client_ip=_client_ip(scope, headers)),
-                content=body if body else None) as _r:
+                content=upstream_body if upstream_body else None) as _r:
             _chunks, _total = [], 0
             async for _chunk in _r.aiter_bytes():
                 _total += len(_chunk)
@@ -1467,7 +1588,7 @@ async def app(scope, receive, send):
     # unpaid re-ask cannot settle anything. Fail-soft: any error
     # keeps the original response.
     _resp_hdr = {k.lower(): v for k, v in resp.headers.items()}
-    if method in ("GET", "HEAD") and _challenge_needs_normalization(
+    if upstream_method == "GET" and _challenge_needs_normalization(
             resp.status_code, resp.content, _resp_hdr,
             any(h in headers for h in PAYMENT_HEADERS)):
         try:
