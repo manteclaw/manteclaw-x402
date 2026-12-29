@@ -321,6 +321,24 @@ def public_material():
                     "body bytes are digested."),
             },
         },
+        "verdict_label": {
+            "field": (
+                "Receipts issued from Dec 29, 2026 carry "
+                "'verdict_label': 'native' inside the signed "
+                "object: the label was attested at issuance, "
+                "in the same signature as the bound fields."),
+            "native": (
+                "issued with the label bound in the signature "
+                "at issuance time"),
+            "backfilled": (
+                "no label was attested at issuance -- every "
+                "receipt issued before Dec 29, 2026, and any "
+                "record reconstructed or imported after the "
+                "fact. Read a receipt lacking 'verdict_label' "
+                "as 'backfilled'. That is a provenance "
+                "statement, not a validity failure: the "
+                "signature still binds the fields present."),
+        },
         "reading_rule": (
             "A receipt that lacks the 'not_bound' field — every "
             "version-1 receipt — or whose version is unknown to "
@@ -3092,6 +3110,15 @@ def issue_receipt(*, rail_default, network_hint, resource, method,
         "payment_fingerprint": fingerprint,
         **({"client_reference_sha256": client_reference_sha256}
            if client_reference_sha256 else {}),
+        # Native-vs-backfilled verdict label (Dec 29, 2026,
+        # kerrigan ask): "native" is bound inside the signed
+        # object at issuance, so a verifier can tell the label
+        # itself was attested when the receipt was issued.
+        # Receipts without this field predate the label and read
+        # as "backfilled" (see public_material reading rule) --
+        # their bound fields are still signature-valid, but no
+        # issuance-time provenance was attested.
+        "verdict_label": "native",
         "not_bound": list(_NOT_BOUND_V2),
         "key_id": key_id(),
         "algorithm": "Ed25519",

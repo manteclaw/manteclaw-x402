@@ -522,7 +522,7 @@ def _ed_verify_pure(pub_bytes, sig, data):
 _SUMMARY_FIELDS = (
     "type", "version", "call_id", "issued_at", "rail", "network",
     "resource", "method", "amount", "asset", "settlement_hash",
-    "key_id", "algorithm", "not_bound",
+    "key_id", "algorithm", "not_bound", "verdict_label",
     "client_reference_sha256",
 )
 
@@ -628,6 +628,22 @@ def verify_presented(receipt_input, public_key=None,
     checks["strict_parse"] = "passed"
     result["receipt"] = {
         k: receipt.get(k) for k in _SUMMARY_FIELDS if k in receipt}
+    # Native-vs-backfilled verdict label (Dec 29, 2026): only a
+    # label inside the signed object counts as native. A receipt
+    # lacking the field (everything issued before the label
+    # existed) reads as backfilled -- provenance not attested at
+    # issuance, not a validity failure. The label is only
+    # authenticated once the signature verifies (below).
+    _label = receipt.get("verdict_label")
+    result["verdict_label"] = (
+        _label if _label in ("native", "backfilled")
+        else "backfilled")
+    result["verdict_label_authenticated"] = False
+    result["verdict_label_note"] = (
+        "native = label bound in the signature at issuance; "
+        "backfilled = no label attested at issuance (legacy or "
+        "reconstructed record), which is a provenance statement, "
+        "not a validity failure.")
 
     # (2) digest recomputation over supplied bound artifacts
     def _digest_mismatch(field, recomputed):
@@ -693,6 +709,7 @@ def verify_presented(receipt_input, public_key=None,
         return result
     checks["signature"] = "verified"
     result["signature_valid"] = True
+    result["verdict_label_authenticated"] = True
     # A caller-supplied key proves only self-consistency: anyone
     # can self-sign a receipt under their own key. `valid` is
     # reserved for the Manteclaw published/default key; a

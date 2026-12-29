@@ -594,6 +594,15 @@ $("verifyBtn").onclick=async function(){
           ? receipt[k].join(", ") : receipt[k];
         return k+": "+v;
       });
+    if(receipt.verdict_label===undefined)
+      fields.push("verdict_label: backfilled (absent \u2014 issued "+
+        "before the label existed; provenance not attested at "+
+        "issuance, not a validity failure)");
+    else
+      fields.push("verdict_label: "+receipt.verdict_label+
+        (receipt.verdict_label==="native"
+          ? " (label bound in the signature at issuance)"
+          : " (no label attested at issuance)"));
     fields.push("payer: "+mask(receipt.payer));
     fields.push("pay_to: "+mask(
       receipt.pay_to!==undefined?receipt.pay_to:receipt.payTo));
