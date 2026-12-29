@@ -107,6 +107,10 @@ Env:
     traffic is unaffected. Manifest/openapi GETs are also edge-cached
     like /catalog.)
   FRONT_PROXY_ACCESS_LOG    0 disables the uvicorn access log
+  FRONT_PROXY_402_CACHE_ENABLED 0 disables the unpaid-402 cache
+  FRONT_PROXY_402_CACHE_TTL seconds (default 30)
+  FRONT_PROXY_402_LOG_SAMPLE_N print 1-in-N unpaid_402 funnel lines
+                            (default 10; registry events unsampled)
 """
 
 import asyncio
@@ -563,6 +567,25 @@ def _funnel_worker():
             _FUNNEL_Q.task_done()
 
 
+# Sampled stdout logging (Dec 28, 2026 CPU prep): unpaid-402 sweeps
+# dominate [funnel] print volume. Print only 1-in-N unpaid_402 lines
+# (deterministic counter); paid/discovery/rejection lines and the
+# registry /hits enqueue below are NEVER sampled, so funnel counts
+# stay exact -- only the human log stream thins.
+FUNNEL_402_LOG_SAMPLE_N = max(1, int(os.environ.get(
+    "FRONT_PROXY_402_LOG_SAMPLE_N", "10")))
+_FUNNEL_402_LOG_COUNT = [0]
+
+
+def _funnel_log_sampled(event):
+    if event.get("kind") != "unpaid_402":
+        return True
+    with _FUNNEL_LOCK:
+        _FUNNEL_402_LOG_COUNT[0] += 1
+        return _FUNNEL_402_LOG_COUNT[0] % FUNNEL_402_LOG_SAMPLE_N == 1 \
+            or FUNNEL_402_LOG_SAMPLE_N == 1
+
+
 def _funnel_note(rail, method, path, query, req_headers, status,
                  resp_headers, resp_body=None):
     """Enqueue one funnel event. Never raises, never blocks."""
@@ -584,7 +607,7 @@ def _funnel_note(rail, method, path, query, req_headers, status,
                 {"rail": rail, "stage": event["rejection_stage"],
                  "reason": event.get("rejection_reason"),
                  "count": count}, sort_keys=True), flush=True)
-        if FUNNEL_LOG:
+        if FUNNEL_LOG and _funnel_log_sampled(event):
             print("[funnel] " + json.dumps(
                 {**{k: v for k, v in event.items() if k != "payer"},
                  "ts": int(time.time())}, sort_keys=True),
@@ -1269,6 +1292,95 @@ def _cacheable_request(method, path, query, headers):
     )
 
 
+# ------------------------------------------------------- unpaid-402 cache
+# Static 402 cache (Dec 28, 2026 CPU prep, undeployed): an unpaid
+# GET/HEAD challenge for a paid route is static per deploy except
+# dynamic-FX accept amounts (EURC/xtoken/XRP, refreshed hourly) and
+# intro-discount state, so a short TTL (30s) bounds staleness; the
+# paid retry always re-prices at the rail, so a stale cached amount
+# can at worst fail verify and re-quote -- it cannot settle at a
+# price the buyer did not sign. Strict eligibility: no query, no
+# payment/auth/cookie/browse-session headers (paid attempts and
+# sample sessions always reach the rail), response must be a real
+# 402 challenge (PAYMENT-REQUIRED + non-empty accepts, no
+# Set-Cookie/payment-response, no no-store/private). Rate limiting
+# runs before the cache lookup, funnel registry events still fire
+# on hits. Kill switch: FRONT_PROXY_402_CACHE_ENABLED=0.
+CACHE_402_ENABLED = os.environ.get(
+    "FRONT_PROXY_402_CACHE_ENABLED", "1") != "0"
+CACHE_402_TTL = float(os.environ.get("FRONT_PROXY_402_CACHE_TTL", "30"))
+_CACHE_402_MAX_ENTRIES = 2048
+_CACHE_402_MAX_BODY = 131072
+_CACHE_402_MAX_TOTAL_BYTES = 32_000_000
+_402_cache = {}  # key -> (expires_monotonic, headers_list, body)
+_402_cache_bytes = [0]
+
+
+def _402_cacheable_request(method, path, query, headers):
+    return (
+        CACHE_402_ENABLED
+        and CACHE_402_TTL > 0
+        and method in ("GET", "HEAD")
+        and not query
+        and path not in CACHEABLE_PATHS
+        and path not in HEALTH_PATHS
+        and not any(h in headers for h in PAYMENT_HEADERS)
+        and "authorization" not in headers
+        and "cookie" not in headers
+        and "x-browse-session" not in headers
+        and not any(h.startswith("x-voidpay-") for h in headers)
+    )
+
+
+def _402_cache_key(rail, headers, path):
+    return (rail, headers.get("host", "").lower(), path,
+            headers.get("accept", "").lower()[:128])
+
+
+def _402_cacheable_response(status, headers_list, body):
+    if status != 402 or not body or len(body) > _CACHE_402_MAX_BODY:
+        return False
+    if (_header_value(headers_list, b"payment-required") is None
+            and _header_value(headers_list, b"x-payment-required")
+            is None):
+        return False
+    if (_header_value(headers_list, b"set-cookie") is not None
+            or _header_value(headers_list, b"payment-response")
+            is not None
+            or _header_value(headers_list, b"x-payment-response")
+            is not None):
+        return False
+    cc = (_header_value(headers_list, b"cache-control") or "").lower()
+    if "no-store" in cc or "private" in cc:
+        return False
+    try:
+        obj = json.loads(body)
+    except Exception:
+        return False
+    return isinstance(obj, dict) and bool(obj.get("accepts"))
+
+
+def _402_cache_get(key):
+    entry = _402_cache.get(key)
+    if entry is not None and entry[0] > time.monotonic():
+        return entry
+    return None
+
+
+def _402_cache_put(key, headers_list, body):
+    if (len(_402_cache) >= _CACHE_402_MAX_ENTRIES
+            or _402_cache_bytes[0] + len(body)
+            > _CACHE_402_MAX_TOTAL_BYTES):
+        _402_cache.clear()
+        _402_cache_bytes[0] = 0
+    old = _402_cache.get(key)
+    if old is not None:
+        _402_cache_bytes[0] -= len(old[2])
+    _402_cache[key] = (time.monotonic() + CACHE_402_TTL,
+                       list(headers_list), body)
+    _402_cache_bytes[0] += len(body)
+
+
 # ---------------------------------------------------------------- app
 
 async def app(scope, receive, send):
@@ -1492,6 +1604,21 @@ async def app(scope, receive, send):
             else:
                 await _send_body(send, status, hit_headers, body,
                                  method, headers)
+            return
+
+    cache402_key = None
+    if _402_cacheable_request(method, path, query, headers):
+        cache402_key = _402_cache_key(rail, headers, path)
+        entry402 = _402_cache_get(cache402_key)
+        if entry402 is not None:
+            _exp, resp_headers402, body402 = entry402
+            _funnel_note(rail, method, path, query, headers, 402,
+                         {k.decode("latin-1"): v.decode("latin-1")
+                          for k, v in resp_headers402})
+            await _send_body(
+                send, 402,
+                resp_headers402 + [(b"x-cache-402", b"HIT")],
+                body402, method, headers)
             return
 
     # Read the request body with a hard cap (audit Dec 27, 2026:
@@ -1800,6 +1927,10 @@ async def app(scope, receive, send):
                              resp.content, method, headers)
             return
 
+    if (cache402_key is not None and _402_cacheable_response(
+            resp.status_code, resp_headers, resp.content)):
+        _402_cache_put(cache402_key, resp_headers, resp.content)
+        resp_headers = resp_headers + [(b"x-cache-402", b"MISS")]
     _funnel_note(rail, method, path, query, headers, resp.status_code,
                  {k.lower(): v for k, v in resp.headers.items()},
                  resp.content)
