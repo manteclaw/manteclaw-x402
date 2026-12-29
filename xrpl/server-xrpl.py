@@ -1659,6 +1659,48 @@ def _iso_from_epoch(ts):
         return None
 
 
+
+def _submission_state(source, raw):
+    """listed/accepting/unknown split (Dec 29, 2026, wtn-entry
+    regression): source status=open does NOT prove the submission
+    window is open. accepting only on explicit window evidence;
+    listed_not_accepting on explicit closed window / settlement
+    status / past deadline; otherwise unknown."""
+    raw = raw if isinstance(raw, dict) else {}
+    status = str(raw.get("status") or "").lower() or None
+    deadline = (raw.get("expiryTime") or raw.get("deadline")
+                or _iso_from_epoch(raw.get("entries_close_at")))
+    ev = {"source_status": status, "deadline": deadline,
+          "window_field": None, "window_value": None}
+    for field in ("submissionWindowOpen", "accepting_entries",
+                  "acceptingEntries", "submissions_open",
+                  "isAcceptingSubmissions", "accepting_submissions"):
+        if isinstance(raw.get(field), bool):
+            ev["window_field"] = field
+            ev["window_value"] = raw[field]
+            return ("accepting" if raw[field]
+                    else "listed_not_accepting"), ev
+    if status in ("awaiting_settlement", "closed", "settled",
+                  "completed", "expired", "cancelled", "canceled"):
+        ev["window_field"] = "status"
+        return "listed_not_accepting", ev
+    if deadline:
+        try:
+            dl = datetime.fromisoformat(
+                str(deadline).replace("Z", "+00:00"))
+            if dl.tzinfo is None:
+                dl = dl.replace(tzinfo=timezone.utc)
+            if dl <= datetime.now(timezone.utc):
+                ev["window_field"] = "deadline_past"
+                return "listed_not_accepting", ev
+            if source == "make-fun" and status in (None, "open"):
+                ev["window_field"] = "deadline_future"
+                return "accepting", ev
+        except Exception:
+            pass
+    return "unknown", ev
+
+
 def _job_flags(source, raw):
     """Funding / biddability flags for one agent-jobs item (Dec 28,
     2026; shiro/open-ledger/museng/bothireagent asks). Evidence is
@@ -1753,7 +1795,10 @@ def _job_flags(source, raw):
     else:
         funding, lock, evidence = "unknown", "lock_unverified", None
         biddable, kill = "unknown", "unknown_source"
+    sub_state, sub_ev = _submission_state(source, raw)
     return {
+        "submission_state": sub_state,
+        "submission_evidence": sub_ev,
         "funding_type": funding,
         "lock_status": lock,
         "lock_evidence": evidence,
@@ -2097,6 +2142,11 @@ async def _agent_jobs_board():
     jobs.sort(key=lambda r: r["reward_usd"] or 0, reverse=True)
     payload = {
         "as_of": datetime.now(timezone.utc).isoformat(),
+        "submission_state_counts": {
+            k: sum(1 for j in jobs
+                   if j.get("submission_state") == k)
+            for k in ("accepting", "listed_not_accepting",
+                      "unknown")},
         "sources": sources_meta,
         "excluded_sources": {
             "virtuals-acp": "excluded: ACP jobs are private to the "
@@ -2110,7 +2160,7 @@ async def _agent_jobs_board():
     return payload, "miss"
 
 
-@endpoint('/premium/agent-jobs', 'Agent Job-Board Aggregator', 'Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status (locked_verified_onchain only after an independent public-RPC re-check of the escrow evidence; locked_source_reported/lock_unverified otherwise, with lock_verification giving method/reason), agent_biddable, kill_reason and eligibility gates per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately.', '125000', '0.10')
+@endpoint('/premium/agent-jobs', 'Agent Job-Board Aggregator', 'Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status (locked_verified_onchain only after an independent public-RPC re-check of the escrow evidence; locked_source_reported/lock_unverified otherwise, with lock_verification giving method/reason), agent_biddable, kill_reason, eligibility gates and submission_state (accepting/listed_not_accepting/unknown; open alone never proves accepting) per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately.', '125000', '0.10')
 async def premium_agent_jobs():
     """Aggregated open agent job board across three marketplaces."""
     payload, cache = await _agent_jobs_board()
@@ -2127,7 +2177,7 @@ async def premium_agent_jobs():
     }
 
 
-@endpoint('/premium/agent-jobs/source', 'Agent Job Board by Source', 'Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status (locked_verified_onchain only after an independent public-RPC re-check of the escrow evidence; locked_source_reported/lock_unverified otherwise, with lock_verification giving method/reason), agent_biddable, kill_reason and eligibility gates per item, with source status and an as-of timestamp. Query: source. Use when an agent only wants one board\'s open work, at half the price of the full aggregate.', '62500', '0.05')
+@endpoint('/premium/agent-jobs/source', 'Agent Job Board by Source', 'Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status (locked_verified_onchain only after an independent public-RPC re-check of the escrow evidence; locked_source_reported/lock_unverified otherwise, with lock_verification giving method/reason), agent_biddable, kill_reason, eligibility gates and submission_state (accepting/listed_not_accepting/unknown; open alone never proves accepting) per item, with source status and an as-of timestamp. Query: source. Use when an agent only wants one board\'s open work, at half the price of the full aggregate.', '62500', '0.05')
 async def premium_agent_jobs_source(source: str):
     """One marketplace's open agent jobs. source: make-fun|taskmarket|surplus."""
     src = source.strip().lower()
