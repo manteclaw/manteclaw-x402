@@ -96,7 +96,11 @@ primary_region = "iad"
   BUYER_CLAIM_ENABLED = "0"
   SAMPLE_AB_ENABLED = "0"
   BUYER_FUNNEL_EXTRA_SAMPLES_LOCAL_OK = "0"
-  BUYER_FUNNEL_EXCLUDE_WALLETS = "base:0xea0aad6dfa33d6ea4aec842c24d2015e3a4b3175,base:0xd2cD1e4beEd4D24C8e4864e5fcd62C8492C2c983"
+  # xrpl: entry is the XRPL_PAY_TO wallet above (own payee, never a
+  # buyer); xrpl/server-xrpl.py also excludes PAY_TO in code. Any
+  # other own/verification XRPL wallet must be added here by the
+  # coordinator before claim-on — none guessed.
+  BUYER_FUNNEL_EXCLUDE_WALLETS = "base:0xea0aad6dfa33d6ea4aec842c24d2015e3a4b3175,base:0xd2cD1e4beEd4D24C8e4864e5fcd62C8492C2c983,xrpl:rPHoEiC7muKnc6AcyLw2xCLysethtVfdcM"
 
 # Quote-signing private key for AWS Agentic Commerce (same secret as
 # today; guest_path moves with the Base rail code). The key itself

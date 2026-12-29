@@ -533,6 +533,12 @@ def _with_browse(inner, entry, is_browse, is_sample=False):
                             _receipts.note_hit(
                                 "free-sample", request.url.path,
                                 payer=rec["wallet"])
+                        if _resp.status_code < 400:
+                            # Funnel sample event (flag-gated,
+                            # fail-open; defined with claim code
+                            # below, resolved at call time).
+                            _bf_record("sample", rec["wallet"],
+                                       request.url.path)
                         return await _sample_watermark(
                             request, _resp, rec["wallet"])
                     _note = {
@@ -645,13 +651,38 @@ def _sample_consume(wallet: str, ip: str):
     """Consume today's sample for wallet+ip. Returns (ok, reason);
     reason is 'wallet' or 'ip' when a cap is already spent."""
     day = _sample_day()
+    # Per-wallet limit: base (default 1) raised only by the A/B
+    # treatment and/or same-day buyer-claim credits, and capped
+    # back to 1 unless BUYER_FUNNEL_EXTRA_SAMPLES_LOCAL_OK=1 (the
+    # shared registry claim below cannot express slot 2+). Mirrors
+    # the Base rail (server-v5.py _sample_consume); _BF/_BF_CFG are
+    # defined with the claim code near the end of this file, so
+    # they are read via globals() at call time. With claim + AB
+    # flags off (measure-stage config) the limit is exactly 1, as
+    # before. Fail-closed to 1 on any funnel error: a bookkeeping
+    # bug must never widen the free-sample giveaway.
+    _limit = _SAMPLE_PER_WALLET_PER_DAY
+    _bf = globals().get("_BF")
+    _bf_cfg = globals().get("_BF_CFG") or {}
+    if _bf is not None and (_bf_cfg.get("ab_enabled")
+                            or _bf_cfg.get("claim_enabled")):
+        try:
+            _credits = (globals()["_bf_store"]().credits_for(
+                            wallet, "xrpl")
+                        if _bf_cfg.get("claim_enabled") else 0)
+            _limit = _bf.effective_limit(wallet, "xrpl", _bf_cfg,
+                                         credits=_credits)
+        except Exception as _exc:
+            print(f"[buyer-funnel] xrpl limit failed: {_exc}",
+                  file=sys.stderr)
+            _limit = 1
     with _sample_lock:
         if len(_sample_usage) > 20000:  # opportunistic prune
             for _k in [k for k in _sample_usage if k[0] != day]:
                 _sample_usage.pop(_k, None)
         wkey = (day, "wallet", wallet)
         ikey = (day, "ip", ip)
-        if _sample_usage.get(wkey, 0) >= _SAMPLE_PER_WALLET_PER_DAY:
+        if _sample_usage.get(wkey, 0) >= _limit:
             return False, "wallet"
         if _sample_usage.get(ikey, 0) >= _SAMPLE_PER_IP_PER_DAY:
             return False, "ip"
@@ -665,13 +696,22 @@ def _sample_consume(wallet: str, ip: str):
     # local cap only, at most _SAMPLE_MAX_REFUNDS times a day.
     with _sample_lock:
         _refunded = (day, wallet) in _sample_skip_claim
-    if _receipts is not None and not _refunded:
+        _used = _sample_usage.get(wkey, 0)
+    # Shared-registry claim covers slot 1 only; slots 2+ exist
+    # solely under the extra-samples-local gate above, where the
+    # local count is authoritative (single-machine host).
+    if _receipts is not None and not _refunded and _used == 0:
         _claimed = _receipts.claim_sample("xrpl:" + wallet, day)
         if _claimed is False:
             with _sample_lock:
-                _sample_usage[wkey] = _SAMPLE_PER_WALLET_PER_DAY
+                _sample_usage[wkey] = max(
+                    _sample_usage.get(wkey, 0), _limit)
             return False, "wallet"
     with _sample_lock:
+        # Re-check under the lock: a concurrent consume may have
+        # spent the last slot while the registry call was out.
+        if _sample_usage.get(wkey, 0) >= _limit:
+            return False, "wallet"
         _sample_usage[wkey] = _sample_usage.get(wkey, 0) + 1
         _sample_usage[ikey] = _sample_usage.get(ikey, 0) + 1
         return True, None
@@ -694,19 +734,23 @@ def _sample_refund(wallet: str, ip: str):
         if _sample_refunds.get(key, 0) >= _SAMPLE_MAX_REFUNDS:
             return
         _sample_refunds[key] = _sample_refunds.get(key, 0) + 1
+        _used_before = _sample_usage.get((day, "wallet", wallet), 0)
         for k in ((day, "wallet", wallet), (day, "ip", ip)):
             if _sample_usage.get(k, 0) > 0:
                 _sample_usage[k] -= 1
     # Release the shared-registry claim too (multi-machine rails:
     # a retry may land on another machine). Best-effort; the local
     # refund above stands if the registry is unreachable.
+    # Slot 2+ samples (claim credit / AB treatment) never claimed
+    # in the registry; releasing would delete the slot-1 claim
+    # and leak an extra sample.
     _released = None
-    if _receipts is not None:
+    if _receipts is not None and _used_before <= 1:
         try:
             _released = _receipts.release_sample("xrpl:" + wallet, day)
         except Exception:
             _released = None
-    if _released is None:
+    if _released is None and _used_before <= 1:
         # Registry unreachable: retry on THIS machine skips the
         # (possibly still-standing) shared claim, local cap only.
         # When release succeeds the retry claims normally, so no
@@ -743,6 +787,25 @@ def _free_sample_terms() -> dict:
             "Further calls the same UTC day answer the normal x402 "
             "402 with payment terms; the sample resets at 00:00 "
             "UTC."),
+        # Claim credit is honored by _sample_consume above, so
+        # advertising it here (claim flag on only) is a promise
+        # the sample path keeps. Session-only on XRPL: identity
+        # comes from the verified /x402/connect session.
+        **({"buyerClaim": {
+            "description": (
+                "Optional: claim a buyer identity for this wallet "
+                "(self-chosen label, contact optional) and get "
+                "extra free sample credit today. Stored privately, "
+                "never published."),
+            "claim": "POST /buyer-claim/session {label, contact} "
+                     "with a valid /x402/connect session token. "
+                     "One claim per wallet per UTC day.",
+            "sampleCreditsOnClaimDay":
+                (globals().get("_BF_CFG") or {}).get(
+                    "claim_credits", 0),
+        }} if globals().get("_BF") is not None
+            and (globals().get("_BF_CFG") or {}).get("claim_enabled")
+            else {}),
     }
 
 
@@ -3983,6 +4046,15 @@ async def _receipts_middleware(request, call_next):
                             "The payment may have settled — do NOT "
                             "pay again."},
                 status_code=502)
+        # Funnel paid event: only here, where settlement proof
+        # (success + tx hash) just verified on a non-browse,
+        # non-sample paid 200. Payer from presented payment
+        # header; unknown shape records nothing. Flag-gated,
+        # fail-open (_bf_record defined with claim code below).
+        if _receipts:
+            _bf_record("paid",
+                       _receipts.payer_from_headers(request.headers),
+                       request.url.path)
     # Attach to settled paid responses (additive — body untouched)
     # and record the settlement in the used-settlement registry.
     if _fp and response.status_code == 200 and \
@@ -7149,6 +7221,14 @@ async def siwx_connect(request: Request):
 try:
     import buyer_funnel as _BF
     _BF_CFG = _BF.config()
+    # Own-wallet exclusion: the pay-to wallet can never be a
+    # buyer, so its sample/paid/claim events are always excluded
+    # from the funnel, even if BUYER_FUNNEL_EXCLUDE_WALLETS is
+    # edited without the xrpl: entry. Additional own/verification
+    # XRPL wallets still belong in that env var (coordinator
+    # supplies them; none are guessed here).
+    _BF_CFG.setdefault("exclude", set()).add(
+        _BF.wallet_key("xrpl", PAY_TO))
 except Exception as _bf_exc:  # never let funnel code break serving
     _BF, _BF_CFG = None, {}
     print(f"[buyer-funnel] disabled (import failed: {_bf_exc})",
@@ -7162,6 +7242,21 @@ def _bf_store():
     if _BF_STORE is None and _BF is not None:
         _BF_STORE = _BF.Store(cfg=_BF_CFG)
     return _BF_STORE
+
+
+def _bf_record(kind, wallet, path=None):
+    """Funnel measurement (sample/paid events, rail=xrpl),
+    BUYER_FUNNEL_MEASURE-gated and fail-open: bookkeeping must
+    never fail a served/paid call. Aggregate readout only;
+    events store hashed wallet keys (buyer_funnel.Store)."""
+    if _BF is None or not _BF_CFG.get("measure") or not wallet:
+        return
+    try:
+        _bf_store().record_event(kind, wallet, "xrpl", path=path,
+                                 cfg=_BF_CFG)
+    except Exception as _exc:
+        print(f"[buyer-funnel] xrpl record {kind} failed: {_exc}",
+              file=sys.stderr)
 
 
 @app.post("/buyer-claim/session", include_in_schema=False)
