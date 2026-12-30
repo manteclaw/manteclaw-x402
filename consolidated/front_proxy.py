@@ -14,15 +14,17 @@ to the public port (PORT, default 8080) and routes each request to a rail:
         manteclaw-x402-cardano.fly.dev   -> cardano
         manteclaw-x402-polygon.fly.dev   -> polygon
   * Host is the primary routing input. X-Manteclaw-Rail is honoured
-    ONLY on the consolidated (Base/unknown) host, ONLY for GET/HEAD
-    requests carrying no payment/authorization/cookie headers, so
-    registries and gate checks can reach each rail manifest/health
-    and unpaid-402 terms through one hostname (Dec 28, 2026,
-    x402scan gate). Paid/authenticated traffic always routes by
-    Host alone (audit Dec 27, 2026 concern preserved: a payment
-    cannot be steered to another rail by header), a non-Base legacy
-    Host always wins over the header, and the header is stripped
-    before forwarding so rails never see it.
+    ONLY on the consolidated (Base/unknown) host, for any method,
+    including payment-bearing and /x402/connect requests (Dec 30,
+    2026 fix, Alex approved: the Dec 28 GET/HEAD+no-payment scoping
+    silently routed consolidated-host paid calls and browse/sample
+    connect POSTs to Base, breaking both). This is safe against the
+    Dec 27 audit concern because the header only selects which rail
+    verifies the request: a payment payload is bound to its network/
+    payee/accepts and a connect signature to its rail message, so a
+    mismatched header fails verification at that rail rather than
+    settling elsewhere. A non-Base legacy Host always wins over the
+    header, and the header is stripped before forwarding.
 
 Health semantics (tuned Dec 25, 2026, worker B item 3):
   * GET /health with a non-Base Host is
@@ -626,20 +628,18 @@ def _funnel_note(rail, method, path, query, req_headers, status,
 
 def _route(headers, method="GET"):
     """Return (rail, explicit) where explicit means the caller
-    addressed a specific non-Base rail (legacy hostname, or the
-    scoped X-Manteclaw-Rail header on the consolidated host).
-    Header routing is GET/HEAD + no payment/auth/cookie only;
-    see module docstring."""
+    addressed a specific rail (legacy hostname, or the
+    X-Manteclaw-Rail header on the consolidated host).
+    Header routing applies to every method, payment-bearing and
+    connect requests included (Dec 30, 2026); a non-Base legacy
+    Host still wins. See module docstring for the safety argument."""
     host = headers.get("host", "").split(":")[0].strip().lower()
     rail = HOST_TO_RAIL.get(host)
     if rail is not None and rail != "base":
         return rail, True
-    if method in ("GET", "HEAD") and not any(
-            h in headers for h in PAYMENT_HEADERS + (
-                "authorization", "cookie")):
-        wanted = headers.get("x-manteclaw-rail", "").strip().lower()
-        if wanted in RAIL_PORTS:
-            return wanted, True  # explicit even for base: /health then answers for that rail, aggregate stays headerless
+    wanted = headers.get("x-manteclaw-rail", "").strip().lower()
+    if wanted in RAIL_PORTS:
+        return wanted, True  # explicit even for base: /health then answers for that rail, aggregate stays headerless
     return "base", False
 
 
