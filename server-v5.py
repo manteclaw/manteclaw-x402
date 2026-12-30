@@ -11211,6 +11211,11 @@ def _agent_card() -> dict:
             {
                 "url": PUBLIC_ORIGIN + "/a2a",
                 "protocolBinding": "JSONRPC",
+                "protocolVersion": "1.0",
+            },
+            {
+                "url": PUBLIC_ORIGIN + "/a2a",
+                "protocolBinding": "JSONRPC",
                 "protocolVersion": "0.3.0",
             },
             {
@@ -11567,6 +11572,47 @@ async def receipt_counts(request: Request):
 _A2A_TASKS = {}
 _A2A_EXT = "https://github.com/google-a2a/a2a-x402/v0.1"
 
+# A2A v1.0 dual support (Dec 29, 2026): 1.0 renamed message/send ->
+# SendMessage (already accepted), moved the card endpoint into
+# supportedInterfaces with per-interface protocolVersion, dropped
+# `kind` discriminators, and made enums SCREAMING_SNAKE_CASE. Card
+# lists both 1.0 and 0.3.0 interfaces (legacy url/preferredTransport
+# kept for 0.3 clients); responses are shaped as 1.0 only when the
+# client sends A2A-Version: 1.x, otherwise byte-identical 0.3 shape.
+_A2A_V1_STATES = {
+    "submitted": "TASK_STATE_SUBMITTED", "working": "TASK_STATE_WORKING",
+    "completed": "TASK_STATE_COMPLETED", "failed": "TASK_STATE_FAILED",
+    "canceled": "TASK_STATE_CANCELED", "rejected": "TASK_STATE_REJECTED",
+    "input-required": "TASK_STATE_INPUT_REQUIRED",
+    "auth-required": "TASK_STATE_AUTH_REQUIRED",
+}
+
+def _a2a_v1_shape(result):
+    import copy as _copy
+    t = _copy.deepcopy(result)
+    if not isinstance(t, dict):
+        return t
+    t.pop("kind", None)
+    status = t.get("status")
+    if isinstance(status, dict):
+        status["state"] = _A2A_V1_STATES.get(status.get("state"),
+                                             status.get("state"))
+        msg = status.get("message")
+        if isinstance(msg, dict):
+            msg.pop("kind", None)
+            if msg.get("role") in ("agent", "user"):
+                msg["role"] = "ROLE_" + msg["role"].upper()
+            for part in msg.get("parts") or []:
+                if isinstance(part, dict):
+                    part.pop("kind", None)
+    for art in t.get("artifacts") or []:
+        if isinstance(art, dict):
+            art.pop("kind", None)
+            for part in art.get("parts") or []:
+                if isinstance(part, dict):
+                    part.pop("kind", None)
+    return t
+
 def _a2a_task(task_id, state, text, metadata, artifacts=None,
               task_created=False, rejection_stage=None):
     metadata = {**metadata, "taskCreated": bool(task_created),
@@ -11671,6 +11717,8 @@ async def a2a_rpc(request: Request):
     except ValueError:
         pass
     def rpc(result):
+        if str(request.headers.get("a2a-version") or "").startswith("1."):
+            result = _a2a_v1_shape(result)
         r = JSONResponse({"jsonrpc": "2.0", "id": rid, "result": result})
         r.headers["X-A2A-Extensions"] = _A2A_EXT
         return r
@@ -11689,7 +11737,7 @@ async def a2a_rpc(request: Request):
             "code": -32001, "message": "Task not found"}})
     if method not in ("message/send", "SendMessage", "tasks/send"):
         return JSONResponse({"jsonrpc": "2.0", "id": rid, "error": {
-            "code": -32601, "message": "method not found; use message/send"}})
+            "code": -32601, "message": "method not found; use SendMessage (A2A 1.0) or message/send (0.3)"}})
     _params = body.get("params")
     _params = _params if isinstance(_params, dict) else {}
     msg = _params.get("message")
