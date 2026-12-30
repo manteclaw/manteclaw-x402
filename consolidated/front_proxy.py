@@ -65,8 +65,9 @@ Edge behaviours (worker B items 5-7, all env-disableable):
     FRONT_PROXY_GZIP_MIN_BYTES (default 1024). Upstream is always
     fetched with Accept-Encoding: identity (loopback; saves rail CPU
     and avoids undecodable encodings), compression happens once here.
-    Payment headers are never altered; 402 bodies compress like any
-    other JSON.
+    Client payment headers are never altered; 402 bodies compress
+    like any other JSON. The PAYMENT-REQUIRED response header is
+    slimmed (Dec 30, 2026) to payer-complete terms under 8 KB.
   * Rate limit: per-client-IP token bucket, generous by design.
     Default FRONT_PROXY_RATE_LIMIT_PER_MIN=1200 (20/s sustained, burst
     1200 — a full 5-rail catalog sweep from one venue prober IP fits
@@ -84,9 +85,10 @@ The proxy is an ASGI app (run under uvicorn from the Base rail venv,
 which already ships httpx + uvicorn) and forwards method, path, query,
 headers and body untouched apart from hop-by-hop headers, the routing
 override header, Accept-Encoding (see above) and conditional headers
-on cacheable paths (answered at the edge). Payment headers
-(PAYMENT-SIGNATURE / X-PAYMENT / PAYMENT-REQUIRED / PAYMENT-RESPONSE /
-X-MANTECLAW-RECEIPT ...) pass through byte-identical.
+on cacheable paths (answered at the edge). Client payment headers
+(PAYMENT-SIGNATURE / X-PAYMENT / PAYMENT-RESPONSE /
+X-MANTECLAW-RECEIPT ...) pass through byte-identical; the 402
+PAYMENT-REQUIRED header is slimmed as described above.
 Read timeout is 300s: paid calls can take 150s+ in facilitators.
 
 Env:
@@ -362,6 +364,69 @@ def _funnel_decode_header(raw):
         except Exception:
             return None
     return obj if isinstance(obj, dict) else None
+
+
+def _slim_payment_required_header(terms):
+    """Base64 PAYMENT-REQUIRED header value with duplicated bulk removed.
+
+    Dec 30, 2026 catalog-health probe: headers reached 14,836 B
+    (Solana) because the header duplicated the whole 402 body —
+    outputSchema repeated in every accept plus top-level, bazaar
+    output example, freeSample and upsell. Header-first clients
+    behind 8 KB-header proxies (nginx/Envoy defaults) fail before
+    paying. The header keeps everything a payer needs — version,
+    error, resource and EVERY accept with exact scheme/network/
+    asset/amount/payTo/timeout/extra — and drops only duplicated
+    descriptive bulk, which stays in the 402 body, manifest and
+    catalog. If still over target, progressively drop the bazaar
+    schema, then extensions, then the resource description.
+    Returns None when terms are unusable (caller keeps original)."""
+    if not isinstance(terms, dict) or not terms.get("accepts"):
+        return None
+    slim = {k: v for k, v in terms.items()
+            if k not in ("freeSample", "upsell", "outputSchema")}
+    accepts = []
+    for acc in terms.get("accepts") or []:
+        if isinstance(acc, dict):
+            accepts.append({k: v for k, v in acc.items()
+                            if k != "outputSchema"})
+    if not accepts:
+        return None
+    slim["accepts"] = accepts
+    ext = slim.get("extensions")
+    if isinstance(ext, dict):
+        ext = {k: (dict(v) if isinstance(v, dict) else v)
+               for k, v in ext.items()}
+        bazaar = ext.get("bazaar")
+        if isinstance(bazaar, dict):
+            bazaar = dict(bazaar)
+            info = bazaar.get("info")
+            if isinstance(info, dict):
+                bazaar["info"] = {k: v for k, v in info.items()
+                                  if k != "output"}
+            ext["bazaar"] = bazaar
+        slim["extensions"] = ext
+
+    def _enc(obj):
+        return base64.b64encode(json.dumps(
+            obj, separators=(",", ":")).encode()).decode()
+
+    encoded = _enc(slim)
+    if len(encoded) > 6144 and isinstance(slim.get("extensions"), dict):
+        bazaar = slim["extensions"].get("bazaar")
+        if isinstance(bazaar, dict) and "schema" in bazaar:
+            bazaar = {k: v for k, v in bazaar.items() if k != "schema"}
+            slim["extensions"] = {**slim["extensions"],
+                                  "bazaar": bazaar}
+            encoded = _enc(slim)
+    if len(encoded) > 6144 and "extensions" in slim:
+        slim = {k: v for k, v in slim.items() if k != "extensions"}
+        encoded = _enc(slim)
+    if len(encoded) > 6144 and isinstance(slim.get("resource"), dict):
+        slim["resource"] = {k: v for k, v in slim["resource"].items()
+                            if k != "description"}
+        encoded = _enc(slim)
+    return encoded
 
 
 def _funnel_payer(headers):
@@ -2158,6 +2223,26 @@ async def app(scope, receive, send):
                             resp.headers[_name] = _enc
                     except Exception:
                         pass
+        except Exception:
+            pass
+
+    # Slim PAYMENT-REQUIRED header (Dec 30, 2026): replace the
+    # full-body duplicate header with payer-complete slim terms so
+    # no rail exceeds 8 KB proxy header limits. Body unchanged
+    # (full schema/example/freeSample/upsell stay there). Runs
+    # before 402 caching, so cached challenges carry the slim
+    # header too. Fail-soft: any error keeps the original header.
+    if resp.status_code == 402:
+        try:
+            _hdr = {k.lower(): v for k, v in resp.headers.items()}
+            _name = next((n for n in ("payment-required",
+                                      "x-payment-required")
+                          if n in _hdr), None)
+            if _name:
+                _terms = json.loads(resp.content)
+                _slim = _slim_payment_required_header(_terms)
+                if _slim and len(_slim) < len(_hdr[_name]):
+                    resp.headers[_name] = _slim
         except Exception:
             pass
 
