@@ -306,7 +306,8 @@ _FUNNEL_DISCOVERY = {
     "/catalog", "/.well-known/x402", "/.well-known/agent.json",
     "/.well-known/agent-card.json", "/agent.json", "/skill.md",
     "/llms.txt", "/openapi.json", "/.well-known/mcp.json",
-    "/quickstart", "/quickstart.md"}
+    "/quickstart", "/quickstart.md", "/docs", "/changelog",
+    "/status", "/status.html"}
 _FUNNEL_Q = queue.Queue(maxsize=1000)
 _FUNNEL_WORKER_STARTED = False
 _FUNNEL_LOCK = threading.Lock()
@@ -863,7 +864,7 @@ async def _voidpay_gas_summary():
     _voidpay_gas_cache.update(at=now, summary=summary)
     return summary
 
-BROWSE_PATHS={'/catalog','/llms.txt','/.well-known/x402','/.well-known/agent.json','/.well-known/ai-catalog.json','/quickstart','/quickstart.md','/skill.md','/verify-receipt','/verify-receipt.html','/catalog-exercised.json'}
+BROWSE_PATHS={'/catalog','/llms.txt','/.well-known/x402','/.well-known/agent.json','/.well-known/ai-catalog.json','/quickstart','/quickstart.md','/skill.md','/verify-receipt','/verify-receipt.html','/catalog-exercised.json','/docs','/changelog','/status','/status.html'}
 
 # --- POST quote-first (Dec 28, 2026, Alex approved item 9) ---
 # Paid rail routes are GET/HEAD-only, so a direct unpaid POST used to
@@ -1148,6 +1149,236 @@ async def _aggregate_health(send, method, req_headers, strict):
         status_code = 200 if _health_cache["any_ok"] else 503
     await _send_json(send, status_code, _health_cache["payload"],
                      method, req_headers)
+
+
+# ------------------------------------------------- docs/changelog/status
+# Agent-native-registry Tier-1 audit (Dec 30, 2026): /docs, /changelog
+# and /status 404'd on the x402 host (catalog/llms.txt/openapi already
+# public). Served by the proxy on every rail host, like /quickstart;
+# no paid route, price or rail behaviour changes. /status reuses the
+# aggregate rail probe (same 5s cache as /health); HTML by default,
+# ?format=json (or Accept: application/json without text/html) for
+# machines. Status code mirrors /health: 200 while >=1 rail serves,
+# 503 only when no rail answers.
+_DOCS_PAGE = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manteclaw x402 API — Documentation</title>
+<meta name="description" content="Public documentation for the Manteclaw x402 API: 1,143 pay-per-call endpoints across Base, Solana, XRPL, Cardano and Polygon. Catalog, OpenAPI spec, quickstart, status and changelog.">
+<style>body{font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:820px;margin:40px auto;padding:0 18px;color:#1a1a1a}a{color:#0b57d0}code{font:13px ui-monospace,Menlo,Consolas,monospace;background:#f4f4f4;padding:1px 5px;border-radius:4px}</style>
+</head><body>
+<h1>Manteclaw x402 API — Documentation</h1>
+<p>Pay-per-call data APIs over the x402 protocol: <strong>1,143 paid
+endpoints</strong> across five rails — Base (233), Solana (227),
+XRPL (228), Cardano (228) and Polygon (227). No account, no API key:
+an unpaid request returns HTTP 402 with the exact price and payment
+terms; retry with a signed payment header and the response carries an
+Ed25519-signed receipt binding settlement and delivery.</p>
+<h2>Start here</h2>
+<ul>
+<li><a href="/catalog">Endpoint catalog</a> — every endpoint with its price.</li>
+<li><a href="/quickstart">Quickstart</a> — payment flow, free daily sample, worked examples.</li>
+<li><a href="/skill.md">skill.md</a> — agent-readable usage guide.</li>
+<li><a href="/llms.txt">llms.txt</a> — machine-readable service summary.</li>
+<li><a href="/openapi.json">OpenAPI 3.1 spec</a> — machine-readable API description.</li>
+<li><a href="/.well-known/x402">/.well-known/x402</a> — x402 discovery manifest.</li>
+<li><a href="/verify-receipt">Receipt verifier</a> — check a signed receipt client-side.</li>
+</ul>
+<h2>How payment works</h2>
+<ol>
+<li>Pick an endpoint from the <a href="/catalog">catalog</a> and send an unpaid request.</li>
+<li>The 402 response lists <code>accepts</code>: network, asset, amount and payTo for that rail.</li>
+<li>Sign the payment authorization with your wallet and retry with the
+<code>PAYMENT-SIGNATURE</code> header. Invalid payments or inputs are
+rejected before settlement and never charged.</li>
+<li>The 200 response includes a signed receipt; verify it at
+<a href="/verify-receipt">/verify-receipt</a> or against the hosted
+<a href="https://manteclaw-x402-registry.fly.dev/docs">receipt registry</a>.</li>
+</ol>
+<h2>Rails</h2>
+<ul>
+<li>Base — <a href="https://manteclaw-x402.fly.dev/catalog">manteclaw-x402.fly.dev</a> (233 endpoints)</li>
+<li>Solana — <a href="https://manteclaw-x402-solana.fly.dev/catalog">manteclaw-x402-solana.fly.dev</a> (227 endpoints)</li>
+<li>XRPL — <a href="https://manteclaw-x402-xrpl.fly.dev/catalog">manteclaw-x402-xrpl.fly.dev</a> (228 endpoints)</li>
+<li>Cardano — <a href="https://manteclaw-x402-cardano.fly.dev/catalog">manteclaw-x402-cardano.fly.dev</a> (228 endpoints)</li>
+<li>Polygon — <a href="https://manteclaw-x402-polygon.fly.dev/catalog">manteclaw-x402-polygon.fly.dev</a> (227 endpoints)</li>
+</ul>
+<p>On the consolidated host, select a rail with the
+<code>X-Manteclaw-Rail</code> header (<code>base</code>,
+<code>solana</code>, <code>xrpl</code>, <code>cardano</code>,
+<code>polygon</code>); legacy rail hostnames keep working.</p>
+<h2>More</h2>
+<p><a href="/status">Service status</a> ·
+<a href="/changelog">Changelog</a> ·
+<a href="https://manteclaw-mcp-lite.fly.dev/mcp">MCP server</a> (free, read-only discovery tools) ·
+<a href="https://manteclaw-x402-registry.fly.dev/docs">Receipt registry docs</a> ·
+<a href="https://github.com/manteclaw/manteclaw-x402">Source on GitHub</a></p>
+<p>Questions: manteclaw@proton.me</p>
+</body></html>
+"""
+
+_CHANGELOG_PAGE = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manteclaw x402 API — Changelog</title>
+<meta name="description" content="Changelog for the Manteclaw x402 API: dated shipped changes across the five rails (Base, Solana, XRPL, Cardano, Polygon), receipt registry and discovery surfaces.">
+<style>body{font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:820px;margin:40px auto;padding:0 18px;color:#1a1a1a}a{color:#0b57d0}</style>
+</head><body>
+<h1>Manteclaw x402 API — Changelog</h1>
+<p>Dated shipped changes. Endpoint prices live in the
+<a href="/catalog">catalog</a>; this page tracks behaviour and
+discovery surfaces, not price history.</p>
+<h2>2026-12-30</h2>
+<ul>
+<li>Added public <a href="/docs">/docs</a>, <a href="/changelog">/changelog</a>
+and <a href="/status">/status</a> pages on the x402 host (agent-readiness audit fix).</li>
+<li>Front proxy: <code>X-Manteclaw-Rail</code> header routing now honoured
+for every method on the consolidated host, payment-bearing and connect
+requests included; legacy rail hostnames still win.</li>
+</ul>
+<h2>2026-12-29</h2>
+<ul>
+<li>A2A dual-version support: agent card lists 1.0 and 0.3.0 interfaces,
+with 1.0 response shaping when the client sends A2A-Version 1.x.</li>
+<li>Free <code>/bug-report</code> endpoint on all five rails.</li>
+<li>Signed receipts: verdict label (native/backfilled) included in receipt payloads.</li>
+<li>Catalog parity restored at 1,143 paid endpoints (233/227/228/228/227).</li>
+</ul>
+<h2>2026-12-28</h2>
+<ul>
+<li>POST quote-first: an unpaid POST to a paid route returns the same 402
+quote as GET; paid invalid input is rejected before settlement, never charged.</li>
+<li>Buyer-funnel instrumentation (measure-only), catalog filters and the
+public receipt verifier page.</li>
+<li>Discovery hardening: manifest/OpenAPI rate-limit bucket and edge caching.</li>
+</ul>
+<h2>2026-12-27</h2>
+<ul>
+<li>Added <a href="/quickstart">/quickstart</a> redirect to the rail skill file.</li>
+<li>Security headers on every proxied/static response; request-body cap at the front proxy.</li>
+</ul>
+<h2>2026-12-26</h2>
+<ul>
+<li>Extra settlement currencies enabled per rail (see each rail catalog for accepts).</li>
+<li>Hosted receipt registry: 100 free wallet-bound records, $1.00 USDC per 1,000 top-up.</li>
+</ul>
+<p><a href="/docs">Documentation</a> · <a href="/status">Status</a> ·
+<a href="/catalog">Catalog</a> ·
+<a href="https://github.com/manteclaw/manteclaw-x402">Source on GitHub</a></p>
+</body></html>
+"""
+
+_DISCOVERY_PAGES = {"/docs": _DOCS_PAGE, "/changelog": _CHANGELOG_PAGE}
+STATUS_PATHS = {"/status", "/status.html"}
+
+
+async def _status_payload():
+    """Aggregate rail probe shared with /health (same cache)."""
+    global _health_lock
+    if _health_lock is None:
+        _health_lock = asyncio.Lock()
+    now = time.monotonic()
+    if (_health_cache["payload"] is None
+            or now - _health_cache["at"] >= HEALTH_CACHE_TTL):
+        async with _health_lock:
+            now = time.monotonic()
+            if (_health_cache["payload"] is None
+                    or now - _health_cache["at"] >= HEALTH_CACHE_TTL):
+                payload, all_ok, any_ok = await _probe_rails()
+                _health_cache.update(at=now, payload=payload,
+                                     all_ok=all_ok, any_ok=any_ok)
+    return (_health_cache["payload"], _health_cache["all_ok"],
+            _health_cache["any_ok"])
+
+
+def _status_page(payload):
+    rails = payload.get("rails", {})
+    rows = "".join(
+        "<tr><td>{}</td><td>{}</td><td>{}</td></tr>".format(
+            rail,
+            "Operational" if info.get("ok") else "Unavailable",
+            info.get("paid_endpoints", info.get("endpoints", "")))
+        for rail, info in rails.items())
+    overall = ("All systems operational" if payload.get("status") == "ok"
+               else "Degraded service" if payload.get("status") == "degraded"
+               else "Service unavailable")
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manteclaw x402 API — Status</title>
+<meta name="description" content="Live status page for the Manteclaw x402 API: operational state of the Base, Solana, XRPL, Cardano and Polygon rails.">
+<style>body{{font:16px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:820px;margin:40px auto;padding:0 18px;color:#1a1a1a}}a{{color:#0b57d0}}table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid #ccc;padding:8px 10px;text-align:left}}</style>
+</head><body>
+<h1>Manteclaw x402 API — Status</h1>
+<p><strong>{overall}</strong> · {payload.get("healthy_rails", 0)}/{payload.get("total_rails", 0)} rails operational · generated {time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}</p>
+<table><tr><th>Rail</th><th>Status</th><th>Paid endpoints</th></tr>{rows}</table>
+<p>Machine-readable: <a href="/status?format=json">/status?format=json</a> ·
+<a href="/health">/health</a> (aggregate) ·
+<a href="https://manteclaw-x402-registry.fly.dev/status.html">receipt registry status</a></p>
+<p><a href="/docs">Documentation</a> · <a href="/changelog">Changelog</a> ·
+<a href="/catalog">Catalog</a></p>
+</body></html>
+"""
+
+
+# OpenAPI shape fix (same audit): the rail spec is valid JSON at
+# /openapi.json but info carries no description/contact and operations
+# carry requestBody on GET/HEAD, which strict validators reject. The
+# proxy enriches a cached copy per rail -- fields added only, paid
+# paths/prices untouched -- and falls through to the plain upstream
+# response on any failure.
+_openapi_cache = {}
+
+
+def _enrich_openapi(spec, host):
+    info = spec.setdefault("info", {})
+    info.setdefault(
+        "description",
+        "Manteclaw x402 API: 1,143 pay-per-call endpoints across "
+        "Base, Solana, XRPL, Cardano and Polygon. Unpaid requests "
+        "return HTTP 402 with exact payment terms; paid responses "
+        "carry Ed25519-signed receipts. Docs: "
+        "https://manteclaw-x402.fly.dev/docs · Catalog: "
+        "https://manteclaw-x402.fly.dev/catalog · Status: "
+        "https://manteclaw-x402.fly.dev/status")
+    info.setdefault("contact", {"name": "Manteclaw",
+                                "email": "manteclaw@proton.me",
+                                "url": "https://manteclaw-x402.fly.dev/docs"})
+    spec.setdefault("servers", [{"url": f"https://{host}"}])
+    spec.setdefault("externalDocs", {
+        "description": "Manteclaw x402 documentation",
+        "url": "https://manteclaw-x402.fly.dev/docs"})
+    paths = spec.setdefault("paths", {})
+    for path, summary in (("/docs", "Public API documentation"),
+                          ("/changelog", "Dated changelog"),
+                          ("/status", "Live rail status page")):
+        paths.setdefault(path, {"get": {
+            "summary": summary,
+            "responses": {"200": {"description": "OK"}}}})
+    for ops in paths.values():
+        if isinstance(ops, dict):
+            for verb in ("get", "head", "delete"):
+                op = ops.get(verb)
+                if isinstance(op, dict):
+                    op.pop("requestBody", None)
+    return spec
+
+
+async def _openapi_enriched(rail, host):
+    key = (rail, host)
+    if key in _openapi_cache:
+        return _openapi_cache[key]
+    client = _get_client()
+    resp = await client.get(
+        f"http://127.0.0.1:{RAIL_PORTS[rail]}/openapi.json",
+        headers={"host": host, "accept-encoding": "identity"},
+        timeout=httpx.Timeout(connect=10.0, read=30.0))
+    if resp.status_code != 200:
+        return None
+    spec = _enrich_openapi(resp.json(), host)
+    body = json.dumps(spec, separators=(",", ":")).encode()
+    _openapi_cache[key] = body
+    return body
 
 
 # ---------------------------------------------------------------- quickstart
@@ -1514,6 +1745,53 @@ async def app(scope, receive, send):
             (b"cache-control", b"public, max-age=300"),
         ], b"", method, headers)
         return
+
+    if method in ("GET", "HEAD") and path in _DISCOVERY_PAGES:
+        _funnel_note(rail, method, path, query, headers, 200, {})
+        await _send_body(send, 200, [
+            (b"content-type", b"text/html; charset=utf-8"),
+            (b"cache-control", b"public, max-age=300"),
+        ], _DISCOVERY_PAGES[path].encode(), method, headers)
+        return
+
+    if method in ("GET", "HEAD") and path in STATUS_PATHS:
+        payload, _all_ok, any_ok = await _status_payload()
+        code = 200 if any_ok else 503
+        _funnel_note(rail, method, path, query, headers, code, {})
+        accept = headers.get("accept", "")
+        if (parse_qs(query).get("format", [""])[0] == "json"
+                or ("application/json" in accept
+                    and "text/html" not in accept)):
+            await _send_json(send, code, payload, method, headers)
+        else:
+            await _send_body(send, code, [
+                (b"content-type", b"text/html; charset=utf-8"),
+                (b"cache-control", b"no-store"),
+            ], _status_page(payload).encode(), method, headers)
+        return
+
+    if method in ("GET", "HEAD") and path in (
+            "/openapi.json", "/.well-known/openapi.json"):
+        try:
+            body = await _openapi_enriched(
+                rail, headers.get("host", "manteclaw-x402.fly.dev")
+                .split(":")[0].lower())
+        except Exception:
+            body = None
+        if body is not None:
+            _funnel_note(rail, method, path, query, headers, 200, {})
+            etag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+            hdrs = [(b"content-type", b"application/json"),
+                    (b"etag", etag.encode()),
+                    (b"cache-control", b"public, max-age=300")]
+            if _if_none_match_matches(headers.get("if-none-match"),
+                                      etag):
+                await _send_body(send, 304, hdrs, b"", method, headers)
+            else:
+                await _send_body(send, 200, hdrs, body, method,
+                                 headers)
+            return
+        # enrichment failed: fall through to plain upstream proxying
 
     if method in ("GET", "HEAD") and path in STATIC_ASSETS:
         asset = _static_asset(path)
