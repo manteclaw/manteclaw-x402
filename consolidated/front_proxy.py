@@ -1443,7 +1443,7 @@ async def _openapi_enriched(rail, host, req_headers=None,
     resp = await client.get(
         f"http://127.0.0.1:{RAIL_PORTS[rail]}/openapi.json",
         headers=fwd,
-        timeout=httpx.Timeout(connect=10.0, read=30.0))
+        timeout=httpx.Timeout(30.0, connect=10.0))
     if resp.status_code != 200:
         print(f"[openapi-enrich] upstream {rail} "
               f"{resp.status_code}", flush=True)
