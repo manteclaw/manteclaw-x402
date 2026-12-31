@@ -56,6 +56,16 @@ COPY polygon/requirements.txt /tmp/requirements.txt
 RUN python -m venv /opt/venvs/polygon \
  && /opt/venvs/polygon/bin/pip install --no-cache-dir -r /tmp/requirements.txt
 
+# MCP Lite fold child (8086, gated off in entrypoint). Pinned
+# requirements synced from ~/workspace/mcp-lite in the fold push
+# (mcp==1.30.0, httpx==0.28.1, uvicorn==0.54.0; monorepo HEAD copy
+# pins uvicorn==0.46.0 -- fold push syncs server.py body/batch-limit
+# copy + pinned requirements together, see PREP-2026-12-30.md).
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS venv-mcp
+COPY mcp-lite/requirements.txt /tmp/requirements.txt
+RUN python -m venv /opt/venvs/mcp \
+ && /opt/venvs/mcp/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
 # ---------- final image ----------
 FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 WORKDIR /app
@@ -65,6 +75,7 @@ COPY --from=venv-solana  /opt/venvs/solana  /opt/venvs/solana
 COPY --from=venv-xrpl    /opt/venvs/xrpl    /opt/venvs/xrpl
 COPY --from=venv-cardano /opt/venvs/cardano /opt/venvs/cardano
 COPY --from=venv-polygon /opt/venvs/polygon /opt/venvs/polygon
+COPY --from=venv-mcp     /opt/venvs/mcp     /opt/venvs/mcp
 
 # ----- Base rail (repo root; mirrors ./Dockerfile) -----
 COPY server-v5.py buyer_funnel.py receipts.py receipt_verify.py dataset_rows.py \
@@ -104,6 +115,9 @@ COPY polygon/server-polygon.py polygon/polygon_lib.py polygon/catalog_a.py polyg
      polygon/catalog_c.py polygon/catalog_d.py polygon/receipts.py polygon/receipt_verify.py \
      polygon/output_schemas.json polygon/402index-verify.txt \
      /app/rails/polygon/
+
+# ----- MCP Lite fold service (Phase 1; registry NOT folded) -----
+COPY mcp-lite/server.py /app/services/mcp-lite/
 
 # ----- Supervisor + front proxy -----
 COPY consolidated/entrypoint.py consolidated/front_proxy.py \

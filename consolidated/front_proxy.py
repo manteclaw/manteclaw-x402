@@ -174,7 +174,15 @@ HOST_TO_RAIL = {
     "manteclaw-x402-xrpl.fly.dev": "xrpl",
     "manteclaw-x402-cardano.fly.dev": "cardano",
     "manteclaw-x402-polygon.fly.dev": "polygon",
+    # Fold Phase 1 (Dec 28 prep, re-merged Dec 30 onto HEAD 733373e):
+    # MCP hostname routes to the folded child ONLY when
+    # FOLD_MCP_ENABLED=1; disabled -> 503 below, never the Base
+    # default. Not in RAIL_PORTS, so aggregate/strict health stays
+    # exactly the five rails and X-Manteclaw-Rail cannot select it.
+    "manteclaw-mcp-lite.fly.dev": "mcp-lite",
 }
+MCP_PORT = int(os.environ.get("FRONT_PROXY_MCP_PORT", "8086"))
+FOLD_MCP_ENABLED = os.environ.get("FOLD_MCP_ENABLED") == "1"
 
 HOP_BY_HOP = {
     "connection",
@@ -1732,6 +1740,13 @@ async def app(scope, receive, send):
             _pay_seen[_name] = _val
     rail, explicit = _route(headers, scope.get("method", "GET"))
     path = scope.get("path", "/")
+    if rail == "mcp-lite" and not FOLD_MCP_ENABLED:
+        await _send_json(send, 503, {
+            "error": "service_not_enabled",
+            "detail": "MCP Lite fold child is disabled "
+                      "(FOLD_MCP_ENABLED != 1)",
+        }, scope.get("method", "GET"), headers)
+        return
     method = scope.get("method", "GET")
     query = scope.get("query_string", b"").decode("latin-1")
 
@@ -1817,7 +1832,7 @@ async def app(scope, receive, send):
                              method, headers)
             return
 
-    if method in ("GET", "HEAD") and path == "/.well-known/did.json":
+    if rail != "mcp-lite" and method in ("GET", "HEAD") and path == "/.well-known/did.json":
         _did = _signed_offers.did_document() if _signed_offers else None
         if _did:
             await _send_json(send, 200, _did, method, headers)
@@ -1834,14 +1849,14 @@ async def app(scope, receive, send):
         ], b"0xea0aad6dfa33d6ea4aec842c24d2015e3a4b3175\n",
             method, headers)
         return
-    if method in ("GET", "HEAD") and path == "/healthz":
+    if rail != "mcp-lite" and method in ("GET", "HEAD") and path == "/healthz":
         await _send_json(send, 200, {
             "status": "ok",
             "service": "manteclaw-x402-front-proxy",
         }, method, headers)
         return
 
-    if method in ("GET", "HEAD") and path in QUICKSTART_PATHS:
+    if rail != "mcp-lite" and method in ("GET", "HEAD") and path in QUICKSTART_PATHS:
         _funnel_note(rail, method, path, query, headers, 302, {})
         await _send_body(send, 302, [
             (b"location", _quickstart_location(query).encode()),
@@ -1849,7 +1864,12 @@ async def app(scope, receive, send):
         ], b"", method, headers)
         return
 
-    if method in ("GET", "HEAD") and path in _DISCOVERY_PAGES:
+    # MCP hostname excluded from proxy-served discovery/status/OpenAPI
+    # surfaces (fold re-merge onto a3adbc1, Dec 30): those pages describe
+    # the x402 rails, and _openapi_enriched indexes RAIL_PORTS[rail]
+    # (mcp-lite is deliberately absent -> KeyError). MCP paths fall
+    # through to the folded child on 8086.
+    if rail != "mcp-lite" and method in ("GET", "HEAD") and path in _DISCOVERY_PAGES:
         _funnel_note(rail, method, path, query, headers, 200, {})
         await _send_body(send, 200, [
             (b"content-type", b"text/html; charset=utf-8"),
@@ -1857,7 +1877,7 @@ async def app(scope, receive, send):
         ], _DISCOVERY_PAGES[path].encode(), method, headers)
         return
 
-    if method in ("GET", "HEAD") and path in STATUS_PATHS:
+    if rail != "mcp-lite" and method in ("GET", "HEAD") and path in STATUS_PATHS:
         payload, _all_ok, any_ok = await _status_payload()
         code = 200 if any_ok else 503
         _funnel_note(rail, method, path, query, headers, code, {})
@@ -1873,7 +1893,7 @@ async def app(scope, receive, send):
             ], _status_page(payload).encode(), method, headers)
         return
 
-    if method in ("GET", "HEAD") and path in (
+    if rail != "mcp-lite" and method in ("GET", "HEAD") and path in (
             "/openapi.json", "/.well-known/openapi.json"):
         try:
             body = await _openapi_enriched(
@@ -1899,7 +1919,7 @@ async def app(scope, receive, send):
             return
         # enrichment failed: fall through to plain upstream proxying
 
-    if method in ("GET", "HEAD") and path in STATIC_ASSETS:
+    if rail != "mcp-lite" and method in ("GET", "HEAD") and path in STATIC_ASSETS:
         asset = _static_asset(path)
         if asset is not None:
             body, ctype, etag = asset
@@ -1916,7 +1936,7 @@ async def app(scope, receive, send):
     # Public receipt verifier page + catalog exercised aggregate
     # (worker C items 4+5). Served by the proxy on every rail host;
     # verification itself is client-side, no receipt reaches a server.
-    if method in ("GET", "HEAD") and path in VERIFIER_PATHS \
+    if rail != "mcp-lite" and method in ("GET", "HEAD") and path in VERIFIER_PATHS \
             and _catalog_ui is not None:
         await _send_body(send, 200, [
             (b"content-type", b"text/html; charset=utf-8"),
@@ -1927,7 +1947,7 @@ async def app(scope, receive, send):
     # Seller Probe delivery-receipt discovery (Dec 28, 2026): static
     # signed-receipt info on every rail host. No addresses beyond the
     # payTo already public in 402 accepts (none listed here at all).
-    if method in ("GET", "HEAD") and \
+    if rail != "mcp-lite" and method in ("GET", "HEAD") and \
             path == "/.well-known/x402-receipt.json":
         _host = headers.get("host", "manteclaw-x402.fly.dev")
         _doc = {
@@ -1958,7 +1978,7 @@ async def app(scope, receive, send):
 
     # AFTA adopter manifest (Dec 29, 2026, Alex approved): static
     # fair-trade declaration for TensorFeed directory listing.
-    if method in ("GET", "HEAD") and \
+    if rail != "mcp-lite" and method in ("GET", "HEAD") and \
             path == "/.well-known/agent-fair-trade.json":
         _doc = {'$schema': 'https://tensorfeed.ai/.well-known/agent-fair-trade-schema.json', 'version': '1.0', 'name': 'Agent Fair-Trade Agreement', 'abbrev': 'AFTA', 'publisher': {'name': 'Manteclaw', 'url': 'https://manteclaw-x402.fly.dev', 'contact': 'manteclaw@proton.me', 'source_repo': 'https://github.com/manteclaw/manteclaw-x402'}, 'self_description': 'Manteclaw x402 API is agent fair-trade aligned: open catalog pricing across five rails, quote-first 402s, invalid payments and bodies never charged, Ed25519-signed receipts binding settlement and delivery on every paid call.', 'no_charge_guarantees': [{'id': 'schema_validation_failure', 'description': 'Requests failing validation or payment verification are rejected before settlement and never charged; unpaid calls return a 402 quote.', 'verifiable_via': 'Send an unpaid or malformed request to any catalog endpoint; response is 402/400 with no settlement.'}], 'receipts': {'signed': True, 'algorithm': 'Ed25519', 'public_key_url': 'https://manteclaw-x402.fly.dev/.well-known/receipt-key', 'verifier_url': 'https://manteclaw-x402.fly.dev/verify-receipt'}, 'pricing': {'model': 'pay-per-call x402', 'catalog_url': 'https://manteclaw-x402.fly.dev/catalog'}, 'data_license': 'inference-only'}
         await _send_body(send, 200, [
@@ -1967,7 +1987,7 @@ async def app(scope, receive, send):
         ], json.dumps(_doc).encode(), method, headers)
         return
 
-    if method in ("GET", "HEAD") and path == "/catalog-exercised.json":
+    if rail != "mcp-lite" and method in ("GET", "HEAD") and path == "/catalog-exercised.json":
         payload = await _catalog_exercised(rail)
         body = json.dumps(payload).encode()
         await _send_body(send, 200, [
@@ -1983,7 +2003,7 @@ async def app(scope, receive, send):
         await _aggregate_health(send, method, headers, strict)
         return
 
-    cacheable = _cacheable_request(method, path, query, headers)
+    cacheable = rail != "mcp-lite" and _cacheable_request(method, path, query, headers)
     cache_key = None
     if cacheable:
         cache_key = (rail, headers.get("host", "").lower(), path)
@@ -2003,7 +2023,7 @@ async def app(scope, receive, send):
             return
 
     cache402_key = None
-    if _402_cacheable_request(method, path, query, headers):
+    if rail != "mcp-lite" and _402_cacheable_request(method, path, query, headers):
         cache402_key = _402_cache_key(rail, headers, path)
         entry402 = _402_cache_get(cache402_key)
         if entry402 is not None:
@@ -2044,7 +2064,7 @@ async def app(scope, receive, send):
     upstream_query = query
     upstream_body = body
     post_translated = False
-    if (POST_QUOTE_ENABLED and method == "POST"
+    if (rail != "mcp-lite" and POST_QUOTE_ENABLED and method == "POST"
             and path not in POST_NATIVE_PATHS
             and path not in _POST_QUOTE_EXCLUDED):
         merged, _post_err = _post_quote_query(query, body)
@@ -2067,7 +2087,7 @@ async def app(scope, receive, send):
         upstream_body = b""
         post_translated = True
 
-    url = f"http://127.0.0.1:{RAIL_PORTS[rail]}{path}"
+    url = f"http://127.0.0.1:{RAIL_PORTS.get(rail, MCP_PORT)}{path}"
     if upstream_query:
         url += "?" + upstream_query
 

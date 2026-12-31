@@ -11,6 +11,18 @@ RSS ~596MB) instead of five apps/machines:
     cardano  127.0.0.1:8084  server-cardano:app  manteclaw-x402-cardano.fly.dev
     polygon  127.0.0.1:8085  server-polygon:app  manteclaw-x402-polygon.fly.dev
     front proxy 0.0.0.0:$PORT (8080)             front_proxy.py
+    mcp-lite 127.0.0.1:8086  server.py --http    manteclaw-mcp-lite.fly.dev
+
+FOLD Phase 1 (prep Dec 28, 2026 vs v344; re-merged Dec 30, 2026 onto
+HEAD 733373e / live v361): MCP child is OFF unless FOLD_MCP_ENABLED=1
+(fail-closed default). Registry child is ABSENT in this image (Phase 2
+/ Feb 1, 2027 review only; registry app untouched). MCP env is an
+allowlist: only TASK_MARKER_SECRET among secrets; rails/proxy
+allowlists already exclude it. MCP server.py hardcodes
+/data/markers.jsonl + /data/tool-usage.json when /data exists, so
+carry-over copies land at /data/ root on the consolidated volume
+(rails use /data/<rail>/, no collision). Non-rail child never blocks
+front-proxy startup.
 
 Legacy hostnames keep working because the old per-rail apps become
 fly-replay stubs (proxy-app/): Fly replays the request into this app
@@ -394,8 +406,32 @@ def make_rail_child(rail):
     )
 
 
+MCP_ENV_ALLOW = {"PATH","HOME","LANG","LC_ALL","TZ","PYTHONUNBUFFERED",
+    "SSL_CERT_FILE","NO_PROXY","no_proxy","HTTP_PROXY","HTTPS_PROXY",
+    "http_proxy","https_proxy","TASK_MARKER_SECRET"}
+
+def fold_mcp_enabled():
+    return os.environ.get("FOLD_MCP_ENABLED") == "1"
+
+def mcp_port():
+    return int(os.environ.get("MCP_PORT", "8086"))
+
+def make_mcp_child():
+    env = sanitized_env(MCP_ENV_ALLOW)  # allowlist, fail-closed
+    env["PORT"] = str(mcp_port())
+    env.setdefault("PYTHONUNBUFFERED", "1")
+    python = os.environ.get("MCP_PYTHON", "/opt/venvs/mcp/bin/python")
+    cwd = os.environ.get("MCP_DIR",
+                         os.path.join(APP_ROOT, "services", "mcp-lite"))
+    return Child("mcp-lite", [python, "server.py", "--http"],
+                 cwd=cwd, env=env)
+
 def make_proxy_child():
     env = sanitized_env(PROXY_ENV_ALLOW)
+    # Proxy must agree with supervisor on fold state (fail-closed 503
+    # for the MCP hostname when disabled, never fall through to Base).
+    env["FOLD_MCP_ENABLED"] = "1" if fold_mcp_enabled() else "0"
+    env["FRONT_PROXY_MCP_PORT"] = str(mcp_port())
     env["PORT"] = str(PROXY_PORT)
     env["FRONT_PROXY_RAIL_PORTS"] = ",".join(
         f"{rail}:{rail_port(rail)}" for rail in RAILS)
@@ -438,6 +474,13 @@ def main():
     signal.signal(signal.SIGINT, _signal)
 
     children = {rail: make_rail_child(rail) for rail in RAILS}
+    if fold_mcp_enabled():
+        children["mcp-lite"] = make_mcp_child()
+        log("FOLD_MCP_ENABLED=1: MCP Lite child enabled on "
+            f"127.0.0.1:{mcp_port()}")
+    else:
+        log("FOLD_MCP_ENABLED unset/0: MCP Lite child disabled "
+            "(fail-closed default)")
     for child in children.values():
         child.start()
 

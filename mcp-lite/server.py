@@ -743,9 +743,23 @@ async def usage_page(request: Request) -> HTMLResponse:
         headers={"Cache-Control": "no-store"})
 
 
+MAX_MCP_BODY_BYTES = 1_048_576  # 1 MiB, tighter than SDK 4 MiB
+MAX_MCP_BATCH = 100
+
+
+async def _reject(send, status, message):
+    body = json.dumps({"jsonrpc": "2.0", "id": None, "error": {
+        "code": -32000, "message": message}}).encode()
+    await send({"type": "http.response.start", "status": status,
+                "headers": [(b"content-type", b"application/json"),
+                            (b"content-length",
+                             str(len(body)).encode())]})
+    await send({"type": "http.response.body", "body": body})
+
+
 class MarkerLoggerMiddleware:
-    """Pure-ASGI middleware: inspect POST /mcp JSON-RPC tools/call bodies
-    for task markers, then replay the body downstream byte-identical."""
+    """Pure-ASGI middleware: cap POST /mcp body/batch, inspect JSON-RPC
+    tools/call bodies for task markers, replay byte-identical."""
 
     def __init__(self, app):
         self.app = app
@@ -755,12 +769,27 @@ class MarkerLoggerMiddleware:
                 or scope.get("path") != "/mcp":
             await self.app(scope, receive, send)
             return
+        for name, value in scope.get("headers") or []:
+            if name.lower() == b"content-length":
+                try:
+                    if int(value) > MAX_MCP_BODY_BYTES:
+                        await _reject(send, 413, "Payload Too Large: "
+                                      "request body must not exceed "
+                                      f"{MAX_MCP_BODY_BYTES} bytes")
+                        return
+                except ValueError:
+                    pass
         body = b""
         more = True
         while more:
             message = await receive()
             if message["type"] == "http.request":
                 body += message.get("body", b"")
+                if len(body) > MAX_MCP_BODY_BYTES:
+                    await _reject(send, 413, "Payload Too Large: "
+                                  "request body must not exceed "
+                                  f"{MAX_MCP_BODY_BYTES} bytes")
+                    return
                 more = message.get("more_body", False)
             elif message["type"] == "http.disconnect":
                 return
@@ -768,6 +797,10 @@ class MarkerLoggerMiddleware:
             payload = json.loads(body) if body else None
         except (json.JSONDecodeError, UnicodeDecodeError):
             payload = None
+        if isinstance(payload, list) and len(payload) > MAX_MCP_BATCH:
+            await _reject(send, 400, "Batch Too Large: JSON-RPC batch "
+                          f"must not exceed {MAX_MCP_BATCH} messages")
+            return
         calls = payload if isinstance(payload, list) else [payload]
         for call in calls:
             if isinstance(call, dict) and call.get("method") in (
