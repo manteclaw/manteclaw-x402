@@ -107,7 +107,7 @@ COPY polygon/server-polygon.py polygon/polygon_lib.py polygon/catalog_a.py polyg
 
 # ----- Supervisor + front proxy -----
 COPY consolidated/entrypoint.py consolidated/front_proxy.py \
-     consolidated/catalog_receipt_ui.py \
+     consolidated/catalog_receipt_ui.py consolidated/signed_offers.py \
      consolidated/terms.html consolidated/privacy.html \
      consolidated/logo-192.png.b64 /app/
 

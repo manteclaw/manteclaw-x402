@@ -139,6 +139,13 @@ import httpx
 # FRONT_PROXY_CATALOG_ENHANCE=0 (injection only; verifier page and
 # exercised counts stay up).
 try:
+    import signed_offers as _signed_offers
+except Exception:
+    try:
+        from consolidated import signed_offers as _signed_offers
+    except Exception:
+        _signed_offers = None
+try:
     import catalog_receipt_ui as _catalog_ui
 except Exception:  # pragma: no cover - deploy packaging guard
     try:
@@ -419,6 +426,12 @@ def _slim_payment_required_header(terms):
             slim["extensions"] = {**slim["extensions"],
                                   "bazaar": bazaar}
             encoded = _enc(slim)
+    if len(encoded) > 6144 and isinstance(slim.get("extensions"), dict) \
+            and "bazaar" in slim["extensions"]:
+        slim["extensions"] = {k: v for k, v in
+                              slim["extensions"].items()
+                              if k != "bazaar"}
+        encoded = _enc(slim)
     if len(encoded) > 6144 and "extensions" in slim:
         slim = {k: v for k, v in slim.items() if k != "extensions"}
         encoded = _enc(slim)
@@ -1804,6 +1817,11 @@ async def app(scope, receive, send):
                              method, headers)
             return
 
+    if method in ("GET", "HEAD") and path == "/.well-known/did.json":
+        _did = _signed_offers.did_document() if _signed_offers else None
+        if _did:
+            await _send_json(send, 200, _did, method, headers)
+            return
     if method in ("GET", "HEAD") and path == "/healthz":
         await _send_json(send, 200, {
             "status": "ok",
@@ -2223,6 +2241,18 @@ async def app(scope, receive, send):
                             resp.headers[_name] = _enc
                     except Exception:
                         pass
+        except Exception:
+            pass
+
+    # Signed offers (x402 Offer & Receipt extension, Dec 30, 2026):
+    # JWS EdDSA offer per accepts[] entry, dedicated key via Fly
+    # secret, fail-soft. Body carries full offers; slim header below
+    # keeps them when they fit under the 8 KB proxy limit.
+    if resp.status_code == 402 and _signed_offers is not None:
+        try:
+            _terms = json.loads(resp.content)
+            if _signed_offers.add_signed_offers(_terms):
+                resp.content = json.dumps(_terms).encode()
         except Exception:
             pass
 
