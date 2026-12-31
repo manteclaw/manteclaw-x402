@@ -1,6 +1,6 @@
 # Exact pins (versions verified in the local .venv, Dec 26, 2026).
 # server.py uses mcp SDK internals (_mcp_server.version, _tool_manager),
 # so bump deliberately and re-run the test suites, don't float.
-mcp==1.30.0
+mcp==2.4.1
 httpx==0.28.1
 uvicorn==0.54.0
