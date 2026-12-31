@@ -1413,10 +1413,217 @@ def _status_page(payload):
 # proxy enriches a cached copy per rail -- fields added only, paid
 # paths/prices untouched -- and falls through to the plain upstream
 # response on any failure.
+#
+# Dec 31, 2026 enrichment: every paid operation documents its 402
+# response (shared components.responses entry: PAYMENT-REQUIRED
+# header + JSON terms schema, referenced per operation so the spec
+# stays inside the 900 KB discovery budget) and its parameters
+# (path-template params synthesized when upstream omitted them,
+# existing path/query params preserved and given description/schema
+# defaults, path-item params copied into each operation so parsers
+# that only read operations still see them). Free surfaces
+# (docs/changelog/status/health/catalog + the discovery/static sets
+# above) never document a 402. Documentation only: no path, price
+# (x-payment-info), or runtime behaviour changes.
 _openapi_cache = {}
+
+_OPENAPI_VERBS = ("get", "put", "post", "delete", "options", "head",
+                  "patch", "trace")
+# Free = never 402. The five named surfaces plus this proxy's known
+# free discovery/static routes; everything else is a paid operation.
+_OPENAPI_FREE_PATHS = (
+    {"/docs", "/changelog", "/status", "/status.html", "/health",
+     "/healthz", "/catalog", "/bug-report"}
+    | BROWSE_PATHS | MANIFEST_PATHS | HEALTH_PATHS
+    | set(STATIC_ASSETS))
+_OPENAPI_TEMPLATE_RE = re.compile(r"\{([^{}:/]+)(?::([^{}]+))?\}")
+_OPENAPI_CONVERTER_TYPES = {"int": "integer", "float": "number",
+                            "path": "string", "str": "string",
+                            "uuid": "string"}
+
+
+def _openapi_is_free(path):
+    return path.rstrip("/") in _OPENAPI_FREE_PATHS or path == "/"
+
+
+def _openapi_resolve_ref(spec, obj):
+    """Resolve a local #/... $ref one level; return obj otherwise."""
+    if isinstance(obj, dict):
+        ref = obj.get("$ref")
+        if isinstance(ref, str) and ref.startswith("#/"):
+            node = spec
+            for part in ref[2:].split("/"):
+                part = part.replace("~1", "/").replace("~0", "~")
+                if not isinstance(node, dict) or part not in node:
+                    return obj
+                node = node[part]
+            if isinstance(node, dict):
+                return node
+    return obj
+
+
+def _openapi_component(spec, kind, base_name, value):
+    """Install value under components.<kind>, reusing an identical
+    existing entry and never clobbering a different upstream entry
+    that happens to share the name. Returns the component name."""
+    bucket = spec.setdefault("components", {}).setdefault(kind, {})
+    name, suffix = base_name, 2
+    while name in bucket and bucket[name] != value:
+        name = f"{base_name}{suffix}"
+        suffix += 1
+    bucket[name] = value
+    return name
+
+
+def _openapi_402_ref(spec):
+    """$ref to the shared 402 response (built once per spec)."""
+    accept = {
+        "type": "object",
+        "description": "One accepted payment option; pay exactly "
+                       "one accepts entry.",
+        "required": ["scheme", "network", "asset", "payTo"],
+        "properties": {
+            "scheme": {"type": "string", "example": "exact"},
+            "network": {"type": "string",
+                        "description": "CAIP-2 network id, e.g. "
+                                       "eip155:8453 (Base)."},
+            "amount": {"type": "string",
+                       "description": "Price in atomic units of "
+                                      "asset (decimal string)."},
+            "maxAmountRequired": {
+                "type": "string",
+                "description": "Legacy v1 alias of amount, when "
+                               "present instead of amount."},
+            "asset": {"type": "string",
+                      "description": "Token contract/mint address."},
+            "payTo": {"type": "string",
+                      "description": "Recipient wallet address."},
+            "maxTimeoutSeconds": {"type": "integer"},
+            "extra": {"type": "object",
+                      "additionalProperties": True},
+            "outputSchema": {"type": "object",
+                             "additionalProperties": True},
+        },
+        "additionalProperties": True,
+    }
+    accept_name = _openapi_component(
+        spec, "schemas", "X402PaymentAccept", accept)
+    body = {
+        "type": "object",
+        "description": "x402 payment terms for this endpoint. "
+                       "Sign one accepts entry and retry the same "
+                       "request with a PAYMENT-SIGNATURE header; "
+                       "invalid payments/inputs are rejected "
+                       "before settlement and never charged.",
+        "required": ["x402Version", "accepts"],
+        "properties": {
+            "x402Version": {"type": "integer", "example": 2},
+            "error": {"type": "string"},
+            "resource": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string"},
+                    "description": {"type": "string"},
+                    "mimeType": {"type": "string"},
+                },
+                "additionalProperties": True},
+            "accepts": {
+                "type": "array", "minItems": 1,
+                "items": {"$ref": "#/components/schemas/"
+                                  + accept_name}},
+            "extensions": {"type": "object",
+                           "additionalProperties": True},
+            "outputSchema": {"type": "object",
+                             "additionalProperties": True},
+            "freeSample": {"type": "object",
+                           "additionalProperties": True},
+            "upsell": {"type": "object",
+                       "additionalProperties": True},
+        },
+        "additionalProperties": True,
+    }
+    body_name = _openapi_component(
+        spec, "schemas", "X402PaymentRequired", body)
+    response = {
+        "description": "Payment required (x402). Unpaid request: "
+                       "no charge. The PAYMENT-REQUIRED header and "
+                       "this body carry the exact price and "
+                       "payment terms for this endpoint; retry "
+                       "with a signed PAYMENT-SIGNATURE header.",
+        "headers": {
+            "PAYMENT-REQUIRED": {
+                "description": "Always present on 402. Base64-"
+                               "encoded JSON payment terms (same "
+                               "accepts as the body; descriptive "
+                               "bulk may be slimmed from the "
+                               "header copy).",
+                "schema": {"type": "string",
+                           "contentEncoding": "base64"},
+            },
+        },
+        "content": {
+            "application/json": {
+                "schema": {"$ref": "#/components/schemas/"
+                                   + body_name},
+            },
+        },
+    }
+    name = _openapi_component(
+        spec, "responses", "X402PaymentRequired", response)
+    return {"$ref": "#/components/responses/" + name}
+
+
+def _openapi_402_documented(spec, response):
+    """True if an existing 402 already documents the
+    PAYMENT-REQUIRED header and a JSON body schema (keep it)."""
+    resolved = _openapi_resolve_ref(spec, response)
+    if not isinstance(resolved, dict):
+        return False
+    headers = resolved.get("headers")
+    if not isinstance(headers, dict) or not any(
+            isinstance(k, str) and k.lower() == "payment-required"
+            for k in headers):
+        return False
+    content = resolved.get("content")
+    if isinstance(content, dict):
+        for media in content.values():
+            if isinstance(media, dict) and "schema" in media:
+                return True
+    return False
+
+
+def _openapi_document_param(spec, param):
+    """Fill description/schema/required defaults on one parameter
+    in place; existing values are never altered (except path
+    params, which OpenAPI requires to be required=true)."""
+    resolved = _openapi_resolve_ref(spec, param)
+    if not isinstance(resolved, dict):
+        return
+    name, where = resolved.get("name"), resolved.get("in")
+    if not isinstance(name, str) or not isinstance(where, str):
+        return
+    resolved.setdefault(
+        "description", f"{where.capitalize()} parameter: {name}.")
+    if "schema" not in resolved and "content" not in resolved:
+        resolved["schema"] = {"type": "string"}
+    if where == "path":
+        resolved["required"] = True
+    else:
+        resolved.setdefault("required", False)
+
+
+def _openapi_param_key(spec, param):
+    resolved = _openapi_resolve_ref(spec, param)
+    if isinstance(resolved, dict) and isinstance(
+            resolved.get("name"), str) and isinstance(
+            resolved.get("in"), str):
+        return (resolved["name"], resolved["in"])
+    return None
 
 
 def _enrich_openapi(spec, host):
+    if not isinstance(spec, dict):
+        return spec
     info = spec.setdefault("info", {})
     info.setdefault(
         "description",
@@ -1435,18 +1642,117 @@ def _enrich_openapi(spec, host):
         "description": "Manteclaw x402 documentation",
         "url": "https://manteclaw-x402.fly.dev/docs"})
     paths = spec.setdefault("paths", {})
+    if not isinstance(paths, dict):
+        return spec
     for path, summary in (("/docs", "Public API documentation"),
                           ("/changelog", "Dated changelog"),
-                          ("/status", "Live rail status page")):
+                          ("/status", "Live rail status page"),
+                          ("/health", "Aggregate rail health"),
+                          ("/catalog", "Endpoint catalog with prices")):
         paths.setdefault(path, {"get": {
             "summary": summary,
             "responses": {"200": {"description": "OK"}}}})
-    for ops in paths.values():
-        if isinstance(ops, dict):
-            for verb in ("get", "head", "delete"):
-                op = ops.get(verb)
-                if isinstance(op, dict):
-                    op.pop("requestBody", None)
+    # Known query params on free surfaces we serve ourselves.
+    _free_query = {
+        "/status": [{
+            "name": "format", "in": "query", "required": False,
+            "description": "Set to json for the machine-readable "
+                           "status payload; HTML otherwise.",
+            "schema": {"type": "string", "enum": ["json"]}}],
+        "/status.html": [{
+            "name": "format", "in": "query", "required": False,
+            "description": "Set to json for the machine-readable "
+                           "status payload; HTML otherwise.",
+            "schema": {"type": "string", "enum": ["json"]}}],
+    }
+    payment_required_ref = None
+    for path, ops in paths.items():
+        if not isinstance(path, str) or not isinstance(ops, dict):
+            continue
+        template_params = [
+            (name, _OPENAPI_CONVERTER_TYPES.get(converter, "string"))
+            for name, converter in _OPENAPI_TEMPLATE_RE.findall(path)]
+        inherited = ops.get("parameters")
+        inherited = inherited if isinstance(inherited, list) else []
+        for param in inherited:
+            if isinstance(param, dict):
+                _openapi_document_param(spec, param)
+        for verb in _OPENAPI_VERBS:
+            op = ops.get(verb)
+            if not isinstance(op, dict):
+                continue
+            if verb in ("get", "head", "delete"):
+                op.pop("requestBody", None)
+            # --- parameters: existing (op + path-item) + template
+            params = op.get("parameters")
+            params = [p for p in params if isinstance(p, dict)] \
+                if isinstance(params, list) else []
+            seen = set()
+            merged = []
+            for param in params:
+                key = _openapi_param_key(spec, param)
+                if key is not None:
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                merged.append(param)
+            for param in inherited:
+                if not isinstance(param, dict):
+                    continue
+                key = _openapi_param_key(spec, param)
+                if key is not None:
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                # Copy inherited params so each operation is
+                # self-describing without aliasing the path item.
+                merged.append(json.loads(json.dumps(param)))
+            for param in merged:
+                _openapi_document_param(spec, param)
+            synthesized = []
+            for name, ptype in template_params:
+                if (name, "path") not in seen:
+                    synthesized.append({
+                        "name": name, "in": "path", "required": True,
+                        "description": f"Path parameter: {name}.",
+                        "schema": {"type": ptype}})
+                    seen.add((name, "path"))
+            for param in _free_query.get(path.rstrip("/"), []):
+                if (param["name"], "query") not in seen:
+                    merged.append(json.loads(json.dumps(param)))
+                    seen.add((param["name"], "query"))
+            # Path params first; explicit [] documents "no input".
+            op["parameters"] = synthesized + merged
+            # --- responses: 402 on paid ops, never on free paths
+            responses = op.get("responses")
+            if not isinstance(responses, dict) or not responses:
+                responses = {"200": {"description": "OK"}}
+                op["responses"] = responses
+            if _openapi_is_free(path):
+                responses.pop("402", None)
+                responses.pop(402, None)
+            elif _openapi_402_documented(spec, responses.get("402")):
+                # Keep upstream's 402; only fill a missing header
+                # description so the header is documented either way.
+                resolved = _openapi_resolve_ref(
+                    spec, responses.get("402"))
+                for key, header in resolved.get("headers", {}).items():
+                    if isinstance(key, str) and \
+                            key.lower() == "payment-required":
+                        header = _openapi_resolve_ref(spec, header)
+                        if isinstance(header, dict):
+                            header.setdefault(
+                                "description",
+                                "Base64-encoded JSON payment terms "
+                                "(same accepts as the 402 body).")
+                            header.setdefault(
+                                "schema", {"type": "string",
+                                           "contentEncoding": "base64"})
+            else:
+                if payment_required_ref is None:
+                    payment_required_ref = _openapi_402_ref(spec)
+                responses.pop(402, None)
+                responses["402"] = dict(payment_required_ref)
     return spec
 
 
@@ -1832,11 +2138,42 @@ async def app(scope, receive, send):
                              method, headers)
             return
 
+
+    # Feature asks Dec 31 2026 (staged): dated key history + measured
+    # 402 metrics (bellwether/mark/kerrigan). Static dated snapshot;
+    # refresh at deploy. Tampered-offer count from verifier test below.
+    KEY_HISTORY_DOC = {
+      "version": 1, "as_of": "2026-12-31",
+      "reading_rule": "Verify a receipt/offer against the key whose "
+        "valid_from <= issued_at < valid_until (null = current). "
+        "Receipts without verdict_label predate Dec 29 2026 and read "
+        "backfilled; native from Dec 29 2026.",
+      "receipt_keys": [{"key_id": "current", "algorithm": "Ed25519",
+        "public_key_url": "https://manteclaw-x402.fly.dev/.well-known/receipt-key",
+        "valid_from": "2026-12-01", "valid_until": None,
+        "note": "No rotation to date; first entry backfilled Dec 31 2026, exact first-use date not attested."}],
+      "offer_keys": [{"kid": "did:web:manteclaw-x402.fly.dev#offer-key-1",
+        "algorithm": "EdDSA", "did_url": "https://manteclaw-x402.fly.dev/.well-known/did.json",
+        "valid_from": "2026-12-30", "valid_until": None, "note": "native"}],
+    }
+    METRICS_402_DOC = {
+      "version": 1, "as_of": "2026-12-31",
+      "method": "Unpaid GET sample ~25 endpoints/rail from VM egress; latency includes egress, compare rails not absolutes.",
+      "header_limit_bytes": 6144,
+      "rails": {'base': {'sampled': 22, 'p50_s': 1.576, 'p95_s': 1.933, 'header_max_b': 4824, 'within_160b_of_6144_sampled': 0}, 'solana': {'sampled': 25, 'p50_s': 1.666, 'p95_s': 1.939, 'header_max_b': 4084, 'within_160b_of_6144_sampled': 0}, 'xrpl': {'sampled': 24, 'p50_s': 1.735, 'p95_s': 2.117, 'header_max_b': 6108, 'within_160b_of_6144_sampled': 1}, 'cardano': {'sampled': 24, 'p50_s': 1.641, 'p95_s': 1.77, 'header_max_b': 6136, 'within_160b_of_6144_sampled': 8}, 'polygon': {'sampled': 25, 'p50_s': 1.628, 'p95_s': 1.812, 'header_max_b': 2184, 'within_160b_of_6144_sampled': 0}},
+      "signed_offer_verifier": {"valid_accepted": "33/33 (official verifier Dec 30 2026)",
+        "tampered_rejected": "see tests/test_offer_tamper.py staged; count published at deploy after run"},
+    }
+
     if rail != "mcp-lite" and method in ("GET", "HEAD") and path == "/.well-known/did.json":
         _did = _signed_offers.did_document() if _signed_offers else None
         if _did:
             await _send_json(send, 200, _did, method, headers)
             return
+    if rail != "mcp-lite" and method in ("GET", "HEAD") and path == "/.well-known/receipt-key-history.json":
+        await _send_json(send, 200, KEY_HISTORY_DOC, method, headers); return
+    if rail != "mcp-lite" and method in ("GET", "HEAD") and path == "/.well-known/402-metrics.json":
+        await _send_json(send, 200, METRICS_402_DOC, method, headers); return
     # AIPayGen domain verification (Alex approved Dec 31, 2026): static
     # file naming the public Base payTo already in every 402 accepts.
     # Base rail only -- other rail hosts have different payTo wallets

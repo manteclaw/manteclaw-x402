@@ -3075,6 +3075,15 @@ def request_digest(method, path, raw_query, body):
 _NOT_BOUND_V2 = ["result_coverage", "response_headers"]
 
 
+
+def offer_terms_hash(*, resource, network, asset, pay_to, amount):
+    """sha256 of canonical offered terms (mark ask Dec 31 2026).
+    Binds receipt to offered terms; amount decimal-string normalized."""
+    terms={"resource":resource,"scheme":"exact","network":network,
+           "asset":asset,"payTo":pay_to,"amount":_decimal_string(amount)}
+    blob=json.dumps(terms,sort_keys=True,separators=(",",":")).encode()
+    return terms, hashlib.sha256(blob).hexdigest()
+
 def issue_receipt(*, rail_default, network_hint, resource, method,
                   response_body, settle, accepted, fingerprint,
                   pay_to_default, req_digest=None,
@@ -3090,6 +3099,7 @@ def issue_receipt(*, rail_default, network_hint, resource, method,
     # would let a payer mint a receipt claiming another asset,
     # payee or amount. Missing server-side values sign as null.
     network = settle.get("network") or network_hint
+    _offer_terms,_offer_hash=offer_terms_hash(resource=resource,network=network,asset=settle.get("asset") or asset_default,pay_to=pay_to_default,amount=settle.get("amount"))
     receipt = {
         "type": "manteclaw-x402-receipt",
         "version": 2,
@@ -3119,6 +3129,8 @@ def issue_receipt(*, rail_default, network_hint, resource, method,
         # their bound fields are still signature-valid, but no
         # issuance-time provenance was attested.
         "verdict_label": "native",
+        "offer_terms": _offer_terms,
+        "offer_sha256": _offer_hash,
         "not_bound": list(_NOT_BOUND_V2),
         "key_id": key_id(),
         "algorithm": "Ed25519",

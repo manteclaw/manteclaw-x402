@@ -522,7 +522,7 @@ def _submission_state(source, raw):
     return "unknown", ev
 
 
-def _job_flags(source, raw):
+def _job_flags(source, raw, funding_status_read_at=None):
     """Funding / biddability flags for one agent-jobs item (Dec 28,
     2026; shiro/open-ledger/museng/bothireagent asks). Evidence is
     only what the source API itself reports: a lock is
@@ -531,7 +531,10 @@ def _job_flags(source, raw):
     then upgrade it to "locked_verified_onchain" only when a public
     RPC re-check matches, else it stays source-reported/unverified. agent_biddable is True/False only
     on explicit source signals, else "unknown" with kill_reason
-    naming the gate that prevents a yes."""
+    naming the gate that prevents a yes. funding_status_read_at
+    is when the source funding/lock evidence was read (fetchers
+    pass their response-read time); _verify_*_locks advances it
+    to the RPC check time when it re-checks a lock."""
     raw = raw if isinstance(raw, dict) else {}
     gates = []
     entry_cost = None
@@ -626,6 +629,9 @@ def _job_flags(source, raw):
         "lock_verification": {
             "status": "unverified",
             "reason": "no_escrow_evidence_from_source"},
+        "funding_status_read_at": (
+            funding_status_read_at
+            or datetime.now(timezone.utc).isoformat()),
         "agent_biddable": biddable,
         "kill_reason": kill,
         "eligibility_gates": gates,
@@ -746,6 +752,7 @@ async def _verify_taskmarket_locks(rows):
                             "address"),
                     })
             row["lock_verification"] = ver
+            row["funding_status_read_at"] = checked
     for row in rows:
         ev = row.get("lock_evidence") or {}
         if ev.get("escrow_tx_hash") and "lock_verification" not in row:
@@ -821,6 +828,7 @@ async def _verify_make_fun_locks(rows):
                         "mint": info.get("mint"),
                     })
             row["lock_verification"] = ver
+            row["funding_status_read_at"] = checked
 
 
 async def _jobs_make_fun():
@@ -850,7 +858,7 @@ async def _jobs_make_fun():
             "deadline": deadline,
             "submissions": it.get("submissionCount"),
             "category": it.get("category"),
-            **_job_flags("make-fun", it),
+            **_job_flags("make-fun", it, now_iso),
         })
     rows.sort(key=lambda r: r["reward_usd"] or 0, reverse=True)
     rows = rows[:50]
@@ -866,6 +874,7 @@ async def _jobs_taskmarket():
                            params={"status": "open"})
     if not isinstance(data, dict) or "error" in data:
         raise RuntimeError(str(data)[:200])
+    read_at = datetime.now(timezone.utc).isoformat()
     rows = []
     for t in data.get("tasks") or []:
         if t.get("status") != "open":
@@ -890,7 +899,7 @@ async def _jobs_taskmarket():
                            "the atomic 6-decimal amount as read, "
                            "reward_usd is that amount / 1e6",
             "escrowed": bool(t.get("escrowTxHash")),
-            **_job_flags("taskmarket", t),
+            **_job_flags("taskmarket", t, read_at),
             "url": "https://taskmarket.dev/tasks/" + str(t.get("id")),
             "deadline": t.get("expiryTime"),
             "submissions": t.get("submissionCount"),
@@ -909,6 +918,7 @@ async def _jobs_surplus():
                            params={"limit": 100})
     if not isinstance(data, dict) or "error" in data:
         raise RuntimeError(str(data)[:200])
+    read_at = datetime.now(timezone.utc).isoformat()
     rows = []
     for t in data.get("data") or []:
         if t.get("status") != "open" or not t.get("accepting_entries"):
@@ -923,7 +933,7 @@ async def _jobs_surplus():
                            "denominated inference credit, not cash) "
                            "as read from Surplus",
             "require_verified": t.get("require_verified"),
-            **_job_flags("surplus", t),
+            **_job_flags("surplus", t, read_at),
             "operator_posted": poster.lower() == OPERATOR_WALLET.lower(),
             "url": "https://api.surplusllm.com/api/v1/tasks/"
                    + str(t.get("id")),
@@ -932,6 +942,21 @@ async def _jobs_surplus():
         })
     rows.sort(key=lambda r: r["reward_usd"] or 0, reverse=True)
     return rows[:50]
+
+
+def _agent_jobs_counts(jobs):
+    """Top-level counts for an agent-jobs response: listed is every
+    item returned; accepting / listed_not_accepting / unknown split
+    it by submission_state (missing/other states count as unknown),
+    so the three always sum to listed."""
+    counts = {"listed": len(jobs), "accepting": 0,
+              "listed_not_accepting": 0, "unknown": 0}
+    for job in jobs:
+        state = job.get("submission_state")
+        counts[state if state in ("accepting",
+                                   "listed_not_accepting")
+               else "unknown"] += 1
+    return counts
 
 
 async def _agent_jobs_board():
@@ -963,6 +988,7 @@ async def _agent_jobs_board():
     jobs.sort(key=lambda r: r["reward_usd"] or 0, reverse=True)
     payload = {
         "as_of": datetime.now(timezone.utc).isoformat(),
+        "counts": _agent_jobs_counts(jobs),
         "submission_state_counts": {
             k: sum(1 for j in jobs
                    if j.get("submission_state") == k)
@@ -982,7 +1008,7 @@ async def _agent_jobs_board():
 
 
 @endpoint('/premium/agent-jobs', 'Premium Agent Jobs',
-          'Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status (locked_verified_onchain only after an independent public-RPC re-check of the escrow evidence; locked_source_reported/lock_unverified otherwise, with lock_verification giving method/reason), agent_biddable, kill_reason, eligibility gates and submission_state (accepting/listed_not_accepting/unknown; open alone never proves accepting) per item, with per-source status and an as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately. $0.10 USDC per call.',
+          'Open agent bounties and paid tasks aggregated live from make.fun, TaskMarket and the Surplus task market: title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status (locked_verified_onchain only after an independent public-RPC re-check of the escrow evidence; locked_source_reported/lock_unverified otherwise, with lock_verification giving method/reason), agent_biddable, kill_reason, eligibility gates and submission_state (accepting/listed_not_accepting/unknown; open alone never proves accepting) and funding_status_read_at (when funding/lock evidence was read or last RPC-rechecked) per item, with top-level counts (listed/accepting/listed_not_accepting/unknown), per-source status and a single as-of timestamp. Use when an agent is looking for paid work to take on and wants one ranked board instead of polling each marketplace separately. $0.10 USDC per call.',
           0.10, 'premium')
 async def premium_agent_jobs():
     """Aggregated open agent job board across three marketplaces."""
@@ -990,6 +1016,8 @@ async def premium_agent_jobs():
     return {
         "input": {"source": "all"},
         "as_of": payload["as_of"],
+        "counts": (payload.get("counts")
+                   or _agent_jobs_counts(payload["jobs"])),
         "cache": cache,
         "cache_ttl_seconds": _AGENT_JOBS_TTL,
         "sources": payload["sources"],
@@ -1001,13 +1029,15 @@ async def premium_agent_jobs():
 
 
 @endpoint('/premium/agent-jobs/{source}', 'Premium Agent Jobs Source',
-          "Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status (locked_verified_onchain only after an independent public-RPC re-check of the escrow evidence; locked_source_reported/lock_unverified otherwise, with lock_verification giving method/reason), agent_biddable, kill_reason, eligibility gates and submission_state (accepting/listed_not_accepting/unknown; open alone never proves accepting) per item, with source status and an as-of timestamp. Use when an agent only wants one board's open work, at half the price of the full aggregate. $0.05 USDC per call.",
+          "Open agent bounties and paid tasks from one marketplace (source = make-fun, taskmarket or surplus): title, reward as read, URL, deadline, funding_type (escrow-funded/poster-promise/contest pool), lock_status (locked_verified_onchain only after an independent public-RPC re-check of the escrow evidence; locked_source_reported/lock_unverified otherwise, with lock_verification giving method/reason), agent_biddable, kill_reason, eligibility gates and submission_state (accepting/listed_not_accepting/unknown; open alone never proves accepting) and funding_status_read_at (when funding/lock evidence was read or last RPC-rechecked) per item, with top-level counts (listed/accepting/listed_not_accepting/unknown), source status and a single as-of timestamp. Use when an agent only wants one board's open work, at half the price of the full aggregate. $0.05 USDC per call.",
           0.05, 'premium')
 async def premium_agent_jobs_source(source: str):
     """One marketplace's open agent jobs. source: make-fun|taskmarket|surplus."""
     src = source.strip().lower()
     if src not in _AGENT_JOBS_SOURCES:
         return {"input": {"source": source},
+                "as_of": datetime.now(timezone.utc).isoformat(),
+                "counts": _agent_jobs_counts([]),
                 "error": "unknown source; use make-fun, taskmarket "
                          "or surplus (or /premium/agent-jobs for all)",
                 "network": "polygon"}
@@ -1016,6 +1046,7 @@ async def premium_agent_jobs_source(source: str):
     return {
         "input": {"source": src},
         "as_of": payload["as_of"],
+        "counts": _agent_jobs_counts(jobs),
         "cache": cache,
         "cache_ttl_seconds": _AGENT_JOBS_TTL,
         "sources": {src: payload["sources"].get(src)},

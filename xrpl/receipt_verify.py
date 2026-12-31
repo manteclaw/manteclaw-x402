@@ -522,7 +522,7 @@ def _ed_verify_pure(pub_bytes, sig, data):
 _SUMMARY_FIELDS = (
     "type", "version", "call_id", "issued_at", "rail", "network",
     "resource", "method", "amount", "asset", "settlement_hash",
-    "key_id", "algorithm", "not_bound", "verdict_label",
+    "key_id", "algorithm", "not_bound", "verdict_label", "offer_terms", "offer_sha256",
     "client_reference_sha256",
 )
 
