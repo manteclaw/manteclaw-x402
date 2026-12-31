@@ -2186,6 +2186,23 @@ async def app(scope, receive, send):
         ], b"0xea0aad6dfa33d6ea4aec842c24d2015e3a4b3175\n",
             method, headers)
         return
+    # ALLAGENTS keeper proof (Alex approved Dec 31, 2026): per-rail
+    # proof line served at /.well-known/allagents-proof.txt; keep in
+    # place, their book re-reads it each pass.
+    if method in ("GET", "HEAD") and path == "/.well-known/allagents-proof.txt":
+        _proof = {
+            "base": b"allagents-proof=1ab800c21ad12a77c80735135f949941\n",
+            "solana": b"allagents-proof=0bc67c0b47cc6f82800ade7e58a493bb\n",
+            "xrpl": b"allagents-proof=8a9b821581f3f3bfcd341b74897b8a9c\n",
+            "cardano": b"allagents-proof=039db0d4c7dc2968f2cabccbe9a5c6e9\n",
+            "polygon": b"allagents-proof=b547cc8b74f25c70d39b4b3331a1240c\n",
+        }.get(rail)
+        if _proof:
+            await _send_body(send, 200, [
+                (b"content-type", b"text/plain; charset=utf-8"),
+                (b"cache-control", b"public, max-age=3600"),
+            ], _proof, method, headers)
+            return
     if rail != "mcp-lite" and method in ("GET", "HEAD") and path == "/healthz":
         await _send_json(send, 200, {
             "status": "ok",
