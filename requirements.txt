@@ -44,3 +44,8 @@ pydantic==2.13.4
 # (Dec 13, 2026): the version the dual-facilitator client was built
 # and verified against; an unpinned resolve had drifted past it.
 cdp-sdk==1.53.0
+# cryptography: native Ed25519 for front-proxy signed offers
+# (consolidated/signed_offers.py). Without it the pure-Python
+# fallback costs ~140ms per offer signature, adding >1s to unpaid
+# 402s with many accepts. Same pin as solana/requirements.txt.
+cryptography==50.0.2

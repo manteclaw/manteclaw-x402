@@ -32,11 +32,19 @@ _SCHEMA = {
     "required": ["offers"],
 }
 class _PureEd25519:
-    """RFC 8032 Ed25519 signing fallback (no native deps)."""
+    """RFC 8032 Ed25519 signing fallback (no native deps).
+
+    Extended twisted-Edwards coordinates (Dec 30, 2026 latency fix):
+    the affine version did two modular inversions per point add,
+    ~140ms per signature, >1s on a 13-accept 402. Extended coords
+    need one inversion per encode only.
+    """
     _q = 2**255 - 19
     _l = 2**252 + 27742317777372353535851937790883648493
     _d = (-121665 * pow(121666, _q - 2, _q)) % _q
+    _d2 = (2 * _d) % _q
     _I = pow(2, (_q - 1) // 4, _q)
+    _base_point = None
 
     def __init__(self, seed):
         h = hashlib.sha512(seed).digest()
@@ -59,33 +67,54 @@ class _PureEd25519:
 
     @classmethod
     def _base(cls):
-        y = 4 * pow(5, cls._q - 2, cls._q) % cls._q
-        return (cls._xrecover(y), y)
+        if cls._base_point is None:
+            y = 4 * pow(5, cls._q - 2, cls._q) % cls._q
+            x = cls._xrecover(y)
+            cls._base_point = (x, y, 1, x * y % cls._q)
+        return cls._base_point
 
     @classmethod
     def _add(cls, P, Q):
-        x1, y1 = P; x2, y2 = Q
-        t = cls._d * x1 * x2 * y1 * y2 % cls._q
-        x3 = (x1 * y2 + x2 * y1) * pow(1 + t, cls._q - 2, cls._q)
-        y3 = (y1 * y2 + x1 * x2) * pow(1 - t, cls._q - 2, cls._q)
-        return (x3 % cls._q, y3 % cls._q)
+        q, d2 = cls._q, cls._d2
+        x1, y1, z1, t1 = P
+        x2, y2, z2, t2 = Q
+        a = (y1 - x1) * (y2 - x2) % q
+        b = (y1 + x1) * (y2 + x2) % q
+        c = d2 * t1 * t2 % q
+        d = 2 * z1 * z2 % q
+        e, f, g, h = b - a, d - c, d + c, b + a
+        return (e * f % q, g * h % q, f * g % q, e * h % q)
+
+    @classmethod
+    def _double(cls, P):
+        q = cls._q
+        x1, y1, z1, _ = P
+        a = x1 * x1 % q
+        b = y1 * y1 % q
+        c = 2 * z1 * z1 % q
+        d = -a % q
+        e = ((x1 + y1) * (x1 + y1) - a - b) % q
+        g = (d + b) % q
+        f = (g - c) % q
+        h = (d - b) % q
+        return (e * f % q, g * h % q, f * g % q, e * h % q)
 
     @classmethod
     def _scalarmult(cls, P, e):
-        if e == 0:
-            return (0, 1)
-        Q = cls._scalarmult(P, e // 2)
-        Q = cls._add(Q, Q)
-        if e & 1:
-            Q = cls._add(Q, P)
+        Q = (0, 1, 1, 0)
+        for bit in bin(e)[2:]:
+            Q = cls._double(Q)
+            if bit == "1":
+                Q = cls._add(Q, P)
         return Q
 
     @classmethod
     def _encode_point(cls, P):
-        x, y = P
-        bits = [(y >> i) & 1 for i in range(255)] + [x & 1]
-        return bytes(sum(bits[i * 8 + j] << j for j in range(8))
-                     for i in range(32))
+        x, y, z, _ = P
+        inv_z = pow(z, cls._q - 2, cls._q)
+        x = x * inv_z % cls._q
+        y = y * inv_z % cls._q
+        return (y | ((x & 1) << 255)).to_bytes(32, "little")
 
     def public_bytes(self):
         return self._pub
@@ -157,6 +186,24 @@ def did_document():
     }
 
 
+# Offer cache (Dec 30, 2026 latency fix): offers commit to terms
+# that are static per endpoint and stay valid until validUntil, so
+# re-signing identical terms on every unpaid probe is waste. Reuse
+# until 60s before the earliest expiry. Bounded; cleared wholesale.
+_offer_cache = {}
+_OFFER_CACHE_MAX = 4096
+_header_cache = None
+
+
+def _jws_header():
+    global _header_cache
+    if _header_cache is None:
+        _header_cache = _b64u(json.dumps(
+            {"alg": "EdDSA", "kid": KID, "jwk": _jwk()},
+            separators=(",", ":")).encode())
+    return _header_cache
+
+
 def add_signed_offers(terms):
     """Mutate a 402 terms dict adding signed offers. True if added."""
     if _load() is None or not isinstance(terms, dict):
@@ -168,11 +215,26 @@ def add_signed_offers(terms):
     ext = terms.setdefault("extensions", {})
     if not isinstance(ext, dict) or "offer-receipt" in ext:
         return False
-    header = _b64u(json.dumps(
-        {"alg": "EdDSA", "kid": KID, "jwk": _jwk()},
-        separators=(",", ":")).encode())
-    offers = []
     now = int(time.time())
+    cache_key = None
+    try:
+        cache_key = (resource, tuple(
+            (a.get("scheme", "exact"), a.get("network", ""),
+             a.get("asset", ""), a.get("payTo", ""),
+             str(a.get("amount", "")),
+             int(a.get("maxTimeoutSeconds") or 300))
+            if isinstance(a, dict) else None for a in accepts))
+        hit = _offer_cache.get(cache_key)
+        if hit is not None and now < hit[0]:
+            ext["offer-receipt"] = {
+                "info": {"offers": [dict(o) for o in hit[1]]},
+                "schema": _SCHEMA}
+            return True
+    except Exception:
+        cache_key = None
+    header = _jws_header()
+    offers = []
+    earliest_expiry = None
     for i, acc in enumerate(accepts):
         if not isinstance(acc, dict):
             continue
@@ -195,8 +257,15 @@ def add_signed_offers(terms):
         sig = _key.sign(signing_input.encode())
         offers.append({"format": "jws", "acceptIndex": i,
                        "signature": signing_input + "." + _b64u(sig)})
+        if earliest_expiry is None or payload["validUntil"] < earliest_expiry:
+            earliest_expiry = payload["validUntil"]
     if not offers:
         return False
+    if cache_key is not None and earliest_expiry is not None:
+        if len(_offer_cache) >= _OFFER_CACHE_MAX:
+            _offer_cache.clear()
+        _offer_cache[cache_key] = (
+            earliest_expiry - 60, [dict(o) for o in offers])
     ext["offer-receipt"] = {"info": {"offers": offers},
                             "schema": _SCHEMA}
     return True
