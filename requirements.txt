@@ -12,7 +12,7 @@ uvicorn==0.46.0
 httpx==0.28.1
 python-dotenv==1.2.2
 qrcode==8.2
-Pillow==12.2.0
+Pillow==13.0.0
 # web3/eth-account bumped 7.16.0/0.13.7 -> 8.0.0/0.14.0 with the
 # x402 2.30.0 port: solana 0.40.x needs websockets>=16, which
 # web3 7.16.0 caps below; web3 8 admits it and requires
