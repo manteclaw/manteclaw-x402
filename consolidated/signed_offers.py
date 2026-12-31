@@ -11,6 +11,7 @@ fail-soft. Public key published via /.well-known/did.json
 (did:web:manteclaw-x402.fly.dev#offer-key-1) and embedded as jwk.
 """
 import base64
+import hashlib
 import json
 import os
 import time
@@ -30,6 +31,75 @@ _SCHEMA = {
         "required": ["format", "signature"]}}},
     "required": ["offers"],
 }
+class _PureEd25519:
+    """RFC 8032 Ed25519 signing fallback (no native deps)."""
+    _q = 2**255 - 19
+    _l = 2**252 + 27742317777372353535851937790883648493
+    _d = (-121665 * pow(121666, _q - 2, _q)) % _q
+    _I = pow(2, (_q - 1) // 4, _q)
+
+    def __init__(self, seed):
+        h = hashlib.sha512(seed).digest()
+        a = int.from_bytes(h[:32], "little")
+        a &= (1 << 254) - 8
+        a |= 1 << 254
+        self._a = a
+        self._prefix = h[32:]
+        self._pub = self._encode_point(self._scalarmult(self._base(), a))
+
+    @classmethod
+    def _xrecover(cls, y):
+        xx = (y * y - 1) * pow(cls._d * y * y + 1, cls._q - 2, cls._q)
+        x = pow(xx, (cls._q + 3) // 8, cls._q)
+        if (x * x - xx) % cls._q != 0:
+            x = (x * cls._I) % cls._q
+        if x % 2 != 0:
+            x = cls._q - x
+        return x
+
+    @classmethod
+    def _base(cls):
+        y = 4 * pow(5, cls._q - 2, cls._q) % cls._q
+        return (cls._xrecover(y), y)
+
+    @classmethod
+    def _add(cls, P, Q):
+        x1, y1 = P; x2, y2 = Q
+        t = cls._d * x1 * x2 * y1 * y2 % cls._q
+        x3 = (x1 * y2 + x2 * y1) * pow(1 + t, cls._q - 2, cls._q)
+        y3 = (y1 * y2 + x1 * x2) * pow(1 - t, cls._q - 2, cls._q)
+        return (x3 % cls._q, y3 % cls._q)
+
+    @classmethod
+    def _scalarmult(cls, P, e):
+        if e == 0:
+            return (0, 1)
+        Q = cls._scalarmult(P, e // 2)
+        Q = cls._add(Q, Q)
+        if e & 1:
+            Q = cls._add(Q, P)
+        return Q
+
+    @classmethod
+    def _encode_point(cls, P):
+        x, y = P
+        bits = [(y >> i) & 1 for i in range(255)] + [x & 1]
+        return bytes(sum(bits[i * 8 + j] << j for j in range(8))
+                     for i in range(32))
+
+    def public_bytes(self):
+        return self._pub
+
+    def sign(self, msg):
+        r = int.from_bytes(
+            hashlib.sha512(self._prefix + msg).digest(), "little") % self._l
+        R = self._encode_point(self._scalarmult(self._base(), r))
+        k = int.from_bytes(hashlib.sha512(
+            R + self._pub + msg).digest(), "little") % self._l
+        S = (r + k * self._a) % self._l
+        return R + S.to_bytes(32, "little")
+
+
 _key = None
 _pub = None
 _tried = False
@@ -51,13 +121,17 @@ def _load():
         seed = base64.b64decode(raw)
         if len(seed) != 32:
             return None
-        from cryptography.hazmat.primitives import serialization
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-            Ed25519PrivateKey)
-        _key = Ed25519PrivateKey.from_private_bytes(seed)
-        _pub = _key.public_key().public_bytes(
-            serialization.Encoding.Raw,
-            serialization.PublicFormat.Raw)
+        try:
+            from cryptography.hazmat.primitives import serialization
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+                Ed25519PrivateKey)
+            _key = Ed25519PrivateKey.from_private_bytes(seed)
+            _pub = _key.public_key().public_bytes(
+                serialization.Encoding.Raw,
+                serialization.PublicFormat.Raw)
+        except Exception:
+            _key = _PureEd25519(seed)
+            _pub = _key.public_bytes()
     except Exception:
         _key = None
     return _key
