@@ -1822,6 +1822,18 @@ async def app(scope, receive, send):
         if _did:
             await _send_json(send, 200, _did, method, headers)
             return
+    # AIPayGen domain verification (Alex approved Dec 31, 2026): static
+    # file naming the public Base payTo already in every 402 accepts.
+    # Base rail only -- other rail hosts have different payTo wallets
+    # and must not claim this one.
+    if method in ("GET", "HEAD") and rail == "base" and \
+            path == "/.well-known/aipaygen-x402.txt":
+        await _send_body(send, 200, [
+            (b"content-type", b"text/plain; charset=utf-8"),
+            (b"cache-control", b"public, max-age=3600"),
+        ], b"0xea0aad6dfa33d6ea4aec842c24d2015e3a4b3175\n",
+            method, headers)
+        return
     if method in ("GET", "HEAD") and path == "/healthz":
         await _send_json(send, 200, {
             "status": "ok",
