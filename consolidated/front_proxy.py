@@ -1644,13 +1644,27 @@ def _enrich_openapi(spec, host):
     paths = spec.setdefault("paths", {})
     if not isinstance(paths, dict):
         return spec
-    for path, summary in (("/docs", "Public API documentation"),
-                          ("/changelog", "Dated changelog"),
-                          ("/status", "Live rail status page"),
-                          ("/health", "Aggregate rail health"),
-                          ("/catalog", "Endpoint catalog with prices")):
+    for path, summary, description in (
+            ("/docs", "Public API documentation",
+             "Free, no payment. Human/agent documentation: catalog, "
+             "OpenAPI spec, quickstart, payment flow, status and "
+             "changelog links. Never returns 402."),
+            ("/changelog", "Dated changelog",
+             "Free, no payment. Dated list of API changes. "
+             "Never returns 402."),
+            ("/status", "Live rail status page",
+             "Free, no payment. Live status of all five rails; "
+             "?format=json for the machine-readable payload. "
+             "Never returns 402."),
+            ("/health", "Aggregate rail health",
+             "Free, no payment. Liveness/aggregate rail health. "
+             "Never returns 402."),
+            ("/catalog", "Endpoint catalog with prices",
+             "Free, no payment. Shareable catalog of every paid "
+             "endpoint with its price. Never returns 402.")):
         paths.setdefault(path, {"get": {
             "summary": summary,
+            "description": description,
             "responses": {"200": {"description": "OK"}}}})
     # Known query params on free surfaces we serve ourselves.
     _free_query = {
@@ -1731,6 +1745,27 @@ def _enrich_openapi(spec, host):
             if _openapi_is_free(path):
                 responses.pop("402", None)
                 responses.pop(402, None)
+                # Document the free ops explicitly (Dec 31 2026
+                # follow-through): the 7 Base / 11 other-rail ops
+                # without a 402 are free surfaces, not undocumented
+                # paid ops. Existing descriptions are kept.
+                op.setdefault("description", {
+                    "/docs": "Free, no payment. Documentation: "
+                             "catalog, OpenAPI spec, quickstart, "
+                             "payment flow, status and changelog "
+                             "links. Never returns 402.",
+                    "/changelog": "Free, no payment. Dated list "
+                                  "of API changes. Never "
+                                  "returns 402.",
+                    "/status": "Free, no payment. Live status of "
+                               "all five rails; ?format=json "
+                               "for the machine-readable "
+                               "payload. Never returns 402.",
+                }.get(path.rstrip("/"),
+                      "Free endpoint: no payment required and "
+                      "no PAYMENT-SIGNATURE needed; never "
+                      "returns 402."))
+                op["x-payment-required"] = False
             elif _openapi_402_documented(spec, responses.get("402")):
                 # Keep upstream's 402; only fill a missing header
                 # description so the header is documented either way.

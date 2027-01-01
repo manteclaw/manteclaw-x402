@@ -261,9 +261,39 @@ def public_material():
                 "re-canonicalization step: what was sent is what "
                 "was signed."),
             "amount_form": (
-                "In v2, 'amount' is always a decimal string "
-                "(never a JSON number), in plain (non-exponent) "
-                "notation."),
+                "In v2, 'amount' is a decimal string (never a "
+                "JSON number) in plain (non-exponent) notation, "
+                "OR JSON null. Null means the trusted settlement "
+                "source (the facilitator settle result, or a "
+                "server-side default) did not supply an amount; "
+                "the client-presented 'accepted' amount is never "
+                "copied into a signed receipt, because it is not "
+                "covered by the payment signature. A null amount "
+                "is valid and must not cause rejection: the "
+                "receipt still binds settlement_hash, "
+                "request_sha256, response_sha256 and "
+                "payment_fingerprint under its signature. The "
+                "same rule applies to 'asset' (string or null) "
+                "and to 'amount'/'asset' inside 'offer_terms': "
+                "each is null exactly when no trusted source "
+                "supplied it, and offer_sha256 is computed over "
+                "the terms as signed, nulls included."),
+            "null_amount_salvage": (
+                "To recover the paid amount/asset when they are "
+                "null: take 'settlement_hash' from the receipt, "
+                "fetch that transaction on-chain, and read the "
+                "token transfer that pays 'pay_to': its mint/"
+                "contract is the asset, its raw integer amount "
+                "and the asset's decimals give the value (e.g. "
+                "on Solana, the SPL transferChecked instruction "
+                "or the pre/post token-balance delta for the "
+                "pay_to token account; on EVM rails, the ERC-20 "
+                "Transfer log to pay_to). Cross-check payer and "
+                "pay_to against the receipt. The chain record, "
+                "joined via the signed settlement_hash, is the "
+                "authority for amount/asset in the null case; "
+                "the receipt binds that hash and the request/"
+                "response digests, not the amount itself."),
             "verify_steps": [
                 "Base64-decode the X-MANTECLAW-RECEIPT response "
                 "header and parse the JSON, preserving key order.",
