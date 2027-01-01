@@ -7,11 +7,11 @@
 # app (Dec 10, 2026). The [cardano] extra (added Dec 13, 2026) adds
 # the SDK's Cardano exact scheme (pycardano) for the front door's
 # gated Cardano leg (FRONTDOOR_CARDANO_ENABLED).
-fastapi==0.136.1
-uvicorn==0.46.0
-httpx==0.28.1
-python-dotenv==1.2.2
-qrcode==8.2
+fastapi==0.168.5
+uvicorn==0.58.0
+httpx==0.29.0
+python-dotenv==1.2.4
+qrcode==8.3.1
 Pillow==12.2.0
 # web3/eth-account bumped 7.16.0/0.13.7 -> 8.0.0/0.14.0 with the
 # x402 2.30.0 port: solana 0.40.x needs websockets>=16, which
@@ -29,21 +29,21 @@ eth-account==0.14.0
 # deploy: real Base (PayAI) and front-door XRPL settlements, the
 # full 402/SIWX/discovery regression, and facilitator-grade 402s
 # for garbage payments on all four front-door rails.
-x402[extensions,svm,cardano]==2.30.0
+x402[extensions,svm,cardano]==2.32.0
 # solana 0.40.3: x402 2.30.0's [svm] extra no longer depends on the
 # solana package (solders+httpx only), and nothing in server-v5.py
 # imports solana directly; the pin is kept for the cdp-sdk chain
 # (cdp-sdk wants solana>=0.36.6) and tooling parity. 0.40.3 is the
 # newest line compatible with solders 0.29 (required by the [svm]
 # extra) — 0.39.0 caps solders<0.28 and cannot co-resolve.
-solana==0.40.3
-pydantic==2.13.4
+solana==0.42.0
+pydantic==2.14.4
 # cdp-sdk: Coinbase CDP x402 facilitator config (create_facilitator_config)
 # for the optional second facilitator in server-v5.py, built only when
 # CDP_API_KEY_ID / CDP_API_KEY_SECRET are set. Pinned to 1.53.0
 # (Dec 13, 2026): the version the dual-facilitator client was built
 # and verified against; an unpinned resolve had drifted past it.
-cdp-sdk==1.53.0
+cdp-sdk==1.54.2
 # cryptography: native Ed25519 for front-proxy signed offers
 # (consolidated/signed_offers.py). Without it the pure-Python
 # fallback costs ~140ms per offer signature, adding >1s to unpaid

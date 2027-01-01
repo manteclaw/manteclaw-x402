@@ -2,7 +2,7 @@
 # SDK; 2.30.0 is the version whose EVM exact scheme
 # (x402.mechanisms.evm.exact) this server was built against
 # (Dec 11, 2026) — the same SDK version as the Cardano rail.
-x402[evm,extensions]==2.30.0
+x402[evm,extensions]==2.32.0
 # jsonschema is required by x402.extensions.bazaar (it ships in the
 # SDK's x402[extensions] extra): importing the bazaar discovery
 # extension module raises ImportError without it.
@@ -10,9 +10,9 @@ jsonschema==4.26.0
 # cdp-sdk powers ONLY the optional Coinbase CDP facilitator client
 # (built when CDP_API_KEY_ID / CDP_API_KEY_SECRET are present in the
 # environment as Fly secrets). The server runs fine without CDP.
-cdp-sdk==1.53.0
-fastapi==0.115.14
-uvicorn==0.30.6
-httpx==0.28.1
+cdp-sdk==1.54.2
+fastapi==0.168.5
+uvicorn==0.58.0
+httpx==0.29.0
 pydantic==2.14.4
-eth-account==0.13.7
+eth-account==0.14.0

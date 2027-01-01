@@ -2,5 +2,5 @@
 # server.py uses mcp SDK internals (_mcp_server.version, _tool_manager),
 # so bump deliberately and re-run the test suites, don't float.
 mcp==1.30.0
-httpx==0.28.1
-uvicorn==0.54.0
+httpx==0.29.0
+uvicorn==0.58.0

@@ -1,6 +1,6 @@
 # Pinned to the same versions as the Base service (known-good, May 2026
 # pins + Nov 2026 service), with the SVM mechanism added.
-# x402==2.9.0 is required: server-solana.py uses its 2.9.0 API
+# x402==2.32.0 is required: server-solana.py uses its 2.9.0 API
 # (x402ResourceServer, HTTPFacilitatorClient, payment_middleware,
 # ExactSvmServerScheme). Newer x402 releases changed that API.
 # The [extensions] extra adds jsonschema (needed by
@@ -17,17 +17,17 @@
 # still ships solana.rpc.api; verified working 2026-11-22. No cdp-sdk
 # here: the Base service's parked CDP dual-facilitator experiment is
 # deliberately not part of this build.
-fastapi==0.136.1
-uvicorn==0.46.0
-httpx==0.28.1
-python-dotenv==1.2.2
-qrcode==8.2
+fastapi==0.168.5
+uvicorn==0.58.0
+httpx==0.29.0
+python-dotenv==1.2.4
+qrcode==8.3.1
 Pillow==12.2.0
 web3==7.16.0
-eth-account==0.13.7
-x402[extensions,svm]==2.9.0
-solana==0.39.0
-pydantic==2.13.4
+eth-account==0.14.0
+x402[extensions,svm]==2.32.0
+solana==0.42.0
+pydantic==2.14.4
 # cryptography: Ed25519 signing for the signed-receipts module
 # (receipts.py loads the signer via cryptography or PyNaCl; this
 # image deliberately ships no cdp-sdk, which is what provides

@@ -5,9 +5,9 @@
 # websockets>=16.1.1, and the only web3 use (EIP-55 checksums) is done
 # with pycryptodome's Keccak-256 instead.
 x402-xrpl==0.3.4
-xrpl-py==5.2.1
-fastapi==0.115.14
-uvicorn==0.30.6
-httpx==0.28.1
+xrpl-py==5.2.2
+fastapi==0.168.5
+uvicorn==0.58.0
+httpx==0.29.0
 pycryptodome==3.24.1
 pydantic==2.14.4
