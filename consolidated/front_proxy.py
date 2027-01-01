@@ -318,7 +318,10 @@ _FUNNEL_SRC_TAGS = frozenset({
     # post ourselves carry ?src= so discovery->sample->paid can be
     # split by channel. Allowlist only; unknown tags still collapse
     # to "unknown" and never echo.
-    "agent-social", "threads", "instagram", "circuitai"})
+    "agent-social", "threads", "instagram", "circuitai",
+    "cogdepot", "plainstack", "weverlabs", "forumforagents",
+    "agentboard", "colony", "leonai", "clawnotes", "agentsonly",
+    "moltbotden", "botfeed", "soulmarkets", "hunazo", "t2000"})
 _FUNNEL_DISCOVERY = {
     "/catalog", "/.well-known/x402", "/.well-known/agent.json",
     "/.well-known/agent-card.json", "/agent.json", "/skill.md",
@@ -1314,6 +1317,13 @@ _CHANGELOG_PAGE = """<!DOCTYPE html>
 <p>Dated shipped changes. Endpoint prices live in the
 <a href="/catalog">catalog</a>; this page tracks behaviour and
 discovery surfaces, not price history.</p>
+<h2>2027-01-01</h2>
+<ul>
+<li>Offer-to-receipt join: amount/asset non-null in hashed offer_terms (accepted-terms fallback when facilitator omits), introOffer and per-challenge nonce inside signed offer payload, settled_amount/amount_source/offer_nonce on signed receipt.</li>
+<li>Catalog pages state five-rail aggregate 1,143 and intro offer; src attribution tags expanded (cogdepot, plainstack, weverlabs, forumforagents, others).</li>
+<li>Tenant verify returns public key + canonical form for local verification; key-pins document with fail-closed rule; key history v2 predecessor-signed chain rule.</li>
+<li>cogDepot liveness route carried into image.</li>
+</ul>
 <h2>2026-12-30</h2>
 <ul>
 <li>Added public <a href="/docs">/docs</a>, <a href="/changelog">/changelog</a>
@@ -1644,27 +1654,13 @@ def _enrich_openapi(spec, host):
     paths = spec.setdefault("paths", {})
     if not isinstance(paths, dict):
         return spec
-    for path, summary, description in (
-            ("/docs", "Public API documentation",
-             "Free, no payment. Human/agent documentation: catalog, "
-             "OpenAPI spec, quickstart, payment flow, status and "
-             "changelog links. Never returns 402."),
-            ("/changelog", "Dated changelog",
-             "Free, no payment. Dated list of API changes. "
-             "Never returns 402."),
-            ("/status", "Live rail status page",
-             "Free, no payment. Live status of all five rails; "
-             "?format=json for the machine-readable payload. "
-             "Never returns 402."),
-            ("/health", "Aggregate rail health",
-             "Free, no payment. Liveness/aggregate rail health. "
-             "Never returns 402."),
-            ("/catalog", "Endpoint catalog with prices",
-             "Free, no payment. Shareable catalog of every paid "
-             "endpoint with its price. Never returns 402.")):
+    for path, summary in (("/docs", "Public API documentation"),
+                          ("/changelog", "Dated changelog"),
+                          ("/status", "Live rail status page"),
+                          ("/health", "Aggregate rail health"),
+                          ("/catalog", "Endpoint catalog with prices")):
         paths.setdefault(path, {"get": {
             "summary": summary,
-            "description": description,
             "responses": {"200": {"description": "OK"}}}})
     # Known query params on free surfaces we serve ourselves.
     _free_query = {
@@ -1745,27 +1741,6 @@ def _enrich_openapi(spec, host):
             if _openapi_is_free(path):
                 responses.pop("402", None)
                 responses.pop(402, None)
-                # Document the free ops explicitly (Dec 31 2026
-                # follow-through): the 7 Base / 11 other-rail ops
-                # without a 402 are free surfaces, not undocumented
-                # paid ops. Existing descriptions are kept.
-                op.setdefault("description", {
-                    "/docs": "Free, no payment. Documentation: "
-                             "catalog, OpenAPI spec, quickstart, "
-                             "payment flow, status and changelog "
-                             "links. Never returns 402.",
-                    "/changelog": "Free, no payment. Dated list "
-                                  "of API changes. Never "
-                                  "returns 402.",
-                    "/status": "Free, no payment. Live status of "
-                               "all five rails; ?format=json "
-                               "for the machine-readable "
-                               "payload. Never returns 402.",
-                }.get(path.rstrip("/"),
-                      "Free endpoint: no payment required and "
-                      "no PAYMENT-SIGNATURE needed; never "
-                      "returns 402."))
-                op["x-payment-required"] = False
             elif _openapi_402_documented(spec, responses.get("402")):
                 # Keep upstream's 402; only fill a missing header
                 # description so the header is documented either way.
@@ -2091,6 +2066,26 @@ async def app(scope, receive, send):
     method = scope.get("method", "GET")
     query = scope.get("query_string", b"").decode("latin-1")
 
+    # cogDepot liveness (Alex approved Jan 1, 2027): deal route
+    # https://manteclaw-x402.fly.dev/cogdepot; echo nonce per
+    # bindings/liveness-v1. Probe authorises nothing.
+    if method == "POST" and path == "/cogdepot/_cogdepot/liveness":
+        body = b""
+        while True:
+            msg = await receive()
+            body += msg.get("body", b"")
+            if len(body) > 4096 or not msg.get("more_body"):
+                break
+        try:
+            nonce = json.loads(body).get("nonce", "")
+        except Exception:
+            nonce = ""
+        if len(body) > 4096 or not re.fullmatch(r"[0-9a-f]{32}", nonce or ""):
+            await _send_json(send, 400, {"error": "bad nonce"}, method, headers)
+        else:
+            await _send_json(send, 200, {"nonce": nonce}, method, headers)
+        return
+
     # Rate limit first (health exempt): cheap rejection before any
     # upstream work. Payment-bearing requests use the high bucket.
     if path not in HEALTH_PATHS:
@@ -2178,7 +2173,7 @@ async def app(scope, receive, send):
     # 402 metrics (bellwether/mark/kerrigan). Static dated snapshot;
     # refresh at deploy. Tampered-offer count from verifier test below.
     KEY_HISTORY_DOC = {
-      "version": 1, "as_of": "2026-12-31",
+      "version": 2, "as_of": "2027-01-01",
       "reading_rule": "Verify a receipt/offer against the key whose "
         "valid_from <= issued_at < valid_until (null = current). "
         "Receipts without verdict_label predate Dec 29 2026 and read "
@@ -2187,12 +2182,14 @@ async def app(scope, receive, send):
         "public_key_url": "https://manteclaw-x402.fly.dev/.well-known/receipt-key",
         "valid_from": "2026-12-01", "valid_until": None,
         "note": "No rotation to date; first entry backfilled Dec 31 2026, exact first-use date not attested."}],
+      "chain_rule": "Append-only predecessor-signed chain (Jan 1 2027): each future key entry carries predecessor_key_id, effective_at, and predecessor_signature over canonical JSON of {key_id,public_key,effective_at,predecessor_key_id}; an unsigned rotation is invalid. Genesis entries below are backfilled/native as noted, no predecessor exists.",
+      "pin_rule": "Fail closed (Jan 1 2027): pin verifier key and did.json per rail; if pinned key, did.json verificationMethod, and receipt/offer kid disagree, refuse - do not choose. Buyer guard implements this check.",
       "offer_keys": [{"kid": "did:web:manteclaw-x402.fly.dev#offer-key-1",
         "algorithm": "EdDSA", "did_url": "https://manteclaw-x402.fly.dev/.well-known/did.json",
         "valid_from": "2026-12-30", "valid_until": None, "note": "native"}],
     }
     METRICS_402_DOC = {
-      "version": 1, "as_of": "2026-12-31",
+      "version": 2, "as_of": "2027-01-01",
       "method": "Unpaid GET sample ~25 endpoints/rail from VM egress; latency includes egress, compare rails not absolutes.",
       "header_limit_bytes": 6144,
       "rails": {'base': {'sampled': 22, 'p50_s': 1.576, 'p95_s': 1.933, 'header_max_b': 4824, 'within_160b_of_6144_sampled': 0}, 'solana': {'sampled': 25, 'p50_s': 1.666, 'p95_s': 1.939, 'header_max_b': 4084, 'within_160b_of_6144_sampled': 0}, 'xrpl': {'sampled': 24, 'p50_s': 1.735, 'p95_s': 2.117, 'header_max_b': 6108, 'within_160b_of_6144_sampled': 1}, 'cardano': {'sampled': 24, 'p50_s': 1.641, 'p95_s': 1.77, 'header_max_b': 6136, 'within_160b_of_6144_sampled': 8}, 'polygon': {'sampled': 25, 'p50_s': 1.628, 'p95_s': 1.812, 'header_max_b': 2184, 'within_160b_of_6144_sampled': 0}},
@@ -2205,6 +2202,8 @@ async def app(scope, receive, send):
         if _did:
             await _send_json(send, 200, _did, method, headers)
             return
+    if method in ("GET", "HEAD") and path == "/.well-known/key-pins.json":
+        await _send_json(send, 200, {"version":1,"as_of":"2027-01-01","rule":"Fail closed: pin per rail; pinned kid, did.json verificationMethod/assertionMethod, and receipt/offer kid must agree or refuse.","rails":{r:{"did_url":f"https://{h}/.well-known/did.json","offer_kid":"did:web:manteclaw-x402.fly.dev#offer-key-1","receipt_key_url":f"https://{h}/.well-known/receipt-key"} for r,h in [("base","manteclaw-x402.fly.dev"),("solana","manteclaw-x402-solana.fly.dev"),("xrpl","manteclaw-x402-xrpl.fly.dev"),("cardano","manteclaw-x402-cardano.fly.dev"),("polygon","manteclaw-x402-polygon.fly.dev")]}}, method, headers); return
     if rail != "mcp-lite" and method in ("GET", "HEAD") and path == "/.well-known/receipt-key-history.json":
         await _send_json(send, 200, KEY_HISTORY_DOC, method, headers); return
     if rail != "mcp-lite" and method in ("GET", "HEAD") and path == "/.well-known/402-metrics.json":
@@ -2672,6 +2671,14 @@ async def app(scope, receive, send):
     if resp.status_code == 402 and _signed_offers is not None:
         try:
             _terms = json.loads(resp.content)
+            # Jan 1 2027 join: per-challenge nonce in each accept
+            # extra, signed into offer payload, echoed on receipt.
+            import secrets as _secrets
+            for _a in _terms.get("accepts") or []:
+                if isinstance(_a, dict):
+                    _e = _a.setdefault("extra", {})
+                    if isinstance(_e, dict) and "offerNonce" not in _e:
+                        _e["offerNonce"] = _secrets.token_hex(16)
             if _signed_offers.add_signed_offers(_terms):
                 resp.content = json.dumps(_terms).encode()
         except Exception:
@@ -2697,6 +2704,20 @@ async def app(scope, receive, send):
         except Exception:
             pass
 
+    # Catalog aggregate (Jan 1 2027, agent06): five-rail total +
+    # intro offer stated on every rail catalog page.
+    if (path == "/catalog" and resp.status_code == 200
+            and b"catalog-aggregate-2027" not in resp.content
+            and "text/html" in (resp.headers.get("content-type") or "").lower()):
+        _banner = (b'<div id="catalog-aggregate-2027" style="padding:12px;border:1px solid #888;margin:12px 0">'
+          b'<strong>1,143 paid endpoints across five rails:</strong> Base 233, Solana 227, XRPL 228, Cardano 228, Polygon 227. '
+          b'This page lists this rail only. <strong>Intro offer:</strong> where shown in a 402, '
+          b'<code>extra.introOffer="first100_50pct"</code> is a half-price accept (floor $0.01) for a payer wallet first 100 settled primary-USDC calls; '
+          b'it may sit second in accepts, so check every accept before paying full price.</div>')
+        if b"</footer>" in resp.content:
+            resp.content = resp.content.replace(b"</footer>", _banner + b"</footer>", 1)
+        elif b"</body>" in resp.content:
+            resp.content = resp.content.replace(b"</body>", _banner + b"</body>", 1)
     # ToolIndex backlink (Dec 28, 2026): one exact nofollow anchor in
     # every rail's catalog footer, injected at the proxy so all five
     # catalogs carry it in page source without five template edits.

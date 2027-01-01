@@ -3790,6 +3790,23 @@ class Store:
                     receipt.get("version")
                     if isinstance(receipt, dict) else None}
             verdict["checks"] = checks
+            # Jan 1 2027 (load-bearing-2): return key + canonical
+            # form so caller can verify locally, not trust verdict.
+            try:
+                _kid = verdict.get("key_id")
+                _match = [k for k in self.tenant_receipt_keys(tenant)
+                          if not _kid or k["key_id"] == _kid]
+                _canon = canonical_receipt(receipt) if isinstance(receipt, dict) else b""
+                verdict["local_verification"] = {
+                    "algorithm": "Ed25519",
+                    "key_id": _kid,
+                    "public_key": _match[0]["public_key"] if len(_match)==1 else None,
+                    "candidate_keys": [{"key_id": k["key_id"], "public_key": k["public_key"]} for k in _match],
+                    "canonical_form": "version 2: JSON unsigned fields in transmitted order, separators (,/:), UTF-8; earlier: recursively key-sorted JSON. Signature field excluded.",
+                    "canonical_sha256": hashlib.sha256(_canon).hexdigest() if _canon else None,
+                    "note": "Verify Ed25519 signature over canonical bytes locally; this endpoint verdict is not a substitute."}
+            except Exception:
+                pass
             verdict["verification_neighbour"] = {
                 "verified_at": _iso_now(),
                 "date": _iso_now()[:10],

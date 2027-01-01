@@ -523,7 +523,8 @@ _SUMMARY_FIELDS = (
     "type", "version", "call_id", "issued_at", "rail", "network",
     "resource", "method", "amount", "asset", "settlement_hash",
     "key_id", "algorithm", "not_bound", "verdict_label", "offer_terms", "offer_sha256",
-    "client_reference_sha256",
+    "client_reference_sha256", "settled_amount",
+    "settled_asset", "amount_source", "intro_offer", "offer_nonce",
 )
 
 _REPLAY_NOTE = (

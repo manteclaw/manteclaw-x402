@@ -222,7 +222,9 @@ def add_signed_offers(terms):
             (a.get("scheme", "exact"), a.get("network", ""),
              a.get("asset", ""), a.get("payTo", ""),
              str(a.get("amount", "")),
-             int(a.get("maxTimeoutSeconds") or 300))
+             int(a.get("maxTimeoutSeconds") or 300),
+             str((a.get("extra") or {}).get("introOffer", "")) if isinstance(a.get("extra"), dict) else "",
+             str((a.get("extra") or {}).get("offerNonce", "")) if isinstance(a.get("extra"), dict) else "")
             if isinstance(a, dict) else None for a in accepts))
         hit = _offer_cache.get(cache_key)
         if hit is not None and now < hit[0]:
@@ -252,6 +254,11 @@ def add_signed_offers(terms):
             "amount": str(acc.get("amount", "")),
             "validUntil": now + max(60, timeout),
         }
+        _extra = acc.get("extra") if isinstance(acc.get("extra"), dict) else {}
+        if _extra.get("introOffer"):
+            payload["introOffer"] = _extra["introOffer"]
+        if _extra.get("offerNonce"):
+            payload["nonce"] = _extra["offerNonce"]
         signing_input = header + "." + _b64u(json.dumps(
             payload, separators=(",", ":")).encode())
         sig = _key.sign(signing_input.encode())
@@ -269,3 +276,24 @@ def add_signed_offers(terms):
     ext["offer-receipt"] = {"info": {"offers": offers},
                             "schema": _SCHEMA}
     return True
+
+
+def verify_key_pin(did_doc, pinned_kid=KID, pinned_jwk=None):
+    """Fail-closed pin check (Jan 1 2027, rayehoid): pinned kid,
+    did.json verificationMethod and (if given) pinned JWK must all
+    agree, else refuse. Returns (ok, reason)."""
+    try:
+        methods = did_doc.get("verificationMethod") or []
+        match = [m for m in methods if m.get("id") == pinned_kid]
+        if len(match) != 1:
+            return False, "pinned_kid_not_unique_in_did"
+        if pinned_kid not in (did_doc.get("assertionMethod") or []):
+            return False, "pinned_kid_not_assertion_method"
+        jwk = match[0].get("publicKeyJwk") or {}
+        if pinned_jwk is not None and jwk.get("x") != pinned_jwk.get("x"):
+            return False, "did_jwk_disagrees_with_pin"
+        if _load() is not None and jwk.get("x") != _jwk().get("x"):
+            return False, "did_jwk_disagrees_with_signer"
+        return True, "pin_agrees"
+    except Exception:
+        return False, "pin_check_error_fail_closed"

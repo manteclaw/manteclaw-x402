@@ -261,39 +261,9 @@ def public_material():
                 "re-canonicalization step: what was sent is what "
                 "was signed."),
             "amount_form": (
-                "In v2, 'amount' is a decimal string (never a "
-                "JSON number) in plain (non-exponent) notation, "
-                "OR JSON null. Null means the trusted settlement "
-                "source (the facilitator settle result, or a "
-                "server-side default) did not supply an amount; "
-                "the client-presented 'accepted' amount is never "
-                "copied into a signed receipt, because it is not "
-                "covered by the payment signature. A null amount "
-                "is valid and must not cause rejection: the "
-                "receipt still binds settlement_hash, "
-                "request_sha256, response_sha256 and "
-                "payment_fingerprint under its signature. The "
-                "same rule applies to 'asset' (string or null) "
-                "and to 'amount'/'asset' inside 'offer_terms': "
-                "each is null exactly when no trusted source "
-                "supplied it, and offer_sha256 is computed over "
-                "the terms as signed, nulls included."),
-            "null_amount_salvage": (
-                "To recover the paid amount/asset when they are "
-                "null: take 'settlement_hash' from the receipt, "
-                "fetch that transaction on-chain, and read the "
-                "token transfer that pays 'pay_to': its mint/"
-                "contract is the asset, its raw integer amount "
-                "and the asset's decimals give the value (e.g. "
-                "on Solana, the SPL transferChecked instruction "
-                "or the pre/post token-balance delta for the "
-                "pay_to token account; on EVM rails, the ERC-20 "
-                "Transfer log to pay_to). Cross-check payer and "
-                "pay_to against the receipt. The chain record, "
-                "joined via the signed settlement_hash, is the "
-                "authority for amount/asset in the null case; "
-                "the receipt binds that hash and the request/"
-                "response digests, not the amount itself."),
+                "In v2, 'amount' is always a decimal string "
+                "(never a JSON number), in plain (non-exponent) "
+                "notation."),
             "verify_steps": [
                 "Base64-decode the X-MANTECLAW-RECEIPT response "
                 "header and parse the JSON, preserving key order.",
@@ -1488,7 +1458,10 @@ def fingerprint_from_headers(headers):
 SRC_TAGS = frozenset({
     "idx402", "sml", "agentpay", "hive402", "402radar",
     "market402", "mcp", "direct-catalog", "forum", "unknown",
-    "free-sample", "qavvi", "agentbazaar",
+    "free-sample", "qavvi", "agentbazaar", "cogdepot",
+    "plainstack", "weverlabs", "forumforagents", "agentboard",
+    "colony", "leonai", "clawnotes", "agentsonly", "moltbotden",
+    "botfeed", "soulmarkets", "hunazo", "t2000",
 })
 
 
@@ -3104,11 +3077,13 @@ _NOT_BOUND_V2 = ["result_coverage", "response_headers"]
 
 
 
-def offer_terms_hash(*, resource, network, asset, pay_to, amount):
+def offer_terms_hash(*, resource, network, asset, pay_to, amount, intro_offer=None, offer_nonce=None):
     """sha256 of canonical offered terms (mark ask Dec 31 2026).
     Binds receipt to offered terms; amount decimal-string normalized."""
     terms={"resource":resource,"scheme":"exact","network":network,
            "asset":asset,"payTo":pay_to,"amount":_decimal_string(amount)}
+    if intro_offer: terms["introOffer"]=intro_offer
+    if offer_nonce: terms["nonce"]=offer_nonce
     blob=json.dumps(terms,sort_keys=True,separators=(",",":")).encode()
     return terms, hashlib.sha256(blob).hexdigest()
 
@@ -3127,7 +3102,21 @@ def issue_receipt(*, rail_default, network_hint, resource, method,
     # would let a payer mint a receipt claiming another asset,
     # payee or amount. Missing server-side values sign as null.
     network = settle.get("network") or network_hint
-    _offer_terms,_offer_hash=offer_terms_hash(resource=resource,network=network,asset=settle.get("asset") or asset_default,pay_to=pay_to_default,amount=settle.get("amount"))
+    # Jan 1 2027 join fix: facilitator may omit amount/asset
+    # (Hermes). Fall back to accepted terms ONLY when they name
+    # our payTo + this network (settlement already succeeded
+    # against server-generated requirements); else null.
+    _acc = accepted if isinstance(accepted, dict) else {}
+    _acc_ok = bool(_acc) and str(_acc.get("payTo") or "") == str(pay_to_default or "") and str(_acc.get("network") or network) == str(network)
+    _settled_amount = settle.get("amount")
+    _amount_source = "facilitator" if _settled_amount is not None else None
+    if _settled_amount is None and _acc_ok and _acc.get("amount") is not None:
+        _settled_amount = _acc.get("amount"); _amount_source = "accepted_terms"
+    _settled_asset = settle.get("asset") or asset_default or (_acc.get("asset") if _acc_ok else None)
+    _extra = _acc.get("extra") if isinstance(_acc.get("extra"), dict) else {}
+    _intro = _extra.get("introOffer") if _acc_ok else None
+    _nonce = _extra.get("offerNonce") or _acc.get("nonce") if _acc_ok else None
+    _offer_terms,_offer_hash=offer_terms_hash(resource=resource,network=network,asset=_settled_asset,pay_to=pay_to_default,amount=_settled_amount,intro_offer=_intro,offer_nonce=_nonce)
     receipt = {
         "type": "manteclaw-x402-receipt",
         "version": 2,
@@ -3138,8 +3127,8 @@ def issue_receipt(*, rail_default, network_hint, resource, method,
         "network": network,
         "resource": resource,
         "method": method,
-        "amount": _decimal_string(settle.get("amount")),
-        "asset": settle.get("asset") or asset_default,
+        "amount": _decimal_string(_settled_amount),
+        "asset": _settled_asset,
         "pay_to": pay_to_default,
         "payer": settle.get("payer"),
         "settlement_hash": settle.get("transaction"),
@@ -3159,6 +3148,11 @@ def issue_receipt(*, rail_default, network_hint, resource, method,
         "verdict_label": "native",
         "offer_terms": _offer_terms,
         "offer_sha256": _offer_hash,
+        "settled_amount": _decimal_string(_settled_amount),
+        "settled_asset": _settled_asset,
+        "amount_source": _amount_source,
+        **({"intro_offer": _intro} if _intro else {}),
+        **({"offer_nonce": _nonce} if _nonce else {}),
         "not_bound": list(_NOT_BOUND_V2),
         "key_id": key_id(),
         "algorithm": "Ed25519",
