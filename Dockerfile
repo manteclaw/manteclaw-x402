@@ -1,6 +1,6 @@
 # x402 v5 service (FastAPI + uvicorn) on Fly.io
 # Python 3.12 matches the local verification venv (3.12.3).
-FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 
 WORKDIR /app
 
