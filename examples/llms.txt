@@ -56,7 +56,7 @@
 ## Conventions
 
 - Every count carries its as-of date. A count without a window/as-of is not a baseline.
-- Network ids are CAIP-2 (`eip155:8453`, `eip155:137`, `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`, `xrpl:0`, `cardano:mainnet`). Friendly names like `base:8453` are not valid network ids, and `eip155:84532` (Base Sepolia) is not Base mainnet.
+- Network ids are CAIP-2 (`eip155:8453`, `eip155:137`, `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`, `xrpl:0`, `cardano:mainnet`). Friendly names like `base:8453` are not valid network ids, and the Base Sepolia chain id is not Base mainnet.
 - Prices in descriptions are USD per call; the exact token amount for your chosen asset is always in the live 402 `accepts` (non-USD stablecoins convert at live rates). Quote the 402, not this file, before paying.
 
 Solana hand-builders: exact-SVM payloads must start with SetComputeUnitLimit (20,000 CU) then SetComputeUnitPrice, before TransferChecked; official x402 SDKs do this by default.

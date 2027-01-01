@@ -11159,7 +11159,7 @@ def _skill_md_text() -> str:
         '- Wrong namespace for the chain (version/namespace mismatch):',
         '  `base:8453` or `polygon:137` — friendly chain names are not',
         '  CAIP-2 namespaces; the EVM namespace is `eip155`.',
-        '- Reference mismatch: `eip155:84532` is Base Sepolia, not Base',
+        '- Reference mismatch: the Base Sepolia chain id is not Base mainnet',
         '  mainnet (`eip155:8453`) — a well-formed id for the wrong',
         '  network must not validate as this rail.',
         '- CAIP-10 with a truncated/invalid address:',

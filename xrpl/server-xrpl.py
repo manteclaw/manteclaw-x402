@@ -6649,7 +6649,7 @@ async def llms_txt():
         "xrpl:0, cardano:mainnet. Reject malformed ids "
         "(eip155:, :8453), friendly-name namespaces "
         "(base:8453, polygon:137), wrong-network references "
-        "(eip155:84532 is Sepolia, not Base) and truncated "
+        "(the Base Sepolia chain id is not Base mainnet) and truncated "
         "CAIP-10 addresses. Full examples + the "
         "counts-window/as-of convention: "
         "https://manteclaw-x402.fly.dev/skill.md\n\n"
